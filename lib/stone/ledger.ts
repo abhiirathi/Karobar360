@@ -109,8 +109,11 @@ const sameDoc = (a?: PayDoc, b?: PayDoc) => !!a && !!b && a.kind === b.kind && a
 /** A party's full statement: bills, payments set against them, running balance. */
 export function ledgerOf(db: StoneDB, p: Party, kind: LedgerKind): Ledger {
   const dir = kind === "customer" ? "in" : "out";
-  const bs = bills(db, p, kind).sort((a, b) => a.date.localeCompare(b.date));
-  const pays = paymentsOf(db).filter((x) => x.partyId === p.id && x.dir === dir).sort((a, b) => a.date.localeCompare(b.date));
+  const mine = paymentsOf(db).filter((x) => x.partyId === p.id && x.dir === dir);
+  // Hand-typed opening balances and bills sit with the bills; payments and credit notes settle them.
+  const typed: Entry[] = mine.filter(isCharge).map((x) => ({ date: x.date, doc: x.ref || ENTRY_LABEL[x.entry!][kind === "customer" ? 0 : 1], title: `${ENTRY_LABEL[x.entry!][kind === "customer" ? 0 : 1]}${x.title ? ` · ${x.title}` : ""}`, detail: [x.by, x.note].filter(Boolean).join(" · "), bill: x.amount, paid: 0, ref: { kind: "manual", id: x.id }, due: x.entry === "opening" ? x.date : addDays(x.date, p.creditDays || 0), payId: x.id }));
+  const bs = [...bills(db, p, kind), ...typed].sort((a, b) => a.date.localeCompare(b.date));
+  const pays = mine.filter((x) => !isCharge(x)).sort((a, b) => a.date.localeCompare(b.date));
   // Payments named against a bill settle it first; the rest go to the oldest open bills.
   const left = new Map(bs.map((b, i) => [i, b.bill]));
   for (const x of pays) {
@@ -134,16 +137,28 @@ export function ledgerOf(db: StoneDB, p: Party, kind: LedgerKind): Ledger {
   const entries: Entry[] = [
     ...bs,
     ...legacy,
-    ...pays.map((x) => ({ date: x.date, doc: x.ref || x.mode.toUpperCase(), title: `${kind === "customer" ? "Received" : "Paid"} · ${MODE_LABEL[x.mode]}`, detail: [x.doc ? `against ${bs.find((b) => sameDoc(b.ref, x.doc))?.doc ?? "a bill"}` : "on account", x.by, x.note].filter(Boolean).join(" · "), bill: 0, paid: x.amount, payId: x.id })),
+    ...pays.map((x) => ({ date: x.date, doc: x.ref || x.mode.toUpperCase(), title: x.entry === "credit" ? `${ENTRY_LABEL.credit[kind === "customer" ? 0 : 1]}${x.title ? ` · ${x.title}` : ""}` : `${kind === "customer" ? "Received" : "Paid"} · ${MODE_LABEL[x.mode]}`, detail: [x.doc ? `against ${bs.find((b) => sameDoc(b.ref, x.doc))?.doc ?? "a bill"}` : "on account", x.by, x.note].filter(Boolean).join(" · "), bill: 0, paid: x.amount, payId: x.id })),
   ].sort((a, b) => a.date.localeCompare(b.date) || b.bill - a.bill);
   const billed = bs.reduce((a, b) => a + b.bill, 0);
   const paid = entries.reduce((a, e) => a + e.paid, 0);
   const overdue = bs.reduce((a, b, i) => a + (b.due && daysSince(b.due) > 0 ? Math.max(0, left.get(i)!) : 0), 0);
-  return { party: p, entries, billed, paid, balance: billed - paid, overdue, lastPay: pays[pays.length - 1]?.date };
+  return { party: p, entries, billed, paid, balance: billed - paid, overdue, lastPay: pays.filter(isMoney).pop()?.date };
 }
 
 /** Bills still open, oldest first, for the "against bill" picker. */
 export const openBills = (db: StoneDB, p: Party, kind: LedgerKind) => ledgerOf(db, p, kind).entries.filter((e) => e.ref && (e.open ?? 0) > 0);
+
+/** Entries typed by hand. Labels for [customers, suppliers and others]. */
+export const ENTRY_LABEL: Record<NonNullable<Payment["entry"]>, [string, string]> = {
+  payment: ["Receipt", "Payment"],
+  opening: ["Opening balance", "Opening balance"],
+  bill: ["Bill / charge", "Bill / charge"],
+  credit: ["Credit note / discount", "Debit note / discount"],
+};
+/** Money that actually moved (a receipt or payment), as opposed to a typed bill or note. */
+export const isMoney = (x: Payment) => !x.entry || x.entry === "payment";
+/** Raises what is owed (to us for customers, by us for the rest). */
+export const isCharge = (x: Payment) => x.entry === "opening" || x.entry === "bill";
 
 export const MODE_LABEL: Record<Payment["mode"], string> = { cash: "Cash", bank: "Bank transfer", upi: "UPI", cheque: "Cheque", other: "Other" };
 

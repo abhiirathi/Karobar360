@@ -561,7 +561,9 @@ export interface Worker {
 
 export type PayMode = "cash" | "bank" | "upi" | "cheque" | "other";
 /** What a payment settles. Empty = on account, against the oldest bills. */
-export type PayDoc = { kind: "sale" | "jobbill" | "purchase" | "slabbuy" | "jobout" | "freight" | "stores"; id: string };
+export type PayDoc = { kind: "sale" | "jobbill" | "purchase" | "slabbuy" | "jobout" | "freight" | "stores" | "manual"; id: string };
+/** A ledger entry typed by hand: money moved, an opening balance, a bill not in Karobar360, or a credit / debit note. */
+export type LedgerEntry = "payment" | "opening" | "bill" | "credit";
 
 /** Money received from a customer (in) or paid to a supplier, transporter or job worker (out). */
 export interface Payment {
@@ -576,6 +578,8 @@ export interface Payment {
   note: string;
   by?: string; // who received or paid it
   firmId?: string;
+  entry?: LedgerEntry; // unset = payment. opening and bill raise the balance; payment and credit lower it
+  title?: string; // what a hand-typed bill or note is for
 }
 
 export interface StoneDB {
