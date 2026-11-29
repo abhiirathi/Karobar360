@@ -1,13 +1,15 @@
-import { currentUser, json } from "@/lib/server/auth";
+import { json } from "@/lib/server/auth";
+import { adminLogin, adminLogout, adminUser } from "@/lib/server/adminAuth";
 import { config } from "@/lib/server/config";
 import { rpc } from "@/lib/server/db";
-import { infoOf, isAdmin, makeCodes, signInfo, type InstallRow } from "@/lib/server/license";
+import { infoOf, makeCodes, signInfo, type InstallRow } from "@/lib/server/license";
 
 export const dynamic = "force-dynamic";
 
+/** Only the /admin username and password open these. */
 async function admin() {
-  const u = await currentUser();
-  return u && (await isAdmin(u.me.login)) ? u : null;
+  const login = await adminUser();
+  return login ? { me: { login } } : null;
 }
 
 /** Master sheet data for /admin: installs, activation codes, referrals and the referral rules. */
@@ -23,9 +25,16 @@ export async function GET(_req: Request, { params }: { params: Promise<{ action:
 }
 
 export async function POST(req: Request, { params }: { params: Promise<{ action: string }> }) {
+  const { action } = await params;
+  if (action === "login") {
+    const b = (await req.json().catch(() => ({}))) as { user?: string; password?: string };
+    if (await adminLogin(String(b.user ?? ""), String(b.password ?? ""))) return json({ ok: true });
+    await new Promise((r) => setTimeout(r, 1200)); // slows down password guessing
+    return json({ error: "Wrong username or password" }, 401);
+  }
+  if (action === "logout") { await adminLogout(); return json({ ok: true }); }
   const u = await admin();
   if (!u) return json({ error: "forbidden" }, 403);
-  const { action } = await params;
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const s = (k: string) => (b[k] == null ? null : String(b[k]));
   switch (action) {

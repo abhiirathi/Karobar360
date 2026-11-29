@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Copy, Download, KeyRound, Plus, RefreshCw } from "lucide-react";
+import { Copy, Download, KeyRound, LogOut, Plus, RefreshCw } from "lucide-react";
 import Logo from "@/components/Logo";
 import ThemeToggle from "@/components/ThemeToggle";
 import { stateOf, type LicenseInfo } from "@/lib/license";
@@ -54,7 +54,7 @@ export default function Admin({ me }: { me: string }) {
       <header className="flex items-center gap-3 py-5">
         <Logo />
         <span className="rounded-full bg-surface-2 px-2.5 py-1 text-[0.78rem] font-medium text-ink-2">Admin</span>
-        <div className="ml-auto flex items-center gap-2 text-[0.84rem] text-ink-3"><span className="hidden sm:inline">{me}</span><ThemeToggle /><button className="btn btn-quiet btn-sm" onClick={load}><RefreshCw size={14} />Refresh</button></div>
+        <div className="ml-auto flex items-center gap-2 text-[0.84rem] text-ink-3"><span className="hidden sm:inline">{me}</span><ThemeToggle /><button className="btn btn-quiet btn-sm" onClick={load}><RefreshCw size={14} />Refresh</button><button className="btn btn-quiet btn-sm" onClick={async () => { await fetch("/api/admin/logout", { method: "POST" }); window.location.reload(); }}><LogOut size={14} /><span className="hidden sm:inline">Sign out</span></button></div>
       </header>
       <h1 className="text-[2rem] font-semibold tracking-tight">Installs, codes and referrals</h1>
       <p className="mt-1 text-ink-2">Every company account, installed app and pen drive, with its trial, subscription and referral.</p>
