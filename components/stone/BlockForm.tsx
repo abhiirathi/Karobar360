@@ -20,12 +20,16 @@ export const VARIETIES = [
 
 export type BlockMode = "own" | "purchase" | "import" | "receive" | "edit";
 
-export default function BlockForm({ db, initial, mode, onSave, onDelete, onClose, costs = true, onTransfer, onSaveSend }: {
+export default function BlockForm({ db, group, rateDb, initial, mode, onSave, onDelete, onClose, costs = true, onTransfer, onSaveSend }: {
   costs?: boolean;
   onTransfer?: () => void;
   /** New quarry block: save it and go straight on to sending it to the manufacturing unit. */
   onSaveSend?: (b: Block) => void;
   db: StoneDB;
+  /** The whole group, so a block number is unique across every firm. */
+  group?: StoneDB;
+  /** Quarry figures to take the latest cost per tonne from (blocks this mine extracted). */
+  rateDb?: StoneDB;
   initial: Block | null;
   mode: BlockMode;
   onSave: (b: Block) => void;
@@ -36,13 +40,14 @@ export default function BlockForm({ db, initial, mode, onSave, onDelete, onClose
   const mines = ownMines(db);
   const gds = godowns(db);
   const lastMineRate = useMemo(() => {
-    const ms = months(db).reverse();
+    const src = rateDb ?? db;
+    const ms = months(src).reverse();
     for (const m of ms) {
-      const x = mineMonth(db, null, m);
+      const x = mineMonth(src, null, m);
       if (x.perTonne) return Math.round(x.perTonne);
     }
     return 0;
-  }, [db]);
+  }, [db, rateDb]);
 
   const [b, setB] = useState<Block>(() => {
     if (initial) return structuredClone(initial);
@@ -78,7 +83,7 @@ export default function BlockForm({ db, initial, mode, onSave, onDelete, onClose
   const total = baseCost(b) + b.damageAlloc;
   const suppliers = db.parties.filter((p) => p.kind === "supplier");
   const transporters = db.parties.filter((p) => p.kind === "transporter");
-  const dup = db.blocks.find((x) => x.no.trim().toLowerCase() === b.no.trim().toLowerCase() && x.id !== b.id && b.no.trim());
+  const dup = (group ?? db).blocks.find((x) => x.no.trim().toLowerCase() === b.no.trim().toLowerCase() && x.id !== b.id && b.no.trim());
 
   const atMine = b.status === "at_mine";
   const save = (send?: boolean) => {

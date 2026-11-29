@@ -316,7 +316,7 @@ function TripForm({ ctx, block, onClose }: { ctx: Ctx; block: Block; onClose: ()
   const C = ctx.costs;
   const [f, setF] = useState<InwardDraft & { last: boolean; extra: number; extraLabel: string }>({
     date: today(), slabs: 0, sqft: 0, slabL: 0, slabW: 0, thicknessMm: jw.thicknessMm, finish: jw.finish, grade: block.grade, broken: 0, vehicleNo: "", note: "",
-    lotNo: nextLotNo(ctx.db), location: "", listRate: 0, last: !jw.inwards.length, extra: 0, extraLabel: "Freight back",
+    lotNo: nextLotNo(ctx.root), location: "", listRate: 0, last: !jw.inwards.length, extra: 0, extraLabel: "Freight back",
   });
   const [err, setErr] = useState("");
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));

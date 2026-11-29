@@ -64,7 +64,7 @@ export default function LotsForm({ ctx, blockId, onClose }: { ctx: Ctx; blockId?
   const oldLots = useMemo(() => (block ? db.lots.filter((l) => l.blockId === block.id) : []), [block, db.lots]);
 
   const fresh = (b: Block, taken: string[]): Draft => ({
-    id: "", lotNo: nextLotNo(db, taken), thicknessMm: b.stoneType === "granite" ? 17 : 18, finish: "Polished", grade: b.grade,
+    id: "", lotNo: nextLotNo(ctx.root, taken), thicknessMm: b.stoneType === "granite" ? 17 : 18, finish: "Polished", grade: b.grade,
     slabL: Math.max(0, b.l - 6), slabW: Math.max(0, b.w - 4), slabs: 0, broken: 0, location: "Unit rack 1", listRate: 0, locked: "",
   });
   const startJob = (b: Block): SawJob => oldJob ?? {
@@ -105,11 +105,18 @@ export default function LotsForm({ ctx, blockId, onClose }: { ctx: Ctx; blockId?
       if ((d.slabs || d.broken) && !(d.thicknessMm > 0)) return setErr(`Lot ${d.lotNo}: fill the thickness`);
       if ((d.slabs || d.broken) && !d.finish) return setErr(`Lot ${d.lotNo}: choose the finish`);
     }
+    // A block can only give so many slabs: its height over (slab + saw cut). Allow 15% for measuring error.
+    if (block.h > 0) {
+      const most = Math.max(...lots.map((d) => theoreticalSlabs(block.h, d.thicknessMm || 18)));
+      const cut = lots.reduce((a2, d) => a2 + (d.slabs || 0) + (d.broken || 0), 0);
+      if (most > 0 && cut > Math.ceil(most * 1.15)) return setErr(`${cut} slabs is more than block ${block.no} can give (about ${most} at this thickness). Check the slab count.`);
+    }
     const nos = lots.map((d) => d.lotNo.trim().toUpperCase());
     const twice = nos.find((n, i) => nos.indexOf(n) !== i);
     if (twice) return setErr(`Lot ${twice} is entered twice`);
-    const clash = lots.find((d) => db.lots.some((l) => l.lotNo.trim().toUpperCase() === d.lotNo.trim().toUpperCase() && l.id !== d.id && l.blockId !== block.id && firmOf(l, S) === firmOf(block, S)));
-    if (clash) return setErr(`Lot ${clash.lotNo} is already used for another block`);
+    // Lot numbers are unique across the whole group, so a lot keeps one number from the unit to distribution.
+    const clash = lots.find((d) => ctx.root.lots.some((l) => l.lotNo.trim().toUpperCase() === d.lotNo.trim().toUpperCase() && l.id !== d.id));
+    if (clash) return setErr(`Lot ${clash.lotNo} is already used. Pick another lot no.`);
 
     update((x) => {
       const firm = firmOf(block, x.settings);

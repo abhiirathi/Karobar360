@@ -42,7 +42,7 @@ function top(m: Map<string, number>, n: number) {
   return rest > 0 ? [...head, { name: "Others", value: Math.round(rest) }] : head;
 }
 
-export function dashCharts(db: StoneDB, root: StoneDB, opt: { costs: boolean; quarry: boolean }): Record<string, ChartSpec | null> {
+export function dashCharts(db: StoneDB, root: StoneDB, opt: { costs: boolean; quarry: boolean }, qdb: StoneDB = db): Record<string, ChartSpec | null> {
   const sales = db.sales.filter((s) => !isInternal(s));
   const party = (id: string) => db.parties.find((p) => p.id === id);
   const out: Record<string, ChartSpec | null> = {};
@@ -104,9 +104,9 @@ export function dashCharts(db: StoneDB, root: StoneDB, opt: { costs: boolean; qu
 
   // Quarry: tonnes out and cost per tonne, week by week.
   if (opt.quarry) {
-    const t = weeks.map((w) => db.blocks.filter((b) => b.source === "own_mine" && wk(b.date) === w).reduce((a, b) => a + (b.tonnes || b.billedTonnes), 0));
+    const t = weeks.map((w) => qdb.blocks.filter((b) => b.source === "own_mine" && wk(b.date) === w).reduce((a, b) => a + (b.tonnes || b.billedTonnes), 0));
     const cost = weeks.map((w) => db.mineCosts.filter((x) => wk(x.date) === w).reduce((a, x) => a + x.amount, 0));
-    const m = mineWindow(db, 84);
+    const m = mineWindow(qdb, 84);
     out.quarrytrend = t.some(Boolean) ? {
       id: "quarrytrend", title: opt.costs ? "Quarry output and cost per tonne" : "Quarry output, tonnes a week", kind: "line", unit: opt.costs ? "inr" : "num", xKey: "w",
       finding: `${Math.round(t.reduce((a, x) => a + x, 0)).toLocaleString("en-IN")} t in 12 weeks${opt.costs && m.perTonne ? ` at ${fmtL(m.perTonne)} a tonne on average` : ""}`,
@@ -125,7 +125,7 @@ function fmtL(n: number) {
 }
 
 /** Extra key numbers: money collected and owed, quarry, yield, selling rate, slow stock. */
-export function moreKpis(db: StoneDB, root: StoneDB) {
+export function moreKpis(db: StoneDB, root: StoneDB, qdb: StoneDB = db) {
   const sales = db.sales.filter((s) => !isInternal(s));
   const pays = paymentsOf(db).filter(isMoney);
   const last = (d: string, n = 30) => daysSince(d) <= n;
@@ -143,6 +143,6 @@ export function moreKpis(db: StoneDB, root: StoneDB) {
   return {
     collected, payable, overdue, avgRate: sq ? val / sq : 0, soldSqft: sq, yieldSqT: jobsT ? jobsSq / jobsT : 0,
     slowSqft: slow.reduce((a, l) => a + l.available, 0), slowLots: slow.length,
-    atMine: atMine.length, atMineT: atMine.reduce((a, b) => a + (b.tonnes || b.billedTonnes), 0), extracted30: mineWindow(db, 30).tonnes,
+    atMine: atMine.length, atMineT: atMine.reduce((a, b) => a + (b.tonnes || b.billedTonnes), 0), extracted30: mineWindow(qdb, 30).tonnes,
   };
 }
