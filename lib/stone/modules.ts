@@ -64,6 +64,7 @@ export const DASH_WIDGETS: { key: string; label: string }[] = [
   { key: "greeting", label: "Today’s summary and shortcuts" },
   { key: "health", label: "Business health score" },
   { key: "kpis", label: "Key numbers" },
+  { key: "segments", label: "Each part of the business at a glance" },
   { key: "tally", label: "Figures from Tally" },
   { key: "flow", label: "Stock flow, quarry to sale" },
   { key: "chart", label: "Sales and buying, 12 weeks" },

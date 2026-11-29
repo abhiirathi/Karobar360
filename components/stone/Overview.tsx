@@ -160,7 +160,11 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
     { key: "extracted", ok: M.quarry && see("quarry"), label: "Extracted, 30 days", value: xk.extracted30, unit: "num", hint: "tonnes", spark: tonWk },
   ];
   const kpiPick = S.dashboard?.kpis;
-  const kpis = (kpiPick ? kpiPick.map((key) => kpiAll.find((k) => k.key === key)).filter((k): k is (typeof kpiAll)[number] => !!k && k.ok) : kpiAll.filter((k) => k.ok).slice(0, 6)).slice(0, MAX_KPIS);
+  // Without a saved pick: the numbers an owner looks at first, for the parts of the business they run.
+  // Money first: each part of the business has its own card under "segments", so these do not repeat them.
+  const DEFAULT_KPIS = ["sales", "recv", "margin", "stockval", "stocksqft", "payable", "collected", "avgrate"];
+  const byKey = (key: string) => kpiAll.find((k) => k.key === key);
+  const kpis = (kpiPick ? kpiPick : DEFAULT_KPIS).map(byKey).filter((k): k is (typeof kpiAll)[number] => !!k && k.ok).slice(0, kpiPick ? MAX_KPIS : 6);
   const kStyle = S.dashboard?.kpiStyle ?? "classic";
 
   const spendWk = weeks.map((_, i) => costWk[i] + buyWk[i]);
@@ -176,15 +180,18 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
   const open = sales.filter((s) => !s.paid);
   const lines = sales.flatMap((s) => s.lines);
   const port = db.shipments.filter((s) => freeDaysLeft(s) !== null);
-  const share = (n: number, d: number) => (d ? n / d : 1);
+  // A check with nothing to check is left out, so the score is not padded with 100s.
+  // bad reads "one|many": "# block has|# blocks have".
+  const chk = (on: unknown, name: string, good: number, all: number, bad: string, go: [View, string?]) => { const n = all - good; const [one, many] = bad.split("|"); return on && all ? { name, value: good / all, bad: n ? (n === 1 ? one : many).replace("#", String(n)) : "", go } : null; };
+  const stockLots = db.lots.filter((l) => l.available > 0);
   const parts = [
-    hasBlocks(M) && { name: "Royalty papers in order", value: share(active.filter((x) => x.eRawanna).length, active.length) },
-    { name: "Invoices within credit days", value: share(open.filter((s) => daysSince(s.date) <= (party(s.customerId)?.creditDays ?? 30)).length, open.length) },
-    hasBlocks(M) && { name: "Yard blocks under 45 days", value: share(yard.filter((x) => !x.receivedOn || daysSince(x.receivedOn) <= 45).length, yard.length) },
-    { name: "Sold above cost", value: share(lines.filter((l) => { const lot = db.lots.find((x) => x.id === l.lotId); return !lot || l.rate >= unit(lot); }).length, lines.length) },
-    (M.trading || M.depot) && { name: "Slab lots under 90 days old", value: share(db.lots.filter((l) => l.available > 0 && daysSince(l.createdAt) <= 90).length, db.lots.filter((l) => l.available > 0).length) },
-    M.imports && { name: "Containers clear of demurrage", value: share(port.filter((s) => (freeDaysLeft(s) ?? 99) > 5).length, port.length) },
-  ].filter(Boolean) as { name: string; value: number }[];
+    chk(hasBlocks(M), "Royalty papers in order", active.filter((x) => x.eRawanna).length, active.length, "# block has no e-Rawanna|# blocks have no e-Rawanna", ["unit", "yard"]),
+    chk(true, "Invoices within credit days", open.filter((s) => daysSince(s.date) <= (party(s.customerId)?.creditDays ?? 30)).length, open.length, "# invoice is past its credit days|# invoices are past credit days", ["sales"]),
+    chk(hasBlocks(M), "Yard blocks under 45 days", yard.filter((x) => !x.receivedOn || daysSince(x.receivedOn) <= 45).length, yard.length, "# block has waited over 45 days|# blocks have waited over 45 days", ["unit", "yard"]),
+    chk(C, "Sold above cost", lines.filter((l) => { const lot = db.lots.find((x) => x.id === l.lotId); return !lot || l.rate >= unit(lot); }).length, lines.length, "# invoice line sold below cost|# invoice lines sold below cost", ["sales"]),
+    chk(M.trading || M.depot || M.processing, "Slab lots under 90 days old", stockLots.filter((l) => daysSince(l.createdAt) <= 90).length, stockLots.length, "# slab lot is older than 90 days|# slab lots are older than 90 days", ["inventory", "slabs"]),
+    chk(M.imports, "Containers clear of demurrage", port.filter((s) => (freeDaysLeft(s) ?? 99) > 5).length, port.length, "# shipment is near demurrage|# shipments are near demurrage", ["purchases", "import"]),
+  ].filter(Boolean) as { name: string; value: number; bad: string; go: [View, string?] }[];
   const score = Math.round((parts.reduce((a, p) => a + p.value, 0) / Math.max(1, parts.length)) * 100);
 
   const flow = ([
@@ -233,27 +240,13 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
         )}
         {!!shortcuts.length && (
           <div className="mt-auto flex flex-wrap gap-2 pt-6">
-            {shortcuts.map(([l, v, t]) => <button key={l} onClick={() => go(v, t)} className="btn btn-quiet btn-sm">{l}</button>)}
+            {shortcuts.slice(0, 4).map(([l, v, t]) => <button key={l} onClick={() => go(v, t)} className="btn btn-quiet btn-sm">{l}</button>)}
           </div>
         )}
       </Panel>
     ),
-    health: C && see("sales") && parts.length ? (
-      <Panel className="enter">
-        <div className="flex items-baseline justify-between">
-          <h3 className="font-medium">Business health</h3>
-          <span className="num text-3xl font-semibold tracking-tight">{score}<span className="text-base font-normal text-ink-3">/100</span></span>
-        </div>
-        <ul className="mt-4 space-y-3 text-sm">
-          {parts.map((p) => (
-            <li key={p.name}>
-              <div className="mb-1 flex justify-between text-ink-2"><span>{p.name}</span><span className="num">{Math.round(p.value * 100)}</span></div>
-              <div className="h-1.5 rounded-full bg-surface-2"><div className={`h-1.5 rounded-full ${p.value < 0.6 ? "bg-warn" : "bg-accent"}`} style={{ width: `${Math.round(p.value * 100)}%` }} /></div>
-            </li>
-          ))}
-        </ul>
-      </Panel>
-    ) : null,
+    health: C && see("sales") && parts.length ? <HealthCard score={score} parts={parts} go={go} /> : null,
+    segments: <Segments ctx={ctx} xk={xk} flow={{ atMine, yard, onSaw, unitLots, depotLots, soldMonth, sales30, recv, avgCost, mm }} />,
     kpis: kpis.length ? <KpiGrid kpis={kpis} style={kStyle} /> : null,
     tally: see("tally") && db.tally && T.show.length ? <div><h3 className="mb-3 font-medium">From Tally</h3><TallyPanel t={db.tally} show={T.show} /></div> : null,
     flow: flow.length > 1 ? (
@@ -275,15 +268,14 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
     chart: see("sales") ? (
       <Panel className="enter">
         <div className="mb-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <h3 className="font-medium">{chart.title}</h3>
+          <h3 className="text-[0.9rem] text-ink-2">{chart.title}</h3>
           <div className="flex shrink-0 flex-wrap items-center gap-3 text-xs text-ink-3">
             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-accent" />Sales</span>
             {C && <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: "var(--data-3)" }} />{chart.series[1]?.label}</span>}
-            <KindPick id="chart" value={kindOf("chart")} onPick={pickKind} />
           </div>
         </div>
-        <p className="mb-4 text-sm text-ink-2">{chart.finding}</p>
-        <ChartBody spec={chart} height={340} />
+        <p className="mb-4 mt-1 text-[1.02rem] font-medium leading-snug">{chart.finding}</p>
+        <ChartBody spec={chart} height={320} />
       </Panel>
     ) : null,
     attention: (
@@ -313,7 +305,7 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
     ...Object.fromEntries(["cashflow", "salesmix", "topcust", "recvage", "ageing", "stockmix", "quarrytrend"].map((id) => {
       const spec = charts[id];
       const ok = spec && (id === "salesmix" || id === "topcust" ? see("sales") : id === "recvage" || id === "cashflow" ? see("sales") || see("blocks") : id === "quarrytrend" ? see("quarry") : see("stock") || see("processing"));
-      return [id, ok ? <ChartCard key={id} spec={{ ...spec!, kind: kindOf(id) }} id={id} onPick={pickKind} /> : null];
+      return [id, ok ? <ChartCard key={id} spec={{ ...spec!, kind: kindOf(id) }} /> : null];
     })),
     costbuild: C && M.processing && db.jobs.length ? (
       <Panel className="enter">
@@ -324,7 +316,11 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
   };
 
   const order = [...(S.dashboard?.order ?? []), ...DASH_WIDGETS.map((w) => w.key)].filter((k, i, a) => a.indexOf(k) === i && k in W_);
-  const hidden = new Set(S.dashboard?.hidden ?? []);
+  // Shown at first: summary, key numbers, the business by segment, what needs attention and the main chart.
+  // Everything else is one tick away in Customise; a widget added later starts hidden for companies that already customised.
+  const savedOrder = S.dashboard?.order;
+  const hidden = new Set(S.dashboard?.hidden ?? (savedOrder ? [] : DEFAULT_OFF));
+  if (savedOrder) for (const w of DASH_WIDGETS) if (!savedOrder.includes(w.key) && DEFAULT_OFF.includes(w.key)) hidden.add(w.key);
   const visible = order.filter((k) => !hidden.has(k) && W_[k]);
   // Pair a few widgets side by side the way an owner reads them: summary with health, chart with alerts.
   // The smaller charts sit two to a row.
@@ -366,7 +362,7 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
       {ctx.firms.length > 1 && !ctx.firm && <FirmTable ctx={ctx} />}
       {rows.slice(1)}
       {!fewRecords && <HowItWorks ctx={ctx} />}
-      {custom && <Customise ctx={ctx} available={Object.keys(W_).filter((k) => W_[k] !== null)} kpis={kpiAll.filter((k) => k.ok)} onClose={() => setCustom(false)} />}
+      {custom && <Customise ctx={ctx} available={Object.keys(W_).filter((k) => W_[k] !== null)} kpis={kpiAll.filter((k) => k.ok)} kinds={kinds} onKind={pickKind} defaultKpis={kpis.map((k) => k.key)} onClose={() => setCustom(false)} />}
     </div>
   );
 }
@@ -442,11 +438,11 @@ function FirmTable({ ctx }: { ctx: Ctx }) {
   );
 }
 
-function Customise({ ctx, available, kpis, onClose }: { ctx: Ctx; available: string[]; kpis: { key: string; label: string }[]; onClose: () => void }) {
+function Customise({ ctx, available, kpis, kinds, onKind, defaultKpis, onClose }: { ctx: Ctx; available: string[]; kpis: { key: string; label: string }[]; kinds: Record<string, ChartKind>; onKind: (id: string, k: ChartKind) => void; defaultKpis: string[]; onClose: () => void }) {
   const S = ctx.db.settings;
   const [order, setOrder] = useState<string[]>(() => [...(S.dashboard?.order ?? []), ...DASH_WIDGETS.map((w) => w.key)].filter((k, i, a) => a.indexOf(k) === i));
-  const [hidden, setHidden] = useState<Set<string>>(() => new Set(S.dashboard?.hidden ?? []));
-  const [pick, setPick] = useState<string[]>(() => (S.dashboard?.kpis ?? kpis.slice(0, 6).map((k) => k.key)).filter((k) => kpis.some((x) => x.key === k)));
+  const [hidden, setHidden] = useState<Set<string>>(() => { const h = new Set(S.dashboard?.hidden ?? (S.dashboard?.order ? [] : DEFAULT_OFF)); if (S.dashboard?.order) for (const k of DEFAULT_OFF) if (!S.dashboard.order.includes(k)) h.add(k); return h; });
+  const [pick, setPick] = useState<string[]>(() => (S.dashboard?.kpis ?? defaultKpis).filter((k) => kpis.some((x) => x.key === k)));
   const [theme, setTheme] = useState<string>(S.dashboard?.theme ?? "forest");
   const [kStyle, setKStyle] = useState<"classic" | "compact" | "bold">(S.dashboard?.kpiStyle ?? "classic");
   const move = (i: number, d: -1 | 1) => setOrder((o) => { const n = [...o]; const j = i + d; if (j < 0 || j >= n.length) return o; [n[i], n[j]] = [n[j], n[i]]; return n; });
@@ -458,7 +454,7 @@ function Customise({ ctx, available, kpis, onClose }: { ctx: Ctx; available: str
   };
   return (
     <Drawer open title="Customise dashboard" sub="Choose what appears on the Overview and in what order. Each person still sees only what their access allows." onClose={onClose}
-      footer={<><button className="btn btn-primary" onClick={save}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button><button className="btn btn-quiet btn-sm ml-auto" onClick={() => { setOrder(DASH_WIDGETS.map((w) => w.key)); setHidden(new Set()); setPick(kpis.slice(0, 6).map((k) => k.key)); setTheme("forest"); setKStyle("classic"); }}>Reset</button></>}>
+      footer={<><button className="btn btn-primary" onClick={save}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button><button className="btn btn-quiet btn-sm ml-auto" onClick={() => { setOrder(DASH_WIDGETS.map((w) => w.key)); setHidden(new Set(DEFAULT_OFF)); setPick(defaultKpis); setTheme("forest"); setKStyle("classic"); }}>Reset</button></>}>
       <ul className="divide-y divide-surface-2 rounded-2xl bg-surface">
         {order.map((k, i) => {
           const w = DASH_WIDGETS.find((x) => x.key === k);
@@ -468,6 +464,7 @@ function Customise({ ctx, available, kpis, onClose }: { ctx: Ctx; available: str
             <li key={k} className="flex items-center gap-3 px-4 py-2.5">
               <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={!hidden.has(k)} onChange={(e) => setHidden((h) => { const n = new Set(h); if (e.target.checked) n.delete(k); else n.add(k); return n; })} aria-label={`Show ${w.label}`} />
               <span className="flex-1">{w.label}{na && <span className="block text-[0.78rem] text-ink-3">No data for this yet</span>}</span>
+              {CHART_KINDS[k] && !hidden.has(k) && <KindPick id={k} value={(kinds[k] && CHART_KINDS[k].includes(kinds[k]) ? kinds[k] : CHART_KINDS[k][0])} onPick={onKind} />}
               <button className="btn btn-quiet btn-sm !px-2" aria-label="Move up" onClick={() => move(i, -1)} disabled={i === 0}><ArrowUp size={14} /></button>
               <button className="btn btn-quiet btn-sm !px-2" aria-label="Move down" onClick={() => move(i, 1)} disabled={i === order.length - 1}><ArrowDown size={14} /></button>
             </li>
@@ -602,18 +599,16 @@ function KindPick({ id, value, onPick }: { id: string; value: ChartKind; onPick:
   );
 }
 
-function ChartCard({ spec, id, onPick }: { spec: ChartSpec; id: string; onPick: (id: string, k: ChartKind) => void }) {
+/** A chart that leads with what it shows: the takeaway in words first, the picture under it. */
+function ChartCard({ spec }: { spec: ChartSpec }) {
   return (
     <Panel className="enter flex flex-col">
-      <div className="mb-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h3 className="font-medium">{spec.title}</h3>
-        <div className="flex items-center gap-3 text-xs text-ink-3">
-          {spec.series.length > 1 && spec.kind !== "donut" && spec.series.map((s) => <span key={s.key} className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: s.tone === "accent" ? "var(--accent)" : "var(--data-3)" }} />{s.label}</span>)}
-          <KindPick id={id} value={spec.kind} onPick={onPick} />
-        </div>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h3 className="text-[0.9rem] text-ink-2">{spec.title}</h3>
+        {spec.series.length > 1 && spec.kind !== "donut" && <div className="flex items-center gap-3 text-xs text-ink-3">{spec.series.map((s) => <span key={s.key} className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: s.tone === "accent" ? "var(--accent)" : "var(--data-3)" }} />{s.label}</span>)}</div>}
       </div>
-      {spec.finding && <p className="mb-4 text-sm text-ink-2">{spec.finding}</p>}
-      <div className="mt-auto"><ChartBody spec={spec} height={260} /></div>
+      {spec.finding && <p className="mb-4 mt-1 text-[1.02rem] font-medium leading-snug">{spec.finding}</p>}
+      <div className="mt-auto"><ChartBody spec={spec} height={240} /></div>
     </Panel>
   );
 }
@@ -652,5 +647,73 @@ function ThemePick({ ctx }: { ctx: Ctx }) {
         </Drawer>
       )}
     </>
+  );
+}
+
+/** Widgets that start hidden: available in Customise, kept off the first screen to avoid noise. */
+const DEFAULT_OFF = ["tally", "flow", "trade", "costbuild", "cashflow", "salesmix", "topcust", "stockmix", "quarrytrend"];
+
+/** Health as a short list of what is off, not a wall of full bars. All clear: one line. */
+function HealthCard({ score, parts, go }: { score: number; parts: { name: string; value: number; bad: string; go: [View, string?] }[]; go: (v: View, t?: string) => void }) {
+  const off = parts.filter((p) => p.bad).sort((a, b) => a.value - b.value);
+  const tone = score >= 85 ? "text-accent" : score >= 60 ? "text-warn" : "text-neg";
+  const r = 26, c = 2 * Math.PI * r;
+  return (
+    <Panel className="enter flex flex-col">
+      <div className="flex items-center gap-4">
+        <svg width="68" height="68" viewBox="0 0 68 68" className="shrink-0" role="img" aria-label={`Health ${score} out of 100`}>
+          <circle cx="34" cy="34" r={r} fill="none" stroke="var(--surface-2)" strokeWidth="7" />
+          <circle cx="34" cy="34" r={r} fill="none" stroke={score >= 85 ? "var(--accent)" : score >= 60 ? "var(--warn)" : "var(--neg)"} strokeWidth="7" strokeLinecap="round" strokeDasharray={`${(score / 100) * c} ${c}`} transform="rotate(-90 34 34)" />
+          <text x="34" y="39" textAnchor="middle" className="num" style={{ fontSize: 16, fontWeight: 650, fill: "var(--ink)" }}>{score}</text>
+        </svg>
+        <div>
+          <h3 className="font-medium">Business health</h3>
+          <p className={`text-[0.88rem] ${tone}`}>{off.length ? `${off.length} of ${parts.length} checks need a look` : `All ${parts.length} checks are clear`}</p>
+        </div>
+      </div>
+      {off.length > 0 ? (
+        <ul className="mt-4 divide-y divide-surface-2">
+          {off.map((p) => (
+            <li key={p.name}>
+              <button onClick={() => go(...p.go)} className="focusable group flex w-full items-center gap-3 py-2.5 text-left text-[0.88rem]">
+                <span className={`h-2 w-2 shrink-0 rounded-full ${p.value < 0.6 ? "bg-neg" : "bg-warn"}`} />
+                <span className="flex-1 text-ink-2 group-hover:text-ink">{p.bad}</span>
+                <ArrowRight size={14} className="shrink-0 text-ink-3 transition-transform group-hover:translate-x-0.5" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="mt-4 text-[0.86rem] text-ink-3">{parts.map((p) => p.name).join(" · ")}</p>}
+    </Panel>
+  );
+}
+
+type FlowFigs = { atMine: { tonnes: number; billedTonnes: number }[]; yard: { tonnes: number; billedTonnes: number }[]; onSaw: unknown[]; unitLots: { available: number }[]; depotLots: { available: number }[]; soldMonth: number; sales30: number; recv: number; avgCost: number; mm: { perTonne: number; tonnes: number } };
+
+/** One card per part of the business the company runs: the three numbers its owner asks about. */
+function Segments({ ctx, xk, flow: f }: { ctx: Ctx; xk: ReturnType<typeof moreKpis>; flow: FlowFigs }) {
+  const M = ctx.mods, C = ctx.costs;
+  const see = (a: AreaKey) => ctx.can(a) !== "none";
+  const t = (xs: { tonnes: number; billedTonnes: number }[]) => xs.reduce((a, x) => a + (x.tonnes || x.billedTonnes), 0);
+  const cards = ([
+    M.quarry && see("quarry") && { title: "Quarry", go: ["inventory", "blocks"] as [View, string], main: `${n0(f.mm.tonnes)} t`, mainL: "extracted, 30 days", rows: [[`${f.atMine.length} · ${n0(t(f.atMine))} t`, "blocks at the quarry"], ...(C ? [[rs(f.mm.perTonne), "cost per tonne"]] : [])] },
+    M.processing && (see("processing") || see("blocks")) && { title: "Manufacturing unit", go: ["unit", ""] as [View, string], main: `${f.yard.length} blocks`, mainL: `${n0(t(f.yard))} t in the godown`, rows: [[`${n0(f.unitLots.reduce((a, l) => a + l.available, 0))} sq ft`, "slabs at the unit"], ...(xk.yieldSqT ? [[`${n0(xk.yieldSqT)} sq ft/t`, "yield"]] : []), ...(C && f.avgCost ? [[`${rs2(f.avgCost)}/sq ft`, "slab cost"]] : [])].slice(0, 2) },
+    (M.depot || M.trading) && see("stock") && { title: "Distribution", go: ["inventory", "slabs"] as [View, string], main: `${n0(f.depotLots.reduce((a, l) => a + l.available, 0))} sq ft`, mainL: "slabs in the depot", rows: [[`${n0(f.soldMonth)} sq ft`, "sold, 30 days"], ...(xk.slowSqft ? [[`${n0(xk.slowSqft)} sq ft`, "older than 90 days"]] : [])] },
+    see("sales") && { title: "Money", go: ["ledgers", "customer"] as [View, string], main: lakh(f.sales30), mainL: "sales, 30 days", rows: [[lakh(f.recv), "to collect"], ...(C && xk.payable ? [[lakh(xk.payable), "you owe suppliers"]] : [])] },
+  ].filter(Boolean)) as { title: string; go: [View, string]; main: string; mainL: string; rows: string[][] }[];
+  if (cards.length < 2) return null;
+  return (
+    <div className={`grid gap-3 sm:grid-cols-2 sm:gap-4 ${cards.length >= 4 ? "xl:grid-cols-4" : "xl:grid-cols-3"}`}>
+      {cards.map((c, i) => (
+        <button key={c.title} onClick={() => ctx.go(...c.go)} className="focusable enter group rounded-2xl bg-surface p-4 text-left transition-transform duration-200 hover:-translate-y-0.5 sm:p-5" style={{ ["--d" as string]: `${i * 50}ms` }}>
+          <div className="flex items-center justify-between text-[0.84rem] font-medium text-ink-2">{c.title}<ArrowRight size={14} className="text-ink-3 transition-transform group-hover:translate-x-0.5" /></div>
+          <div className="num mt-3 text-[1.6rem] font-semibold leading-none tracking-tight">{c.main}</div>
+          <div className="mt-1 text-xs text-ink-3">{c.mainL}</div>
+          <dl className="mt-4 space-y-1.5 border-t border-surface-2 pt-3 text-[0.84rem]">
+            {c.rows.map(([v, l]) => <div key={l} className="flex justify-between gap-3"><dt className="text-ink-3">{l}</dt><dd className="num font-medium">{v}</dd></div>)}
+          </dl>
+        </button>
+      ))}
+    </div>
   );
 }
