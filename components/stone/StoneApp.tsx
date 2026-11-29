@@ -64,7 +64,7 @@ export type Ctx = {
 };
 
 export type NavChild = { sub: string; label: string; show: boolean };
-type NavItem = { key: View; label: string; icon: typeof Mountain; show: boolean; children?: NavChild[] };
+export type NavItem = { key: View; label: string; icon: typeof Mountain; show: boolean; children?: NavChild[] };
 
 /** Masters each kind of business keeps. A quarry keeps its own mines; buyers keep suppliers and qualities. */
 export function masterKinds(mods: Modules): NavChild[] {
@@ -113,6 +113,20 @@ export function navFor(mods: Modules, can: (a: AreaKey) => Level, perms: Perms):
     { key: "pricing", label: "Pricing", icon: IndianRupee, show: perms.team || can("settings") === "edit" },
     { key: "help", label: "How to use", icon: LifeBuoy, show: true },
   ];
+}
+
+/** Sections that always stay in the menu: the dashboard, and Settings, where the others are switched back on. */
+export const MENU_FIXED: string[] = ["overview", "settings"];
+/** Settings → Menu: drop the sections and sub-items the company switched off ("stores", "inventory:gallery"). */
+export function withMenu(items: NavItem[], hidden?: string[]): NavItem[] {
+  if (!hidden?.length) return items;
+  const off = new Set(hidden);
+  return items.map((n) => {
+    if (MENU_FIXED.includes(n.key)) return n;
+    const children = n.children?.map((c) => ({ ...c, show: c.show && !off.has(`${n.key}:${c.sub}`) }));
+    const show = n.show && !off.has(n.key) && (!children || children.some((c) => c.show));
+    return { ...n, show, children };
+  });
 }
 
 export default function StoneApp({ mode, initialView, initialSub }: { mode: StoneMode; initialView?: View; initialSub?: string }) {
@@ -184,7 +198,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   const mods = useMemo(() => modulesOf(vdb?.settings), [vdb?.settings]);
   // Pen drive edition: no Tally (it has no internet link to a Tally PC).
   const can = (a: AreaKey) => (mode === "offline" && a === "tally" ? "none" : level(perms, a));
-  const nav = navFor(mods, can, perms).filter((n) => n.show && !(mode === "offline" && n.key === "team"));
+  const nav = withMenu(navFor(mods, can, perms), db?.settings.hiddenNav).filter((n) => n.show && !(mode === "offline" && n.key === "team"));
   const canFirms = (mode !== "cloud" || !!me?.isOwner) && can("settings") === "edit";
   // What the search box may open: only sections this person can see.
   const searchScope = {
