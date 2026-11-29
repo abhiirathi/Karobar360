@@ -10,6 +10,8 @@ import { jobSettings } from "@/lib/stone/jobwork";
 import type { JobSettings } from "@/lib/stone/types";
 import { WeighbridgeSettings } from "./Weigh";
 import { ImportButtons } from "./ImportData";
+import { nextBlockFromFirst, nextInvoiceNo } from "@/lib/stone/numbering";
+import { offlineAuth } from "@/lib/offline-auth";
 
 export default function SettingsView({ ctx }: { ctx: Ctx }) {
   const { db, update, reset, replace } = ctx;
@@ -23,8 +25,8 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
     update((d) => {
       if (firm) {
         // Company details and sections belong to the selected firm; rates and clean-up are shared by the group.
-        const firms = (d.settings.firms ?? []).map((x) => x.id === firm.id ? { ...x, name: s.company, gstin: s.gstin, address: s.address, city: s.city, state: s.state, pincode: s.pincode ?? "", phone: s.phone, invoicePrefix: s.invoicePrefix, modules: modulesOf(s) } : x);
-        const keep = { company: d.settings.company, gstin: d.settings.gstin, address: d.settings.address, city: d.settings.city, state: d.settings.state, pincode: d.settings.pincode, phone: d.settings.phone, invoicePrefix: d.settings.invoicePrefix, modules: d.settings.modules };
+        const firms = (d.settings.firms ?? []).map((x) => x.id === firm.id ? { ...x, name: s.company, gstin: s.gstin, address: s.address, city: s.city, state: s.state, pincode: s.pincode ?? "", phone: s.phone, invoicePrefix: s.invoicePrefix, firstInvoiceNo: s.firstInvoiceNo, modules: modulesOf(s) } : x);
+        const keep = { company: d.settings.company, gstin: d.settings.gstin, address: d.settings.address, city: d.settings.city, state: d.settings.state, pincode: d.settings.pincode, phone: d.settings.phone, invoicePrefix: d.settings.invoicePrefix, firstInvoiceNo: d.settings.firstInvoiceNo, modules: d.settings.modules };
         d.settings = { ...d.settings, ...s, ...keep, firms, catalogue: d.settings.catalogue, dashboard: d.settings.dashboard };
       } else {
         d.settings = { ...d.settings, ...s, firms: d.settings.firms, catalogue: d.settings.catalogue, dashboard: d.settings.dashboard };
@@ -84,6 +86,13 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
           <F label="Invoice prefix"><TextIn value={s.invoicePrefix} onChange={(v) => set("invoicePrefix", v)} /></F>
         </Grid>
       </Section>
+      <Section title="Numbering">
+        <p className="-mt-1 mb-3 text-[0.9rem] text-ink-2">Type your first number once. Every later invoice or block gets the next number on its own, and you can still type a different number on any single one.</p>
+        <Grid>
+          <F label="First invoice no." hint={`Next invoice: ${nextInvoiceNo({ ...db, settings: { ...db.settings, ...s } })}`}><TextIn value={s.firstInvoiceNo ?? ""} onChange={(v) => set("firstInvoiceNo", v.trim() ? v : undefined)} upper placeholder={`${s.invoicePrefix}0001`} /></F>
+          {hasBlocks(M) && <F label="First block no." hint={s.firstBlockNo?.trim() ? `Next block: ${nextBlockFromFirst({ ...db, settings: { ...db.settings, ...s } })}` : "Blank: each quality numbers its own blocks (e.g. MA-001)"}><TextIn value={s.firstBlockNo ?? ""} onChange={(v) => set("firstBlockNo", v.trim() ? v : undefined)} upper placeholder="e.g. BL-001" /></F>}
+        </Grid>
+      </Section>
       {(M.quarry || M.processing) && <Section title="Quarries and machines">
         <Grid>
           <F label="Own quarries" hint="Separate with commas" span={2}><TextIn value={s.ownMines.join(", ")} onChange={(v) => set("ownMines", v.split(",").map((x) => x.trim()).filter(Boolean))} /></F>
@@ -126,10 +135,11 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
         <div className="mt-3 flex flex-wrap gap-2">
           <button className="btn btn-quiet btn-sm" onClick={backup}>Download backup</button>
           {owner && <><label className="btn btn-quiet btn-sm">Restore backup<input type="file" accept="application/json" className="sr-only" onChange={(e) => restore(e.target.files?.[0])} /></label>
-          <button className="btn btn-quiet btn-sm" onClick={() => { if (confirm !== "sample") { setConfirm("sample"); setMsg("This replaces the blocks, lots, invoices, customers and stores here with sample ones. Click again to confirm."); return; } setConfirm(false); reset(false); setMsg("Sample data loaded in every section."); }}>{confirm === "sample" ? "Yes, load sample data" : "Load sample data"}</button>
+          {ctx.mode !== "offline" && <button className="btn btn-quiet btn-sm" onClick={() => { if (confirm !== "sample") { setConfirm("sample"); setMsg("This replaces the blocks, lots, invoices, customers and stores here with sample ones. Click again to confirm."); return; } setConfirm(false); reset(false); setMsg("Sample data loaded in every section."); }}>{confirm === "sample" ? "Yes, load sample data" : "Load sample data"}</button>}
           <button className="btn btn-quiet btn-sm !text-neg" onClick={() => { if (confirm !== true) { setConfirm(true); setMsg("This clears every block, lot, invoice and customer here. Click again to confirm."); return; } setConfirm(false); reset(true); setMsg("Started fresh. Add your company details above."); }}>{confirm === true ? "Yes, clear everything" : "Start with my own data"}</button></>}
         </div>
       </Section>
+      {ctx.mode === "offline" && <PasswordSection />}
     </div>
   );
 }
@@ -184,6 +194,39 @@ function JobDefaults({ s, onChange }: { s: StoneSettings; onChange: (j: JobSetti
         <F label="Free days at the unit"><NumIn value={j.freeDays} onChange={(v) => set("freeDays", v)} suffix="days" /></F>
         <F label="Yard rent after that" hint="0 = no rent"><NumIn value={j.rentPerDay} onChange={(v) => set("rentPerDay", v)} suffix="₹/block/day" /></F>
       </Grid>
+    </Section>
+  );
+}
+
+/** Pen drive edition: the owner changes the password asked when Karobar360 opens. */
+function PasswordSection() {
+  const [f, setF] = useState({ cur: "", p1: "", p2: "" });
+  const [msg, setMsg] = useState<{ t: string; ok: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    if (f.p1.trim().length < 6) return setMsg({ t: "Choose a new password of at least 6 characters.", ok: false });
+    if (f.p1 !== f.p2) return setMsg({ t: "The two new passwords are not the same.", ok: false });
+    setBusy(true);
+    const who = await offlineAuth.check(f.cur);
+    if (!who) { setBusy(false); return setMsg({ t: "The current password is not right.", ok: false }); }
+    await offlineAuth.setOwner(f.p1);
+    setBusy(false);
+    setF({ cur: "", p1: "", p2: "" });
+    setMsg({ t: "Password changed. Use the new one next time Karobar360 opens.", ok: true });
+  };
+  return (
+    <Section title="Password">
+      <p className="-mt-1 mb-3 text-[0.9rem] text-ink-2">Asked every time Karobar360 opens on this pen drive. If you forget it, the provider can open it with this drive&apos;s admin password.</p>
+      <Grid>
+        <F label="Current password"><input className="field" type="password" value={f.cur} onChange={(e) => setF({ ...f, cur: e.target.value })} autoComplete="current-password" /></F>
+        <span className="hidden sm:block" />
+        <F label="New password"><input className="field" type="password" value={f.p1} onChange={(e) => setF({ ...f, p1: e.target.value })} autoComplete="new-password" placeholder="At least 6 characters" /></F>
+        <F label="New password again"><input className="field" type="password" value={f.p2} onChange={(e) => setF({ ...f, p2: e.target.value })} autoComplete="new-password" /></F>
+      </Grid>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button className="btn btn-primary btn-sm" disabled={busy || !f.cur || !f.p1} onClick={save}>{busy ? "Saving…" : "Change password"}</button>
+        {msg && <span className={`text-sm ${msg.ok ? "text-accent" : "text-neg"}`}>{msg.t}</span>}
+      </div>
     </Section>
   );
 }

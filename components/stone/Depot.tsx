@@ -10,7 +10,8 @@ import { saleMissing } from "@/lib/stone/required";
 import { emptyParty } from "@/lib/stone/seed";
 import { PORTS, checks, eInvoice, eWayBill } from "@/lib/stone/gst";
 import type { Block, Party, Sale, SaleLine, SlabLot, StoneDB } from "@/lib/stone/types";
-import { slabCount, syncLot } from "@/lib/stone/slabs";
+import { returnSqft, slabCount, syncLot } from "@/lib/stone/slabs";
+import { nextInvoiceNo } from "@/lib/stone/numbering";
 import { freeCount, reservations, reservedMap, sellableSqft, sellableTo, tidyReserves } from "@/lib/stone/reserve";
 import type { Ctx } from "./StoneApp";
 import { PaymentForm } from "./Ledgers";
@@ -237,7 +238,7 @@ function release(d: StoneDB, l: SaleLine, sale?: Sale) {
   const lot = d.lots.find((x) => x.id === l.lotId);
   if (!lot) return;
   if (l.slabIds && lot.slabs?.length) { for (const x of lot.slabs) if (l.slabIds.includes(x.id) && x.status === "sold") { x.status = "stock"; delete x.saleId; } syncLot(lot); }
-  else lot.available += l.sqft;
+  else returnSqft(lot, l.sqft);
 }
 
 function take(d: StoneDB, l: SaleLine, saleId: string, sale?: Sale) {
@@ -309,7 +310,7 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
     ...((sellerFirm ? sellerFirm.modules.quarry && sellerFirm.modules.processing : ctx.mods.quarry && ctx.mods.processing && ctx.firms.length < 2) ? [{ v: `firm:${SELF}`, l: "Yourself · own manufacturing unit (same firm)" }] : []),
   ];
   const transporters = db.parties.filter((p) => p.kind === "transporter");
-  const nextNo = `${db.settings.invoicePrefix}${String(212 + db.sales.length).padStart(4, "0")}`;
+  const nextNo = nextInvoiceNo(db);
   const [s, setS] = useState<Sale>(() => initial ? structuredClone(initial) : { id: "", invoiceNo: nextNo, date: today(), customerId: billFor, lines: billFor ? reservedLines(db, billFor) : [], freight: 0, vehicleNo: "", ewayBill: "", gstRate: 18, hsn: "6802", paid: false, notes: "" });
   // Slabs are sold from distribution: lots still at the unit appear once they are sent on.
   const lotsAvail = db.lots.filter((l) => (lotSellable(l, ctx.root) && sellableSqft(l, s.customerId) > 0) || s.lines.some((x) => x.lotId === l.id));
@@ -339,7 +340,8 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
   const cost = saleCost(s, db.lots, db.blocks, (l) => lotUnit(ctx.root, l));
   const sameFirm = s.toFirm && s.toFirm !== SELF && s.lines.some((l) => { const b = ctx.root.blocks.find((x) => x.id === l.blockId); return b && firmOf(b, ctx.root.settings) === s.toFirm; });
   const mixed = s.toFirm && !ctx.firm && new Set(s.lines.map((l) => { const b = ctx.root.blocks.find((x) => x.id === l.blockId); return b ? firmOf(b, ctx.root.settings) : ""; })).size > 1;
-  const err = saleMissing(s, { blocks: sellBlocks }) || (s.toFirm && s.lines.some((l) => !l.blockId) ? "Invoices to your own firm carry blocks. Send slab lots with Send to firm on the lot." : "") || (sameFirm ? `A block on this bill is already with ${toFirm?.name}` : "") || (mixed ? "Blocks of one firm per invoice: pick the firm on top, or bill them separately" : "") || (s.lines.some((l) => l.slabIds && !l.slabIds.length) ? "Enter the number of slabs for each lot" : clash ? `Slab ${clash.lot?.slabs?.find((y) => y.id === clash.id)?.no ?? ""} is reserved for ${db.parties.find((p) => p.id === clash.r!.customerId)?.company ?? "another customer"}` : s.lines.some((l) => !l.blockId && l.sqft > avail(l.lotId)) ? "More sq ft than in stock" : "");
+  const dupNo = !!s.invoiceNo.trim() && ctx.root.sales.some((x) => x.id !== s.id && x.invoiceNo.trim().toUpperCase() === s.invoiceNo.trim().toUpperCase() && firmOf(x, ctx.root.settings) === firmOf(initial ?? { firmId: ctx.firm?.id }, ctx.root.settings));
+  const err = saleMissing(s, { blocks: sellBlocks }) || (dupNo ? `Invoice no. ${s.invoiceNo.trim()} is already used` : "") || (s.toFirm && s.lines.some((l) => !l.blockId) ? "Invoices to your own firm carry blocks. Send slab lots with Send to firm on the lot." : "") || (sameFirm ? `A block on this bill is already with ${toFirm?.name}` : "") || (mixed ? "Blocks of one firm per invoice: pick the firm on top, or bill them separately" : "") || (s.lines.some((l) => l.slabIds && !l.slabIds.length) ? "Enter the number of slabs for each lot" : clash ? `Slab ${clash.lot?.slabs?.find((y) => y.id === clash.id)?.no ?? ""} is reserved for ${db.parties.find((p) => p.id === clash.r!.customerId)?.company ?? "another customer"}` : s.lines.some((l) => !l.blockId && l.sqft > avail(l.lotId)) ? "More sq ft than in stock" : "");
   const isBlockSale = s.lines.some((l) => l.blockId);
 
   const save = () => {
@@ -377,7 +379,7 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
     let invoiceNo = s.invoiceNo;
     if (!initial && !ctx.firm && ctx.firms.length > 1 && invoiceNo === nextNo) {
       const f = ctx.firms.find((x) => x.id === firmOf(b, ctx.root.settings));
-      if (f?.invoicePrefix) invoiceNo = `${f.invoicePrefix}${String(212 + ctx.root.sales.filter((x) => firmOf(x, ctx.root.settings) === f.id).length).padStart(4, "0")}`;
+      if (f?.invoicePrefix) invoiceNo = nextInvoiceNo(scope(ctx.root, f.id));
     }
     setS({ ...s, invoiceNo, hsn: b.stoneType === "granite" ? "2516" : "2515", gstRate: s.lines.length ? s.gstRate : 5, lines: [...s.lines, { lotId: "", blockId: id, sqft: b.tonnes || b.billedTonnes, rate: 0 }] });
   };
@@ -391,7 +393,7 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
         <Grid cols={3}>
           <F label="Customer *" span={2} hint={s.toFirm ? (self ? "Same firm, same GSTIN: printed as a delivery challan, no GST. The block moves into your unit's godown." : `${toFirm?.gstin || "No GSTIN"} · the block moves to ${toFirm?.name ?? "that firm"} on saving`) : c ? (c.intl ? `Export · ${c.country} · ${c.creditDays} days credit` : `${c.gstin || "No GSTIN"} · ${STATES[c.state] ?? ""} · ${c.creditDays} days credit`) : undefined}><Sel value={s.toFirm ? `firm:${s.toFirm}` : s.customerId} onChange={pickCustomer} placeholder="Choose customer" options={[...ownFirms, ...customers.filter((p) => !p.intl).map((p) => ({ v: p.id, l: `${p.company}${p.city ? ` · ${p.city}` : ""}` })), ...customers.filter((p) => p.intl).map((p) => ({ v: p.id, l: `${p.company} · ${p.country} (export)` }))]} /></F>
           <F label="Invoice date *"><TextIn type="date" value={s.date} onChange={(v) => setS({ ...s, date: v })} /></F>
-          <F label={self ? "Challan no. *" : "Invoice no. *"}><TextIn value={s.invoiceNo} onChange={(v) => setS({ ...s, invoiceNo: v })} /></F>
+          <F label={self ? "Challan no. *" : "Invoice no. *"} hint={initial ? undefined : !db.sales.length && !db.settings.firstInvoiceNo?.trim() ? "Your first invoice: type your own number if you already bill in a series. Later invoices follow it (or set it in Settings → Numbering)." : "Next in your series. You can type a different number."} err={dupNo ? "This number is already used" : undefined}><TextIn value={s.invoiceNo} onChange={(v) => setS({ ...s, invoiceNo: v })} /></F>
           <F label="HSN *"><Sel value={s.hsn} onChange={(v) => setS({ ...s, hsn: v, gstRate: v === "6802" ? 18 : s.gstRate })} options={[{ v: "6802", l: "6802 · worked slabs & tiles" }, { v: "2515", l: "2515 · marble blocks / rough" }, { v: "2516", l: "2516 · granite blocks / rough" }]} /></F>
           <F label={c?.intl ? "IGST rate *" : "GST rate *"}>{self ? <div className="field">No GST · stock move</div> : c?.intl && s.lut ? <div className="field">0% under LUT</div> : <NumIn value={s.gstRate} onChange={(v) => setS({ ...s, gstRate: v })} suffix="%" />}</F>
         </Grid>

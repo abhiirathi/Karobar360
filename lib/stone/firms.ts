@@ -38,7 +38,7 @@ export function scope(db: StoneDB, firmId: string | null): StoneDB {
   const out = { ...db } as StoneDB;
   for (const k of SCOPED) (out as unknown as Record<string, { firmId?: string }[]>)[k] = ((db[k] ?? []) as { firmId?: string }[]).filter((x) => firmOf(x, db.settings) === f.id);
   out.tally = tallyOfFirm(db, f);
-  out.settings = { ...db.settings, company: f.name, gstin: f.gstin, address: f.address, city: f.city, state: f.state, pincode: f.pincode, phone: f.phone || db.settings.phone, invoicePrefix: f.invoicePrefix, modules: f.modules };
+  out.settings = { ...db.settings, company: f.name, gstin: f.gstin, address: f.address, city: f.city, state: f.state, pincode: f.pincode, phone: f.phone || db.settings.phone, invoicePrefix: f.invoicePrefix, firstInvoiceNo: f.firstInvoiceNo, modules: f.modules };
   return out;
 }
 
