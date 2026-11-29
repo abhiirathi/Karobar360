@@ -92,6 +92,9 @@ export default function BlockForm({ db, group, rateDb, initial, mode, onSave, on
     const miss = blockMissing(b, { costs });
     if (miss) return setErr(miss);
     if (dup) return setErr(`Block ${b.no} is already in your register.`);
+    // No single block weighs more than about 60 t; a bigger figure is a typo in the size or the weight.
+    const wt = b.tonnes || b.billedTonnes || 0;
+    if (wt > 60) return setErr(`${n2(wt)} t is too heavy for one block. Check the size and weight.`);
     const out = { ...b, id: b.id || uid() };
     // No weighbridge at the quarry: carry the volumetric weight until the block is weighed.
     if (out.source === "own_mine" && !out.tonnes && !out.billedTonnes && estT) out.billedTonnes = Math.round(estT * 100) / 100;
