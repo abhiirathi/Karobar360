@@ -8,6 +8,7 @@ export const maxDuration = 20;
 // What customers can ask for. The label goes in the email subject.
 const KINDS: Record<string, string> = {
   contact: "Contact form",
+  quote: "Quote and free demo",
   website: "Website request",
   gbp: "Google Business Profile",
   photos: "Slab photo shoot and catalogue",
@@ -23,6 +24,7 @@ export async function POST(req: Request) {
   const b = await req.json().catch(() => null);
   if (!b) return json({ error: "Send the form again." }, 400);
   if (b.website_url) return json({ ok: true }); // honeypot: bots fill hidden fields
+  if (typeof b.t === "number" && b.t < 2500) return json({ ok: true }); // filled faster than a person can type: a bot
   const kind = KINDS[b.kind] ? String(b.kind) : "contact";
   const name = clean(b.name, 120), phone = clean(b.phone, 40), email = clean(b.email, 160), company = clean(b.company, 160), message = clean(b.message, 4000);
   if (!name) return json({ error: "Please enter your name." }, 400);
@@ -35,8 +37,6 @@ export async function POST(req: Request) {
   const saved = await rpc<{ ok: boolean; id?: string; error?: string }>("k_request_add", {
     p_kind: kind, p_org: u?.me.orgId ?? null, p_user: u?.me.id ?? null, p_name: name, p_company: company, p_phone: phone, p_email: email, p_message: message, p_details: details,
   }).catch(() => null);
-  if (!saved?.ok) return json({ error: "We could not save that just now. Please try again in a minute, or WhatsApp us." }, 503);
-
   const origin = new URL(req.url).origin;
   const sent = await notify({
     subject: `Karobar360: ${KINDS[kind]} from ${company || name}`,
@@ -44,6 +44,8 @@ export async function POST(req: Request) {
     origin,
     fields: { Request: KINDS[kind], Name: name, Company: company, Mobile: phone, Email: email, ...Object.fromEntries(Object.entries(details).map(([k, v]) => [k, v])), Message: message, Account: u ? `${u.me.orgName} (signed in as ${u.me.name})` : "Not signed in" },
   });
-  if (sent && saved.id) await rpc("k_request_mark", { p_id: saved.id }).catch(() => {});
-  return json({ ok: true });
+  // Either one is enough: the email reaches the team, or the request waits in the database.
+  if (!saved?.ok && !sent) return json({ error: "We could not send that just now. Please try again in a minute, or WhatsApp us." }, 503);
+  if (sent && saved?.id) await rpc("k_request_mark", { p_id: saved.id }).catch(() => {});
+  return json({ ok: true, emailed: sent });
 }

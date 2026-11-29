@@ -147,8 +147,7 @@ export default function Home() {
         </section>
 
         <section id="pricing" className="mx-auto max-w-7xl px-5 py-32 sm:px-8 lg:py-40">
-          <h2 className="display reveal mb-12 text-[2.6rem] font-semibold sm:text-[3.6rem]">Pricing</h2>
-          <div className="reveal" style={d(80)}><Pricing /></div>
+          <div className="reveal"><Pricing /></div>
         </section>
 
         <section className="bg-accent text-accent-ink">
