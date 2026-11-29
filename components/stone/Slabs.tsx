@@ -6,7 +6,7 @@ import { SLAB_STATUS, allSlabs, moveSlabs, nextLotNo, slabArea, splitLot, syncLo
 import { reservedMap } from "@/lib/stone/reserve";
 import type { Grade, Slab, SlabStatus } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
-import { Badge, Drawer, F, Grid, Note, NumIn, Sel, Stat, TextIn } from "./ui";
+import { Badge, Drawer, F, Grid, Note, NumIn, Sel, Stat, TextIn, DimIn, DimUnitPick, useDimUnit, dimText } from "./ui";
 
 type Where = "all" | "unit" | "depot";
 type St = "all" | SlabStatus;
@@ -142,6 +142,7 @@ export default function SlabsView({ ctx }: { ctx: Ctx }) {
 }
 
 function SlabForm({ ctx, row, onClose }: { ctx: Ctx; row: SlabRow; onClose: () => void }) {
+  const [dimU, setDimU] = useDimUnit();
   const can = (ctx.edit("processing") || ctx.edit("stock")) && row.status !== "sold";
   const [s, setS] = useState<Slab>(() => { const { lot: _lot, ...x } = row; void _lot; return x; });
   const [lotNo, setLotNo] = useState(row.lot.lotNo);
@@ -165,8 +166,8 @@ function SlabForm({ ctx, row, onClose }: { ctx: Ctx; row: SlabRow; onClose: () =
       <Grid>
         <F label="Lot no." hint="Type a new number to start a new lot"><TextIn value={lotNo} onChange={setLotNo} list="slab-lot-nos" /><datalist id="slab-lot-nos">{[...new Set(ctx.db.lots.map((l) => l.lotNo))].map((n) => <option key={n} value={n} />)}</datalist></F>
         <F label="Grade"><Sel value={s.grade} onChange={(v) => set("grade", v as Grade)} options={["A", "B", "C", "Commercial"].map((v) => ({ v, l: v }))} /></F>
-        <F label="Length"><NumIn value={s.l} onChange={(v) => set("l", v)} suffix="cm" /></F>
-        <F label="Width"><NumIn value={s.w} onChange={(v) => set("w", v)} suffix="cm" /></F>
+        <F label="Length *" hint={<DimUnitPick unit={dimU} onChange={setDimU} />}><DimIn value={s.l} onChange={(v) => set("l", v)} unit={dimU} /></F>
+        <F label="Width *" hint={s.l && s.w ? `${dimText(s.l, "in")} × ${dimText(s.w, "in")} · ${dimText(s.l, "ft")} × ${dimText(s.w, "ft")}` : undefined}><DimIn value={s.w} onChange={(v) => set("w", v)} unit={dimU} /></F>
         <F label="Area" hint={s.l && s.w ? "Worked out from the size" : undefined}><NumIn value={s.sqft} onChange={(v) => set("sqft", v)} suffix="sq ft" /></F>
         <F label="Status">{row.status === "sold" ? <div className="field">Sold</div> : <Sel value={s.status} onChange={(v) => set("status", v as SlabStatus)} options={[{ v: "stock", l: "In stock" }, { v: "broken", l: "Broken" }]} />}</F>
         <F label="Note" span={2}><TextIn value={s.note ?? ""} onChange={(v) => set("note", v)} placeholder="Crack at one corner, book-matched with /08" /></F>

@@ -43,7 +43,7 @@ export function partyLedger(db: StoneDB, p: Party | undefined) {
 export function salesXml(db: StoneDB, r: TallyRange) {
   const S = db.settings;
   const T = tallyOf(db);
-  const sales = db.sales.filter((s) => inRange(s.date, r));
+  const sales = db.sales.filter((s) => inRange(s.date, r) && s.toFirm !== "_self"); // challans to our own unit are not sales vouchers
   const msgs = sales.map((s) => {
     const p = db.parties.find((x) => x.id === s.customerId);
     const t = saleTotals(s, S.state, p?.state ?? S.state);

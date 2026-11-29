@@ -40,6 +40,7 @@ export interface Party {
   stoneType?: StoneType; // quality
   jwBasis?: JwBasis; // job worker: how they usually charge
   jwRate?: number; // job worker: usual rate, ₹
+  ownFirm?: string; // this customer is one of our own firms (firm id; "_self" = our own unit in the same firm), for invoices to ourselves
 }
 
 export interface Block {
@@ -72,6 +73,7 @@ export interface Block {
   driverPhone: string;
   transporterId: string;
   freight: number; // ₹ share for this block
+  freightIncl?: boolean; // no separate freight: delivered price (FOR) or the seller paid it
   loading: number; // crane / hydra / loading-unloading ₹
   otherCost: number;
   importCost: number; // landed import cost when it came on a shipment
@@ -158,6 +160,9 @@ export interface Transfer {
   doc: string; // delivery challan or invoice no.
   value: number; // ₹ transfer value, 0 if not billed
   note: string;
+  vehicleNo?: string;
+  eRawanna?: string; // rawanna for the move out of the quarry
+  freight?: number; // ₹ freight of this move, added to the block's cost
 }
 
 export type FirmKind = "mine" | "processing" | "jobwork" | "distribution" | "trade" | "other";
@@ -391,6 +396,8 @@ export interface Sale {
   port?: string; // port of loading, for exports
   sbNo?: string; // shipping bill no., for exports
   firmId?: string; // firm that billed the sale
+  toFirm?: string; // billed to one of our own firms (firm id; "_self" = our own unit in the same firm): blocks move there instead of leaving
+  freightBy?: "us" | "customer"; // customer = their own vehicle / ex-works, so no freight on the bill
 }
 
 export type StoreCat = "epoxy" | "resin" | "polish" | "abrasive" | "blades" | "netting" | "chemicals" | "fuel" | "spares" | "packing" | "other";

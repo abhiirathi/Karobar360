@@ -1,9 +1,12 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRightLeft, Camera, ChevronDown, Download, Plus, Printer, Trash2 } from "lucide-react";
-import { STATES, blockCost, checkGstin, daysSince, dmy, inWords, lakh, n0, n2, rs, rs2, saleCost, saleTaxable, saleTotals, today, uid } from "@/lib/stone/calc";
+import { STATES, isInternal, blockCost, checkGstin, daysSince, dmy, inWords, lakh, n0, n2, rs, rs2, saleCost, saleTaxable, saleTotals, today, uid } from "@/lib/stone/calc";
 import { lotUnit, qualities } from "@/lib/stone/costing";
-import { inStock } from "@/lib/stone/godowns";
+import { godowns, inStock } from "@/lib/stone/godowns";
+import { firmOf, firmsOf, scope, transfer } from "@/lib/stone/firms";
+import { saleMissing } from "@/lib/stone/required";
+import { emptyParty } from "@/lib/stone/seed";
 import { PORTS, checks, eInvoice, eWayBill } from "@/lib/stone/gst";
 import type { Block, Party, Sale, SaleLine, SlabLot, StoneDB } from "@/lib/stone/types";
 import { slabCount, syncLot } from "@/lib/stone/slabs";
@@ -39,16 +42,16 @@ export default function Depot({ ctx }: { ctx: Ctx }) {
   const total = (x: Sale) => saleTotals(x, db.settings.state, cust(x.customerId)?.state ?? db.settings.state).total;
   const late = (x: Sale) => !x.paid && daysSince(x.date) > (cust(x.customerId)?.creditDays ?? 30);
   const exp = (x: Sale) => isExport(cust(x.customerId));
-  const recent = db.sales.filter((x) => daysSince(x.date) <= 30);
+  const recent = db.sales.filter((x) => daysSince(x.date) <= 30 && !isInternal(x));
   const fyStart = `${new Date().getMonth() >= 3 ? new Date().getFullYear() : new Date().getFullYear() - 1}-04-01`;
-  const fy = db.sales.filter((x) => x.date >= fyStart);
+  const fy = db.sales.filter((x) => x.date >= fyStart && !isInternal(x));
   const sum = (xs: Sale[]) => xs.reduce((a, x) => a + saleTaxable(x), 0);
   const salesRows = [...db.sales].reverse().filter((x) => (market === "all" || (market === "export") === exp(x)) && (pay === "all" || (pay === "paid" ? x.paid : pay === "overdue" ? late(x) : !x.paid)));
   const marketSales = db.sales.filter((x) => market === "all" || (market === "export") === exp(x));
   const saleCols: Col<Sale>[] = [
     { key: "d", label: "Sold on", render: (s) => <span className="num whitespace-nowrap">{dmy(s.date)}</span>, sort: (s) => s.date },
     { key: "no", label: "Invoice", render: (s) => <div><div className="whitespace-nowrap font-medium">{s.invoiceNo}</div>{(s.irn || s.ewayBill) && <div className="text-[0.8rem] text-ink-3">{[s.irn && "IRN", s.ewayBill && "EWB"].filter(Boolean).join(" · ")}</div>}</div>, sort: (s) => s.invoiceNo },
-    { key: "c", label: "Customer", render: (s) => { const c = cust(s.customerId); return <div><div>{c?.company ?? "—"}</div><div className="text-[0.8rem] text-ink-3">{[c?.city, c?.intl ? c.country : ""].filter(Boolean).join(", ")}{c?.intl && <span className="ml-1.5 rounded-full bg-surface-2 px-1.5 py-0.5 text-[0.7rem] font-medium text-ink-2">Export</span>}</div></div>; } },
+    { key: "c", label: "Customer", render: (s) => { const c = cust(s.customerId); return <div><div>{c?.company ?? "—"}</div><div className="text-[0.8rem] text-ink-3">{[c?.city, c?.intl ? c.country : ""].filter(Boolean).join(", ")}{c?.intl && <span className="ml-1.5 rounded-full bg-surface-2 px-1.5 py-0.5 text-[0.7rem] font-medium text-ink-2">Export</span>}{s.toFirm && <span className="ml-1.5 rounded-full bg-accent-soft px-1.5 py-0.5 text-[0.7rem] font-medium text-accent">{isInternal(s) ? "Own unit · challan" : "Own firm"}</span>}</div></div>; } },
     { key: "lot", label: "Lot sold", render: (s) => <div className="space-y-0.5">{s.lines.map((l) => { const lot = db.lots.find((x) => x.id === l.lotId); const b = db.blocks.find((x) => x.id === l.blockId); return <div key={l.lotId || l.blockId} className="whitespace-nowrap">{b ? <span className="font-medium">Block {b.no}</span> : <><span className="font-medium">{lot?.lotNo ?? "Lot removed"}</span><span className="text-[0.8rem] text-ink-3">{lot ? ` · ${lot.variety}` : ""}{l.slabIds?.length ? ` · ${l.slabIds.length} slab${l.slabIds.length > 1 ? "s" : ""}` : ""}</span></>}</div>; })}</div>, sort: (s) => db.lots.find((x) => x.id === s.lines[0]?.lotId)?.lotNo ?? "" },
     { key: "q", label: "Qty", align: "right", render: (s) => <span className="whitespace-nowrap">{s.lines.some((l) => l.blockId) ? `${n2(s.lines.reduce((a, l) => a + l.sqft, 0))} t` : `${n0(s.lines.reduce((a, l) => a + l.sqft, 0))} sq ft`}</span> },
     { key: "t", label: "Total", align: "right", render: (s) => rs(saleTotals(s, db.settings.state, cust(s.customerId)?.state ?? "08").total), sort: (s) => saleTaxable(s) },
@@ -151,9 +154,10 @@ export function LotForm({ ctx, lot, onSave, onClose, onSend }: { ctx: Ctx; lot: 
 export function BuyForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   const { db, update } = ctx;
   const suppliers = db.parties.filter((p) => p.kind === "supplier");
-  const [f, setF] = useState({ supplierId: "", invoiceNo: "", date: today(), variety: "", stoneType: "marble" as SlabLot["stoneType"], thicknessMm: 18, finish: "Polished", grade: "A" as SlabLot["grade"], pieces: 0, sqft: 0, rate: 0, freight: 0, gstRate: 18, listRate: 0, location: "" });
+  const [f, setF] = useState({ supplierId: "", invoiceNo: "", date: today(), variety: "", stoneType: "marble" as SlabLot["stoneType"], thicknessMm: 18, finish: "Polished", grade: "A" as SlabLot["grade"], pieces: 0, sqft: 0, rate: 0, freight: 0, freightIncl: false, gstRate: 18, listRate: 0, location: "" });
   const value = f.sqft * f.rate;
-  const err = !f.variety ? "Enter the variety" : !f.sqft ? "Enter sq ft" : "";
+  const C = ctx.costs;
+  const err = !f.supplierId ? "Choose the supplier" : !f.invoiceNo.trim() ? "Enter the bill no." : !f.date ? "Enter the bill date" : !f.variety ? "Enter the quality" : !(f.thicknessMm > 0) ? "Enter the thickness" : !(f.pieces > 0) ? "Enter the number of slabs" : !f.sqft ? "Enter sq ft" : C && !(f.rate > 0) ? "Enter the rate on the bill" : C && !f.freightIncl && !(f.freight > 0) ? "Enter the freight, or tick “No separate freight”" : "";
   const save = () => {
     update((d) => {
       const n = d.lots.reduce((m, l) => Math.max(m, parseInt(l.lotNo.replace(/\D/g, "")) || 0), 100) + 1;
@@ -172,23 +176,23 @@ export function BuyForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
       footer={<><button className="btn btn-primary" disabled={Boolean(err)} onClick={save}>Add to stock</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{err && <span className="text-sm text-ink-3">{err}</span>}</>}>
       <Section title="Supplier bill">
         <Grid cols={3}>
-          <F label="Supplier" span={2}><Sel value={f.supplierId} onChange={(v) => set("supplierId", v)} placeholder="Choose supplier" options={suppliers.map((p) => ({ v: p.id, l: `${p.company}${p.city ? ` · ${p.city}` : ""}` }))} /></F>
-          <F label="Bill no."><TextIn value={f.invoiceNo} onChange={(v) => set("invoiceNo", v)} upper /></F>
-          <F label="Bill date"><TextIn type="date" value={f.date} onChange={(v) => set("date", v)} /></F>
+          <F label="Supplier *" span={2}><Sel value={f.supplierId} onChange={(v) => set("supplierId", v)} placeholder="Choose supplier" options={suppliers.map((p) => ({ v: p.id, l: `${p.company}${p.city ? ` · ${p.city}` : ""}` }))} /></F>
+          <F label="Bill no. *"><TextIn value={f.invoiceNo} onChange={(v) => set("invoiceNo", v)} upper /></F>
+          <F label="Bill date *"><TextIn type="date" value={f.date} onChange={(v) => set("date", v)} /></F>
           <F label="GST on bill"><NumIn value={f.gstRate} onChange={(v) => set("gstRate", v)} suffix="%" /></F>
         </Grid>
       </Section>
       <Section title="Slabs">
         <Grid cols={3}>
-          <F label="Quality" span={2}><TextIn value={f.variety} onChange={(v) => set("variety", v)} list="buy-varieties" placeholder="Rajnagar White" /><datalist id="buy-varieties">{qualities(db).map((v) => <option key={v} value={v} />)}</datalist></F>
+          <F label="Quality *" span={2}><TextIn value={f.variety} onChange={(v) => set("variety", v)} list="buy-varieties" placeholder="Rajnagar White" /><datalist id="buy-varieties">{qualities(db).map((v) => <option key={v} value={v} />)}</datalist></F>
           <F label="Stone"><Sel value={f.stoneType} onChange={(v) => set("stoneType", v as SlabLot["stoneType"])} options={["marble", "granite", "sandstone", "quartzite", "onyx", "other"].map((v) => ({ v, l: v[0].toUpperCase() + v.slice(1) }))} /></F>
-          <F label="Thickness"><NumIn value={f.thicknessMm} onChange={(v) => set("thicknessMm", v)} suffix="mm" /></F>
+          <F label="Thickness *"><NumIn value={f.thicknessMm} onChange={(v) => set("thicknessMm", v)} suffix="mm" /></F>
           <F label="Finish"><Sel value={f.finish} onChange={(v) => set("finish", v)} options={["Polished", "Honed", "Leather", "Flamed", "Rough-cut"].map((v) => ({ v, l: v }))} /></F>
           <F label="Grade"><Sel value={f.grade} onChange={(v) => set("grade", v as SlabLot["grade"])} options={["A", "B", "C", "Commercial"].map((v) => ({ v, l: v }))} /></F>
-          <F label="Slabs"><NumIn value={f.pieces} onChange={(v) => set("pieces", v)} /></F>
-          <F label="Sq ft"><NumIn value={f.sqft} onChange={(v) => set("sqft", v)} suffix="sq ft" /></F>
-          <F label="Rate on bill"><NumIn value={f.rate} onChange={(v) => set("rate", v)} suffix="₹/sq ft" /></F>
-          <F label="Freight to depot"><NumIn value={f.freight} onChange={(v) => set("freight", v)} suffix="₹" /></F>
+          <F label="Slabs *"><NumIn value={f.pieces} onChange={(v) => set("pieces", v)} /></F>
+          <F label="Sq ft *"><NumIn value={f.sqft} onChange={(v) => set("sqft", v)} suffix="sq ft" /></F>
+          <F label="Rate on bill" req={C}><NumIn value={f.rate} onChange={(v) => set("rate", v)} suffix="₹/sq ft" /></F>
+          <F label="Freight to depot" req={C && !f.freightIncl} hint={<label className="flex items-center gap-1.5"><input type="checkbox" checked={f.freightIncl} onChange={(e) => setF({ ...f, freightIncl: e.target.checked, freight: e.target.checked ? 0 : f.freight })} />No separate freight</label>}><NumIn value={f.freight} onChange={(v) => set("freight", v)} suffix="₹" /></F>
           <F label="Your list price"><NumIn value={f.listRate} onChange={(v) => set("listRate", v)} suffix="₹/sq ft" /></F>
           <F label="Rack / A-frame"><TextIn value={f.location} onChange={(v) => set("location", v)} /></F>
         </Grid>
@@ -202,7 +206,26 @@ export function BuyForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   );
 }
 
-function release(d: StoneDB, l: SaleLine) {
+/** Invoice to our own unit in the same firm: a stock move on a delivery challan, not a sale. */
+export const SELF = "_self";
+
+/** A block billed to one of our own firms moves there and goes into its godown; it does not leave the group. */
+function moveIn(d: StoneDB, b: Block, sale: Sale, value: number) {
+  const dest = firmsOf(d.settings).find((f) => f.id === sale.toFirm);
+  if (sale.toFirm !== SELF) transfer(b, d.settings, { date: sale.date, to: sale.toFirm!, doc: sale.invoiceNo, value, note: "Billed on sales invoice", vehicleNo: sale.vehicleNo, freight: sale.freightBy === "customer" ? 0 : sale.freight });
+  if (sale.toFirm === SELF || !dest?.modules.quarry) { b.status = "godown"; b.godown = b.godown || godowns(d)[0] || ""; b.receivedOn = sale.date; }
+  if (sale.vehicleNo) b.vehicleNo = sale.vehicleNo.toUpperCase();
+}
+function moveBack(d: StoneDB, b: Block, sale: Sale) {
+  if (b.status !== "godown") return; // already issued or cut at the receiving unit: leave it there
+  const last = b.trail?.[b.trail.length - 1];
+  if (sale.toFirm !== SELF && last && last.doc === sale.invoiceNo) { b.trail = b.trail!.slice(0, -1); b.firmId = last.from; }
+  const back = firmsOf(d.settings).find((f) => f.id === firmOf(b, d.settings));
+  if (b.source === "own_mine" && (sale.toFirm === SELF || back?.modules.quarry)) { b.status = "at_mine"; b.godown = ""; b.receivedOn = ""; }
+}
+
+function release(d: StoneDB, l: SaleLine, sale?: Sale) {
+  if (l.blockId && sale?.toFirm) { const b = d.blocks.find((x) => x.id === l.blockId); if (b) moveBack(d, b, sale); return; }
   if (l.blockId) { const b = d.blocks.find((x) => x.id === l.blockId); if (b && b.status === "sold") b.status = b.source === "own_mine" && !b.godown ? "at_mine" : "godown"; return; }
   const lot = d.lots.find((x) => x.id === l.lotId);
   if (!lot) return;
@@ -210,7 +233,8 @@ function release(d: StoneDB, l: SaleLine) {
   else lot.available += l.sqft;
 }
 
-function take(d: StoneDB, l: SaleLine, saleId: string) {
+function take(d: StoneDB, l: SaleLine, saleId: string, sale?: Sale) {
+  if (l.blockId && sale?.toFirm) { const b = d.blocks.find((x) => x.id === l.blockId); if (b) moveIn(d, b, sale, Math.round(l.sqft * l.rate)); return; }
   if (l.blockId) { const b = d.blocks.find((x) => x.id === l.blockId); if (b) b.status = "sold"; return; }
   const lot = d.lots.find((x) => x.id === l.lotId);
   if (!lot) return;
@@ -266,7 +290,16 @@ function withReserved(lines: SaleLine[], add: SaleLine[], lots: SlabLot[]): Sale
 function SaleForm({ ctx, initial, billFor = "", onClose, onSaved }: { ctx: Ctx; initial: Sale | null; billFor?: string; onClose: () => void; onSaved: (s: Sale) => void }) {
   const { db, update } = ctx;
   const C = ctx.costs;
-  const customers = db.parties.filter((p) => p.kind === "customer");
+  const customers = db.parties.filter((p) => p.kind === "customer" && !p.ownFirm);
+  // Our own firms as buyers: another firm of the group (its own GSTIN), or our own unit in this same firm.
+  // In the group view the seller is the firm holding the block, known once a block is picked.
+  const pickedFirm = (lines: SaleLine[]) => { const b = ctx.root.blocks.find((x) => x.id === lines.find((l) => l.blockId)?.blockId); return b ? firmOf(b, ctx.root.settings) : ""; };
+  const seller = initial?.firmId || ctx.firm?.id || "";
+  const sellerFirm = ctx.firms.find((f) => f.id === seller);
+  const ownFirms = [
+    ...ctx.firms.filter((f) => f.id !== seller && (f.modules.processing || f.modules.depot || f.modules.trading)).map((f) => ({ v: `firm:${f.id}`, l: `Own firm · ${f.name}` })),
+    ...((sellerFirm ? sellerFirm.modules.quarry && sellerFirm.modules.processing : ctx.mods.quarry && ctx.mods.processing && ctx.firms.length < 2) ? [{ v: `firm:${SELF}`, l: "Yourself · own manufacturing unit (same firm)" }] : []),
+  ];
   const transporters = db.parties.filter((p) => p.kind === "transporter");
   const nextNo = `${db.settings.invoicePrefix}${String(212 + db.sales.length).padStart(4, "0")}`;
   const [s, setS] = useState<Sale>(() => initial ? structuredClone(initial) : { id: "", invoiceNo: nextNo, date: today(), customerId: billFor, lines: billFor ? reservedLines(db, billFor) : [], freight: 0, vehicleNo: "", ewayBill: "", gstRate: 18, hsn: "6802", paid: false, notes: "" });
@@ -276,20 +309,44 @@ function SaleForm({ ctx, initial, billFor = "", onClose, onSaved }: { ctx: Ctx; 
   const resFor = (lot: SlabLot | undefined, id: string) => (lot ? reservedMap(lot).get(id) : undefined);
   const clash = s.lines.flatMap((l) => { const lot = db.lots.find((x) => x.id === l.lotId); return (l.slabIds ?? []).map((id) => ({ lot, id, r: resFor(lot, id) })); }).find((x) => x.r && x.r.customerId !== s.customerId);
   const blocksAvail = db.blocks.filter((b) => inStock(b) || s.lines.some((x) => x.blockId === b.id));
-  const sellBlocks = ctx.mods.quarry || ctx.mods.buyBlocks || ctx.mods.imports;
+  const sellBlocks = ctx.mods.quarry || ctx.mods.buyBlocks || ctx.mods.imports || !!s.toFirm;
+  const self = s.toFirm === SELF;
+  const toFirm = s.toFirm && !self ? ctx.firms.find((f) => f.id === s.toFirm) : undefined;
+  const pickCustomer = (v: string) => {
+    if (v.startsWith("firm:")) {
+      const id = v.slice(5);
+      const p = ctx.root.parties.find((x) => x.kind === "customer" && x.ownFirm === id);
+      setS({ ...s, toFirm: id, customerId: p?.id ?? "", lines: s.lines.filter((l) => l.blockId), lut: false, gstRate: id === SELF ? 0 : s.gstRate || 5, hsn: s.hsn === "6802" ? "2515" : s.hsn, ...(id === SELF ? { freightBy: "customer" as const } : {}) });
+      return;
+    }
+    const n = db.parties.find((p) => p.id === v); const was = isExport(c);
+    setS({ ...s, toFirm: undefined, customerId: v, ...(n?.intl && !was ? { lut: true, gstRate: 0 } : !n?.intl && was ? { lut: false, gstRate: s.hsn === "6802" ? 18 : 5 } : {}) });
+  };
   const orig = useMemo(() => Object.fromEntries((initial?.lines ?? []).filter((l) => l.lotId).map((l) => [l.lotId, l.sqft])), [initial]);
   const avail = (id: string) => (db.lots.find((l) => l.id === id)?.available ?? 0) + (orig[id] ?? 0);
   const c = db.parties.find((p) => p.id === s.customerId);
   const t = saleTotals(s, db.settings.state, c?.state ?? db.settings.state);
   const cost = saleCost(s, db.lots, db.blocks, (l) => lotUnit(ctx.root, l));
-  const err = !s.customerId ? "Choose a customer" : !s.lines.length ? "Add at least one lot or block" : s.lines.some((l) => l.slabIds && !l.slabIds.length) ? "Enter the number of slabs for each lot" : clash ? `Slab ${clash.lot?.slabs?.find((y) => y.id === clash.id)?.no ?? ""} is reserved for ${db.parties.find((p) => p.id === clash.r!.customerId)?.company ?? "another customer"}` : s.lines.some((l) => !l.blockId && l.sqft > avail(l.lotId)) ? "More sq ft than in stock" : "";
+  const sameFirm = s.toFirm && s.toFirm !== SELF && s.lines.some((l) => { const b = ctx.root.blocks.find((x) => x.id === l.blockId); return b && firmOf(b, ctx.root.settings) === s.toFirm; });
+  const mixed = s.toFirm && !ctx.firm && new Set(s.lines.map((l) => { const b = ctx.root.blocks.find((x) => x.id === l.blockId); return b ? firmOf(b, ctx.root.settings) : ""; })).size > 1;
+  const err = saleMissing(s, { blocks: sellBlocks }) || (s.toFirm && s.lines.some((l) => !l.blockId) ? "Invoices to your own firm carry blocks. Send slab lots with Send to firm on the lot." : "") || (sameFirm ? `A block on this bill is already with ${toFirm?.name}` : "") || (mixed ? "Blocks of one firm per invoice: pick the firm on top, or bill them separately" : "") || (s.lines.some((l) => l.slabIds && !l.slabIds.length) ? "Enter the number of slabs for each lot" : clash ? `Slab ${clash.lot?.slabs?.find((y) => y.id === clash.id)?.no ?? ""} is reserved for ${db.parties.find((p) => p.id === clash.r!.customerId)?.company ?? "another customer"}` : s.lines.some((l) => !l.blockId && l.sqft > avail(l.lotId)) ? "More sq ft than in stock" : "");
   const isBlockSale = s.lines.some((l) => l.blockId);
 
   const save = () => {
-    const out = { ...s, id: s.id || uid() };
+    const out: Sale = { ...s, id: s.id || uid(), ...(self ? { paid: true, paidOn: s.date, gstRate: 0 } : {}) };
+    // Group view: the firm that held the block is the one billing it.
+    if (out.toFirm && !out.firmId && !ctx.firm && ctx.firms.length > 1) { const f = pickedFirm(out.lines); if (f) out.firmId = f; }
+    if (!out.toFirm) delete out.toFirm;
     update((d) => {
-      for (const l of initial?.lines ?? []) release(d, l);
-      for (const l of out.lines) take(d, l, out.id);
+      // The own firm becomes a customer in Masters the first time it is billed, with its GSTIN and address.
+      if (out.toFirm && !out.customerId) {
+        const f = firmsOf(d.settings).find((x) => x.id === out.toFirm);
+        const p: Party = { ...emptyParty("customer"), id: uid(), ownFirm: out.toFirm, company: f?.name ?? `${d.settings.company} · manufacturing unit`, gstin: f ? f.gstin : d.settings.gstin, billing: f?.address ?? d.settings.address, city: f?.city ?? d.settings.city, state: f?.state ?? d.settings.state, pincode: f?.pincode ?? d.settings.pincode ?? "", phone: f?.phone ?? d.settings.phone, createdAt: today(), creditDays: 0, notes: "Own firm, added by an invoice to yourself" };
+        d.parties.push(p);
+        out.customerId = p.id;
+      }
+      for (const l of initial?.lines ?? []) release(d, l, initial ?? undefined);
+      for (const l of out.lines) take(d, l, out.id, out);
       const i = d.sales.findIndex((x) => x.id === out.id);
       if (i >= 0) d.sales[i] = out; else d.sales.push(out);
     });
@@ -298,7 +355,7 @@ function SaleForm({ ctx, initial, billFor = "", onClose, onSaved }: { ctx: Ctx; 
   const del = () => {
     if (!initial) return;
     update((d) => {
-      for (const l of initial.lines) release(d, l);
+      for (const l of initial.lines) release(d, l, initial);
       d.sales = d.sales.filter((x) => x.id !== initial.id);
     });
     onClose();
@@ -306,7 +363,13 @@ function SaleForm({ ctx, initial, billFor = "", onClose, onSaved }: { ctx: Ctx; 
   const addBlock = (id: string) => {
     const b = db.blocks.find((x) => x.id === id);
     if (!b) return;
-    setS({ ...s, hsn: b.stoneType === "granite" ? "2516" : "2515", gstRate: s.lines.length ? s.gstRate : 5, lines: [...s.lines, { lotId: "", blockId: id, sqft: b.tonnes || b.billedTonnes, rate: 0 }] });
+    // Group view: number the bill in the series of the firm that holds the block.
+    let invoiceNo = s.invoiceNo;
+    if (!initial && !ctx.firm && ctx.firms.length > 1 && invoiceNo === nextNo) {
+      const f = ctx.firms.find((x) => x.id === firmOf(b, ctx.root.settings));
+      if (f?.invoicePrefix) invoiceNo = `${f.invoicePrefix}${String(212 + ctx.root.sales.filter((x) => firmOf(x, ctx.root.settings) === f.id).length).padStart(4, "0")}`;
+    }
+    setS({ ...s, invoiceNo, hsn: b.stoneType === "granite" ? "2516" : "2515", gstRate: s.lines.length ? s.gstRate : 5, lines: [...s.lines, { lotId: "", blockId: id, sqft: b.tonnes || b.billedTonnes, rate: 0 }] });
   };
 
   return (
@@ -314,11 +377,11 @@ function SaleForm({ ctx, initial, billFor = "", onClose, onSaved }: { ctx: Ctx; 
       footer={<><button className="btn btn-primary" disabled={Boolean(err)} onClick={save}>{initial ? "Save" : "Save and view invoice"}</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{err && <span className="text-sm text-ink-3">{err}</span>}{initial && <button className="btn btn-quiet btn-sm ml-auto !text-neg" onClick={del}>Cancel invoice</button>}</>}>
       <Section title="Bill to">
         <Grid cols={3}>
-          <F label="Customer" span={2} hint={c ? (c.intl ? `Export · ${c.country} · ${c.creditDays} days credit` : `${c.gstin || "No GSTIN"} · ${STATES[c.state] ?? ""} · ${c.creditDays} days credit`) : undefined}><Sel value={s.customerId} onChange={(v) => { const n = db.parties.find((p) => p.id === v); const was = isExport(c); setS({ ...s, customerId: v, ...(n?.intl && !was ? { lut: true, gstRate: 0 } : !n?.intl && was ? { lut: false, gstRate: s.hsn === "6802" ? 18 : 5 } : {}) }); }} placeholder="Choose customer" options={[...customers.filter((p) => !p.intl).map((p) => ({ v: p.id, l: `${p.company}${p.city ? ` · ${p.city}` : ""}` })), ...customers.filter((p) => p.intl).map((p) => ({ v: p.id, l: `${p.company} · ${p.country} (export)` }))]} /></F>
-          <F label="Invoice date"><TextIn type="date" value={s.date} onChange={(v) => setS({ ...s, date: v })} /></F>
-          <F label="Invoice no."><TextIn value={s.invoiceNo} onChange={(v) => setS({ ...s, invoiceNo: v })} /></F>
-          <F label="HSN"><Sel value={s.hsn} onChange={(v) => setS({ ...s, hsn: v, gstRate: v === "6802" ? 18 : s.gstRate })} options={[{ v: "6802", l: "6802 · worked slabs & tiles" }, { v: "2515", l: "2515 · marble blocks / rough" }, { v: "2516", l: "2516 · granite blocks / rough" }]} /></F>
-          <F label={c?.intl ? "IGST rate" : "GST rate"}>{c?.intl && s.lut ? <div className="field">0% under LUT</div> : <NumIn value={s.gstRate} onChange={(v) => setS({ ...s, gstRate: v })} suffix="%" />}</F>
+          <F label="Customer *" span={2} hint={s.toFirm ? (self ? "Same firm, same GSTIN: printed as a delivery challan, no GST. The block moves into your unit's godown." : `${toFirm?.gstin || "No GSTIN"} · the block moves to ${toFirm?.name ?? "that firm"} on saving`) : c ? (c.intl ? `Export · ${c.country} · ${c.creditDays} days credit` : `${c.gstin || "No GSTIN"} · ${STATES[c.state] ?? ""} · ${c.creditDays} days credit`) : undefined}><Sel value={s.toFirm ? `firm:${s.toFirm}` : s.customerId} onChange={pickCustomer} placeholder="Choose customer" options={[...ownFirms, ...customers.filter((p) => !p.intl).map((p) => ({ v: p.id, l: `${p.company}${p.city ? ` · ${p.city}` : ""}` })), ...customers.filter((p) => p.intl).map((p) => ({ v: p.id, l: `${p.company} · ${p.country} (export)` }))]} /></F>
+          <F label="Invoice date *"><TextIn type="date" value={s.date} onChange={(v) => setS({ ...s, date: v })} /></F>
+          <F label={self ? "Challan no. *" : "Invoice no. *"}><TextIn value={s.invoiceNo} onChange={(v) => setS({ ...s, invoiceNo: v })} /></F>
+          <F label="HSN *"><Sel value={s.hsn} onChange={(v) => setS({ ...s, hsn: v, gstRate: v === "6802" ? 18 : s.gstRate })} options={[{ v: "6802", l: "6802 · worked slabs & tiles" }, { v: "2515", l: "2515 · marble blocks / rough" }, { v: "2516", l: "2516 · granite blocks / rough" }]} /></F>
+          <F label={c?.intl ? "IGST rate *" : "GST rate *"}>{self ? <div className="field">No GST · stock move</div> : c?.intl && s.lut ? <div className="field">0% under LUT</div> : <NumIn value={s.gstRate} onChange={(v) => setS({ ...s, gstRate: v })} suffix="%" />}</F>
         </Grid>
         {c?.intl && (
           <div className="mt-3 rounded-2xl bg-surface p-4">
@@ -338,7 +401,7 @@ function SaleForm({ ctx, initial, billFor = "", onClose, onSaved }: { ctx: Ctx; 
       </Section>
       <Section title={isBlockSale ? "Blocks" : "Slabs"} aside={
         <div className="flex flex-wrap gap-2">
-          {!isBlockSale && <Pick onPick={(id) => setS({ ...s, lines: [...s.lines, { lotId: id, sqft: 0, rate: db.lots.find((l) => l.id === id)?.listRate ?? 0, ...(db.lots.find((l) => l.id === id)?.slabs?.length ? { slabIds: [] } : {}) }] })} placeholder="+ Add lot" search="Search lot, block, variety…" empty="No lot matches" options={lotsAvail.filter((l) => !s.lines.some((x) => x.lotId === l.id)).map((l) => { const bno = ctx.root.blocks.find((b) => b.id === l.blockId)?.no; return { v: l.id, l: `${l.lotNo} · ${l.variety} ${l.thicknessMm} mm`, sub: `${l.slabs?.length ? freeCount(l) : slabCount(l)} slabs · ${n0(sellableSqft(l, s.customerId))} sq ft${bno ? ` · block ${bno}` : ""} · ${l.site === "depot" ? "depot" : "unit"} ${l.location}`, find: `${bno ?? ""} ${l.finish} ${l.grade}` }; })} />}
+          {!isBlockSale && !s.toFirm && <Pick onPick={(id) => setS({ ...s, lines: [...s.lines, { lotId: id, sqft: 0, rate: db.lots.find((l) => l.id === id)?.listRate ?? 0, ...(db.lots.find((l) => l.id === id)?.slabs?.length ? { slabIds: [] } : {}) }] })} placeholder="+ Add lot" search="Search lot, block, variety…" empty="No lot matches" options={lotsAvail.filter((l) => !s.lines.some((x) => x.lotId === l.id)).map((l) => { const bno = ctx.root.blocks.find((b) => b.id === l.blockId)?.no; return { v: l.id, l: `${l.lotNo} · ${l.variety} ${l.thicknessMm} mm`, sub: `${l.slabs?.length ? freeCount(l) : slabCount(l)} slabs · ${n0(sellableSqft(l, s.customerId))} sq ft${bno ? ` · block ${bno}` : ""} · ${l.site === "depot" ? "depot" : "unit"} ${l.location}`, find: `${bno ?? ""} ${l.finish} ${l.grade}` }; })} />}
           {sellBlocks && (isBlockSale || !s.lines.length) && <Pick onPick={addBlock} placeholder="+ Add block" search="Search block, variety…" empty="No block matches" options={blocksAvail.filter((b) => !s.lines.some((x) => x.blockId === b.id)).map((b: Block) => ({ v: b.id, l: `${b.no} · ${b.variety}`, sub: `${n2(b.tonnes || b.billedTonnes)} t · ${STATUS_LABEL[b.status]}` }))} />}
         </div>}>
         {!s.lines.length && <div className="rounded-xl bg-surface px-4 py-6 text-center text-ink-3">Add a lot{sellBlocks ? " or a block" : ""} from the list above.</div>}
@@ -352,8 +415,8 @@ function SaleForm({ ctx, initial, billFor = "", onClose, onSaved }: { ctx: Ctx; 
               <div key={ln.lotId || ln.blockId} className="grid items-end gap-2 rounded-xl bg-surface p-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
                 {b ? <div><div className="font-medium">Block {b.no} · {b.variety}</div><div className="text-[0.8rem] text-ink-3">{b.l}×{b.w}×{b.h} cm{C ? ` · cost ${rs(unitCost)}/t` : ""}</div></div>
                   : <div><div className="font-medium">{lot?.lotNo} · {lot?.variety}</div><div className="text-[0.8rem] text-ink-3">{lot?.thicknessMm} mm {lot?.finish} · {n0(lot?.slabs?.length ? sellableSqft(lot, s.customerId) : avail(ln.lotId))} sq ft available{C && lot ? ` · cost ${rs2(lotUnit(ctx.root, lot))}` : ""}</div></div>}
-                {lot?.slabs?.length ? <F label="Sq ft"><div className="field num">{n2(ln.sqft)}</div></F> : <F label={b ? "Tonnes" : "Sq ft"} err={!b && ln.sqft > avail(ln.lotId) ? "Exceeds stock" : undefined}><NumIn value={ln.sqft} onChange={(v) => setS({ ...s, lines: s.lines.map((x, j) => j === i ? { ...x, sqft: v } : x) })} /></F>}
-                <F label="Rate" err={below ? "Below cost" : undefined}><NumIn value={ln.rate} onChange={(v) => setS({ ...s, lines: s.lines.map((x, j) => j === i ? { ...x, rate: v } : x) })} suffix={b ? "₹/t" : "₹/sq ft"} /></F>
+                {lot?.slabs?.length ? <F label="Sq ft"><div className="field num">{n2(ln.sqft)}</div></F> : <F label={b ? "Tonnes *" : "Sq ft *"} err={!b && ln.sqft > avail(ln.lotId) ? "Exceeds stock" : undefined}><NumIn value={ln.sqft} onChange={(v) => setS({ ...s, lines: s.lines.map((x, j) => j === i ? { ...x, sqft: v } : x) })} /></F>}
+                <F label={self ? "Value rate *" : "Rate *"} hint={self && b ? "Usually the block's cost per tonne" : undefined} err={below && !self ? "Below cost" : undefined}><NumIn value={ln.rate} onChange={(v) => setS({ ...s, lines: s.lines.map((x, j) => j === i ? { ...x, rate: v } : x) })} suffix={b ? "₹/t" : "₹/sq ft"} /></F>
                 <button className="btn btn-quiet btn-sm !px-2" aria-label="Remove line" onClick={() => setS({ ...s, lines: s.lines.filter((_, j) => j !== i) })}><Trash2 size={14} /></button>
                 {lot?.slabs?.length ? <SlabCount lot={lot} saleId={s.id} customerId={s.customerId} line={ln} onChange={(slabIds) => setS({ ...s, lines: s.lines.map((x, j) => j === i ? { ...x, slabIds, sqft: Math.round(lot.slabs!.filter((y) => slabIds.includes(y.id)).reduce((a, y) => a + y.sqft, 0) * 100) / 100 } : x) })} /> : null}
               </div>
@@ -363,13 +426,17 @@ function SaleForm({ ctx, initial, billFor = "", onClose, onSaved }: { ctx: Ctx; 
       </Section>
       <Section title="Dispatch">
         <Grid cols={3}>
-          <F label="Freight charged"><NumIn value={s.freight} onChange={(v) => setS({ ...s, freight: v })} suffix="₹" /></F>
-          <F label="Vehicle no."><TextIn value={s.vehicleNo} onChange={(v) => setS({ ...s, vehicleNo: v })} upper /></F>
+          <F label="Freight charged" req={s.freightBy !== "customer"} hint={s.freightBy === "customer" ? "Not on this bill" : (() => { const t = s.lines.filter((l) => l.blockId).reduce((a, l) => a + l.sqft, 0); return t && s.freight ? `${rs(s.freight / t)} per tonne` : undefined; })()}><NumIn value={s.freightBy === "customer" ? 0 : s.freight} onChange={(v) => setS({ ...s, freight: v })} suffix="₹" /></F>
+          <F label="Vehicle no. *"><TextIn value={s.vehicleNo} onChange={(v) => setS({ ...s, vehicleNo: v })} upper /></F>
           <F label="Distance" hint={c?.intl ? "Up to the port, for the e-way bill" : "For the e-way bill"}><NumIn value={s.distanceKm ?? 0} onChange={(v) => setS({ ...s, distanceKm: v })} suffix="km" /></F>
           <F label="Transporter" span={2}><Sel value={s.transporterId ?? ""} onChange={(v) => setS({ ...s, transporterId: v })} placeholder="Own vehicle / not set" options={transporters.map((p) => ({ v: p.id, l: `${p.company}${p.gstin ? ` · ${p.gstin}` : ""}` }))} /></F>
           <F label="e-Way bill no."><TextIn value={s.ewayBill} onChange={(v) => setS({ ...s, ewayBill: v })} /></F>
           <F label="Notes" span={3}><Area value={s.notes} onChange={(v) => setS({ ...s, notes: v })} /></F>
         </Grid>
+        <label className="mt-3 flex items-start gap-2.5 text-[0.88rem]">
+          <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[var(--accent)]" checked={s.freightBy === "customer"} onChange={(e) => setS({ ...s, freightBy: e.target.checked ? "customer" : "us", freight: e.target.checked ? 0 : s.freight })} />
+          <span>No freight on this bill<span className="block text-[0.78rem] text-ink-3">Customer&apos;s own vehicle (ex-works), or freight already in the rate.</span></span>
+        </label>
       </Section>
       <Section title="Totals">
         <div className="rounded-2xl bg-surface p-4 text-[0.9rem]">
@@ -395,7 +462,8 @@ function dl(name: string, data: unknown) {
 }
 
 function EDocs({ ctx, sale }: { ctx: Ctx; sale: Sale }) {
-  const { db, update } = ctx;
+  const { update } = ctx;
+  const db = !ctx.firm && ctx.firms.length > 1 ? scope(ctx.root, firmOf(sale, ctx.root.settings)) : ctx.db;
   const p = db.parties.find((x) => x.id === sale.customerId);
   const t = saleTotals(sale, db.settings.state, p?.state ?? db.settings.state);
   const can = ctx.edit("sales");
@@ -438,11 +506,12 @@ function EDocs({ ctx, sale }: { ctx: Ctx; sale: Sale }) {
 
 function Invoice({ ctx, sale, onClose }: { ctx: Ctx; sale: Sale; onClose: () => void }) {
   const { db } = ctx;
-  const S = db.settings;
+  // In the group view, print the name, GSTIN and address of the firm that billed it.
+  const S = !ctx.firm && ctx.firms.length > 1 ? scope(ctx.root, firmOf(sale, ctx.root.settings)).settings : db.settings;
   const c = db.parties.find((p) => p.id === sale.customerId) as Party | undefined;
   const t = saleTotals(sale, S.state, c?.state ?? S.state);
   return (
-    <Drawer open wide title={`${c?.intl ? "Export" : "Tax"} invoice ${sale.invoiceNo}`} onClose={onClose}
+    <Drawer open wide title={isInternal(sale) ? `Delivery challan ${sale.invoiceNo}` : `${c?.intl ? "Export" : "Tax"} invoice ${sale.invoiceNo}`} onClose={onClose}
       footer={<><button className="btn btn-primary" onClick={() => window.print()}><Printer size={15} />Print or save PDF</button><button className="btn btn-quiet" onClick={onClose}>Close</button></>}>
       <EDocs ctx={ctx} sale={sale} />
       <div className="print-area rounded-2xl bg-white p-6 text-[13px] text-black">
@@ -454,7 +523,7 @@ function Invoice({ ctx, sale, onClose }: { ctx: Ctx; sale: Sale; onClose: () => 
             <div>GSTIN: {S.gstin}</div>
           </div>
           <div className="text-right">
-            <div className="text-base font-bold">{c?.intl ? "EXPORT INVOICE" : "TAX INVOICE"}</div>
+            <div className="text-base font-bold">{isInternal(sale) ? "DELIVERY CHALLAN" : c?.intl ? "EXPORT INVOICE" : "TAX INVOICE"}</div>
             <div>No. {sale.invoiceNo}</div>
             <div>Date {dmy(sale.date)}</div>
             <div>Place of supply: {c?.intl ? `Outside India · ${c.country} (96)` : `${STATES[c?.state ?? S.state]} (${c?.state ?? S.state})`}</div>

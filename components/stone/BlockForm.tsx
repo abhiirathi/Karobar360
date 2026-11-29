@@ -1,12 +1,13 @@
 "use client";
 import { useMemo, useState } from "react";
-import { ArrowRightLeft, Camera, Trash2 } from "lucide-react";
+import { ArrowRightLeft, Camera, Trash2, Truck } from "lucide-react";
 import { baseCost, cbm, mineMonth, months, n2, purchaseValue, rs, today, uid, weightCheck } from "@/lib/stone/calc";
 import { emptyBlock } from "@/lib/stone/seed";
 import { ownMines, qualities } from "@/lib/stone/costing";
 import type { Block, StoneDB } from "@/lib/stone/types";
 import { STATUS_LABEL, godowns } from "@/lib/stone/godowns";
-import { Area, Drawer, F, Grid, Note, NumIn, Section, Sel, TextIn, readPhoto } from "./ui";
+import { blockMissing } from "@/lib/stone/required";
+import { Area, DimIn, DimScale, DimUnitPick, Drawer, F, Grid, Note, NumIn, PerTonIn, PerTonPick, Section, Sel, TextIn, perTonHint, readPhoto, useDimUnit, usePerTonne } from "./ui";
 import { fileSrc } from "./files";
 
 export { STATUS_LABEL };
@@ -19,9 +20,11 @@ export const VARIETIES = [
 
 export type BlockMode = "own" | "purchase" | "import" | "receive" | "edit";
 
-export default function BlockForm({ db, initial, mode, onSave, onDelete, onClose, costs = true, onTransfer }: {
+export default function BlockForm({ db, initial, mode, onSave, onDelete, onClose, costs = true, onTransfer, onSaveSend }: {
   costs?: boolean;
   onTransfer?: () => void;
+  /** New quarry block: save it and go straight on to sending it to the manufacturing unit. */
+  onSaveSend?: (b: Block) => void;
   db: StoneDB;
   initial: Block | null;
   mode: BlockMode;
@@ -64,23 +67,29 @@ export default function BlockForm({ db, initial, mode, onSave, onDelete, onClose
   });
   const set = <K extends keyof Block>(k: K, v: Block[K]) => setB((x) => ({ ...x, [k]: v }));
   const [err, setErr] = useState("");
+  const [unit, setUnit] = useDimUnit();
+  const [perTon, setPerTon] = usePerTonne();
 
   const vol = cbm(b);
   const estT = vol * S.density;
   const wc = weightCheck(b);
+  const wt = b.tonnes || b.billedTonnes || Math.round(estT * 100) / 100;
   const suggestRoyalty = Math.round((b.billedTonnes || b.tonnes || estT) * S.royaltyPerTonne);
   const total = baseCost(b) + b.damageAlloc;
   const suppliers = db.parties.filter((p) => p.kind === "supplier");
   const transporters = db.parties.filter((p) => p.kind === "transporter");
   const dup = db.blocks.find((x) => x.no.trim().toLowerCase() === b.no.trim().toLowerCase() && x.id !== b.id && b.no.trim());
 
-  const save = () => {
-    if (!b.no.trim()) return setErr("Enter the block number painted on the block.");
-    if (!b.variety.trim()) return setErr("Pick or type the stone quality.");
+  const atMine = b.status === "at_mine";
+  const save = (send?: boolean) => {
+    const miss = blockMissing(b, { costs });
+    if (miss) return setErr(miss);
     if (dup) return setErr(`Block ${b.no} is already in your register.`);
     const out = { ...b, id: b.id || uid() };
+    // No weighbridge at the quarry: carry the volumetric weight until the block is weighed.
+    if (out.source === "own_mine" && !out.tonnes && !out.billedTonnes && estT) out.billedTonnes = Math.round(estT * 100) / 100;
     if (!out.receivedOn && out.status === "godown" && out.tonnes) out.receivedOn = today();
-    onSave(out);
+    if (send && onSaveSend) onSaveSend(out); else onSave(out);
   };
 
   const addPhotos = async (files: FileList | null) => {
@@ -98,7 +107,8 @@ export default function BlockForm({ db, initial, mode, onSave, onDelete, onClose
   return (
     <Drawer open title={title} sub={initial ? `${initial.variety} · ${STATUS_LABEL[initial.status]}` : "Fields marked * are needed. Everything else can be filled later."} onClose={onClose}
       footer={<>
-        <button className="btn btn-primary" onClick={save}>{initial ? "Save changes" : "Add block"}</button>
+        <button className={`btn ${!initial && onSaveSend ? "btn-quiet" : "btn-primary"}`} onClick={() => save()}>{initial ? "Save changes" : "Add block"}</button>
+        {!initial && onSaveSend && <button className="btn btn-primary" onClick={() => save(true)}><Truck size={15} />Add and send to unit</button>}
         <button className="btn btn-quiet" onClick={onClose}>Cancel</button>
         {err && <span className="text-sm text-neg">{err}</span>}
         {initial && onTransfer && <button className="btn btn-quiet btn-sm ml-auto" onClick={onTransfer}><ArrowRightLeft size={14} />Send to firm</button>}
@@ -114,7 +124,7 @@ export default function BlockForm({ db, initial, mode, onSave, onDelete, onClose
           <F label="Stone"><Sel value={b.stoneType} onChange={(v) => set("stoneType", v as Block["stoneType"])} options={["marble", "granite", "sandstone", "quartzite", "onyx", "other"].map((v) => ({ v, l: v[0].toUpperCase() + v.slice(1) }))} /></F>
           <F label="Grade"><Sel value={b.grade} onChange={(v) => set("grade", v as Block["grade"])} options={["A", "B", "C", "Commercial"].map((v) => ({ v, l: v }))} /></F>
           <F label="Source"><Sel value={b.source} onChange={(v) => set("source", v as Block["source"])} options={[{ v: "own_mine", l: "Own quarry" }, { v: "purchase", l: "Bought from mine owner" }, { v: "import", l: "Imported" }]} /></F>
-          <F label="Quarry / mine" span={2}>
+          <F label="Quarry / mine" req={isOwn} span={2}>
             {isOwn ? <Sel value={b.mine} onChange={(v) => set("mine", v)} options={mines.map((m) => ({ v: m, l: m }))} /> : <TextIn value={b.mine} onChange={(v) => set("mine", v)} placeholder="e.g. Ulodi quarry, Makrana" />}
           </F>
           <F label="Lease / quarry licence no."><TextIn value={b.leaseNo} onChange={(v) => set("leaseNo", v)} upper placeholder="ML 41/2009" /></F>
@@ -124,11 +134,11 @@ export default function BlockForm({ db, initial, mode, onSave, onDelete, onClose
       {!isOwn && b.source !== "import" && (
         <Section title="Supplier & bill">
           <Grid cols={3}>
-            <F label="Supplier" span={2}><Sel value={b.supplierId} onChange={(v) => set("supplierId", v)} placeholder="Choose mine owner / trader" options={suppliers.map((p) => ({ v: p.id, l: `${p.company} · ${p.city}` }))} /></F>
-            <F label="Bill / invoice no."><TextIn value={b.invoiceNo} onChange={(v) => set("invoiceNo", v)} upper /></F>
-            {costs && <F label="Rate"><NumIn value={b.rate} onChange={(v) => set("rate", v)} suffix={b.rateBasis === "cbm" ? "₹/CBM" : "₹/t"} /></F>}
+            <F label="Supplier *" span={2}><Sel value={b.supplierId} onChange={(v) => set("supplierId", v)} placeholder="Choose mine owner / trader" options={suppliers.map((p) => ({ v: p.id, l: `${p.company} · ${p.city}` }))} /></F>
+            <F label="Bill / invoice no. *"><TextIn value={b.invoiceNo} onChange={(v) => set("invoiceNo", v)} upper /></F>
+            {costs && <F label="Block price (rate) *"><NumIn value={b.rate} onChange={(v) => set("rate", v)} suffix={b.rateBasis === "cbm" ? "₹/CBM" : "₹/t"} /></F>}
             {costs && <F label="Billed on"><Sel value={b.rateBasis} onChange={(v) => set("rateBasis", v as Block["rateBasis"])} options={[{ v: "tonne", l: "Per tonne" }, { v: "cbm", l: "Per CBM" }]} /></F>}
-            <F label="Billed weight"><NumIn value={b.billedTonnes} onChange={(v) => set("billedTonnes", v)} suffix="t" /></F>
+            <F label="Billed weight *"><NumIn value={b.billedTonnes} onChange={(v) => set("billedTonnes", v)} suffix="t" /></F>
           </Grid>
         </Section>
       )}
@@ -136,59 +146,65 @@ export default function BlockForm({ db, initial, mode, onSave, onDelete, onClose
         <Section title="Import">
           <Grid cols={3}>
             <F label="Shipment" span={2}><Sel value={b.shipmentId} onChange={(v) => { const sh = db.shipments.find((x) => x.id === v); setB((x) => ({ ...x, shipmentId: v, mine: x.mine || (sh ? `${sh.partyName}, ${sh.country}` : ""), variety: x.variety || sh?.variety || "" })); }} placeholder="Not linked to a shipment" options={db.shipments.filter((x) => x.dir === "import" && x.kind === "blocks").map((x) => ({ v: x.id, l: `${x.partyName} · ${x.variety} · BL ${x.blNo || "pending"}` }))} /></F>
-            {costs && <F label="Landed cost of this block" hint="Its share of CIF, duty, CHA, port and freight to your yard"><NumIn value={b.importCost} onChange={(v) => set("importCost", v)} suffix="₹" /></F>}
+            {costs && <F label="Landed cost of this block *" hint="Its share of CIF, duty, CHA, port and freight to your yard"><NumIn value={b.importCost} onChange={(v) => set("importCost", v)} suffix="₹" /></F>}
           </Grid>
         </Section>
       )}
       {isOwn && costs && (
         <Section title="Extraction cost">
           <Grid cols={3}>
-            <F label="Cost per tonne" hint={lastMineRate ? `Latest month at the quarry: ${rs(lastMineRate)}/t` : "Log quarry costs to calculate this"}><NumIn value={b.rate} onChange={(v) => set("rate", v)} suffix="₹/t" /></F>
+            <F label="Cost per tonne *" hint={lastMineRate ? `Latest month at the quarry: ${rs(lastMineRate)}/t` : "Log quarry costs to calculate this"}><NumIn value={b.rate} onChange={(v) => set("rate", v)} suffix="₹/t" /></F>
           </Grid>
         </Section>
       )}
 
-      <Section title="Size & weight">
+      <Section title="Size & weight" aside={<DimUnitPick unit={unit} onChange={setUnit} />}>
         <Grid cols={3}>
-          <F label="Length"><NumIn value={b.l} onChange={(v) => set("l", v)} suffix="cm" /></F>
-          <F label="Width"><NumIn value={b.w} onChange={(v) => set("w", v)} suffix="cm" /></F>
-          <F label="Height"><NumIn value={b.h} onChange={(v) => set("h", v)} suffix="cm" /></F>
+          <F label="Length *"><DimIn value={b.l} onChange={(v) => set("l", v)} unit={unit} /></F>
+          <F label="Width *"><DimIn value={b.w} onChange={(v) => set("w", v)} unit={unit} /></F>
+          <F label="Height *"><DimIn value={b.h} onChange={(v) => set("h", v)} unit={unit} /></F>
           <F label="Weighbridge net" hint={vol ? `${n2(vol)} CBM ≈ ${n2(estT)} t at ${S.density} t/m³` : "Net weight at your gate"}><NumIn value={b.tonnes} onChange={(v) => set("tonnes", v)} suffix="t" /></F>
           <F label="Weighbridge slip no."><TextIn value={b.weighSlip} onChange={(v) => set("weighSlip", v)} upper /></F>
           {isOwn && <F label="Weight on rawanna"><NumIn value={b.billedTonnes} onChange={(v) => set("billedTonnes", v)} suffix="t" /></F>}
         </Grid>
+        <DimScale dims={[["L", b.l], ["W", b.w], ["H", b.h]]} />
+        {vol > 0 && <p className="mt-1.5 text-[0.8rem] text-ink-3">Volume {n2(vol)} CBM ({n2(vol * 35.3147)} cu ft) · volumetric weight ≈ {n2(estT)} t at {S.density} t/m³</p>}
         {wc?.flag && <div className="mt-3"><Note tone="neg">Supplier quoted {n2(b.billedTonnes)} t but the gate weighed {n2(b.tonnes)} t: {(Math.abs(wc.pct) * 100).toFixed(1)}% {wc.flag === "short" ? "short" : "more"}, outside ±5%{wc.flag === "short" && costs ? `, about ${rs(-wc.diff * b.rate)} at this rate. Raise a debit note with the supplier` : ""}.</Note></div>}
       </Section>
 
       {b.source !== "import" && (
         <Section title="Royalty & papers">
           <Grid cols={3}>
-            <F label="e-Rawanna no." hint="Must travel with the vehicle"><TextIn value={b.eRawanna} onChange={(v) => set("eRawanna", v)} upper placeholder="ER…" /></F>
+            <F label="e-Rawanna no." req={!atMine} hint={atMine ? "Needed when the block leaves the quarry" : "Must travel with the vehicle"}><TextIn value={b.eRawanna} onChange={(v) => set("eRawanna", v)} upper placeholder="ER…" /></F>
             {costs && <F label="Royalty paid" hint={<button type="button" className="underline" onClick={() => { set("royalty", suggestRoyalty); set("dmft", Math.round((suggestRoyalty * S.dmftPct) / 100)); }}>Use {rs(suggestRoyalty)} ({rs(S.royaltyPerTonne)}/t)</button>}><NumIn value={b.royalty} onChange={(v) => set("royalty", v)} suffix="₹" /></F>}
             {costs && <F label={`DMFT (${S.dmftPct}% of royalty)`}><NumIn value={b.dmft} onChange={(v) => set("dmft", v)} suffix="₹" /></F>}
             <F label="e-Way bill no."><TextIn value={b.ewayBill} onChange={(v) => set("ewayBill", v)} /></F>
-            <F label="Dispatch date"><TextIn type="date" value={b.date} onChange={(v) => set("date", v)} /></F>
+            <F label={isOwn && atMine ? "Extraction date *" : "Dispatch date *"}><TextIn type="date" value={b.date} onChange={(v) => set("date", v)} /></F>
           </Grid>
           {!b.eRawanna && b.status !== "at_mine" && <div className="mt-3"><Note tone="neg">No rawanna number. A vehicle stopped at a check-post without a valid rawanna can be asked to pay up to ten times the royalty, and the stone can be seized.</Note></div>}
         </Section>
       )}
 
-      <Section title="Transport">
+      <Section title="Transport" aside={costs ? <PerTonPick perTon={perTon} onChange={setPerTon} /> : undefined}>
         <Grid cols={3}>
-          <F label="Vehicle no."><TextIn value={b.vehicleNo} onChange={(v) => set("vehicleNo", v)} upper placeholder="RJ 30 GA 4417" /></F>
+          <F label="Vehicle no." req={!atMine && b.source !== "import"}><TextIn value={b.vehicleNo} onChange={(v) => set("vehicleNo", v)} upper placeholder="RJ 30 GA 4417" /></F>
           <F label="Driver"><TextIn value={b.driver} onChange={(v) => set("driver", v)} /></F>
           <F label="Driver mobile"><TextIn type="tel" value={b.driverPhone} onChange={(v) => set("driverPhone", v)} /></F>
           <F label="Transporter" span={3}><Sel value={b.transporterId} onChange={(v) => set("transporterId", v)} placeholder="Choose transporter" options={transporters.map((p) => ({ v: p.id, l: `${p.company} · ${p.city}` }))} /></F>
-          {costs && <F label="Freight (this block)"><NumIn value={b.freight} onChange={(v) => set("freight", v)} suffix="₹" /></F>}
-          {costs && <F label="Loading / crane"><NumIn value={b.loading} onChange={(v) => set("loading", v)} suffix="₹" /></F>}
+          {costs && <F label={perTon ? "Freight per tonne" : "Freight (this block)"} req={!atMine && b.source !== "import" && !b.freightIncl} hint={atMine ? "Asked when you send it from the quarry" : b.freightIncl ? "Included in the price" : perTonHint(b.freight, wt, perTon)}><PerTonIn value={b.freight} onChange={(v) => set("freight", v)} tonnes={wt} perTon={perTon} disabled={b.freightIncl} /></F>}
+          {costs && <F label={perTon ? "Loading per tonne" : "Loading / crane"} hint={perTonHint(b.loading, wt, perTon)}><PerTonIn value={b.loading} onChange={(v) => set("loading", v)} tonnes={wt} perTon={perTon} /></F>}
           {costs && <F label="Other charges"><NumIn value={b.otherCost} onChange={(v) => set("otherCost", v)} suffix="₹" /></F>}
         </Grid>
+        {costs && !atMine && b.source !== "import" && <label className="mt-3 flex items-start gap-2.5 text-[0.88rem]">
+          <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[var(--accent)]" checked={!!b.freightIncl} onChange={(e) => set("freightIncl", e.target.checked)} />
+          <span>No separate freight<span className="block text-[0.78rem] text-ink-3">Delivered price (FOR), or the seller paid the truck.</span></span>
+        </label>}
       </Section>
 
       <Section title="Where it is">
         <Grid cols={3}>
           <F box label="Status" hint="Changes by itself: Processing on the block list, Processed from the lots form, Sold from a sale"><div className="field flex items-center text-ink-2">{STATUS_LABEL[b.status]}</div></F>
-          {b.status === "godown" && <F label="Godown" hint={gds.length ? undefined : "Add your godowns under Masters → Godowns"}><Sel value={b.godown ?? ""} onChange={(v) => set("godown", v)} placeholder="Choose godown" options={[...new Set([...gds, b.godown ?? ""])].filter(Boolean).map((g) => ({ v: g, l: g }))} /></F>}
+          {b.status === "godown" && <F label="Godown *" hint={gds.length ? undefined : "Add your godowns under Masters → Godowns"}><Sel value={b.godown ?? ""} onChange={(v) => set("godown", v)} placeholder="Choose godown" options={[...new Set([...gds, b.godown ?? ""])].filter(Boolean).map((g) => ({ v: g, l: g }))} /></F>}
           <F label="Received on"><TextIn type="date" value={b.receivedOn} onChange={(v) => set("receivedOn", v)} /></F>
           <F label="Defects / damage" span={3}><Area value={b.defects} onChange={(v) => set("defects", v)} placeholder="Cracks, colour patches, veins, chipped corners" /></F>
           <F label="Notes" span={3}><Area value={b.notes} onChange={(v) => set("notes", v)} /></F>
@@ -223,6 +239,7 @@ export default function BlockForm({ db, initial, mode, onSave, onDelete, onClose
             <div key={l as string} className="flex justify-between py-1 text-ink-2"><span>{l}</span><span className="num text-ink">{rs(v as number)}</span></div>
           ))}
           <div className="mt-1 flex justify-between border-t border-surface-2 pt-2 font-semibold"><span>Total</span><span className="num">{rs(total)}</span></div>
+          {wt > 0 && <div className="mt-1 flex justify-between text-[0.82rem] text-ink-3"><span>Block · freight · loading per tonne</span><span className="num">{rs((isOwn || b.source !== "import" ? purchaseValue(b) : b.importCost) / wt)} · {rs(b.freight / wt)} · {rs(b.loading / wt)}</span></div>}
           <div className="mt-1 flex justify-between text-ink-2"><span>Per tonne · per CBM</span><span className="num">{b.tonnes ? rs(total / b.tonnes) : "—"} · {vol ? rs(total / vol) : "—"}</span></div>
         </div>
       </Section>}

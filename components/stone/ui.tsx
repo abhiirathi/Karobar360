@@ -155,13 +155,16 @@ export function Drawer({ open, title, sub, onClose, children, footer, wide, page
   );
 }
 
-/** A labelled field. `box` renders a plain box instead of a label, for pickers that are buttons themselves. */
-export function F({ label, hint, children, span = 1, err, box }: { label: string; hint?: ReactNode; children: ReactNode; span?: 1 | 2 | 3; err?: string; box?: boolean }) {
+/** `box` renders a plain box instead of a label, for pickers that are buttons themselves. */
+/** A labelled field. A label ending in " *", or `req`, marks a field that must be filled before saving. */
+export function F({ label, hint, children, span = 1, err, box, req }: { label: string; hint?: ReactNode; children: ReactNode; span?: 1 | 2 | 3; err?: string; box?: boolean; req?: boolean }) {
   const s = span === 3 ? "sm:col-span-3" : span === 2 ? "sm:col-span-2" : "";
   const Tag = box ? "div" : "label";
+  const must = req || label.endsWith(" *");
+  const text = label.endsWith(" *") ? label.slice(0, -2) : label;
   return (
     <Tag className={`block ${s}`}>
-      <span className="mb-1 block text-[0.82rem] font-medium text-ink-2">{label}</span>
+      <span className="mb-1 block text-[0.82rem] font-medium text-ink-2">{text}{must && <span className="ml-0.5 text-neg" aria-label="required">*</span>}</span>
       {children}
       {err ? <span className="mt-1 block text-[0.78rem] text-neg">{err}</span> : hint ? <span className="mt-1 block text-[0.78rem] text-ink-3">{hint}</span> : null}
     </Tag>
@@ -320,4 +323,123 @@ export function readFile(file: File): Promise<string> {
     fr.onload = () => res(String(fr.result));
     fr.readAsDataURL(file);
   });
+}
+
+// ─── Sizes in cm, inch or feet ───
+// Sizes are always saved in cm. People enter and read them in the unit they work in; the choice is remembered on this device.
+
+export type DimUnit = "cm" | "in" | "ft";
+export const DIM_UNITS: Record<DimUnit, { label: string; cm: number }> = { cm: { label: "cm", cm: 1 }, in: { label: "inch", cm: 2.54 }, ft: { label: "feet", cm: 30.48 } };
+const DIM_KEY = "k360-dim-unit";
+const dimListeners = new Set<(u: DimUnit) => void>();
+const roundTo = (x: number, d: number) => Math.round(x * 10 ** d) / 10 ** d;
+export const cmTo = (cm: number, u: DimUnit) => roundTo(cm / DIM_UNITS[u].cm, u === "ft" ? 3 : 2);
+export const toCm = (v: number, u: DimUnit) => roundTo(v * DIM_UNITS[u].cm, 3);
+/** A size in cm, written in the unit asked for: 305 cm → 120.08″ → 10.01 ft. */
+export const dimText = (cm: number, u: DimUnit) => `${(u === "ft" ? roundTo(cm / 30.48, 2) : u === "in" ? roundTo(cm / 2.54, 1) : roundTo(cm, 1)).toLocaleString("en-IN")} ${u === "cm" ? "cm" : u === "in" ? "in" : "ft"}`;
+
+/** The size unit picked on this device, shared by every size field on screen. */
+export function useDimUnit(): [DimUnit, (u: DimUnit) => void] {
+  const [u, setU] = useState<DimUnit>("cm");
+  useEffect(() => {
+    try { const s = localStorage.getItem(DIM_KEY) as DimUnit | null; if (s && DIM_UNITS[s]) setU(s); } catch {}
+    dimListeners.add(setU);
+    return () => { dimListeners.delete(setU); };
+  }, []);
+  const set = (x: DimUnit) => { try { localStorage.setItem(DIM_KEY, x); } catch {} dimListeners.forEach((f) => f(x)); };
+  return [u, set];
+}
+
+/** cm / inch / feet switch, shown beside a group of size fields. */
+export function DimUnitPick({ unit, onChange }: { unit: DimUnit; onChange: (u: DimUnit) => void }) {
+  return (
+    <div className="flex items-center gap-1" role="radiogroup" aria-label="Size unit">
+      {(Object.keys(DIM_UNITS) as DimUnit[]).map((k) => (
+        <button key={k} type="button" role="radio" aria-checked={unit === k} className="chip !px-2.5 !py-1 text-[0.78rem]" data-on={unit === k} onClick={() => onChange(k)}>{DIM_UNITS[k].label}</button>
+      ))}
+    </div>
+  );
+}
+
+/** A size field. Takes and gives cm; shows and accepts the unit picked. */
+export function DimIn({ value, onChange, unit, placeholder }: { value: number; onChange: (cm: number) => void; unit: DimUnit; placeholder?: string }) {
+  const show = (cm: number) => (cm ? String(cmTo(cm, unit)) : "");
+  const [txt, setTxt] = useState(show(value));
+  const shown = useRef(unit);
+  useEffect(() => {
+    if (shown.current !== unit) { shown.current = unit; setTxt(show(value)); return; }
+    if (Math.abs(toCm(Number(txt) || 0, unit) - value) > 0.01) setTxt(show(value));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, unit]);
+  return (
+    <div className="relative">
+      <input className="field num pr-12" inputMode="decimal" type="number" step="any" value={txt} placeholder={placeholder ?? "0"}
+        onChange={(e) => { setTxt(e.target.value); onChange(toCm(Number(e.target.value) || 0, unit)); }} />
+      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[0.8rem] text-ink-3">{unit === "in" ? "inch" : unit}</span>
+    </div>
+  );
+}
+
+/** Conversion scale under a group of sizes: each size in cm, inch and feet, and the factors. */
+export function DimScale({ dims }: { dims: [string, number][] }) {
+  const filled = dims.filter(([, v]) => v > 0);
+  return (
+    <div className="mt-2 rounded-xl bg-surface-2/70 px-3 py-2 text-[0.78rem] text-ink-2">
+      {filled.length > 0 && (
+        <div className="num flex flex-wrap gap-x-4 gap-y-0.5">
+          {filled.map(([l, v]) => <span key={l}><span className="text-ink-3">{l}</span> {dimText(v, "cm")} = {dimText(v, "in")} = {dimText(v, "ft")}</span>)}
+        </div>
+      )}
+      <div className="text-ink-3">1 ft = 12 in = 30.48 cm · 1 in = 2.54 cm · 1 m = 100 cm = 3.281 ft</div>
+    </div>
+  );
+}
+
+// ─── Charges per tonne ───
+// Freight and loading are quoted per tonne in the trade. The field takes ₹/t and keeps the total from the weight,
+// or a lump sum when the bill gives one. The choice is remembered on this device.
+
+const PT_KEY = "k360-per-tonne";
+const ptListeners = new Set<(v: boolean) => void>();
+export function usePerTonne(): [boolean, (v: boolean) => void] {
+  const [v, setV] = useState(true);
+  useEffect(() => {
+    try { const s = localStorage.getItem(PT_KEY); if (s) setV(s === "1"); } catch {}
+    ptListeners.add(setV);
+    return () => { ptListeners.delete(setV); };
+  }, []);
+  const set = (x: boolean) => { try { localStorage.setItem(PT_KEY, x ? "1" : "0"); } catch {} ptListeners.forEach((f) => f(x)); };
+  return [v, set];
+}
+
+/** A charge entered per tonne or as a total. Always gives the total in ₹. */
+export function PerTonIn({ value, onChange, tonnes, perTon, disabled }: { value: number; onChange: (total: number) => void; tonnes: number; perTon: boolean; disabled?: boolean }) {
+  const rateOf = () => (tonnes > 0 ? Math.round((value / tonnes) * 100) / 100 : 0);
+  const [rate, setRate] = useState(rateOf);
+  // Weight changed: the total follows the rate per tonne.
+  useEffect(() => {
+    if (!perTon || disabled) return;
+    const t = Math.round(rate * tonnes);
+    if (rate && t !== Math.round(value)) onChange(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tonnes]);
+  useEffect(() => { if (perTon) setRate(rateOf()); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [perTon]);
+  if (disabled) return <div className="field num text-ink-3">—</div>;
+  return perTon
+    ? <NumIn value={rate} onChange={(r) => { setRate(r); onChange(Math.round(r * tonnes)); }} suffix="₹/t" />
+    : <NumIn value={value} onChange={onChange} suffix="₹" />;
+}
+
+/** The hint under a per-tonne charge: the other way of reading it. */
+export const perTonHint = (total: number, tonnes: number, perTon: boolean) =>
+  !total && !tonnes ? undefined : perTon ? (tonnes ? `= ₹${Math.round(total).toLocaleString("en-IN")} for ${Math.round(tonnes * 100) / 100} t` : "Enter the weight first") : tonnes && total ? `= ₹${(Math.round((total / tonnes) * 100) / 100).toLocaleString("en-IN")} per tonne` : undefined;
+
+/** ₹/t or lump-sum switch for a group of charges. */
+export function PerTonPick({ perTon, onChange }: { perTon: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex items-center gap-1" role="radiogroup" aria-label="Enter charges">
+      <button type="button" role="radio" aria-checked={perTon} className="chip !px-2.5 !py-1 text-[0.78rem]" data-on={perTon} onClick={() => onChange(true)}>₹ per tonne</button>
+      <button type="button" role="radio" aria-checked={!perTon} className="chip !px-2.5 !py-1 text-[0.78rem]" data-on={!perTon} onClick={() => onChange(false)}>₹ total</button>
+    </div>
+  );
 }

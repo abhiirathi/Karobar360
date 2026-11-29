@@ -11,7 +11,7 @@ import { STATUS_LABEL } from "./BlockForm";
 import { godowns, whereIs } from "@/lib/stone/godowns";
 import { BuyForm } from "./Depot";
 import { PartyForm } from "./Parties";
-import { Area, Badge, Drawer, F, Grid, Note, NumIn, Pick, Section, Sel, Seg, Stat, Table, TextIn, setUrlTab, type Col } from "./ui";
+import { Area, Badge, Drawer, F, Grid, Note, NumIn, Pick, Section, Sel, Seg, Stat, Table, TextIn, setUrlTab, type Col , DimIn, DimScale, DimUnitPick, useDimUnit, PerTonIn, PerTonPick, perTonHint, usePerTonne} from "./ui";
 
 type Tab = "domestic" | "import" | "slabs";
 export type Bill = { id: string; blocks: Block[]; imp: boolean };
@@ -103,7 +103,7 @@ type Line = { id: string; quality: string; no: string; auto: boolean; stoneType:
 type Head = {
   supplierId: string; date: string; invoiceNo: string; mine: string; leaseNo: string; rateBasis: Block["rateBasis"];
   eRawanna: string; royalty: number; dmft: number; ewayBill: string;
-  vehicleNo: string; driver: string; driverPhone: string; transporterId: string; freight: number; loading: number; otherCost: number;
+  vehicleNo: string; driver: string; driverPhone: string; transporterId: string; freight: number; loading: number; otherCost: number; freightIncl: boolean;
   godown: string; receivedOn: string; weighSlip: string; defects: string; notes: string; imp: ImportBill;
 };
 
@@ -124,7 +124,7 @@ function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null
     return {
       supplierId: f?.supplierId ?? "", date: f?.date || today(), invoiceNo: f?.invoiceNo ?? "", mine: f?.mine ?? "", leaseNo: f?.leaseNo ?? "", rateBasis: f?.rateBasis ?? (imp ? "cbm" : "tonne"),
       eRawanna: f?.eRawanna ?? "", royalty: sum("royalty"), dmft: sum("dmft"), ewayBill: f?.ewayBill ?? "",
-      vehicleNo: f?.vehicleNo ?? "", driver: f?.driver ?? "", driverPhone: f?.driverPhone ?? "", transporterId: f?.transporterId ?? "", freight: sum("freight"), loading: sum("loading"), otherCost: sum("otherCost"),
+      vehicleNo: f?.vehicleNo ?? "", driver: f?.driver ?? "", driverPhone: f?.driverPhone ?? "", transporterId: f?.transporterId ?? "", freight: sum("freight"), loading: sum("loading"), otherCost: sum("otherCost"), freightIncl: !!f?.freightIncl,
       godown: f?.godown || godowns(db)[0] || "", receivedOn: f?.receivedOn ?? "", weighSlip: f?.weighSlip ?? "", defects: "", notes: f?.notes ?? "",
       // Import blocks entered before bills: their landed cost becomes one charge, so nothing is lost.
       imp: old ? structuredClone(old) : f && imp ? { ...emptyImp(), charges: [{ label: "Landed cost", amount: bill!.blocks.reduce((a, b) => a + b.importCost, 0), note: "Entered before" }] } : emptyImp(),
@@ -134,6 +134,8 @@ function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null
     ? bill.blocks.map((b) => ({ id: b.id, quality: b.variety, no: b.no, auto: false, stoneType: b.stoneType, grade: b.grade, billed: b.billedTonnes, received: b.tonnes, l: b.l, w: b.w, h: b.h, rate: b.rate, old: b }))
     : [{ id: uid(), quality: "", no: "", auto: true, stoneType: "marble", grade: "A", billed: 0, received: 0, l: 0, w: 0, h: 0, rate: 0 }]);
   const [err, setErr] = useState("");
+  const [unit, setUnit] = useDimUnit();
+  const [perTon, setPerTon] = usePerTonne();
   const setHd = <K extends keyof Head>(k: K, v: Head[K]) => setH((x) => ({ ...x, [k]: v }));
   const setLine = (i: number, p: Partial<Line>) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const supplier = db.parties.find((p) => p.id === h.supplierId);
@@ -166,10 +168,20 @@ function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null
   const suggestRoyalty = Math.round(lines.reduce((a, x) => a + x.billed, 0) * S.royaltyPerTonne);
 
   const save = () => {
+    // Must-haves, from how blocks are billed and moved: see lib/stone/required.ts.
     if (!h.supplierId) return setErr("Choose the supplier.");
+    if (!h.date) return setErr("Enter the date on the bill.");
     if (!lines.length) return setErr("Add at least one block.");
     if (lines.some((x) => !x.quality.trim())) return setErr("Pick the quality on every line.");
     if (lines.some((x) => !x.billed && !x.received)) return setErr("Enter the billed quantity on every line.");
+    if (lines.some((x) => !(x.l > 0 && x.w > 0 && x.h > 0))) return setErr("Enter length, width and height of every block. They give the volume (CBM) and the volumetric weight.");
+    if (C && !imp && lines.some((x) => !(x.rate > 0))) return setErr("Enter the block price (rate) on every line.");
+    if (!h.invoiceNo.trim()) return setErr(imp ? "Enter the supplier's invoice no." : "Enter the bill / invoice no.");
+    if (imp && !h.imp.blNo.trim()) return setErr("Enter the BL no.");
+    if (imp && C && !(h.imp.cif > 0)) return setErr("Enter the CIF value of the bill.");
+    if (!imp && !h.eRawanna.trim()) return setErr("Enter the e-Rawanna no. It must travel with every vehicle carrying stone.");
+    if (!imp && !h.vehicleNo.trim()) return setErr("Enter the vehicle no.");
+    if (C && !imp && !h.freightIncl && !(h.freight > 0)) return setErr("Enter the freight, or tick “No separate freight”.");
     if (!h.godown && lines.some((x) => !locked(x))) return setErr(godowns(db).length ? "Choose the godown the blocks go into." : "Add a godown under Masters → Godowns first.");
     const clash = nos.find((n, i) => !n.trim() || nos.indexOf(n) !== i || db.blocks.some((b) => b.no.trim().toLowerCase() === n.trim().toLowerCase() && !lines.some((x) => x.id === b.id)));
     if (clash !== undefined) return setErr(clash.trim() ? `Block ${clash} is already in your register.` : "Enter a block no. or tick Auto.");
@@ -183,10 +195,11 @@ function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null
         no: nos[i].trim().toUpperCase(), variety: x.quality.trim(), stoneType: q?.stoneType ?? x.stoneType, grade: x.grade, billedTonnes: x.billed, tonnes: x.received, l: x.l, w: x.w, h: x.h,
         source: imp ? "import" : "purchase", supplierId: h.supplierId, mine: imp ? supplier?.country ?? "" : h.mine, leaseNo: h.leaseNo, date: h.date, invoiceNo: h.invoiceNo,
         rate: imp ? 0 : x.rate, rateBasis: h.rateBasis, royalty: roy[i], dmft: dm[i], eRawanna: h.eRawanna, ewayBill: h.ewayBill,
-        vehicleNo: h.vehicleNo, driver: h.driver, driverPhone: h.driverPhone, transporterId: h.transporterId, freight: fr[i], loading: ld[i], otherCost: ot[i],
+        vehicleNo: h.vehicleNo, driver: h.driver, driverPhone: h.driverPhone, transporterId: h.transporterId, freight: fr[i], loading: ld[i], otherCost: ot[i], freightIncl: h.freightIncl || undefined,
         importCost: ic[i], imp: imp ? structuredClone(h.imp) : undefined, weighSlip: h.weighSlip, notes: h.notes, purchaseId: pid,
       } satisfies Partial<Block>);
       if (!b.imp) delete b.imp;
+      if (!b.freightIncl) delete b.freightIncl;
       if (!x.old && h.defects) b.defects = h.defects;
       if (!locked(x)) {
         // A purchase puts its blocks straight into the godown.
@@ -220,7 +233,7 @@ function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null
             <Pick align="left" onPick={(id) => pickSupplier(id)} placeholder={supplier ? supplier.company : "Choose supplier"} search="Search suppliers, city, mine…" empty="No supplier matches"
               onAdd={canAddSup ? addSupplier : undefined} addLabel={`Add new ${imp ? "import " : ""}supplier`} options={suppliers.map((p) => ({ v: p.id, l: p.company, sub: [p.city, p.intl ? p.country : (p.mines ?? []).join(", ")].filter(Boolean).join(" · ") }))} />
           </F>
-          <F label="Date" hint="Today unless you change it"><TextIn type="date" value={h.date} onChange={(v) => setHd("date", v)} /></F>
+          <F label="Date *" hint="Today unless you change it"><TextIn type="date" value={h.date} onChange={(v) => setHd("date", v)} /></F>
           {!imp && (mines.length > 1
             ? <F label="Mine" span={2}><Sel value={h.mine} onChange={(v) => setHd("mine", v)} placeholder="Choose the mine" options={mines.map((m) => ({ v: m, l: m }))} /></F>
             : <F label="Mine" span={2} hint={mines.length === 1 ? "The supplier's only mine" : "Optional. Add the supplier's mines in Masters to pick from a list"}><TextIn value={h.mine} onChange={(v) => setHd("mine", v)} placeholder="Ulodi quarry, Makrana" /></F>)}
@@ -228,7 +241,7 @@ function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null
         </Grid>
       </Section>
 
-      <Section title={`Blocks · ${lines.length}`} aside={can && <button className="btn btn-quiet btn-sm" onClick={addLine}><Plus size={14} />Add quality / block</button>}>
+      <Section title={`Blocks · ${lines.length}`} aside={<div className="flex flex-wrap items-center gap-2"><DimUnitPick unit={unit} onChange={setUnit} />{can && <button className="btn btn-quiet btn-sm" onClick={addLine}><Plus size={14} />Add quality / block</button>}</div>}>
         {!quals.length && <div className="mb-3"><Note>Add your stone qualities under Masters → Quality to pick them here.</Note></div>}
         <div className="space-y-2.5">
           {lines.map((x, i) => (
@@ -246,13 +259,14 @@ function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null
                 {can && lines.length > 1 && !locked(x) ? <button className="btn btn-quiet btn-sm mb-0.5 !px-2" aria-label="Remove line" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}><Trash2 size={14} /></button> : <span />}
               </div>
               <div className="mt-2 grid gap-2 sm:grid-cols-6">
-                <F label="Billed qty"><NumIn value={x.billed} onChange={(v) => setLine(i, { billed: v })} suffix="t" /></F>
+                <F label="Billed qty *"><NumIn value={x.billed} onChange={(v) => setLine(i, { billed: v })} suffix="t" /></F>
                 <F label="Received qty" hint={!x.received ? "Fill when it arrives" : x.billed && (x.billed - x.received) / x.billed > WEIGHT_TOLERANCE ? `${n2(x.billed - x.received)} t short` : undefined}><NumIn value={x.received} onChange={(v) => setLine(i, { received: v })} suffix="t" /></F>
-                <F label="Length"><NumIn value={x.l} onChange={(v) => setLine(i, { l: v })} suffix="cm" /></F>
-                <F label="Width"><NumIn value={x.w} onChange={(v) => setLine(i, { w: v })} suffix="cm" /></F>
-                <F label="Height"><NumIn value={x.h} onChange={(v) => setLine(i, { h: v })} suffix="cm" /></F>
-                {C && !imp ? <F label="Rate"><NumIn value={x.rate} onChange={(v) => setLine(i, { rate: v })} suffix={h.rateBasis === "cbm" ? "₹/CBM" : "₹/t"} /></F> : <F label="Volume"><div className="field num">{n2(cbm(x))} CBM</div></F>}
+                <F label="Length *"><DimIn value={x.l} onChange={(v) => setLine(i, { l: v })} unit={unit} /></F>
+                <F label="Width *"><DimIn value={x.w} onChange={(v) => setLine(i, { w: v })} unit={unit} /></F>
+                <F label="Height *"><DimIn value={x.h} onChange={(v) => setLine(i, { h: v })} unit={unit} /></F>
+                {C && !imp ? <F label="Block price *" hint={x.l && x.w && x.h ? `${n2(cbm(x))} CBM` : undefined}><NumIn value={x.rate} onChange={(v) => setLine(i, { rate: v })} suffix={h.rateBasis === "cbm" ? "₹/CBM" : "₹/t"} /></F> : <F label="Volume"><div className="field num">{n2(cbm(x))} CBM</div></F>}
               </div>
+              {x.l > 0 && x.w > 0 && x.h > 0 && <DimScale dims={[["L", x.l], ["W", x.w], ["H", x.h]]} />}
               {locked(x) && <p className="mt-1.5 text-[0.78rem] text-ink-3">{STATUS_LABEL[x.old!.status]}: this block stays in the bill but can’t be removed.</p>}
             </div>
           ))}
@@ -262,12 +276,12 @@ function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null
       {imp ? (
         <Section title="Bill of lading and CIF">
           <Grid cols={3}>
-            <F label="BL no."><TextIn value={h.imp.blNo} onChange={(v) => setHd("imp", { ...h.imp, blNo: v })} upper /></F>
+            <F label="BL no. *"><TextIn value={h.imp.blNo} onChange={(v) => setHd("imp", { ...h.imp, blNo: v })} upper /></F>
             <F label="BL date"><TextIn type="date" value={h.imp.blDate} onChange={(v) => setHd("imp", { ...h.imp, blDate: v })} /></F>
             <F label="Vessel"><TextIn value={h.imp.vessel} onChange={(v) => setHd("imp", { ...h.imp, vessel: v })} /></F>
             <F label="Port of discharge"><TextIn value={h.imp.port} onChange={(v) => setHd("imp", { ...h.imp, port: v })} list="imp-ports" placeholder="Mundra" /><datalist id="imp-ports">{["Mundra", "Pipavav", "Nhava Sheva", "Kandla", "Hazira", "ICD Kanakpura, Jaipur"].map((p) => <option key={p} value={p} />)}</datalist></F>
-            <F label="Supplier invoice no."><TextIn value={h.invoiceNo} onChange={(v) => setHd("invoiceNo", v)} upper /></F>
-            {C && <F label="CIF value" hint="For the whole bill, in rupees"><NumIn value={h.imp.cif} onChange={(v) => setHd("imp", { ...h.imp, cif: v })} suffix="₹" /></F>}
+            <F label="Supplier invoice no. *"><TextIn value={h.invoiceNo} onChange={(v) => setHd("invoiceNo", v)} upper /></F>
+            {C && <F label="CIF value *" hint="For the whole bill, in rupees"><NumIn value={h.imp.cif} onChange={(v) => setHd("imp", { ...h.imp, cif: v })} suffix="₹" /></F>}
           </Grid>
           {C && (
             <div className="mt-4">
@@ -290,8 +304,8 @@ function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null
       ) : (
         <Section title="Bill">
           <Grid cols={3}>
-            <F label="Bill / invoice no."><TextIn value={h.invoiceNo} onChange={(v) => setHd("invoiceNo", v)} upper /></F>
-            {C && <F label="Rate is per"><Sel value={h.rateBasis} onChange={(v) => setHd("rateBasis", v as Block["rateBasis"])} options={[{ v: "tonne", l: "Tonne" }, { v: "cbm", l: "CBM" }]} /></F>}
+            <F label="Bill / invoice no. *"><TextIn value={h.invoiceNo} onChange={(v) => setHd("invoiceNo", v)} upper /></F>
+            {C && <F label="Rate is per *"><Sel value={h.rateBasis} onChange={(v) => setHd("rateBasis", v as Block["rateBasis"])} options={[{ v: "tonne", l: "Tonne" }, { v: "cbm", l: "CBM" }]} /></F>}
           </Grid>
         </Section>
       )}
@@ -299,7 +313,7 @@ function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null
       {!imp && (
         <Section title="Royalty & papers">
           <Grid cols={3}>
-            <F label="e-Rawanna no." hint="Must travel with the vehicle"><TextIn value={h.eRawanna} onChange={(v) => setHd("eRawanna", v)} upper placeholder="ER…" /></F>
+            <F label="e-Rawanna no. *" hint="Must travel with the vehicle"><TextIn value={h.eRawanna} onChange={(v) => setHd("eRawanna", v)} upper placeholder="ER…" /></F>
             {C && <F label="Royalty paid" hint={<button type="button" className="underline" onClick={() => setH((x) => ({ ...x, royalty: suggestRoyalty, dmft: Math.round((suggestRoyalty * S.dmftPct) / 100) }))}>Use {rs(suggestRoyalty)} ({rs(S.royaltyPerTonne)}/t)</button>}><NumIn value={h.royalty} onChange={(v) => setHd("royalty", v)} suffix="₹" /></F>}
             {C && <F label={`DMFT (${S.dmftPct}% of royalty)`}><NumIn value={h.dmft} onChange={(v) => setHd("dmft", v)} suffix="₹" /></F>}
             <F label="e-Way bill no."><TextIn value={h.ewayBill} onChange={(v) => setHd("ewayBill", v)} /></F>
@@ -308,16 +322,20 @@ function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null
         </Section>
       )}
 
-      <Section title="Transport">
+      <Section title="Transport" aside={C ? <PerTonPick perTon={perTon} onChange={setPerTon} /> : undefined}>
         <Grid cols={3}>
-          <F label="Vehicle no."><TextIn value={h.vehicleNo} onChange={(v) => setHd("vehicleNo", v)} upper placeholder="RJ 30 GA 4417" /></F>
+          <F label="Vehicle no." req={!imp}><TextIn value={h.vehicleNo} onChange={(v) => setHd("vehicleNo", v)} upper placeholder="RJ 30 GA 4417" /></F>
           <F label="Driver"><TextIn value={h.driver} onChange={(v) => setHd("driver", v)} /></F>
           <F label="Driver mobile"><TextIn type="tel" value={h.driverPhone} onChange={(v) => setHd("driverPhone", v)} /></F>
           <F label="Transporter" span={3}><Sel value={h.transporterId} onChange={(v) => setHd("transporterId", v)} placeholder="Choose transporter" options={transporters.map((p) => ({ v: p.id, l: `${p.company} · ${p.city}` }))} /></F>
-          {C && <F label="Freight (whole load)"><NumIn value={h.freight} onChange={(v) => setHd("freight", v)} suffix="₹" /></F>}
-          {C && <F label="Loading / crane"><NumIn value={h.loading} onChange={(v) => setHd("loading", v)} suffix="₹" /></F>}
+          {C && <F label={perTon ? "Freight per tonne" : "Freight (whole load)"} req={!imp && !h.freightIncl} hint={h.freightIncl ? "Included in the price" : perTonHint(h.freight, tonnes, perTon)}><PerTonIn value={h.freight} onChange={(v) => setHd("freight", v)} tonnes={tonnes} perTon={perTon} disabled={h.freightIncl} /></F>}
+          {C && <F label={perTon ? "Loading per tonne" : "Loading / crane"} hint={perTonHint(h.loading, tonnes, perTon)}><PerTonIn value={h.loading} onChange={(v) => setHd("loading", v)} tonnes={tonnes} perTon={perTon} /></F>}
           {C && <F label="Other charges"><NumIn value={h.otherCost} onChange={(v) => setHd("otherCost", v)} suffix="₹" /></F>}
         </Grid>
+        {C && !imp && <label className="mt-3 flex items-start gap-2.5 text-[0.88rem]">
+          <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[var(--accent)]" checked={h.freightIncl} onChange={(e) => setH((x) => ({ ...x, freightIncl: e.target.checked, freight: e.target.checked ? 0 : x.freight }))} />
+          <span>No separate freight<span className="block text-[0.78rem] text-ink-3">Delivered price (FOR), or the supplier paid the truck.</span></span>
+        </label>}
       </Section>
 
       <Section title="Where it is">
@@ -340,6 +358,7 @@ function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null
             ] as [string, number][]).map(([l, v]) => <div key={l} className="flex justify-between py-1 text-ink-2"><span>{l}</span><span className="num text-ink">{rs(v)}</span></div>)}
             <div className="mt-1 flex justify-between border-t border-surface-2 pt-2 font-semibold"><span>Total</span><span className="num">{rs(total)}</span></div>
             <div className="mt-1 flex justify-between text-ink-2"><span>Per tonne ({n2(tonnes)} t {lines.some((x) => x.received) ? "received" : "billed"})</span><span className="num">{tonnes ? rs(total / tonnes) : "—"}</span></div>
+            {tonnes > 0 && <div className="mt-1 flex justify-between text-[0.82rem] text-ink-3"><span>Block · freight · loading per tonne</span><span className="num">{rs(stone / tonnes)} · {rs(h.freight / tonnes)} · {rs(h.loading / tonnes)}</span></div>}
             {lines.length > 1 && <p className="mt-2 text-[0.8rem] text-ink-3">{imp ? "CIF, charges" : "Royalty"}, freight and loading are split over the blocks by weight: {lines.map((x, i) => `${nos[i] || "?"} ${n2(r2(weights[i]))} t`).join(", ")}.</p>}
           </div>
         </Section>

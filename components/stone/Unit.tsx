@@ -17,7 +17,7 @@ import TransferForm from "./Transfer";
 import { JobCutForm, ReceiveJobBlock } from "./JobWork";
 import LotsForm from "./LotsForm";
 import { whereIs } from "@/lib/stone/godowns";
-import { Badge, Drawer, F, Grid, Note, NumIn, Section, Sel, Stat, Table, TextIn, Area, type Col } from "./ui";
+import { Badge, Drawer, F, Grid, Note, NumIn, Section, Sel, Stat, Table, TextIn, Area, type Col, DimIn, DimScale, DimUnitPick, useDimUnit } from "./ui";
 
 /** "slabs" and "lots" are steps on the chain that open Inventory → Slabs. */
 type Tab = "yard" | "sawing" | "slabs" | "lots" | "damage" | "weight";
@@ -195,6 +195,8 @@ function WeightFlags({ ctx, rows, onOpen }: { ctx: Ctx; rows: Block[]; onOpen: (
 }
 
 function ReceiveForm({ ctx, block, density, onSave, onClose }: { ctx: Ctx; block: Block; density: number; onSave: (b: Block, damaged: boolean) => void; onClose: () => void }) {
+  const [dimU, setDimU] = useDimUnit();
+  const [sizeErr, setSizeErr] = useState(false);
   // The gate weight starts empty: it has to be weighed (A − B) or typed, not copied from the bill.
   const [b, setB] = useState<Block>({ ...block, receivedOn: today(), tonnes: block.weigh?.gross && block.weigh?.tare ? block.tonnes : 0 });
   const [damaged, setDamaged] = useState(false);
@@ -202,18 +204,20 @@ function ReceiveForm({ ctx, block, density, onSave, onClose }: { ctx: Ctx; block
   return (
     <Drawer open title={`Received weight · ${block.no}`} sub={`${block.variety} · ${block.vehicleNo || "vehicle not noted"}`} onClose={onClose}
       footer={<>
-        <button className="btn btn-primary" onClick={() => onSave({ ...b, tonnes: b.tonnes || b.billedTonnes, defects: damaged && !b.defects ? "Damaged in transit / unloading" : b.defects }, damaged)}>{damaged ? "Save and record damage" : "Save received weight"}</button>
+        <button className="btn btn-primary" onClick={() => { if (!(b.l > 0 && b.w > 0 && b.h > 0)) return setSizeErr(true); onSave({ ...b, tonnes: b.tonnes || b.billedTonnes, defects: damaged && !b.defects ? "Damaged in transit / unloading" : b.defects }, damaged); }}>{damaged ? "Save and record damage" : "Save received weight"}</button>
         <button className="btn btn-quiet" onClick={onClose}>Cancel</button>
+        {sizeErr && <span className="text-sm text-neg">Enter length, width and height as measured.</span>}
       </>}>
       <Section title="Weighment">
         <Weighment ctx={ctx} block={b} onChange={(p) => setB((x) => ({ ...x, ...p }))} />
       </Section>
-      <Section title="Measured size">
+      <Section title="Measured size" aside={<DimUnitPick unit={dimU} onChange={setDimU} />}>
         <Grid cols={3}>
-          <F label="Length"><NumIn value={b.l} onChange={(v) => set("l", v)} suffix="cm" /></F>
-          <F label="Width"><NumIn value={b.w} onChange={(v) => set("w", v)} suffix="cm" /></F>
-          <F label="Height"><NumIn value={b.h} onChange={(v) => set("h", v)} suffix="cm" /></F>
+          <F label="Length *"><DimIn value={b.l} onChange={(v) => set("l", v)} unit={dimU} /></F>
+          <F label="Width *"><DimIn value={b.w} onChange={(v) => set("w", v)} unit={dimU} /></F>
+          <F label="Height *"><DimIn value={b.h} onChange={(v) => set("h", v)} unit={dimU} /></F>
         </Grid>
+        <DimScale dims={[["L", b.l], ["W", b.w], ["H", b.h]]} />
         {cbm(b) > 0 && <p className="mt-2 text-sm text-ink-3">{n2(cbm(b))} CBM · {n2(cbm(b) * density)} t expected at {density} t/m³</p>}
       </Section>
       <Section title="Condition">
