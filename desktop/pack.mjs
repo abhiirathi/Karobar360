@@ -39,16 +39,35 @@ const leaks = walk(out).filter((f) => !f.includes(`${path.sep}node_modules${path
   .filter((f) => /-----BEGIN [A-Z ]*PRIVATE KEY-----|service_role|sb_secret_/.test(fs.readFileSync(f, "utf8")));
 if (leaks.length) { console.error("Refusing to package: possible secret in", leaks.map((f) => path.relative(out, f))); process.exit(1); }
 
-// 2. Obfuscate our own code: the server pages and API routes, and the browser bundles. Settings are kept
-// conservative so React and the Next runtime keep working; the point is that the code cannot be read or reused.
+// 2. Obfuscate our own code: the server pages and API routes, and the browser bundles, so that it cannot be read,
+// or easily turned back into readable code by de-obfuscation tools or AI. No setting here makes code that runs on
+// the client's PC impossible to recover; together they make it slow and costly.
+// - Every string and screen text goes into an RC4-encrypted table, reached through shuffled wrappers.
+// - In our own (smaller) files the program flow is flattened into switch machines.
+// Large files (mostly React and the Next runtime) are not flattened, and there is no dead code or string
+// splitting: measured on 29 Nov 2026, those made the code 5× larger and the start 5× slower for little gain.
+// Property names are never renamed (saved records and the server use them), so field names stay visible.
 const ours = walk(path.join(out, ".next")).filter((f) => f.endsWith(".js") && !f.includes(`${path.sep}node_modules${path.sep}`));
-const opts = (target) => ({
+const BIG = 150_000; // characters
+/**
+ * Framework code (React, the Next runtime and its module loaders) with none of ours in it: open-source, so the
+ * light setting is enough. The loaders (turbopack-*.js, webpack-*.js) must stay light: flow flattening breaks
+ * their property definitions and the app never loads.
+ */
+const framework = (f, src) => /^(turbopack|webpack)[-.]/.test(path.basename(f)) || (!/Karobar360|k360|lotNo|invoiceNo|stone/i.test(src) && /Minified React error|__REACT_DEVTOOLS_GLOBAL_HOOK__|__NEXT_|next\/dist/.test(src));
+const light = (target) => ({
   target, compact: true, simplify: true, identifierNamesGenerator: "hexadecimal", renameGlobals: false,
   stringArray: true, stringArrayThreshold: 0.75, stringArrayEncoding: ["base64"], stringArrayRotate: true, stringArrayShuffle: true,
   stringArrayWrappersCount: 1, splitStrings: false, controlFlowFlattening: false, deadCodeInjection: false,
   selfDefending: false, debugProtection: false, transformObjectKeys: false, unicodeEscapeSequence: false,
   ignoreImports: true, sourceMap: false, seed: 360,
 });
+const strong = (target, big) => ({
+  ...light(target),
+  stringArrayThreshold: 1, stringArrayEncoding: ["rc4"], stringArrayIndexShift: true,
+  controlFlowFlattening: !big, controlFlowFlatteningThreshold: 0.3,
+});
+const opts = (target, f, src) => (framework(f, src) ? light(target) : strong(target, src.length > BIG));
 let done = 0, bytes = 0;
 const t0 = Date.now();
 for (const f of ours) {
@@ -56,7 +75,7 @@ for (const f of ours) {
   if (src.length < 200) continue; // tiny loader stubs
   const browser = f.includes(`${path.sep}static${path.sep}`);
   try {
-    fs.writeFileSync(f, JavaScriptObfuscator.obfuscate(src, opts(browser ? "browser" : "node")).getObfuscatedCode());
+    fs.writeFileSync(f, JavaScriptObfuscator.obfuscate(src, opts(browser ? "browser" : "node", f, src)).getObfuscatedCode());
     done++; bytes += src.length;
   } catch (e) {
     console.warn("left as built (could not obfuscate):", path.relative(out, f), e.message.slice(0, 80));
