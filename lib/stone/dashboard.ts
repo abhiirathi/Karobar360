@@ -3,7 +3,7 @@
 
 import type { ChartSpec } from "@/lib/types";
 import { daysSince, isInternal, mineWindow, saleTaxable } from "./calc";
-import { ledgers, openBills, paymentsOf, receivedOn } from "./ledger";
+import { isMoney, ledgers, openBills, paymentsOf, receivedOn } from "./ledger";
 import { lotUnit } from "./costing";
 import type { StoneDB } from "./types";
 
@@ -48,7 +48,7 @@ export function dashCharts(db: StoneDB, root: StoneDB, opt: { costs: boolean; qu
   const out: Record<string, ChartSpec | null> = {};
 
   // Money in and out: receipts and payments recorded in Ledgers, plus invoices ticked received before that.
-  const pays = paymentsOf(db);
+  const pays = paymentsOf(db).filter(isMoney);
   const inWk = weeks.map((w) => pays.filter((p) => p.dir === "in" && wk(p.date) === w).reduce((a, p) => a + p.amount, 0)
     + sales.filter((s) => s.paid && s.paidOn && wk(s.paidOn) === w && !receivedOn(db, s.id)).reduce((a, s) => a + saleTaxable(s), 0));
   const outWk = weeks.map((w) => pays.filter((p) => p.dir === "out" && wk(p.date) === w).reduce((a, p) => a + p.amount, 0));
@@ -127,7 +127,7 @@ function fmtL(n: number) {
 /** Extra key numbers: money collected and owed, quarry, yield, selling rate, slow stock. */
 export function moreKpis(db: StoneDB, root: StoneDB) {
   const sales = db.sales.filter((s) => !isInternal(s));
-  const pays = paymentsOf(db);
+  const pays = paymentsOf(db).filter(isMoney);
   const last = (d: string, n = 30) => daysSince(d) <= n;
   const collected = pays.filter((p) => p.dir === "in" && last(p.date)).reduce((a, p) => a + p.amount, 0)
     + sales.filter((s) => s.paid && s.paidOn && last(s.paidOn) && !receivedOn(db, s.id)).reduce((a, s) => a + saleTaxable(s), 0);
