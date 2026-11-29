@@ -169,10 +169,65 @@ function local(fn: string, a: Record<string, unknown>): unknown {
       out = null;
       break;
     }
-    default: throw new Error(`local db: unknown ${fn}`);
+    default: {
+      const lic = licLocal(d as unknown as LicDB, fn, a);
+      if (lic === undefined) throw new Error(`local db: unknown ${fn}`);
+      out = lic;
+    }
   }
   ls(d);
   return out;
 }
 
 export const sha = (s: string) => createHash("sha1").update(s).digest("hex");
+
+// ─── Licensing stand-ins (same shapes as the k_install_*, k_code_*, k_admin_* database functions) ───
+type LInst = Record<string, unknown> & { id: string; kind: string; org_id: string | null; serial: string | null; ref_code: string; referred_by: string | null; license_until: string | null; code_id: string | null; first_seen: string; email: string; phone: string; company: string; status: string };
+type LicDB = { orgs: { id: string; name: string }[]; installs?: LInst[]; codes?: Record<string, unknown>[]; referrals?: Record<string, unknown>[] };
+function licLocal(d: LicDB, fn: string, a: Record<string, unknown>): unknown {
+  const I = (d.installs ??= []), C = (d.codes ??= []), F = (d.referrals ??= []);
+  const now = () => new Date().toISOString();
+  const json = (i: LInst) => ({ ...i, code: C.find((c) => c.id === i.code_id)?.code ?? null, referrer: (() => { const r = I.find((x) => x.id === i.referred_by); return r ? { id: r.id, company: r.company, ref_code: r.ref_code } : null; })(), org_name: d.orgs.find((o) => o.id === i.org_id)?.name ?? null, referrals: F.filter((f) => f.referrer === i.id).length });
+  const ref = () => "K360-" + Array.from({ length: 6 }, () => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 31)]).join("");
+  const link = (i: LInst, code: unknown) => { const r = I.find((x) => x.ref_code === String(code ?? "").trim().toUpperCase() && x.id !== i.id); if (r && !i.referred_by) { i.referred_by = r.id; F.push({ id: randomUUID(), referrer: r.id, referee: i.id, code: r.ref_code, created_at: now(), status: "joined", reward: "", amount: 0, paid_at: null, note: "" }); } };
+  switch (fn) {
+    case "k_install_touch": {
+      let i = a.p_org ? I.find((x) => x.org_id === a.p_org) : a.p_serial ? I.find((x) => x.kind === a.p_kind && x.serial === a.p_serial) : undefined;
+      if (!a.p_org && !a.p_serial) return { error: "no_key" };
+      if (!i) {
+        i = { id: randomUUID(), kind: String(a.p_kind), org_id: (a.p_org as string) ?? null, serial: (a.p_serial as string) || null, company: String(a.p_company ?? ""), email: String(a.p_email ?? "").toLowerCase(), phone: String(a.p_phone ?? ""), city: "", version: String(a.p_version ?? ""), machine: String(a.p_machine ?? ""), ref_code: ref(), referred_by: null, trial_start: now(), trial_ends: new Date(Date.now() + 14 * 864e5).toISOString(), license_until: null, code_id: null, status: "active", notes: "", first_seen: now(), last_seen: now() };
+        I.push(i); link(i, a.p_ref);
+      } else {
+        i.last_seen = now();
+        if (a.p_company) i.company = String(a.p_company);
+        if (!i.email && a.p_email) i.email = String(a.p_email).toLowerCase();
+        if (!i.phone && a.p_phone) i.phone = String(a.p_phone);
+        if (!i.license_until) link(i, a.p_ref);
+      }
+      return json(i);
+    }
+    case "k_code_redeem": {
+      const i = I.find((x) => x.id === a.p_install);
+      if (!i) return { error: "no_install" };
+      const c = C.find((x) => x.code === String(a.p_code).toUpperCase());
+      if (!c) return { error: "bad_code" };
+      if (c.status === "revoked") return { error: "revoked_code" };
+      if (c.status === "used") return { error: c.used_by === i.id ? "already_yours" : "used" };
+      Object.assign(c, { status: "used", used_by: i.id, used_at: now() });
+      const from = Math.max(Date.now(), i.license_until ? Date.parse(i.license_until) : 0);
+      i.license_until = new Date(from + Number(c.days) * 864e5).toISOString(); i.code_id = String(c.id);
+      const f = F.find((x) => x.referee === i.id && x.status === "joined");
+      if (f) { const r = I.find((x) => x.id === f.referrer)!; Object.assign(f, { status: "bought", bought_at: now(), reward: Date.parse(r.first_seen) <= Date.now() - Number(a.p_cashback_after ?? 60) * 864e5 ? "cashback" : "discount" }); }
+      return json(i);
+    }
+    case "k_admin_installs": return [...I].reverse().map(json);
+    case "k_admin_install_save": { const i = I.find((x) => x.id === a.p_id); if (!i) return null; Object.assign(i, { trial_ends: a.p_trial_ends ?? i.trial_ends, license_until: a.p_license_until ?? null, status: a.p_status ?? i.status, notes: a.p_notes ?? "", company: a.p_company ?? i.company, email: a.p_email ?? i.email, phone: a.p_phone ?? i.phone }); return json(i); }
+    case "k_admin_codes": return [...C].reverse().map((c) => ({ ...c, used_company: I.find((i) => i.id === c.used_by)?.company ?? null }));
+    case "k_admin_codes_add": { for (const code of a.p_codes as string[]) C.push({ id: randomUUID(), code, days: a.p_days, batch: a.p_batch, note: a.p_note, created_by: a.p_by, created_at: now(), used_by: null, used_at: null, status: "new" }); return { ok: true }; }
+    case "k_admin_code_revoke": { const c = C.find((x) => x.id === a.p_id && x.status === "new"); if (c) c.status = "revoked"; return { ok: !!c }; }
+    case "k_admin_referrals": return F.map((f) => { const r = I.find((i) => i.id === f.referrer), e = I.find((i) => i.id === f.referee); return { ...f, referrer_company: r?.company, referrer_email: r?.email, referrer_phone: r?.phone, referrer_since: r?.first_seen, referee_company: e?.company, referee_email: e?.email, referee_phone: e?.phone }; });
+    case "k_admin_referral_save": { const f = F.find((x) => x.id === a.p_id); if (f) Object.assign(f, { reward: a.p_reward || f.reward, amount: a.p_amount ?? f.amount, paid_at: a.p_paid ? f.paid_at ?? now() : null, note: a.p_note ?? "" }); return { ok: !!f }; }
+    case "k_admin_config_set": return { ok: true };
+  }
+  return undefined;
+}

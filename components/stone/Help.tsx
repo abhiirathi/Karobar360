@@ -138,7 +138,7 @@ const WORDS: [string, string][] = [
 export default function Help({ ctx }: { ctx: Ctx }) {
   const [open, setOpen] = useState<string>("inventory");
   const [sure, setSure] = useState(false);
-  const owner = ctx.mode === "demo" || !!ctx.me?.isOwner;
+  const owner = ctx.mode !== "cloud" || !!ctx.me?.isOwner;
   const hasData = ctx.root.blocks.length + ctx.root.sales.length + ctx.root.parties.length > 0;
   const loadSample = () => {
     if (hasData && !sure) { setSure(true); return; }

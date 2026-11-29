@@ -34,7 +34,7 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
   };
   const M = modulesOf(s);
   const canEdit = ctx.edit("settings");
-  const owner = ctx.mode === "demo" || !!ctx.me?.isOwner;
+  const owner = ctx.mode !== "cloud" || !!ctx.me?.isOwner;
   const backup = () => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(db)], { type: "application/json" }));
@@ -117,7 +117,7 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
       </div>
 
       <Section title="Your data">
-        <Note>{ctx.mode === "demo" ? "This demo is saved only in this browser. Create a company account to share it with your team." : "Your company’s data is stored online and shared with your team, each person seeing only what you allow. Download a backup whenever you want a copy."}</Note>
+        <Note>{ctx.mode === "offline" ? "This pen drive edition keeps your data only on the pen drive. Karobar360 does not store it anywhere else, so download a backup to another place regularly." : ctx.mode === "demo" ? "This demo is saved only in this browser. Create a company account to share it with your team." : "Your company’s data is stored online and shared with your team, each person seeing only what you allow. Download a backup whenever you want a copy."}</Note>
         <div className="mt-4 rounded-2xl bg-surface p-4">
           <div className="font-medium">Import from Excel</div>
           <p className="mt-0.5 text-[0.86rem] text-ink-2">Download the template, fill in blocks, slab stock, masters, invoices, stores, labour and quarry costs, then upload it. You see a preview first; uploading the same file again updates rows instead of copying them.</p>

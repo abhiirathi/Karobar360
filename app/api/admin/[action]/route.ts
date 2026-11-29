@@ -1,0 +1,59 @@
+import { currentUser, json } from "@/lib/server/auth";
+import { config } from "@/lib/server/config";
+import { rpc } from "@/lib/server/db";
+import { infoOf, isAdmin, makeCodes, signInfo, type InstallRow } from "@/lib/server/license";
+
+export const dynamic = "force-dynamic";
+
+async function admin() {
+  const u = await currentUser();
+  return u && (await isAdmin(u.me.login)) ? u : null;
+}
+
+/** Master sheet data for /admin: installs, activation codes, referrals and the referral rules. */
+export async function GET(_req: Request, { params }: { params: Promise<{ action: string }> }) {
+  const u = await admin();
+  if (!u) return json({ error: "forbidden" }, 403);
+  const { action } = await params;
+  if (action === "all") {
+    const [installs, codes, referrals, c] = await Promise.all([rpc("k_admin_installs", {}), rpc("k_admin_codes", {}), rpc("k_admin_referrals", {}), config()]);
+    return json({ installs, codes, referrals, rules: { refereePct: c.refRefereePct, referrerPct: c.refReferrerPct, cashback: c.refCashback, cashbackAfter: c.refCashbackAfter }, me: u.me.login });
+  }
+  return json({ error: "unknown" }, 404);
+}
+
+export async function POST(req: Request, { params }: { params: Promise<{ action: string }> }) {
+  const u = await admin();
+  if (!u) return json({ error: "forbidden" }, 403);
+  const { action } = await params;
+  const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const s = (k: string) => (b[k] == null ? null : String(b[k]));
+  switch (action) {
+    case "install": {
+      const row = await rpc<InstallRow>("k_admin_install_save", { p_id: s("id"), p_trial_ends: s("trial_ends"), p_license_until: s("license_until") || null, p_status: s("status"), p_notes: s("notes") ?? "", p_company: s("company"), p_email: s("email"), p_phone: s("phone") });
+      return json({ install: row });
+    }
+    case "codes": {
+      const n = Math.max(1, Math.min(500, Number(b.count) || 1));
+      const codes = makeCodes(n);
+      await rpc("k_admin_codes_add", { p_codes: codes, p_days: Number(b.days) || 365, p_batch: s("batch") ?? "", p_note: s("note") ?? "", p_by: u.me.login });
+      return json({ codes });
+    }
+    case "revoke-code":
+      return json(await rpc("k_admin_code_revoke", { p_id: s("id") }));
+    case "referral":
+      return json(await rpc("k_admin_referral_save", { p_id: s("id"), p_reward: s("reward") ?? "", p_amount: b.amount == null ? null : Number(b.amount), p_paid: !!b.paid, p_note: s("note") ?? "" }));
+    case "rules": {
+      for (const [k, v] of Object.entries({ ref_referee_pct: b.refereePct, ref_referrer_pct: b.referrerPct, ref_cashback: b.cashback, ref_cashback_after_days: b.cashbackAfter })) if (v != null) await rpc("k_admin_config_set", { p_key: k, p_value: String(Number(v) || 0) });
+      return json({ ok: true });
+    }
+    case "token": {
+      // Offline licence file for a pen drive that cannot go online: paste it on the drive's licence screen.
+      const rows = await rpc<InstallRow[]>("k_admin_installs", {});
+      const row = rows.find((r) => r.id === s("id"));
+      if (!row?.serial) return json({ error: "Only pen drive installs take a licence file." }, 400);
+      return json({ token: await signInfo(infoOf(row)) });
+    }
+  }
+  return json({ error: "unknown" }, 404);
+}

@@ -191,7 +191,7 @@ function Connect({ ctx }: { ctx: Ctx }) {
   const [rotated, setRotated] = useState(false);
   const [more, setMore] = useState(false);
   const [steps, setSteps] = useState(false);
-  if (ctx.mode === "demo") return <Note>Connecting Tally needs a company account. In the demo, use “Export to Tally” to see the files.</Note>;
+  if (ctx.mode !== "cloud") return <Note>Connecting Tally needs a company account. In the demo, use “Export to Tally” to see the files.</Note>;
   const t = ctx.root.tally;
   const fresh = t ? Date.now() - new Date(t.syncedAt).getTime() < 40 * 60000 : false;
   const companies = t ? (t.companies?.length ? t.companies : [t]).map((c) => c.company).filter(Boolean) : [];

@@ -7,8 +7,12 @@ import type { StoneDB } from "./types";
 import { migrateBlocks } from "./godowns";
 
 const KEY = "karobar360.stone.v6"; // v6: godowns, processing and lots in the sample company
-export type StoneMode = "demo" | "cloud";
-export type Status = "loading" | "ready" | "signedout" | "error";
+/** demo: the sample company in this browser. cloud: a company account. offline: the pen drive edition, data on the drive. */
+export type StoneMode = "demo" | "cloud" | "offline";
+export type Status = "loading" | "ready" | "signedout" | "error" | "setup";
+// The pen drive edition keeps its data in the browser storage of the desktop shell, which lives on the drive.
+const OFF_KEY = "karobar360.offline.v1";
+const local = (m: StoneMode) => m === "demo" || m === "offline";
 
 function loadLocal(): StoneDB {
   try {
@@ -27,13 +31,24 @@ function loadLocal(): StoneDB {
   return seed();
 }
 
-function saveLocal(db: StoneDB) {
+function saveLocal(db: StoneDB, key = KEY) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(db));
+    localStorage.setItem(key, JSON.stringify(db));
     return true;
   } catch {
     return false;
   }
+}
+
+function loadOffline(): StoneDB | null {
+  try {
+    const raw = localStorage.getItem(OFF_KEY);
+    if (!raw) return null;
+    const db = JSON.parse(raw) as StoneDB;
+    if (db?.v !== 1) return null;
+    if (migrateBlocks(db) || applyPurge(db)) saveLocal(db, OFF_KEY);
+    return db;
+  } catch { return null; }
 }
 
 const EMPTY = { parties: [], blocks: [], mineCosts: [], jobs: [], lots: [], damages: [], shipments: [], sales: [], jobwork: [], stores: { items: [], moves: [] }, tally: undefined };
@@ -95,6 +110,11 @@ export function useStone(mode: StoneMode) {
     if (mode === "demo") {
       set(loadLocal());
       setStatus("ready");
+      return;
+    }
+    if (mode === "offline") {
+      const d = loadOffline();
+      if (d) { set(d); setStatus("ready"); } else setStatus("setup");
       return;
     }
     let alive = true;
@@ -159,13 +179,13 @@ export function useStone(mode: StoneMode) {
   }, [fetchCloud, say]);
 
   const update = useCallback((fn: (d: StoneDB) => void) => {
-    if (mode === "demo") {
+    if (local(mode)) {
       const prev = dbRef.current;
       if (!prev) return;
       const next = structuredClone(prev);
       fn(next);
       applyPurge(next);
-      setSaveError(!saveLocal(next));
+      setSaveError(!saveLocal(next, mode === "offline" ? OFF_KEY : KEY));
       set(next);
       return;
     }
@@ -182,6 +202,13 @@ export function useStone(mode: StoneMode) {
       set(next);
       return;
     }
+    if (mode === "offline" && cur) {
+      const src = empty ? { ...fresh, ...EMPTY } : fresh;
+      const next: StoneDB = { ...src, settings: empty ? cur.settings : { ...fresh.settings, company: cur.settings.company, phone: cur.settings.phone, modules: cur.settings.modules, dashboard: cur.settings.dashboard } };
+      saveLocal(next, OFF_KEY);
+      set(next);
+      return;
+    }
     // In a company account, keep its own name and settings; replace only the records.
     update((d) => {
       const src = empty ? { ...fresh, ...EMPTY } : fresh;
@@ -192,7 +219,7 @@ export function useStone(mode: StoneMode) {
   }, [mode, update]);
 
   const replace = useCallback((next: StoneDB) => {
-    if (mode === "demo") { saveLocal(next); set(next); return; }
+    if (local(mode)) { saveLocal(next, mode === "offline" ? OFF_KEY : KEY); set(next); return; }
     update((d) => { Object.assign(d, structuredClone(next)); });
   }, [mode, update]);
 
@@ -208,6 +235,15 @@ export function useStone(mode: StoneMode) {
     try { const d = await fetchCloud(); if (d) { set(d); setStatus("ready"); } } catch { setStatus("error"); }
   }, [fetchCloud]);
 
-  const perms: Perms = mode === "demo" ? permsOf({ isOwner: true, perms: { areas: {}, costs: true, team: true } }) : permsOf(me);
-  return { db, update, reset, replace, saveError, saving, status, me, perms, notice, say, signOut, reload };
+  /** Pen drive edition, first run: an empty workspace with the company's own name and sections. */
+  const createOffline = useCallback((settings: StoneDB["settings"]) => {
+    const fresh = seed();
+    const next: StoneDB = { ...fresh, ...EMPTY, labour: [], payments: [], counts: [], settings: { ...fresh.settings, ...settings, firms: settings.firms ?? [] } };
+    saveLocal(next, OFF_KEY);
+    set(next);
+    setStatus("ready");
+  }, []);
+
+  const perms: Perms = local(mode) ? permsOf({ isOwner: true, perms: { areas: {}, costs: true, team: true } }) : permsOf(me);
+  return { db, update, reset, replace, saveError, saving, status, me, perms, notice, say, signOut, reload, createOffline };
 }

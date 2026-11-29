@@ -1,0 +1,270 @@
+"use client";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Copy, Download, KeyRound, Plus, RefreshCw } from "lucide-react";
+import Logo from "@/components/Logo";
+import ThemeToggle from "@/components/ThemeToggle";
+import { stateOf, type LicenseInfo } from "@/lib/license";
+import { Badge, Drawer, F, Grid, Note, NumIn, Seg, Stat, Table, TextIn, type Col } from "@/components/stone/ui";
+
+type Install = {
+  id: string; kind: "web" | "app" | "pendrive" | "desktop"; org_id: string | null; org_name: string | null; serial: string | null; company: string; email: string; phone: string; city: string; version: string; machine: string;
+  ref_code: string | null; referrer: { company: string; ref_code: string } | null; referrals: number; trial_start: string; trial_ends: string; license_until: string | null; code: string | null;
+  status: "active" | "revoked"; notes: string; first_seen: string; last_seen: string;
+};
+type Code = { id: string; code: string; days: number; batch: string; note: string; created_by: string; created_at: string; used_by: string | null; used_company: string | null; used_at: string | null; status: "new" | "used" | "revoked" };
+type Ref = { id: string; code: string; created_at: string; status: "joined" | "bought"; bought_at: string | null; reward: "" | "discount" | "cashback"; amount: number; paid_at: string | null; note: string; referrer_company: string; referrer_email: string; referrer_phone: string; referrer_since: string; referee_company: string; referee_email: string; referee_phone: string };
+type Rules = { refereePct: number; referrerPct: number; cashback: number; cashbackAfter: number };
+type Data = { installs: Install[]; codes: Code[]; referrals: Ref[]; rules: Rules };
+
+const EDITION: Record<Install["kind"], string> = { web: "Web", app: "Installed app", pendrive: "Pen drive", desktop: "Desktop" };
+const d = (s?: string | null) => (s ? new Date(s).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "2-digit" }) : "—");
+const iso = (s?: string | null) => (s ? s.slice(0, 10) : "");
+const info = (i: Install): LicenseInfo => ({ id: i.id, kind: i.kind, serial: i.serial, company: i.company, trialEnds: i.trial_ends, until: i.license_until, status: i.status });
+const phase = (i: Install) => stateOf(info(i));
+const PHASE: Record<string, { l: string; t: "good" | "warn" | "neg" | "info" }> = { trial: { l: "Trial", t: "warn" }, paid: { l: "Paid", t: "good" }, expired: { l: "Expired", t: "neg" }, revoked: { l: "Stopped", t: "neg" } };
+
+function csv(name: string, rows: (string | number | null)[][]) {
+  const esc = (v: string | number | null) => { const s = String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([rows.map((r) => r.map(esc).join(",")).join("\n")], { type: "text/csv" }));
+  a.download = name;
+  a.click();
+}
+
+async function post(action: string, body: unknown) {
+  const r = await fetch(`/api/admin/${action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((j as { error?: string }).error ?? "Failed");
+  return j;
+}
+
+export default function Admin({ me }: { me: string }) {
+  const [data, setData] = useState<Data | null>(null);
+  const [err, setErr] = useState("");
+  const [tab, setTab] = useState<"installs" | "codes" | "referrals">("installs");
+  const load = useCallback(async () => {
+    const r = await fetch("/api/admin/all", { cache: "no-store" }).catch(() => null);
+    if (!r?.ok) { setErr("Could not load. Refresh the page."); return; }
+    setData(await r.json());
+    setErr("");
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  return (
+    <div className="mx-auto max-w-7xl px-5 pb-24 sm:px-8">
+      <header className="flex items-center gap-3 py-5">
+        <Logo />
+        <span className="rounded-full bg-surface-2 px-2.5 py-1 text-[0.78rem] font-medium text-ink-2">Admin</span>
+        <div className="ml-auto flex items-center gap-2 text-[0.84rem] text-ink-3"><span className="hidden sm:inline">{me}</span><ThemeToggle /><button className="btn btn-quiet btn-sm" onClick={load}><RefreshCw size={14} />Refresh</button></div>
+      </header>
+      <h1 className="text-[2rem] font-semibold tracking-tight">Installs, codes and referrals</h1>
+      <p className="mt-1 text-ink-2">Every company account, installed app and pen drive, with its trial, subscription and referral.</p>
+      {err && <div className="mt-4"><Note tone="neg">{err}</Note></div>}
+      {data && (
+        <>
+          <Summary data={data} />
+          <div className="mt-8"><Seg value={tab} onChange={setTab} tabs={[{ key: "installs", label: "Master sheet", count: data.installs.length }, { key: "codes", label: "Activation codes", count: data.codes.filter((c) => c.status === "new").length }, { key: "referrals", label: "Referrals", count: data.referrals.length }]} /></div>
+          <div className="mt-4">
+            {tab === "installs" && <Installs data={data} reload={load} />}
+            {tab === "codes" && <Codes data={data} reload={load} />}
+            {tab === "referrals" && <Referrals data={data} reload={load} />}
+          </div>
+        </>
+      )}
+      {!data && !err && <p className="mt-10 text-ink-3">Loading…</p>}
+    </div>
+  );
+}
+
+function Summary({ data }: { data: Data }) {
+  const ps = data.installs.map(phase);
+  const soon = ps.filter((p) => (p.phase === "trial" || p.phase === "paid") && p.daysLeft <= 7).length;
+  const by = (k: Install["kind"]) => data.installs.filter((i) => i.kind === k).length;
+  return (
+    <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <Stat label="Installs" value={data.installs.length} sub={`Web ${by("web")} · app ${by("app")} · pen drive ${by("pendrive") + by("desktop")}`} />
+      <Stat label="On free trial" value={ps.filter((p) => p.phase === "trial").length} sub={`${soon} end within 7 days`} tone={soon ? "warn" : undefined} />
+      <Stat label="Paid" value={ps.filter((p) => p.phase === "paid").length} sub={`${data.codes.filter((c) => c.status === "new").length} unused codes`} tone="good" />
+      <Stat label="Expired or stopped" value={ps.filter((p) => p.phase === "expired" || p.phase === "revoked").length} sub={`${data.referrals.filter((r) => r.status === "bought" && r.reward === "cashback" && !r.paid_at).length} cashbacks to pay`} />
+    </div>
+  );
+}
+
+function Installs({ data, reload }: { data: Data; reload: () => void }) {
+  const [ed, setEd] = useState<"all" | "web" | "pendrive">("all");
+  const [ph, setPh] = useState<"all" | "trial" | "paid" | "expired">("all");
+  const [open, setOpen] = useState<Install | null>(null);
+  const rows = data.installs.filter((i) => (ed === "all" || (ed === "web" ? i.kind === "web" || i.kind === "app" : i.kind === "pendrive" || i.kind === "desktop")) && (ph === "all" || phase(i).phase === ph || (ph === "expired" && phase(i).phase === "revoked")));
+  const cols: Col<Install>[] = [
+    { key: "c", label: "Company", render: (i) => <div><div className="font-medium">{i.company || i.org_name || "—"}</div><div className="text-[0.78rem] text-ink-3">{EDITION[i.kind]}{i.city ? ` · ${i.city}` : ""}</div></div>, sort: (i) => i.company },
+    { key: "e", label: "Contact", render: (i) => <div><div>{i.email || "—"}</div><div className="num text-[0.78rem] text-ink-3">{i.phone}</div></div> },
+    { key: "s", label: "Pen drive serial / account", render: (i) => <span className="num text-[0.82rem]">{i.serial ?? (i.org_name ? `Account: ${i.org_name}` : "—")}</span> },
+    { key: "f", label: "Installed", render: (i) => <span className="num whitespace-nowrap">{d(i.first_seen)}</span>, sort: (i) => i.first_seen },
+    { key: "st", label: "Status", render: (i) => { const p = phase(i); return <div><Badge tone={PHASE[p.phase].t}>{PHASE[p.phase].l}</Badge><div className="mt-0.5 text-[0.76rem] text-ink-3">{p.phase === "expired" || p.phase === "revoked" ? `since ${d(p.ends)}` : `${p.daysLeft} d · ${d(p.ends)}`}</div></div>; }, sort: (i) => phase(i).ends },
+    { key: "code", label: "Code", render: (i) => <span className="num text-[0.8rem]">{i.code ?? "—"}</span> },
+    { key: "ref", label: "Referral", render: (i) => <div className="text-[0.82rem]"><div className="num">{i.ref_code}</div>{i.referrer && <div className="text-ink-3">by {i.referrer.company || i.referrer.ref_code}</div>}{i.referrals > 0 && <div className="text-accent">{i.referrals} referred</div>}</div> },
+    { key: "l", label: "Last seen", render: (i) => <span className="num whitespace-nowrap text-ink-2">{d(i.last_seen)}</span>, sort: (i) => i.last_seen },
+  ];
+  const exportCsv = () => csv(`karobar360-installs-${new Date().toISOString().slice(0, 10)}.csv`, [
+    ["Edition", "Company", "Email", "Phone", "City", "Pen drive serial", "Account", "Installed", "Trial ends", "Paid until", "Status", "Code", "Own referral code", "Referred by", "Referred", "Version", "Computer", "Last seen", "Notes"],
+    ...data.installs.map((i) => [EDITION[i.kind], i.company, i.email, i.phone, i.city, i.serial, i.org_name, iso(i.first_seen), iso(i.trial_ends), iso(i.license_until), PHASE[phase(i).phase].l, i.code, i.ref_code, i.referrer?.company ?? "", i.referrals, i.version, i.machine, iso(i.last_seen), i.notes]),
+  ]);
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <Seg value={ed} onChange={setEd} tabs={[{ key: "all", label: "All editions" }, { key: "web", label: "Web and app" }, { key: "pendrive", label: "Pen drive" }]} />
+        <Seg value={ph} onChange={setPh} tabs={[{ key: "all", label: "Any status" }, { key: "trial", label: "Trial" }, { key: "paid", label: "Paid" }, { key: "expired", label: "Expired" }]} />
+        <button className="btn btn-quiet btn-sm ml-auto" onClick={exportCsv}><Download size={14} />Download master sheet</button>
+      </div>
+      <Table rows={rows} cols={cols} onRow={setOpen} search={(i) => `${i.company} ${i.org_name} ${i.email} ${i.phone} ${i.serial} ${i.code} ${i.ref_code} ${i.city}`} empty="No installs yet. They appear when a company account opens Karobar360 or a pen drive registers." initialSort={{ key: "l", dir: -1 }} />
+      {open && <InstallForm i={open} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); reload(); }} />}
+    </div>
+  );
+}
+
+function InstallForm({ i, onClose, onSaved }: { i: Install; onClose: () => void; onSaved: () => void }) {
+  const [f, setF] = useState({ company: i.company, email: i.email, phone: i.phone, trial_ends: iso(i.trial_ends), license_until: iso(i.license_until), status: i.status, notes: i.notes });
+  const [err, setErr] = useState("");
+  const [token, setToken] = useState("");
+  const add = (iso0: string, days: number) => { const t = new Date(Math.max(Date.now(), iso0 ? Date.parse(iso0) : 0) + days * 864e5); return t.toISOString().slice(0, 10); };
+  const save = async () => {
+    try { await post("install", { id: i.id, ...f, trial_ends: f.trial_ends ? `${f.trial_ends}T23:59:59+05:30` : null, license_until: f.license_until ? `${f.license_until}T23:59:59+05:30` : null }); onSaved(); } catch (e) { setErr((e as Error).message); }
+  };
+  const file = async () => { try { const j = await post("token", { id: i.id }); setToken(j.token); } catch (e) { setErr((e as Error).message); } };
+  return (
+    <Drawer open wide title={i.company || i.org_name || "Install"} sub={`${EDITION[i.kind]} · installed ${d(i.first_seen)} · last seen ${d(i.last_seen)}`} onClose={onClose}
+      footer={<><button className="btn btn-primary" onClick={save}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}</>}>
+      <Grid>
+        <F label="Company"><TextIn value={f.company} onChange={(v) => setF({ ...f, company: v })} /></F>
+        <F label="Email"><TextIn value={f.email} onChange={(v) => setF({ ...f, email: v })} /></F>
+        <F label="Phone"><TextIn value={f.phone} onChange={(v) => setF({ ...f, phone: v })} /></F>
+        <F label="Status"><select className="field" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as Install["status"] })}><option value="active">Active</option><option value="revoked">Stopped (locks it)</option></select></F>
+        <F label="Free trial ends" hint={<button type="button" className="underline" onClick={() => setF({ ...f, trial_ends: add(f.trial_ends, 7) })}>Give 7 more days</button>}><TextIn type="date" value={f.trial_ends} onChange={(v) => setF({ ...f, trial_ends: v })} /></F>
+        <F label="Paid until" hint={<button type="button" className="underline" onClick={() => setF({ ...f, license_until: add(f.license_until, 365) })}>Add a year</button>}><TextIn type="date" value={f.license_until} onChange={(v) => setF({ ...f, license_until: v })} /></F>
+        <F label="Notes" span={2}><TextIn value={f.notes} onChange={(v) => setF({ ...f, notes: v })} placeholder="Paid ₹60,000 by NEFT on 2 Dec, code sent on WhatsApp" /></F>
+      </Grid>
+      <div className="mt-5 grid gap-x-6 gap-y-2 rounded-2xl bg-surface p-4 text-[0.86rem] sm:grid-cols-2">
+        <div><span className="text-ink-3">Pen drive serial:</span> <span className="num">{i.serial ?? "—"}</span></div>
+        <div><span className="text-ink-3">Account:</span> {i.org_name ?? "—"}</div>
+        <div><span className="text-ink-3">Code used:</span> <span className="num">{i.code ?? "—"}</span></div>
+        <div><span className="text-ink-3">Own referral code:</span> <span className="num">{i.ref_code}</span></div>
+        <div><span className="text-ink-3">Referred by:</span> {i.referrer?.company ?? "—"}</div>
+        <div><span className="text-ink-3">Version · computer:</span> {[i.version, i.machine].filter(Boolean).join(" · ") || "—"}</div>
+      </div>
+      {i.serial && (
+        <div className="mt-5">
+          <div className="font-semibold">Licence file for a drive that cannot go online</div>
+          <p className="mt-1 text-[0.86rem] text-ink-2">Save first, then make the file. The customer pastes it in the activation box on the pen drive. It only works on this drive.</p>
+          <button className="btn btn-quiet btn-sm mt-2" onClick={file}><KeyRound size={14} />Make licence file</button>
+          {token && <div className="mt-2"><textarea readOnly className="field num h-28 text-[0.72rem]" value={token} /><button className="btn btn-quiet btn-sm mt-1" onClick={() => navigator.clipboard?.writeText(token)}><Copy size={14} />Copy</button></div>}
+        </div>
+      )}
+    </Drawer>
+  );
+}
+
+function Codes({ data, reload }: { data: Data; reload: () => void }) {
+  const [make, setMake] = useState(false);
+  const [made, setMade] = useState<string[] | null>(null);
+  const [show, setShow] = useState<"new" | "used" | "all">("new");
+  const rows = data.codes.filter((c) => show === "all" || c.status === show || (show === "used" && c.status === "revoked"));
+  const cols: Col<Code>[] = [
+    { key: "c", label: "Code", render: (c) => <span className="num font-medium tracking-wide">{c.code}</span>, sort: (c) => c.code },
+    { key: "d", label: "Opens for", align: "right", render: (c) => `${c.days} days` },
+    { key: "b", label: "Batch", render: (c) => <div><div>{c.batch || "—"}</div>{c.note && <div className="text-[0.78rem] text-ink-3">{c.note}</div>}</div>, sort: (c) => c.batch },
+    { key: "m", label: "Made", render: (c) => <span className="num whitespace-nowrap">{d(c.created_at)}</span>, sort: (c) => c.created_at },
+    { key: "s", label: "Status", render: (c) => <Badge tone={c.status === "new" ? "info" : c.status === "used" ? "good" : "neg"}>{c.status === "new" ? "Not used" : c.status === "used" ? "Used" : "Cancelled"}</Badge> },
+    { key: "u", label: "Used by", render: (c) => (c.used_company ? <div><div>{c.used_company}</div><div className="num text-[0.78rem] text-ink-3">{d(c.used_at)}</div></div> : "—") },
+    { key: "a", label: "", render: (c) => (c.status === "new" ? <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}><button className="btn btn-quiet btn-sm !px-2" aria-label="Copy" onClick={() => navigator.clipboard?.writeText(c.code)}><Copy size={13} /></button><button className="btn btn-quiet btn-sm !text-neg" onClick={async () => { await post("revoke-code", { id: c.id }); reload(); }}>Cancel</button></div> : null) },
+  ];
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <Seg value={show} onChange={setShow} tabs={[{ key: "new", label: "Not used", count: data.codes.filter((c) => c.status === "new").length }, { key: "used", label: "Used or cancelled" }, { key: "all", label: "All", count: data.codes.length }]} />
+        <button className="btn btn-quiet btn-sm ml-auto" onClick={() => csv(`karobar360-codes-${new Date().toISOString().slice(0, 10)}.csv`, [["Code", "Days", "Batch", "Note", "Status", "Used by", "Used on", "Made"], ...data.codes.map((c) => [c.code, c.days, c.batch, c.note, c.status, c.used_company, iso(c.used_at), iso(c.created_at)])])}><Download size={14} />Download</button>
+        <button className="btn btn-primary btn-sm" onClick={() => setMake(true)}><Plus size={14} />Make codes</button>
+      </div>
+      <Note>Each code works once, on one account or pen drive, and opens Karobar360 for its days from the day it is entered. Print them on the card inside each pen drive box, or send one on WhatsApp after payment.</Note>
+      <div className="mt-3"><Table rows={rows} cols={cols} search={(c) => `${c.code} ${c.batch} ${c.note} ${c.used_company ?? ""}`} empty="No codes here." /></div>
+      {make && <MakeCodes onClose={() => setMake(false)} onMade={(c) => { setMake(false); setMade(c); reload(); }} />}
+      {made && (
+        <Drawer open title={`${made.length} new code${made.length > 1 ? "s" : ""}`} sub="Copy them now or download the list for printing." onClose={() => setMade(null)}
+          footer={<><button className="btn btn-primary" onClick={() => navigator.clipboard?.writeText(made.join("\n"))}><Copy size={15} />Copy all</button><button className="btn btn-quiet" onClick={() => csv("karobar360-new-codes.csv", [["Code"], ...made.map((c) => [c])])}><Download size={15} />Download</button><button className="btn btn-quiet" onClick={() => setMade(null)}>Done</button></>}>
+          <ul className="num grid gap-1.5 sm:grid-cols-2">{made.map((c) => <li key={c} className="rounded-xl bg-surface px-3 py-2 font-medium tracking-wide">{c}</li>)}</ul>
+        </Drawer>
+      )}
+    </div>
+  );
+}
+
+function MakeCodes({ onClose, onMade }: { onClose: () => void; onMade: (codes: string[]) => void }) {
+  const [f, setF] = useState({ count: 10, days: 365, batch: "", note: "" });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const go = async () => {
+    if (!(f.count >= 1 && f.count <= 500)) return setErr("Make between 1 and 500 at a time.");
+    setBusy(true);
+    try { const j = await post("codes", f); onMade(j.codes); } catch (e) { setErr((e as Error).message); setBusy(false); }
+  };
+  return (
+    <Drawer open title="Make activation codes" onClose={onClose} footer={<><button className="btn btn-primary" disabled={busy} onClick={go}>{busy ? "Making…" : `Make ${f.count}`}</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}</>}>
+      <Grid>
+        <F label="How many"><NumIn value={f.count} onChange={(v) => setF({ ...f, count: Math.round(v) })} /></F>
+        <F label="Opens Karobar360 for" hint="365 = one year"><NumIn value={f.days} onChange={(v) => setF({ ...f, days: Math.round(v) })} suffix="days" /></F>
+        <F label="Batch" span={2} hint="To find them later, e.g. the pen drive lot"><TextIn value={f.batch} onChange={(v) => setF({ ...f, batch: v })} placeholder="Pen drives · Kishangarh · Dec 2026" /></F>
+        <F label="Note" span={2}><TextIn value={f.note} onChange={(v) => setF({ ...f, note: v })} placeholder="₹60,000 a year plan" /></F>
+      </Grid>
+    </Drawer>
+  );
+}
+
+function Referrals({ data, reload }: { data: Data; reload: () => void }) {
+  const [r, setR] = useState<Rules>(data.rules);
+  const [saved, setSaved] = useState(false);
+  const [open, setOpen] = useState<Ref | null>(null);
+  const totals = useMemo(() => ({ due: data.referrals.filter((x) => x.status === "bought" && x.reward === "cashback" && !x.paid_at).reduce((a, x) => a + Number(x.amount || data.rules.cashback), 0) }), [data]);
+  const cols: Col<Ref>[] = [
+    { key: "a", label: "Referred by", render: (x) => <div><div className="font-medium">{x.referrer_company || "—"}</div><div className="text-[0.78rem] text-ink-3">{x.referrer_phone || x.referrer_email} · using since {d(x.referrer_since)}</div></div> },
+    { key: "b", label: "New customer", render: (x) => <div><div className="font-medium">{x.referee_company || "—"}</div><div className="text-[0.78rem] text-ink-3">{x.referee_phone || x.referee_email}</div></div> },
+    { key: "c", label: "Code", render: (x) => <span className="num text-[0.82rem]">{x.code}</span> },
+    { key: "j", label: "Joined", render: (x) => <span className="num whitespace-nowrap">{d(x.created_at)}</span>, sort: (x) => x.created_at },
+    { key: "s", label: "Status", render: (x) => <div><Badge tone={x.status === "bought" ? "good" : "warn"}>{x.status === "bought" ? `Bought ${d(x.bought_at)}` : "On trial"}</Badge>{x.status === "joined" && <div className="mt-0.5 text-[0.76rem] text-ink-3">Give {data.rules.refereePct}% off when they buy</div>}</div> },
+    { key: "r", label: "Reward to referrer", render: (x) => (x.status !== "bought" ? <span className="text-ink-3">After they buy</span> : <div><div>{x.reward === "cashback" ? `Cashback ₹${Number(x.amount || data.rules.cashback).toLocaleString("en-IN")}` : `${data.rules.referrerPct}% off renewal`}</div><div className={`text-[0.76rem] ${x.paid_at ? "text-accent" : "text-warn"}`}>{x.paid_at ? `Given ${d(x.paid_at)}` : "To give"}</div></div>) },
+  ];
+  const saveRules = async () => { await post("rules", r); setSaved(true); setTimeout(() => setSaved(false), 1500); reload(); };
+  return (
+    <div>
+      <div className="rounded-2xl bg-surface p-5">
+        <div className="font-semibold">Referral rules</div>
+        <p className="mt-1 text-[0.86rem] text-ink-2">Every account and pen drive gets its own code (Plan and referrals in the app). When a new customer joins with it and buys, the referrer earns cashback if they have used Karobar360 for long enough, otherwise a discount on their renewal.</p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-4">
+          <F label="New customer's discount"><NumIn value={r.refereePct} onChange={(v) => setR({ ...r, refereePct: v })} suffix="%" /></F>
+          <F label="Referrer's renewal discount"><NumIn value={r.referrerPct} onChange={(v) => setR({ ...r, referrerPct: v })} suffix="%" /></F>
+          <F label="Cashback to referrer"><NumIn value={r.cashback} onChange={(v) => setR({ ...r, cashback: v })} suffix="₹" /></F>
+          <F label="Cashback after using it for"><NumIn value={r.cashbackAfter} onChange={(v) => setR({ ...r, cashbackAfter: v })} suffix="days" /></F>
+        </div>
+        <button className="btn btn-primary btn-sm mt-4" onClick={saveRules}>{saved ? "Saved" : "Save rules"}</button>
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <span className="text-[0.9rem] text-ink-2">Cashback still to pay: <b className="num text-ink">₹{totals.due.toLocaleString("en-IN")}</b></span>
+        <button className="btn btn-quiet btn-sm ml-auto" onClick={() => csv("karobar360-referrals.csv", [["Referrer", "Referrer phone", "Referrer email", "Referrer since", "New customer", "Phone", "Email", "Code", "Joined", "Status", "Bought", "Reward", "Amount", "Given on", "Note"], ...data.referrals.map((x) => [x.referrer_company, x.referrer_phone, x.referrer_email, iso(x.referrer_since), x.referee_company, x.referee_phone, x.referee_email, x.code, iso(x.created_at), x.status, iso(x.bought_at), x.reward, x.amount, iso(x.paid_at), x.note])])}><Download size={14} />Download</button>
+      </div>
+      <div className="mt-3"><Table rows={data.referrals} cols={cols} onRow={setOpen} empty="No referrals yet." /></div>
+      {open && <RefForm x={open} rules={data.rules} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); reload(); }} />}
+    </div>
+  );
+}
+
+function RefForm({ x, rules, onClose, onSaved }: { x: Ref; rules: Rules; onClose: () => void; onSaved: () => void }) {
+  const [f, setF] = useState({ reward: x.reward || "discount", amount: Number(x.amount) || (x.reward === "cashback" ? rules.cashback : 0), paid: !!x.paid_at, note: x.note });
+  return (
+    <Drawer open title={`${x.referrer_company} → ${x.referee_company}`} sub={x.status === "bought" ? `Bought ${d(x.bought_at)}` : "New customer still on trial"} onClose={onClose}
+      footer={<><button className="btn btn-primary" onClick={async () => { await post("referral", { id: x.id, ...f }); onSaved(); }}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button></>}>
+      <Grid>
+        <F label="Reward"><select className="field" value={f.reward} onChange={(e) => setF({ ...f, reward: e.target.value as "discount" | "cashback", amount: e.target.value === "cashback" ? f.amount || rules.cashback : f.amount })}><option value="discount">{rules.referrerPct}% off renewal</option><option value="cashback">Cashback</option></select></F>
+        {f.reward === "cashback" && <F label="Cashback amount"><NumIn value={f.amount} onChange={(v) => setF({ ...f, amount: v })} suffix="₹" /></F>}
+        <F label="Given" span={2} box><label className="flex items-center gap-2 text-[0.9rem]"><input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={f.paid} onChange={(e) => setF({ ...f, paid: e.target.checked })} />{f.reward === "cashback" ? "Cashback paid" : "Discount given on renewal"}</label></F>
+        <F label="Note" span={2}><TextIn value={f.note} onChange={(v) => setF({ ...f, note: v })} placeholder="Paid by UPI, ref …" /></F>
+      </Grid>
+    </Drawer>
+  );
+}

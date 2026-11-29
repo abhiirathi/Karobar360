@@ -17,7 +17,7 @@ export default function FirmsSettings({ ctx }: { ctx: Ctx }) {
     const of = (x: { firmId?: string }) => firmOf(x, R.settings) === id;
     return { blocks: R.blocks.filter(of).length, lots: R.lots.filter(of).length, sales: R.sales.filter(of).length };
   };
-  const owner = ctx.mode === "demo" || !!ctx.me?.isOwner;
+  const owner = ctx.mode !== "cloud" || !!ctx.me?.isOwner;
 
   return (
     <Section title="Firms in your group" aside={owner ? <button className="btn btn-quiet btn-sm" onClick={() => setEdit("new")}><Plus size={14} />Add firm</button> : undefined}>

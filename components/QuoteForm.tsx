@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { CalendarCheck, CheckCircle2 } from "lucide-react";
+import { savedRef } from "@/lib/license";
 
 const BUSINESS = ["Mine / quarry", "Manufacturing unit", "Distribution / depot", "Import and export", "Two or more of these"];
 const TEAM = ["1 to 5", "6 to 20", "21 to 50", "More than 50"];
@@ -26,7 +27,7 @@ export default function QuoteForm({ prefill }: { prefill?: { name?: string; comp
     setState("busy");
     const r = await fetch("/api/request", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind: "quote", name: f.name.trim(), company: f.company.trim(), email: f.email.trim(), phone: `+91 ${phone}`, website_url: f.website_url, t: Date.now() - shownAt.current, details: { Business: f.business, "People who will use it": f.team, Page: typeof window !== "undefined" ? window.location.pathname : "" } }),
+      body: JSON.stringify({ kind: "quote", name: f.name.trim(), company: f.company.trim(), email: f.email.trim(), phone: `+91 ${phone}`, website_url: f.website_url, t: Date.now() - shownAt.current, details: { Business: f.business, "People who will use it": f.team, "Referral code": savedRef(), Page: typeof window !== "undefined" ? window.location.pathname : "" } }),
     }).catch(() => null);
     const j = r ? await r.json().catch(() => ({})) : {};
     if (r?.ok) setState("done");

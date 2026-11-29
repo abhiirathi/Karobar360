@@ -1,4 +1,4 @@
-// Server-only settings for sign-in: Google OAuth client and the mailbox that sends magic links.
+// Server-only settings: Google OAuth client, the mailbox that sends magic links, the licence key, admins and referral rules.
 // Read from environment variables first; anything missing there comes from the database's
 // k_config table (reachable only with K360_SECRET), so keys can be changed without a redeploy.
 import { rpc } from "./db";
@@ -10,6 +10,12 @@ export type Cfg = {
   smtpPass: string; // Gmail app password
   smtpHost: string;
   smtpFrom: string;
+  licenseKey: string; // Ed25519 private key (PKCS8, base64) that signs pen drive licences
+  admins: string[]; // emails that may open /admin
+  refRefereePct: number; // discount for a customer who joins with a referral code
+  refReferrerPct: number; // renewal discount for the referrer
+  refCashback: number; // ₹ cashback for a referrer who has used Karobar360 long enough
+  refCashbackAfter: number; // days of use before cashback instead of a discount
 };
 
 let cache: { at: number; cfg: Cfg } | null = null;
@@ -28,6 +34,12 @@ export async function config(): Promise<Cfg> {
     smtpPass: (e.SMTP_PASS || db.smtp_pass || "").replace(/\s+/g, ""),
     smtpHost: e.SMTP_HOST || db.smtp_host || "smtp.gmail.com",
     smtpFrom: e.SMTP_FROM || db.smtp_from || "",
+    licenseKey: e.K360_LICENSE_KEY || db.license_key || "",
+    admins: (e.K360_ADMINS || db.admins || "iamabhirathi@gmail.com").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean),
+    refRefereePct: Number(db.ref_referee_pct ?? 10) || 0,
+    refReferrerPct: Number(db.ref_referrer_pct ?? 10) || 0,
+    refCashback: Number(db.ref_cashback ?? 5000) || 0,
+    refCashbackAfter: Number(db.ref_cashback_after_days ?? 60) || 60,
   };
   cache = { at: Date.now(), cfg };
   return cfg;
