@@ -60,6 +60,8 @@ export function moveSlabs(db: StoneDB, ids: string[], toLotNo: string) {
     db.lots.push(to);
   }
   for (const { s, from } of moving) {
+    // Slabs only move forward: slabs already at the depot never go into a lot that is still at the unit.
+    if (from.site === "depot" && to.site === "unit") continue;
     const rate = from.sqft > 0 ? from.cost / from.sqft : 0;
     const share = s.status === "broken" ? 0 : Math.round(rate * s.sqft);
     from.slabs = (from.slabs ?? []).filter((x) => x.id !== s.id);
