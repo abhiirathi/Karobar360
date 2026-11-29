@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowRight, ArrowRightLeft, Bookmark, Factory, Images, Layers, Pencil, Plus, QrCode, Truck, Undo2 } from "lucide-react";
-import { baseCost, blockCost, cbm, daysSince, dmy, lakh, n0, n2, perTonne, purchaseValue, rs, rs2, today } from "@/lib/stone/calc";
+import { lineValue, baseCost, blockCost, cbm, daysSince, dmy, lakh, n0, n2, perTonne, purchaseValue, rs, rs2, today } from "@/lib/stone/calc";
 import { IN_STOCK, godowns, whereIs } from "@/lib/stone/godowns";
 import { lotCost, lotUnit, storesPerSqft, storesShare } from "@/lib/stone/costing";
 import { firmName, firmOf, journey } from "@/lib/stone/firms";
@@ -325,7 +325,7 @@ function LotHistory({ ctx, lot: l, onClose, onEdit, onSend, onMove }: { ctx: Ctx
   const broken = l.slabs?.filter((x) => x.status === "broken").length ?? 0;
   const sales = useMemo(() => R.sales.filter((s) => s.lines.some((x) => x.lotId === l.id)).sort((a, b) => a.date.localeCompare(b.date)).map((s) => {
     const ln = s.lines.find((x) => x.lotId === l.id)!;
-    const amount = ln.sqft * ln.rate;
+    const amount = lineValue(ln);
     const cost = unit * ln.sqft;
     return { s, ln, amount, cost, margin: amount - cost };
   }), [R.sales, l.id, unit]);

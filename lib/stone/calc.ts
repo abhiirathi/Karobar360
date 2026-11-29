@@ -1,4 +1,4 @@
-import type { Block, DamageEvent, MineCost, Sale, SawJob, Shipment, SlabLot, StoneDB } from "./types";
+import type { Block, DamageEvent, MineCost, Sale, SaleLine, SawJob, Shipment, SlabLot, StoneDB } from "./types";
 
 export const SQFT_PER_SQM = 10.7639;
 export const uid = () => Math.random().toString(36).slice(2, 10);
@@ -166,8 +166,13 @@ export function freeDaysLeft(s: Shipment, now = new Date()) {
 // ─── Sales ───
 
 export function saleTaxable(s: Sale) {
-  return s.lines.reduce((a, l) => a + l.sqft * l.rate, 0) + s.freight;
+  return s.lines.reduce((a, l) => a + lineValue(l), 0) + s.freight;
 }
+
+/** Value of one invoice line: by weight when slabs are sold by the tonne, else quantity × rate. */
+export const lineValue = (l: Pick<SaleLine, "sqft" | "rate" | "tonnes">) => (l.tonnes != null ? l.tonnes : l.sqft) * l.rate;
+/** Weight of slabs: sq ft × thickness × density. */
+export const slabTonnes = (sqft: number, thicknessMm: number, density: number) => Math.round(sqft * 0.092903 * (thicknessMm / 1000) * density * 1000) / 1000;
 
 /** An "invoice" to our own unit in the same firm: a delivery challan that moves stock, never revenue. */
 export const isInternal = (s: Pick<Sale, "toFirm">) => s.toFirm === "_self";
@@ -234,6 +239,8 @@ export function applyPurge(db: StoneDB) {
   const ids = (xs: { id: string }[]) => new Set(xs.map((x) => x.id));
   const s = ids(p.sales), l = ids(p.lots), j = ids(p.jobs), b = ids(p.blocks);
   db.sales = db.sales.filter((x) => !s.has(x.id));
+  // Receipts against a cleared invoice go with it, so the customer's ledger stays balanced.
+  if (db.payments) db.payments = db.payments.filter((x) => !(x.doc?.kind === "sale" && s.has(x.doc.id)));
   db.lots = db.lots.filter((x) => !l.has(x.id));
   db.jobs = db.jobs.filter((x) => !j.has(x.id));
   db.blocks = db.blocks.filter((x) => !b.has(x.id));
