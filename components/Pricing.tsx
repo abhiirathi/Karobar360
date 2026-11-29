@@ -1,7 +1,6 @@
 "use client";
-import { useState } from "react";
 import { Check, Mail, MessageCircle, Phone } from "lucide-react";
-import RequestForm from "@/components/RequestForm";
+import QuoteForm from "@/components/QuoteForm";
 import { SALES, mailLink, waLink } from "@/lib/contact";
 
 // No price list: every business is quoted after a short call. Used in the app, on /pricing and on the home page.
@@ -31,20 +30,14 @@ export function ContactButtons({ topic = "pricing", company }: { topic?: string;
   );
 }
 
-export default function Pricing({ prefill }: { prefill?: { name?: string; company?: string; phone?: string } }) {
-  const [form, setForm] = useState(false);
+export default function Pricing({ prefill, title = false }: { prefill?: { name?: string; company?: string; phone?: string }; title?: boolean }) {
   return (
-    <div className="max-w-[1120px]">
-      <div className="rounded-[28px] bg-surface p-6 sm:p-10">
-        <div className="grid gap-10 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] lg:gap-14">
-          <div>
-            <div className="text-sm font-medium text-accent">Custom pricing</div>
-            <h2 className="mt-2 text-[1.9rem] font-semibold leading-tight tracking-tight sm:text-[2.3rem]">Priced for your business. Contact us for details.</h2>
-            <p className="mt-4 max-w-[52ch] text-ink-2">No two stone businesses run the same way, so we don’t publish a price list. Tell us how you work and we will send you a quote.</p>
-            <div className="mt-7"><ContactButtons company={prefill?.company} /></div>
-            <button type="button" className="mt-4 text-[0.9rem] font-medium text-accent underline-offset-4 hover:underline" onClick={() => setForm((x) => !x)}>{form ? "Hide the form" : "Or leave your number and we’ll call you"}</button>
-          </div>
-          <ol className="space-y-5 self-center">
+    <div className="max-w-[1180px]">
+      <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,520px)] lg:gap-16">
+        <div className="lg:pt-6">
+          {title ? <h1 className="display text-[3rem] font-semibold leading-none sm:text-[4.4rem]">Pricing</h1> : <h2 className="display text-[2.6rem] font-semibold leading-none sm:text-[3.6rem]">Pricing</h2>}
+          <p className="mt-5 max-w-[46ch] text-[1.12rem] leading-relaxed text-ink-2 sm:text-[1.22rem]">Pricing depends on your businesses, your team and the modules you use. Talk to us for a quote.</p>
+          <ol className="mt-9 space-y-5">
             {SIZED_BY.map((x, i) => (
               <li key={x.title} className="flex gap-4">
                 <span className="num grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent-soft text-sm font-semibold text-accent">{i + 1}</span>
@@ -52,16 +45,15 @@ export default function Pricing({ prefill }: { prefill?: { name?: string; compan
               </li>
             ))}
           </ol>
-        </div>
-        {form && (
-          <div className="mt-8 border-t border-surface-2 pt-8">
-            <RequestForm kind="contact" prefill={prefill} extras={[{ key: "about", label: "Businesses", kind: "select", options: ["Mine", "Manufacturing unit", "Distribution / depot", "Two or three of these"] }]}
-              messagePlaceholder="How many firms and people? Anything special you need?" submit="Ask for a quote" done="Thank you. We will call or WhatsApp you soon with a quote." />
+          <div className="mt-9">
+            <div className="mb-3 text-[0.86rem] text-ink-3">Prefer to talk now?</div>
+            <ContactButtons company={prefill?.company} />
           </div>
-        )}
+        </div>
+        <QuoteForm prefill={prefill} />
       </div>
 
-      <div className="mt-10">
+      <div className="mt-14">
         <h2 className="font-semibold">Always included</h2>
         <ul className="mt-3 grid gap-2 text-[0.92rem] text-ink-2 sm:grid-cols-2 lg:grid-cols-3">{ALL.map((x) => <li key={x} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-accent" />{x}</li>)}</ul>
       </div>

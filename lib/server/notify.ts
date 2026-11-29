@@ -1,10 +1,26 @@
-// Sends a notification email about a request from a customer.
-// With RESEND_API_KEY set it uses Resend; otherwise FormSubmit (free, no key). FormSubmit sends one
-// "Activate form" email to the address the first time; after that click, every request arrives.
+// Sends a notification email about a request from a customer to NOTIFY_EMAIL (default iamabhirathi@gmail.com).
+// Tries, in order: the Gmail mailbox set up for sign-in links (SMTP), Resend (RESEND_API_KEY), then FormSubmit
+// (free, no key; it sends one "Activate form" email the first time, and after that click every request arrives).
+import nodemailer from "nodemailer";
+import { config } from "./config";
+
 const TO = process.env.NOTIFY_EMAIL || "iamabhirathi@gmail.com";
 
 export async function notify(opts: { subject: string; fields: Record<string, string>; replyTo?: string; origin: string }): Promise<boolean> {
   const lines = Object.entries(opts.fields).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`);
+  // The sign-in mailbox (Gmail app password), when it is set up, sends it straight away.
+  try {
+    const c = await config();
+    if (c.smtpUser && c.smtpPass) {
+      const esc = (x: string) => x.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
+      const rows = Object.entries(opts.fields).filter(([, v]) => v).map(([k, v]) => `<tr><td style="padding:6px 12px 6px 0;color:#78716c;vertical-align:top;white-space:nowrap">${esc(k)}</td><td style="padding:6px 0;color:#1c1917">${esc(v).replace(/\n/g, "<br>")}</td></tr>`).join("");
+      const t = nodemailer.createTransport({ host: c.smtpHost, port: 465, secure: true, auth: { user: c.smtpUser, pass: c.smtpPass } });
+      await t.sendMail({ from: c.smtpFrom || `Karobar360 <${c.smtpUser}>`, to: TO, subject: opts.subject, text: lines.join("\n"), html: `<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;max-width:560px;padding:24px;color:#1c1917"><div style="font-weight:700;font-size:18px">Karobar360</div><h1 style="font-size:20px;margin:20px 0 12px">${esc(opts.subject)}</h1><table style="border-collapse:collapse;font-size:14px">${rows}</table></div>`, ...(opts.replyTo ? { replyTo: opts.replyTo } : {}) });
+      return true;
+    }
+  } catch (e) {
+    console.error("notify smtp", e);
+  }
   try {
     if (process.env.RESEND_API_KEY) {
       const r = await fetch("https://api.resend.com/emails", {

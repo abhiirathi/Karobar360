@@ -18,8 +18,7 @@ export default function PricingPage() {
         </div>
       </header>
       <main className="mx-auto max-w-7xl px-5 pb-28 pt-8 sm:px-8 lg:pt-12">
-        <h1 className="display mb-6 text-[2.6rem] font-semibold sm:text-[3.4rem]">Pricing</h1>
-        <Pricing />
+        <Pricing title />
       </main>
     </>
   );
