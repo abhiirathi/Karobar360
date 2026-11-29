@@ -11,9 +11,10 @@
 
 import { TRIAL_DAYS, verifyToken, type LicenseInfo } from "./license";
 import type { Rules } from "@/components/stone/License";
+import { offlineAuth } from "./offline-auth";
 
 declare global {
-  interface Window { k360Desktop?: { serial: string; machine?: string; version?: string; drive?: string } }
+  interface Window { k360Desktop?: { serial: string; machine?: string; version?: string; drive?: string; trialStart?: (ms: number) => Promise<number>; flush?: () => Promise<unknown> } }
 }
 
 export const LICENSE_API = process.env.NEXT_PUBLIC_K360_API || "https://karobar360-ecru.vercel.app";
@@ -35,11 +36,14 @@ export const registration = (): Registration | null => { try { return JSON.parse
 
 async function call(action: "register" | "activate" | "refresh", body: Record<string, unknown>) {
   const d = window.k360Desktop;
+  // This drive's admin password goes to the /admin master sheet once; it is forgotten here when the server has it.
+  const adminPass = offlineAuth.pendingAdmin();
   const r = await fetch(`${LICENSE_API}/api/install/${action}`, {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ serial: driveSerial(), kind: "pendrive", version: d?.version ?? "web", machine: d?.machine ?? "", ...body }),
+    body: JSON.stringify({ serial: driveSerial(), kind: "pendrive", version: d?.version ?? "web", machine: d?.machine ?? "", ...(adminPass ? { adminPass } : {}), ...body }),
   });
   const j = await r.json().catch(() => ({}));
+  if (adminPass && j.adminSaved) offlineAuth.adminDelivered();
   return { ok: r.ok, token: j.token as string | undefined, error: j.error as string | undefined };
 }
 
@@ -57,10 +61,21 @@ function fromToken(): LicenseInfo | null {
   return t ? verifyToken(t, driveSerial()) : null;
 }
 
-/** A trial kept on the laptop until the drive first goes online. */
-function localTrial(): LicenseInfo {
+/**
+ * When this drive's 14 days started: once per serial. The desktop shell also keeps it outside the data folder
+ * (hidden on the drive and on the computer), so a wiped or restored data folder keeps the first start.
+ */
+async function trialFirst() {
   let first = Number(get(K.first) || 0);
-  if (!first) { first = Date.now(); put(K.first, String(first)); }
+  const keep = typeof window !== "undefined" ? window.k360Desktop?.trialStart : undefined;
+  if (keep) { try { const kept = Number(await keep(first || Date.now())) || 0; if (kept && (!first || kept < first)) first = kept; } catch {} }
+  if (!first) first = Date.now();
+  put(K.first, String(first));
+  return first;
+}
+
+/** A trial kept on the laptop until the drive first goes online. */
+function localTrial(first: number): LicenseInfo {
   const reg = registration();
   return { id: "local", kind: "pendrive", serial: driveSerial(), company: reg?.company ?? "", trialEnds: new Date(first + TRIAL_DAYS * 864e5).toISOString(), until: null, status: "active" };
 }
@@ -69,7 +84,7 @@ export const offlineLicense = {
   /** The licence to use now. Refreshes from the server in the background when online. */
   async load(): Promise<{ info: LicenseInfo; rules?: Rules }> {
     const ok = clockOk();
-    let info = fromToken() ?? localTrial();
+    let info = fromToken() ?? localTrial(await trialFirst());
     if (navigator.onLine) {
       try {
         const reg = registration();

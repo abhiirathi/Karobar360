@@ -14,6 +14,8 @@ import { applyTheme, isTheme, myTheme } from "@/lib/stone/themes";
 import { usable } from "@/lib/license";
 import { LicenseBanner, LockScreen, PlanDrawer, useLicense } from "./License";
 import OfflineSetup from "./OfflineSetup";
+import OfflineLogin from "./OfflineLogin";
+import { offlineAuth } from "@/lib/offline-auth";
 import Overview from "./Overview";
 import Inventory from "./Inventory";
 import Unit from "./Unit";
@@ -119,6 +121,9 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   // Licence of this account or pen drive: trial, subscription, or locked. Never for the sample company.
   const lic = useLicense(mode, mode === "offline" || !!me?.isOwner, status === "ready");
   const [plan, setPlan] = useState(false);
+  // Pen drive edition: the password is asked once each time Karobar360 opens.
+  const [signedIn, setSignedIn] = useState(false);
+  useEffect(() => { if (mode === "offline") setSignedIn(offlineAuth.signedIn()); }, [mode]);
   const [view, setView] = useState<View>(MOVED[initialView ?? ""]?.[0] ?? initialView ?? "overview");
   const [sub, setSub] = useState(MOVED[initialView ?? ""]?.[1] ?? initialSub ?? "");
   const [openNav, setOpenNav] = useState<Set<View>>(new Set());
@@ -172,7 +177,8 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   const setFirm = (id: string | null) => { setFirmId(id); try { if (id) localStorage.setItem(firmKey, id); else localStorage.removeItem(firmKey); } catch {} };
   const vdb = useMemo(() => (db ? scope(db, firm?.id ?? null) : db), [db, firm?.id]);
   const mods = useMemo(() => modulesOf(vdb?.settings), [vdb?.settings]);
-  const can = (a: AreaKey) => level(perms, a);
+  // Pen drive edition: no Tally (it has no internet link to a Tally PC).
+  const can = (a: AreaKey) => (mode === "offline" && a === "tally" ? "none" : level(perms, a));
   const nav = navFor(mods, can, perms).filter((n) => n.show && !(mode === "offline" && n.key === "team"));
   const canFirms = (mode !== "cloud" || !!me?.isOwner) && can("settings") === "edit";
   // What the search box may open: only sections this person can see.
@@ -182,7 +188,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   };
 
   if (status === "signedout") return <Auth onDone={reload} />;
-  if (status === "setup") return <OfflineSetup onDone={createOffline} />;
+  if (status === "setup") return <OfflineSetup onDone={(s) => { setSignedIn(true); createOffline(s); }} />;
   if (status === "error") {
     return (
       <div className="grid min-h-screen place-items-center px-6 text-center">
@@ -193,6 +199,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   if (!db || status === "loading") {
     return <div className="grid min-h-screen place-items-center text-ink-3">Loading your stone workspace…</div>;
   }
+  if (mode === "offline" && !signedIn) return <OfflineLogin company={db.settings.company} onDone={() => setSignedIn(true)} />;
 
   const backup = () => {
     const a = document.createElement("a");
