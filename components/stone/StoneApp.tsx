@@ -92,7 +92,7 @@ export function navFor(mods: Modules, can: (a: AreaKey) => Level, perms: Perms):
   const unitKids = mods.jobwork ? [{ sub: "floor", label: "Production floor", show: floorOn }, { sub: "jobwork", label: "Job work", show: jobOn }] : undefined;
   return [
     { key: "overview", label: "Overview", icon: LayoutDashboard, show: true },
-    { key: "inventory", label: "Inventory", icon: Boxes, show: (blocksOn || slabsOn) && !jobOnly(mods), children: [{ sub: "blocks", label: "Blocks", show: blocksOn }, { sub: "slabs", label: "Slabs", show: slabsOn }] },
+    { key: "inventory", label: "Inventory", icon: Boxes, show: (blocksOn || slabsOn) && !jobOnly(mods), children: [{ sub: "blocks", label: "Blocks", show: blocksOn }, { sub: "slabs", label: "Slabs", show: slabsOn }, { sub: "gallery", label: "Gallery", show: blocksOn || slabsOn }] },
     { key: "unit", label: "Manufacturing unit", icon: Factory, show: mods.processing && (floorOn || jobOn), children: unitKids },
     { key: "jobout", label: "Job work", icon: Scissors, show: jwOutOn(mods) && v("blocks") && !jobOnly(mods) },
     { key: "stores", label: "Stores", icon: Package, show: mods.stores && v("stores") },
@@ -331,7 +331,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
         )}
         {saveError && mode !== "cloud" && <div className="no-print mb-4 rounded-full bg-neg-soft px-3 py-1 text-sm text-neg">Browser storage is full. Remove photos or export a backup.</div>}
         {shown === "overview" && <Overview ctx={ctx} />}
-        {shown === "inventory" && <Inventory ctx={ctx} page={childSub === "slabs" ? "slabs" : "blocks"} key={sub || childSub} />}
+        {shown === "inventory" && <Inventory ctx={ctx} page={childSub === "slabs" ? "slabs" : childSub === "gallery" ? "gallery" : "blocks"} key={sub || childSub} />}
         {shown === "unit" && (childSub === "jobwork" ? <JobWork ctx={ctx} key={navN} /> : <Unit ctx={ctx} />)}
         {shown === "stores" && <StoresView ctx={ctx} />}
         {shown === "labour" && <Labour ctx={ctx} />}

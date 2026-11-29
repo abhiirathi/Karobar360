@@ -329,6 +329,7 @@ export interface Slab {
   status: SlabStatus;
   saleId?: string;
   note?: string;
+  photos?: string[]; // this slab's own photos (gallery); "file:<id>" in a company account
 }
 
 export interface DamageLine {

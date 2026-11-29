@@ -72,6 +72,10 @@ async function extractFiles(org: string, section: Section, data: unknown) {
   if (section === "blocks" || section === "lots") {
     for (const x of data as { photos?: unknown[] }[]) if (Array.isArray(x.photos)) x.photos = await Promise.all(x.photos.map((p) => toFile(org, p)));
   }
+  // Each slab of a lot can carry its own photos (Inventory → Gallery).
+  if (section === "lots") {
+    for (const l of data as { slabs?: { photos?: unknown[] }[] }[]) for (const x of l.slabs ?? []) if (Array.isArray(x.photos)) x.photos = await Promise.all(x.photos.map((p) => toFile(org, p)));
+  }
   if (section === "shipments") {
     for (const x of data as { blFile?: { data?: unknown } | null }[]) if (x.blFile?.data) x.blFile.data = (await toFile(org, x.blFile.data)) as string;
   }
