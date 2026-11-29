@@ -10,6 +10,7 @@ import { slabCount } from "@/lib/stone/slabs";
 import { expired, reservations } from "@/lib/stone/reserve";
 import { firmOf, kindLabel } from "@/lib/stone/firms";
 import { owed } from "@/lib/stone/ledger";
+import { MAX_BLOCK_T } from "@/lib/stone/required";
 import type { AreaKey } from "@/lib/stone/perm";
 import { TallyPanel } from "./TallyView";
 import { Drawer } from "./ui";
@@ -69,6 +70,18 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
       if (x.status === "godown" && x.receivedOn && daysSince(x.receivedOn) > 45) {
         out.push({ tone: "warn", text: <><b>{x.no}</b> ({x.variety}) has waited {daysSince(x.receivedOn)} days in {x.godown || "the godown"}.{ctx.costs ? ` ${lakh(blockCost(x))} is tied up in it.` : ""}</>, go: ["unit", "yard"] });
       }
+    }
+    // Records that can't be right and would skew every cost and yield figure: check and correct them.
+    for (const x of b) {
+      if (x.status === "written_off") continue;
+      const w = x.tonnes || x.billedTonnes;
+      if (w > MAX_BLOCK_T) out.push({ tone: "neg", text: <>Block <b>{x.no}</b> is entered as {n2(w)} t. No single block weighs that much: check the weight before it is costed.</>, go: ["inventory", `blocks:open:${x.id}`] });
+      else if (!w && !cbm(x)) out.push({ tone: "warn", text: <>Block <b>{x.no}</b> has no weight and no size, so its cost per tonne and yield can&apos;t be worked out.</>, go: ["inventory", `blocks:open:${x.id}`] });
+      if (ctx.costs && x.source !== "own_mine" && !blockCost(x)) out.push({ tone: "warn", text: <>Block <b>{x.no}</b> has no purchase value (₹0). Its slabs will show as free. Enter the rate.</>, go: ["inventory", `blocks:open:${x.id}`] });
+    }
+    for (const l of db.lots) {
+      const n = l.slabs?.filter((y) => y.status !== "broken").length || l.pieces;
+      if (n > 0 && l.sqft > 0 && l.sqft / n < 1) out.push({ tone: "warn", text: <>Lot <b>{l.lotNo}</b> has {n} slabs in {n2(l.sqft)} sq ft, under 1 sq ft a slab. Check the slab size.</>, go: ["inventory", `slabs:open:${l.id}`] });
     }
     for (const s of db.shipments) {
       const f = freeDaysLeft(s);
