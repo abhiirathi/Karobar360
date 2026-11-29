@@ -91,7 +91,7 @@ export default function SlabsView({ ctx }: { ctx: Ctx }) {
         <div className="sticky top-16 z-20 mt-3 flex flex-wrap items-end gap-2 rounded-2xl bg-ink px-4 py-3 text-ground lg:top-3">
           <span className="self-center text-sm font-medium">{picked.length} selected · {n0(picked.reduce((a, r) => a + r.sqft, 0))} sq ft</span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            <input className="field !w-36 !bg-ground !text-ink" value={lotTo} onChange={(e) => setLotTo(e.target.value)} placeholder={`Lot no., e.g. ${nextLotNo(db)}`} list="lot-nos" />
+            <input className="field !w-36 !bg-ground !text-ink" value={lotTo} onChange={(e) => setLotTo(e.target.value)} placeholder={`Lot no., e.g. ${nextLotNo(ctx.root)}`} list="lot-nos" />
             <datalist id="lot-nos">{[...new Set(db.lots.map((l) => l.lotNo))].map((n) => <option key={n} value={n} />)}</datalist>
             <button className="btn btn-primary btn-sm" disabled={!lotTo.trim()} onClick={move}>Put in lot</button>
             <button className="btn btn-sm !bg-ground/15 !text-ground" onClick={() => mark("broken")}>Mark broken</button>

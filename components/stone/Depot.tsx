@@ -4,7 +4,8 @@ import { ArrowRightLeft, Camera, ChevronDown, Download, HandCoins, Plus, Printer
 import { STATES, isInternal, lineValue, slabTonnes, blockCost, checkGstin, daysSince, dmy, inWords, lakh, n0, n2, rs, rs2, saleCost, saleTaxable, saleTotals, today, uid } from "@/lib/stone/calc";
 import { lotUnit, qualities } from "@/lib/stone/costing";
 import { godowns, inStock } from "@/lib/stone/godowns";
-import { firmOf, firmsOf, scope, transfer } from "@/lib/stone/firms";
+import { firmOf, firmStage, firmsOf, scope, transfer } from "@/lib/stone/firms";
+import { lotSellable } from "@/lib/stone/flow";
 import { saleMissing } from "@/lib/stone/required";
 import { emptyParty } from "@/lib/stone/seed";
 import { PORTS, checks, eInvoice, eWayBill } from "@/lib/stone/gst";
@@ -31,8 +32,10 @@ export default function Depot({ ctx }: { ctx: Ctx }) {
   const [market, setMarket] = useState<Market>(ctx.sub === "export" || ctx.sub === "india" ? ctx.sub : "all");
   const [pay, setPay] = useState<"all" | "due" | "overdue" | "paid">("all");
   const billFor = ctx.sub.startsWith("bill:") ? ctx.sub.slice(5) : "";
-  const [sale, setSale] = useState<Sale | null | "new">((ctx.sub === "new" || billFor) && ctx.edit("sales") ? "new" : null);
-  useEffect(() => { if (ctx.sub === "new" || billFor) setUrlTab(""); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Dispatch → "Sell the block" opens a new invoice with that block on it.
+  const blockFor = ctx.sub.startsWith("sellblock:") ? ctx.sub.slice(10) : "";
+  const [sale, setSale] = useState<Sale | null | "new">((ctx.sub === "new" || billFor || blockFor) && ctx.edit("sales") ? "new" : null);
+  useEffect(() => { if (ctx.sub === "new" || billFor || blockFor) setUrlTab(""); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [inv, setInv] = useState<Sale | null>(() => (ctx.sub.startsWith("inv:") ? db.sales.find((x) => x.id === ctx.sub.slice(4)) ?? null : null));
   useEffect(() => { if (ctx.sub.startsWith("inv:")) setUrlTab(""); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [confirmPay, setConfirmPay] = useState<Sale | null>(null);
@@ -75,7 +78,7 @@ export default function Depot({ ctx }: { ctx: Ctx }) {
     { key: "a", label: "", render: (s) => <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>{!s.paid && !isInternal(s) && ctx.edit("sales") && cust(s.customerId) && <button className="btn btn-quiet btn-sm" title="Record a full or part payment" onClick={() => setReceipt(s)}><HandCoins size={13} />Receipt</button>}<button className="btn btn-quiet btn-sm" onClick={() => setInv(s)}><Printer size={13} />Invoice</button></div> },
   ];
 
-  if (sale) return <SaleForm ctx={ctx} initial={sale === "new" ? null : sale} billFor={sale === "new" ? billFor : ""} onClose={() => setSale(null)} onSaved={(s) => { setSale(null); setInv(s); }} />;
+  if (sale) return <SaleForm ctx={ctx} initial={sale === "new" ? null : sale} billFor={sale === "new" ? billFor : ""} blockFor={sale === "new" ? blockFor : ""} onClose={() => setSale(null)} onSaved={(s) => { setSale(null); setInv(s); }} />;
   return (
     <div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -292,7 +295,7 @@ function withReserved(lines: SaleLine[], add: SaleLine[], lots: SlabLot[]): Sale
   return out;
 }
 
-function SaleForm({ ctx, initial, billFor = "", onClose, onSaved }: { ctx: Ctx; initial: Sale | null; billFor?: string; onClose: () => void; onSaved: (s: Sale) => void }) {
+function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved }: { ctx: Ctx; initial: Sale | null; billFor?: string; blockFor?: string; onClose: () => void; onSaved: (s: Sale) => void }) {
   const { db, update } = ctx;
   const C = ctx.costs;
   const customers = db.parties.filter((p) => p.kind === "customer" && !p.ownFirm);
@@ -302,13 +305,16 @@ function SaleForm({ ctx, initial, billFor = "", onClose, onSaved }: { ctx: Ctx; 
   const seller = initial?.firmId || ctx.firm?.id || "";
   const sellerFirm = ctx.firms.find((f) => f.id === seller);
   const ownFirms = [
-    ...ctx.firms.filter((f) => f.id !== seller && (f.modules.processing || f.modules.depot || f.modules.trading)).map((f) => ({ v: `firm:${f.id}`, l: `Own firm · ${f.name}` })),
+    // Blocks only go forward to a unit that cuts them; slabs reach distribution with Send to distribution on the lot.
+    ...ctx.firms.filter((f) => f.id !== seller && f.modules.processing && firmStage(f) === 1).map((f) => ({ v: `firm:${f.id}`, l: `Own firm · ${f.name}` })),
     ...((sellerFirm ? sellerFirm.modules.quarry && sellerFirm.modules.processing : ctx.mods.quarry && ctx.mods.processing && ctx.firms.length < 2) ? [{ v: `firm:${SELF}`, l: "Yourself · own manufacturing unit (same firm)" }] : []),
   ];
   const transporters = db.parties.filter((p) => p.kind === "transporter");
   const nextNo = nextInvoiceNo(db);
   const [s, setS] = useState<Sale>(() => initial ? structuredClone(initial) : { id: "", invoiceNo: nextNo, date: today(), customerId: billFor, lines: billFor ? reservedLines(db, billFor) : [], freight: 0, vehicleNo: "", ewayBill: "", gstRate: 18, hsn: "6802", paid: false, notes: "" });
-  const lotsAvail = db.lots.filter((l) => sellableSqft(l, s.customerId) > 0 || s.lines.some((x) => x.lotId === l.id));
+  // Slabs are sold from distribution: lots still at the unit appear once they are sent on.
+  const lotsAvail = db.lots.filter((l) => (lotSellable(l, ctx.root) && sellableSqft(l, s.customerId) > 0) || s.lines.some((x) => x.lotId === l.id));
+  const heldAtUnit = db.lots.filter((l) => !lotSellable(l, ctx.root) && l.available > 0).length;
   const resLines = s.customerId ? reservedLines(db, s.customerId) : [];
   const resMissing = resLines.filter((r) => !r.slabIds!.every((id) => s.lines.some((l) => l.lotId === r.lotId && l.slabIds?.includes(id))));
   const resFor = (lot: SlabLot | undefined, id: string) => (lot ? reservedMap(lot).get(id) : undefined);
@@ -378,6 +384,8 @@ function SaleForm({ ctx, initial, billFor = "", onClose, onSaved }: { ctx: Ctx; 
     setS({ ...s, invoiceNo, hsn: b.stoneType === "granite" ? "2516" : "2515", gstRate: s.lines.length ? s.gstRate : 5, lines: [...s.lines, { lotId: "", blockId: id, sqft: b.tonnes || b.billedTonnes, rate: 0 }] });
   };
 
+  useEffect(() => { if (blockFor && !initial && db.blocks.some((b) => b.id === blockFor)) addBlock(blockFor); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <Drawer open wide page title={initial ? `Invoice ${initial.invoiceNo}` : "New sale"} sub={C ? "Pick lots or blocks. Prices below cost are flagged before you bill." : "Pick lots or blocks from stock."} onClose={onClose}
       footer={<><button className="btn btn-primary" disabled={Boolean(err)} onClick={save}>{initial ? "Save" : "Save and view invoice"}</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{err && <span className="text-sm text-ink-3">{err}</span>}{initial && <button className="btn btn-quiet btn-sm ml-auto !text-neg" onClick={del}>Cancel invoice</button>}</>}>
@@ -411,6 +419,7 @@ function SaleForm({ ctx, initial, billFor = "", onClose, onSaved }: { ctx: Ctx; 
           {sellBlocks && (isBlockSale || !s.lines.length) && <Pick onPick={addBlock} placeholder="+ Add block" search="Search block, variety…" empty="No block matches" options={blocksAvail.filter((b) => !s.lines.some((x) => x.blockId === b.id)).map((b: Block) => ({ v: b.id, l: `${b.no} · ${b.variety}`, sub: `${n2(b.tonnes || b.billedTonnes)} t · ${STATUS_LABEL[b.status]}` }))} />}
         </div>}>
         {!s.lines.length && <div className="rounded-xl bg-surface px-4 py-6 text-center text-ink-3">Add a lot{sellBlocks ? " or a block" : ""} from the list above.</div>}
+        {!isBlockSale && !s.toFirm && heldAtUnit > 0 && <p className="mb-2 text-[0.82rem] text-ink-3">{heldAtUnit} lot{heldAtUnit > 1 ? "s are" : " is"} still at the unit. Slabs are sold from distribution: send them on from Inventory → Slabs first.</p>}
         <div className="space-y-2">
           {s.lines.map((ln, i) => {
             const lot = db.lots.find((l) => l.id === ln.lotId);

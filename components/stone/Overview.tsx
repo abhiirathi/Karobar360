@@ -20,6 +20,7 @@ import { Spark } from "@/components/Charts";
 import { ChartBody } from "@/components/Charts";
 import { fullDate } from "@/lib/format";
 import type { ChartSpec, KPI } from "@/lib/types";
+import { quarryDb } from "@/lib/stone/flow";
 import { CHART_KINDS, KIND_LABEL, chartKinds, dashCharts, moreKpis, saveChartKind, type ChartKind } from "@/lib/stone/dashboard";
 import { THEMES, applyTheme, isTheme, myTheme, setMyTheme, type ThemeKey } from "@/lib/stone/themes";
 import { delta, fmt } from "@/lib/format";
@@ -46,7 +47,9 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
   const blockVal = [...yard, ...onSaw].reduce((a, x) => a + blockCost(x), 0);
   const unit = (l: (typeof db.lots)[number]) => lotUnit(ctx.root, l);
   const slabVal = db.lots.reduce((a, l) => a + l.available * unit(l), 0);
-  const mm = mineWindow(db, 30);
+  // Quarry figures count every block this mine extracted, also the ones already sent on.
+  const qdb = useMemo(() => quarryDb(ctx.root, db, ctx.firm?.id ?? null), [ctx.root, db, ctx.firm?.id]);
+  const mm = mineWindow(qdb, 30);
   const recv = sales.filter((s) => !s.paid).reduce((a, s) => a + saleTotals(s, S.state, party(s.customerId)?.state ?? S.state).total, 0);
   const recent = db.lots.filter((l) => daysSince(l.createdAt) <= 60 && l.blockId);
   const avgCost = recent.reduce((a, l) => a + lotCost(ctx.root, l), 0) / Math.max(1, recent.reduce((a, l) => a + l.sqft, 0));
@@ -124,13 +127,13 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
   const sales30 = s30.reduce((a, s) => a + saleTaxable(s), 0);
   const salesPrev = sPrev.reduce((a, s) => a + saleTaxable(s), 0);
   const margin30 = sales30 ? (sales30 - s30.reduce((a, s) => a + s.freight + saleCost(s, db.lots, db.blocks, unit), 0)) / (sales30 - s30.reduce((a, s) => a + s.freight, 0) || 1) : 0;
-  const mPrev = mineWindow(db, 30, 30);
+  const mPrev = mineWindow(qdb, 30, 30);
   const ch = (a: number, p: number) => { const d = p ? (a - p) / p : undefined; return d !== undefined && Math.abs(d) <= 2 ? d : undefined; };
 
   const C = ctx.costs;
   const M = ctx.mods;
-  const xk = useMemo(() => moreKpis(db, ctx.root), [db, ctx.root]);
-  const charts = useMemo(() => dashCharts(db, ctx.root, { costs: C, quarry: M.quarry && ctx.can("quarry") !== "none" }), [db, ctx.root, C, M.quarry]); // eslint-disable-line react-hooks/exhaustive-deps
+  const xk = useMemo(() => moreKpis(db, ctx.root, qdb), [db, ctx.root, qdb]);
+  const charts = useMemo(() => dashCharts(db, ctx.root, { costs: C, quarry: M.quarry && ctx.can("quarry") !== "none" }, qdb), [db, ctx.root, C, M.quarry, qdb]); // eslint-disable-line react-hooks/exhaustive-deps
   const [kinds, setKinds] = useState<Record<string, ChartKind>>({});
   useEffect(() => { setKinds(chartKinds()); }, []);
   const kindOf = (id: string) => (kinds[id] && CHART_KINDS[id]?.includes(kinds[id]) ? kinds[id] : CHART_KINDS[id]?.[0] ?? "bar");
