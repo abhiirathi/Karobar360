@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowRight, ArrowUp, ChevronRight, SlidersHorizontal } from "lucide-react";
-import { blockCost, cbm, checkGstin, daysSince, freeDaysLeft, lakh, mineWindow, mipCheck, n0, n2, purchaseValue, rs, rs2, saleCost, saleTaxable, saleTotals, weightCheck } from "@/lib/stone/calc";
+import { blockCost, isInternal, cbm, checkGstin, daysSince, freeDaysLeft, lakh, mineWindow, mipCheck, n0, n2, purchaseValue, rs, rs2, saleCost, saleTaxable, saleTotals, weightCheck } from "@/lib/stone/calc";
 import { DASH_WIDGETS, hasBlocks, jobOnly, tallyOf } from "@/lib/stone/modules";
 import { billTotals, jobsOf, leftOf, rentDays, unbilled } from "@/lib/stone/jobwork";
 import { lotCost, lotUnit, storesAlloc } from "@/lib/stone/costing";
@@ -24,6 +24,7 @@ type Alert = { tone: "neg" | "warn"; text: ReactNode; go: [View, string?] };
 
 export default function Overview({ ctx }: { ctx: Ctx }) {
   const { db, go } = ctx;
+  const sales = db.sales.filter((x) => !isInternal(x)); // challans to our own unit move stock, they are not sales
   const S = db.settings;
   const [custom, setCustom] = useState(false);
   const [sure, setSure] = useState(false);
@@ -35,14 +36,14 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
   const transit = yard.filter((x) => !x.tonnes); // in a godown, received weight not entered yet
   const unitLots = db.lots.filter((l) => l.site === "unit" && l.available > 0);
   const depotLots = db.lots.filter((l) => l.site === "depot" && l.available > 0);
-  const soldMonth = db.sales.filter((s) => daysSince(s.date) <= 30).reduce((a, s) => a + s.lines.reduce((x, l) => x + l.sqft, 0), 0);
+  const soldMonth = sales.filter((s) => daysSince(s.date) <= 30).reduce((a, s) => a + s.lines.reduce((x, l) => x + l.sqft, 0), 0);
   const party = (id: string) => db.parties.find((p) => p.id === id);
 
   const blockVal = [...yard, ...onSaw].reduce((a, x) => a + blockCost(x), 0);
   const unit = (l: (typeof db.lots)[number]) => lotUnit(ctx.root, l);
   const slabVal = db.lots.reduce((a, l) => a + l.available * unit(l), 0);
   const mm = mineWindow(db, 30);
-  const recv = db.sales.filter((s) => !s.paid).reduce((a, s) => a + saleTotals(s, S.state, party(s.customerId)?.state ?? S.state).total, 0);
+  const recv = sales.filter((s) => !s.paid).reduce((a, s) => a + saleTotals(s, S.state, party(s.customerId)?.state ?? S.state).total, 0);
   const recent = db.lots.filter((l) => daysSince(l.createdAt) <= 60 && l.blockId);
   const avgCost = recent.reduce((a, l) => a + lotCost(ctx.root, l), 0) / Math.max(1, recent.reduce((a, l) => a + l.sqft, 0));
 
@@ -68,7 +69,7 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
       const m = mipCheck(s);
       if (m && !m.ok) out.push({ tone: "neg", text: <>BL {s.blNo} declares ${n0(m.value)} per {m.unit.split("/")[1]}, below the {m.floor} {m.unit} floor for marble. Customs can hold it.</>, go: ["purchases", "import"] });
     }
-    for (const s of db.sales) {
+    for (const s of sales) {
       const p = party(s.customerId);
       if (!s.paid && p && daysSince(s.date) > p.creditDays) out.push({ tone: "warn", text: <>{p.company}: invoice {s.invoiceNo} is {daysSince(s.date) - p.creditDays} days past its {p.creditDays}-day credit. {rs(saleTotals(s, S.state, p.state).total)} due.</>, go: ["sales"] });
       for (const l of s.lines) {
@@ -108,13 +109,13 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
   const wk = (d: string) => Math.floor(daysSince(d) / 7);
   const weeks = Array.from({ length: W }, (_, i) => W - 1 - i);
   const weekLabel = (w: number) => { const d = new Date(); d.setDate(d.getDate() - w * 7 - 6); return `${d.getDate()} ${d.toLocaleString("en-IN", { month: "short" })}`; };
-  const salesWk = weeks.map((w) => db.sales.filter((s) => wk(s.date) === w).reduce((a, s) => a + saleTaxable(s), 0));
+  const salesWk = weeks.map((w) => sales.filter((s) => wk(s.date) === w).reduce((a, s) => a + saleTaxable(s), 0));
   const tonWk = weeks.map((w) => b.filter((x) => x.source === "own_mine" && wk(x.date) === w).reduce((a, x) => a + x.tonnes, 0));
   const costWk = weeks.map((w) => db.mineCosts.filter((c) => wk(c.date) === w).reduce((a, c) => a + c.amount, 0));
   const buyWk = weeks.map((w) => b.filter((x) => x.source === "purchase" && wk(x.date) === w).reduce((a, x) => a + purchaseValue(x), 0) + db.lots.filter((l) => l.source === "purchase" && wk(l.createdAt) === w).reduce((a, l) => a + (l.buyValue ?? l.cost), 0));
   const sqftWk = weeks.map((w) => db.jobs.filter((j) => j.finishedOn && wk(j.finishedOn) === w).reduce((a, j) => a + j.sqft - j.rejectSqft, 0));
 
-  const win = (days: number, off: number) => db.sales.filter((s) => { const a = daysSince(s.date); return a >= off && a < off + days; });
+  const win = (days: number, off: number) => sales.filter((s) => { const a = daysSince(s.date); return a >= off && a < off + days; });
   const s30 = win(30, 0), sPrev = win(30, 30);
   const sales30 = s30.reduce((a, s) => a + saleTaxable(s), 0);
   const salesPrev = sPrev.reduce((a, s) => a + saleTaxable(s), 0);
@@ -131,7 +132,7 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
     { key: "sales", ok: see("sales"), label: "Sales, last 30 days", value: sales30, unit: "inr", delta: ch(sales30, salesPrev), goodWhen: "up", hint: ch(sales30, salesPrev) === undefined ? `${s30.length} invoices` : undefined, spark: salesWk },
     { key: "export", ok: see("sales") && db.parties.some((p) => p.intl), label: "Export sales, last 30 days", value: s30.filter((x) => party(x.customerId)?.intl).reduce((a, x) => a + saleTaxable(x), 0), unit: "inr", hint: `${s30.filter((x) => party(x.customerId)?.intl).length} export invoices` },
     { key: "margin", ok: see("sales") && C, label: "Gross margin", value: margin30, unit: "pct", hint: `${s30.length} invoices` },
-    { key: "recv", ok: see("sales"), label: "To collect from customers", value: recv, unit: "inr", hint: `${db.sales.filter((s) => !s.paid).length} invoices open` },
+    { key: "recv", ok: see("sales"), label: "To collect from customers", value: recv, unit: "inr", hint: `${sales.filter((s) => !s.paid).length} invoices open` },
     { key: "stockval", ok: C && (see("stock") || see("blocks")), label: "Stock value at cost", value: blockVal + slabVal, unit: "inr", hint: `Blocks ${lakh(blockVal)} · slabs ${lakh(slabVal)}` },
     { key: "stocksqft", ok: !C && see("stock"), label: "Slab stock", value: stockSqft, unit: "num", hint: "sq ft in stock" },
     { key: "yard", ok: !C && see("blocks") && hasBlocks(M), label: "Blocks in yard", value: yard.length, unit: "num", hint: `${n0(sum(yard))} t · ${transit.length} to weigh` },
@@ -152,8 +153,8 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
 
   // Health: simple, explainable checks an owner would ask about.
   const active = b.filter((x) => x.source !== "import" && (x.status === "godown" || x.status === "processing"));
-  const open = db.sales.filter((s) => !s.paid);
-  const lines = db.sales.flatMap((s) => s.lines);
+  const open = sales.filter((s) => !s.paid);
+  const lines = sales.flatMap((s) => s.lines);
   const port = db.shipments.filter((s) => freeDaysLeft(s) !== null);
   const share = (n: number, d: number) => (d ? n / d : 1);
   const parts = [
@@ -172,7 +173,7 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
     M.processing && see("processing") && { label: "Processing", main: `${onSaw.length}`, sub: `${n0(sum(onSaw))} t`, go: ["inventory", "blocks"] },
     M.processing && see("processing") && { label: "Slabs at unit", main: n0(unitLots.reduce((a, l) => a + slabCount(l), 0)), sub: `${n0(unitLots.reduce((a, l) => a + l.available, 0))} sq ft`, go: ["inventory", "slabs"] },
     (M.depot || M.trading) && see("stock") && { label: "Depot", main: n0(depotLots.reduce((a, l) => a + l.available, 0)), sub: "sq ft", go: ["inventory", "slabs"] },
-    see("sales") && { label: "Sold, 30 days", main: M.depot || M.trading || M.processing ? n0(soldMonth) : `${db.sales.filter((s) => daysSince(s.date) <= 30).length}`, sub: M.depot || M.trading || M.processing ? "sq ft" : "invoices", go: ["sales"] },
+    see("sales") && { label: "Sold, 30 days", main: M.depot || M.trading || M.processing ? n0(soldMonth) : `${sales.filter((s) => daysSince(s.date) <= 30).length}`, sub: M.depot || M.trading || M.processing ? "sq ft" : "invoices", go: ["sales"] },
   ].filter(Boolean)) as { label: string; main: string; sub: string; go: [View, string?] }[];
 
   const sailing = db.shipments.filter((s) => s.dir === "import" && s.status !== "received").length;
@@ -199,7 +200,7 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
     M.stores && ctx.edit("stores") && ["Issue from store", "stores", ""],
   ].filter(Boolean)) as [string, View, string][];
 
-  const empty = !db.blocks.length && !db.lots.length && !db.sales.length && !db.parties.length;
+  const empty = !db.blocks.length && !db.lots.length && !sales.length && !db.parties.length;
   const W_: Record<string, ReactNode> = {
     greeting: (
       <Panel className="enter flex flex-col">
@@ -345,6 +346,7 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
 /** Imports and exports at a glance: import purchases, shipments still on the way, and export invoices. */
 function TradeReport({ ctx }: { ctx: Ctx }) {
   const { db } = ctx;
+  const sales = db.sales.filter((x) => !isInternal(x));
   const C = ctx.costs;
   const party = (id: string) => ctx.root.parties.find((p) => p.id === id);
   const fyStart = `${new Date().getMonth() >= 3 ? new Date().getFullYear() : new Date().getFullYear() - 1}-04-01`;
@@ -354,7 +356,7 @@ function TradeReport({ ctx }: { ctx: Ctx }) {
   const notIn = imp.filter((b) => b.status === "godown" && !b.tonnes);
   const ships = db.shipments.filter((s) => s.dir === "import" && s.status !== "received");
   const port = ships.filter((s) => freeDaysLeft(s) !== null);
-  const exp = db.sales.filter((s) => party(s.customerId)?.intl);
+  const exp = sales.filter((s) => party(s.customerId)?.intl);
   const expFy = exp.filter((s) => s.date >= fyStart);
   const expShips = db.shipments.filter((s) => s.dir === "export" && s.status !== "received");
   const tile = (l: string, v: string, sub: string, go?: [View, string?]) => (

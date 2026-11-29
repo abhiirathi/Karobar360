@@ -12,7 +12,7 @@ import {
   otherCosts, removeInward, slabCostPerSqft, spreadJobCost, tripLocked, tripSqft, type InwardDraft,
 } from "@/lib/stone/jobout";
 import type { Block, BlockJobWork, Grade, JwBasis, Party } from "@/lib/stone/types";
-import { Area, Badge, Drawer, Empty, F, Grid, Note, NumIn, Section, Seg, Sel, Stat, Table, TextIn, type Col } from "./ui";
+import { Area, Badge, Drawer, Empty, F, Grid, Note, NumIn, Section, Seg, Sel, Stat, Table, TextIn, type Col, DimIn, DimUnitPick, useDimUnit, dimText } from "./ui";
 
 // Depot → Job work: send own blocks to an outside cutter, record what it costs, take the slabs back into stock.
 
@@ -131,6 +131,7 @@ function SendForm({ ctx, blocks, workers, onClose }: { ctx: Ctx; blocks: Block[]
     if (!workerId && !newName.trim()) return setErr("Pick the job worker, or type a new one's name.");
     if (!f.sentOn) return setErr("Enter the date sent.");
     if (f.basis !== "lump" && !f.rate) return setErr(`Enter the cutting rate ${BASIS_LABEL[f.basis]}, or 0 if it is not agreed yet.`);
+    if (!f.vehicleNo.trim()) return setErr("Enter the vehicle no.");
     ctx.update((d) => {
       let id = workerId;
       if (!id) {
@@ -170,7 +171,7 @@ function SendForm({ ctx, blocks, workers, onClose }: { ctx: Ctx; blocks: Block[]
       <Section title="Truck">
         <Grid cols={3}>
           <F label="Date sent *"><TextIn type="date" value={f.sentOn} onChange={(v) => set("sentOn", v)} /></F>
-          <F label="Vehicle no."><TextIn value={f.vehicleNo} onChange={(v) => set("vehicleNo", v)} upper placeholder="RJ01 GA 1234" /></F>
+          <F label="Vehicle no. *"><TextIn value={f.vehicleNo} onChange={(v) => set("vehicleNo", v)} upper placeholder="RJ01 GA 1234" /></F>
           <F label="Freight to job worker" hint={blocks.length > 1 ? "Whole truck; shared by tonnes" : undefined}><NumIn value={f.freight} onChange={(v) => set("freight", v)} suffix="₹" /></F>
         </Grid>
       </Section>
@@ -310,6 +311,7 @@ function JobDrawer({ ctx, block, onTrip, onClose }: { ctx: Ctx; block: Block; on
 
 /** One truck of slabs back from the job worker; becomes a lot in depot stock. */
 function TripForm({ ctx, block, onClose }: { ctx: Ctx; block: Block; onClose: () => void }) {
+  const [dimU, setDimU] = useDimUnit();
   const jw = block.jw!;
   const C = ctx.costs;
   const [f, setF] = useState<InwardDraft & { last: boolean; extra: number; extraLabel: string }>({
@@ -351,8 +353,8 @@ function TripForm({ ctx, block, onClose }: { ctx: Ctx; block: Block; onClose: ()
       <Section title="Slabs">
         <Grid cols={3}>
           <F label="Good slabs *"><NumIn value={f.slabs} onChange={(v) => set("slabs", Math.max(0, Math.round(v)))} suffix="slabs" /></F>
-          <F label="Average slab size" hint={f.slabL && f.slabW ? `${n2(slabArea(f.slabL, f.slabW))} sq ft each` : "Length × width, cm"}>
-            <div className="flex items-center gap-1.5"><NumIn value={f.slabL} onChange={(v) => set("slabL", v)} placeholder="L" /><span className="text-ink-3">×</span><NumIn value={f.slabW} onChange={(v) => set("slabW", v)} placeholder="W" /></div>
+          <F label="Average slab size" hint={f.slabL && f.slabW ? `${n2(slabArea(f.slabL, f.slabW))} sq ft each · ${dimText(f.slabL, "in")} × ${dimText(f.slabW, "in")}` : <DimUnitPick unit={dimU} onChange={setDimU} />}>
+            <div className="flex items-center gap-1.5"><DimIn value={f.slabL} onChange={(v) => set("slabL", v)} placeholder="L" unit={dimU} /><span className="text-ink-3">×</span><DimIn value={f.slabW} onChange={(v) => set("slabW", v)} placeholder="W" unit={dimU} /></div>
           </F>
           <F label={f.slabL && f.slabW ? "Total sq ft" : "Total sq ft *"} hint={f.slabL && f.slabW ? "From the size" : "As on the job worker's measurement"}>
             {f.slabL && f.slabW ? <div className="field num">{n0(sq)}</div> : <NumIn value={f.sqft} onChange={(v) => set("sqft", v)} suffix="sq ft" />}

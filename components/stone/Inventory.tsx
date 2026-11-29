@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowRight, ArrowRightLeft, Bookmark, Factory, Images, Layers, Pencil, Plus, QrCode, Undo2 } from "lucide-react";
+import { ArrowRight, ArrowRightLeft, Bookmark, Factory, Images, Layers, Pencil, Plus, QrCode, Truck, Undo2 } from "lucide-react";
 import { baseCost, blockCost, cbm, daysSince, dmy, lakh, n0, n2, perTonne, purchaseValue, rs, rs2, today } from "@/lib/stone/calc";
 import { IN_STOCK, godowns, whereIs } from "@/lib/stone/godowns";
 import { lotCost, lotUnit, storesPerSqft, storesShare } from "@/lib/stone/costing";
@@ -13,7 +13,7 @@ import type { Ctx } from "./StoneApp";
 import { jwOutOn } from "@/lib/stone/modules";
 import BlockForm, { STATUS_LABEL, type BlockMode } from "./BlockForm";
 import QrLabels from "./QrLabels";
-import TransferForm from "./Transfer";
+import TransferForm, { canSendOn } from "./Transfer";
 import SlabsView from "./Slabs";
 import Catalogue from "./CatalogueShare";
 import { LotForm } from "./Depot";
@@ -58,6 +58,9 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
   const count = (k: BStatus) => db.blocks.filter((b) => IN[k]!.includes(b.status)).length;
   const gds = [...new Set([...godowns(db), ...stock.filter((b) => b.status === "godown" && b.godown).map((b) => b.godown!)])];
   const canProcess = ctx.mods.processing && ctx.edit("processing");
+  // A block extracted at the quarry goes on to the manufacturing unit: another firm of the group, or this firm's own unit.
+  const canSend = canSendOn(ctx) && (ctx.edit("blocks") || ctx.edit("quarry"));
+  const sendable = (b: Block) => canSend && b.status === "at_mine";
   const lotsOf = (b: Block) => db.lots.filter((l) => l.blockId === b.id);
   const issue = (b: Block) => { update((d) => { const x = d.blocks.find((y) => y.id === b.id); if (x) { x.status = "processing"; x.processOn = today(); } }); ctx.say(`${b.no} issued for processing`, "good"); };
   const unissue = (b: Block) => update((d) => { const x = d.blocks.find((y) => y.id === b.id); if (x) { x.status = "godown"; x.processOn = ""; } });
@@ -76,11 +79,12 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
       if (b.status === "processing") return <span>{b.processOn ? `${dmy(b.processOn)} · ${daysSince(b.processOn)} d` : "Processing"}</span>;
       return <Badge tone={b.status === "written_off" ? "neg" : b.status === "sold" ? "good" : "plain"}>{whereIs(b)}</Badge>;
     } },
-    ...(canProcess ? [{ key: "a", label: "", render: (b: Block) => (
+    ...(canProcess || canSend ? [{ key: "a", label: "", render: (b: Block) => (
       <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-        {b.status === "godown" && <button className="btn btn-quiet btn-sm" onClick={() => issue(b)}><Factory size={13} />Processing</button>}
-        {b.status === "processing" && <>{!lotsOf(b).length && <button className="btn btn-quiet btn-sm !px-2" title="Back to the godown" aria-label="Back to the godown" onClick={() => unissue(b)}><Undo2 size={13} /></button>}<button className="btn btn-primary btn-sm" onClick={() => setLotsFor(b.id)}><Layers size={13} />Create lots</button></>}
-        {b.status === "processed" && <button className="btn btn-quiet btn-sm" onClick={() => setLotsFor(b.id)}>Lots</button>}
+        {sendable(b) && <button className="btn btn-quiet btn-sm" onClick={() => setSend(b)}><Truck size={13} />Send to unit</button>}
+        {b.status === "godown" && canProcess && <button className="btn btn-quiet btn-sm" onClick={() => issue(b)}><Factory size={13} />Processing</button>}
+        {b.status === "processing" && canProcess && <>{!lotsOf(b).length && <button className="btn btn-quiet btn-sm !px-2" title="Back to the godown" aria-label="Back to the godown" onClick={() => unissue(b)}><Undo2 size={13} /></button>}<button className="btn btn-primary btn-sm" onClick={() => setLotsFor(b.id)}><Layers size={13} />Create lots</button></>}
+        {b.status === "processed" && canProcess && <button className="btn btn-quiet btn-sm" onClick={() => setLotsFor(b.id)}>Lots</button>}
       </div>
     ) }] : []),
   ];
@@ -128,8 +132,9 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
         {tab === "pertonne" && <MinePerTonne ctx={ctx} />}
       </div>
 
-      {open && <BlockHistory ctx={ctx} block={db.blocks.find((x) => x.id === open.id) ?? open} onLots={canProcess ? (b) => { setOpen(null); setLotsFor(b.id); } : undefined} onClose={() => setOpen(null)} onEdit={(b) => { setOpen(null); setForm({ b, mode: "edit" }); }} onSend={ctx.firms.length > 1 && ctx.edit("blocks") ? (b) => { setOpen(null); setSend(b); } : undefined} />}
-      {form && <BlockForm costs={C} db={db} initial={form.b?.id ? form.b : null} mode={form.mode} key={form.b?.id ?? form.mode} onClose={() => setForm(null)} onSave={save} onDelete={(id) => { update((d) => { d.blocks = d.blocks.filter((x) => x.id !== id); }); setForm(null); }} />}
+      {open && <BlockHistory ctx={ctx} block={db.blocks.find((x) => x.id === open.id) ?? open} onLots={canProcess ? (b) => { setOpen(null); setLotsFor(b.id); } : undefined} onClose={() => setOpen(null)} onEdit={(b) => { setOpen(null); setForm({ b, mode: "edit" }); }} onSend={(ctx.firms.length > 1 && ctx.edit("blocks")) || sendable(open) ? (b) => { setOpen(null); setSend(b); } : undefined} />}
+      {form && <BlockForm costs={C} db={db} initial={form.b?.id ? form.b : null} mode={form.mode} key={form.b?.id ?? form.mode} onClose={() => setForm(null)} onSave={save}
+        onSaveSend={form.mode === "own" && canSend ? (b) => { save(b); setSend(b); } : undefined} onDelete={(id) => { update((d) => { d.blocks = d.blocks.filter((x) => x.id !== id); }); setForm(null); }} />}
       {labels && <QrLabels ctx={ctx} blocks={blocks} onClose={() => setLabels(false)} />}
       {send && <TransferForm ctx={ctx} item={send} kind="block" onClose={() => setSend(null)} />}
       {cost && <CostForm ctx={ctx} initial={cost === "new" ? null : cost} onClose={() => setCost(null)} />}
@@ -156,7 +161,7 @@ function BlockHistory({ ctx, block: b, onClose, onEdit, onSend, onLots }: { ctx:
   const canEdit = b.source === "own_mine" ? ctx.edit("quarry") : ctx.edit("blocks");
   return (
     <Drawer open wide title={`Block ${b.no}`} sub={`${b.variety} · ${STATUS_LABEL[b.status]}${ctx.firms.length > 1 ? ` · ${firmName(ctx.root.settings, firmOf(b, ctx.root.settings))}` : ""}`} onClose={onClose}
-      footer={<>{onLots && (b.status === "processing" || b.status === "processed") && <button className="btn btn-primary" onClick={() => onLots(b)}><Layers size={14} />{b.status === "processing" ? "Create lots" : "Lots"}</button>}{canEdit && <button className={`btn ${onLots && (b.status === "processing" || b.status === "processed") ? "btn-quiet" : "btn-primary"}`} onClick={() => onEdit(b)}><Pencil size={14} />Edit block</button>}<button className="btn btn-quiet" onClick={onClose}>Close</button>{onSend && <button className="btn btn-quiet btn-sm ml-auto" onClick={() => onSend(b)}><ArrowRightLeft size={14} />Send to firm</button>}</>}>
+      footer={<>{onLots && (b.status === "processing" || b.status === "processed") && <button className="btn btn-primary" onClick={() => onLots(b)}><Layers size={14} />{b.status === "processing" ? "Create lots" : "Lots"}</button>}{canEdit && <button className={`btn ${onLots && (b.status === "processing" || b.status === "processed") ? "btn-quiet" : "btn-primary"}`} onClick={() => onEdit(b)}><Pencil size={14} />Edit block</button>}<button className="btn btn-quiet" onClick={onClose}>Close</button>{onSend && (b.status === "at_mine" ? <button className="btn btn-primary btn-sm ml-auto" onClick={() => onSend(b)}><Truck size={14} />Send to manufacturing unit</button> : <button className="btn btn-quiet btn-sm ml-auto" onClick={() => onSend(b)}><ArrowRightLeft size={14} />Send to firm</button>)}</>}>
       <div className="grid gap-x-6 gap-y-3 rounded-2xl bg-surface p-4 text-[0.9rem] sm:grid-cols-3">
         <Fact l="Date" v={dmy(b.date)} />
         <Fact l={b.source === "own_mine" ? "Own quarry" : b.source === "import" ? "Imported from" : "Supplier"} v={b.source === "own_mine" ? b.mine : party(b.supplierId)?.company ?? b.mine} />

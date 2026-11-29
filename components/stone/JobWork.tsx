@@ -6,7 +6,7 @@ import { qualities, qualityOf } from "@/lib/stone/costing";
 import { EXTRA_LABELS, FINISHES, JOB_STATUS, autoLines, billTotals, billedIds, emptyJobBlock, holdReason, isCut, jobSettings, jobsOf, leftOf, lineAmount, nextBillNo, nextChallanNo, nextOrderNo, orderDone, sentOf, unbilled } from "@/lib/stone/jobwork";
 import type { JobBill, JobBillLine, JobBlock, JobCut, JobDispatch, JobExtra, JobOrder, Party, StoneType } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
-import { Area, Badge, Drawer, F, Grid, Note, NumIn, Pick, Section, Sel, Seg, Stat, Table, TextIn, readPhoto, setUrlTab, type Col } from "./ui";
+import { Area, Badge, Drawer, F, Grid, Note, NumIn, Pick, Section, Sel, Seg, Stat, Table, TextIn, readPhoto, setUrlTab, type Col, DimIn, DimScale, DimUnitPick, useDimUnit } from "./ui";
 
 type Tab = "open" | "ready" | "bills" | "all";
 type Page = { kind: "order"; id: string } | { kind: "edit"; id: string | null } | { kind: "dispatch"; id: string } | { kind: "bill"; id: string };
@@ -228,6 +228,7 @@ function OrderPage({ ctx, order: o, onClose, onEdit, onDispatch, onBill, onPrint
 // ─── New or edited order ───
 
 function OrderForm({ ctx, initial, onClose }: { ctx: Ctx; initial: JobOrder | null; onClose: (savedId?: string) => void }) {
+  const [dimU, setDimU] = useDimUnit();
   const { db, update } = ctx;
   const J = jobSettings(db.settings);
   const [o, setO] = useState<JobOrder>(() => initial ? structuredClone(initial) : {
@@ -249,6 +250,9 @@ function OrderForm({ ctx, initial, onClose }: { ctx: Ctx; initial: JobOrder | nu
     if (!o.blocks.length) return setErr("Add at least one block");
     const bad = o.blocks.findIndex((b) => !b.no.trim());
     if (bad >= 0) return setErr(`Block ${bad + 1} needs its number`);
+    const noSize = o.blocks.find((b) => b.status !== "expected" && !(b.l > 0 && b.w > 0 && b.h > 0));
+    if (noSize) return setErr(`Block ${noSize.no}: enter length, width and height. They give the volume and the yield.`);
+    if (!(o.rate > 0)) return setErr("Enter the cutting rate per sq ft");
     const dup = o.blocks.map((b) => b.no.trim().toUpperCase()).find((n, i, a) => a.indexOf(n) !== i);
     if (dup) return setErr(`Block ${dup} is listed twice`);
     const id = o.id || uid();
@@ -276,7 +280,7 @@ function OrderForm({ ctx, initial, onClose }: { ctx: Ctx; initial: JobOrder | nu
           <F label="Order date"><TextIn type="date" value={o.date} onChange={(v) => set("date", v)} /></F>
           <F label="Slab thickness"><NumIn value={o.thicknessMm} onChange={(v) => set("thicknessMm", v)} suffix="mm" /></F>
           <F label="Finish"><Sel value={o.finish} onChange={(v) => set("finish", v)} options={FINISHES.map((x) => ({ v: x, l: x }))} /></F>
-          <F label="Cutting rate" hint="Per sq ft of good slabs"><NumIn value={o.rate} onChange={(v) => set("rate", v)} suffix="₹/sq ft" /></F>
+          <F label="Cutting rate *" hint="Per sq ft of good slabs"><NumIn value={o.rate} onChange={(v) => set("rate", v)} suffix="₹/sq ft" /></F>
           <F label="Off-cuts and waste"><Sel value={o.waste} onChange={(v) => set("waste", v as JobOrder["waste"])} options={[{ v: "return", l: "Go back to the customer" }, { v: "keep", l: "Stay with us" }]} /></F>
           <F label="Free days at the unit"><NumIn value={o.freeDays} onChange={(v) => set("freeDays", v)} suffix="days" /></F>
           <F label="Yard rent after that" hint="0 = no rent"><NumIn value={o.rentPerDay} onChange={(v) => set("rentPerDay", v)} suffix="₹/block/day" /></F>
@@ -299,7 +303,7 @@ function OrderForm({ ctx, initial, onClose }: { ctx: Ctx; initial: JobOrder | nu
         </div>
       </Section>
 
-      <Section title={`Blocks · ${o.blocks.length}`} aside={<button type="button" className="btn btn-quiet btn-sm" onClick={() => set("blocks", [...o.blocks, { ...emptyJobBlock(), id: uid(), status: "in_yard", receivedOn: today(), variety: o.blocks[o.blocks.length - 1]?.variety ?? "" }])}><Plus size={14} />Add block</button>}>
+      <Section title={`Blocks · ${o.blocks.length}`} aside={<div className="flex flex-wrap items-center gap-2"><DimUnitPick unit={dimU} onChange={setDimU} /><button type="button" className="btn btn-quiet btn-sm" onClick={() => set("blocks", [...o.blocks, { ...emptyJobBlock(), id: uid(), status: "in_yard", receivedOn: today(), variety: o.blocks[o.blocks.length - 1]?.variety ?? "" }])}><Plus size={14} />Add block</button></div>}>
         <datalist id="jw-quals">{quals.map((q) => <option key={q} value={q} />)}</datalist>
         <div className="space-y-3">
           {o.blocks.map((b, i) => (
@@ -309,9 +313,9 @@ function OrderForm({ ctx, initial, onClose }: { ctx: Ctx; initial: JobOrder | nu
                 <F label="Quality"><TextIn value={b.variety} list="jw-quals" onChange={(v) => setBlock(i, { variety: v, stoneType: qualityOf(db, v)?.stoneType ?? b.stoneType })} /></F>
                 <F label="Stone"><Sel value={b.stoneType} onChange={(v) => setBlock(i, { stoneType: v as StoneType })} options={STONE.map((x) => ({ v: x, l: x[0].toUpperCase() + x.slice(1) }))} /></F>
                 <F label="Has it arrived?">{locked(b) ? <div className="field flex items-center text-ink-2">{JOB_STATUS[b.status]}</div> : <Sel value={b.status === "expected" ? "expected" : "in_yard"} onChange={(v) => setBlock(i, { status: v as JobBlock["status"], receivedOn: v === "in_yard" ? b.receivedOn || today() : "" })} options={[{ v: "in_yard", l: "Yes, in our yard" }, { v: "expected", l: "Not yet" }]} />}</F>
-                <F label="Length"><NumIn value={b.l} onChange={(v) => setBlock(i, { l: v })} suffix="cm" /></F>
-                <F label="Width"><NumIn value={b.w} onChange={(v) => setBlock(i, { w: v })} suffix="cm" /></F>
-                <F label="Height"><NumIn value={b.h} onChange={(v) => setBlock(i, { h: v })} suffix="cm" /></F>
+                <F label="Length *"><DimIn value={b.l} onChange={(v) => setBlock(i, { l: v })} unit={dimU} /></F>
+                <F label="Width *"><DimIn value={b.w} onChange={(v) => setBlock(i, { w: v })} unit={dimU} /></F>
+                <F label="Height *"><DimIn value={b.h} onChange={(v) => setBlock(i, { h: v })} unit={dimU} /></F>
                 <F label="Weight" hint={!b.tonnes && b.l && b.w && b.h ? `About ${n2(cbm(b) * db.settings.density)} t by size` : undefined}><NumIn value={b.tonnes} onChange={(v) => setBlock(i, { tonnes: v })} suffix="t" /></F>
                 {b.status !== "expected" && <>
                   <F label="Arrived on"><TextIn type="date" value={b.receivedOn} onChange={(v) => setBlock(i, { receivedOn: v })} /></F>
@@ -365,6 +369,7 @@ export function ReceiveJobBlock({ ctx, order, block, onClose }: { ctx: Ctx; orde
 
 /** Slabs out for a customer's block. Also used from the Production floor. */
 export function JobCutForm({ ctx, order, block, onClose }: { ctx: Ctx; order: JobOrder; block: JobBlock; onClose: () => void }) {
+  const [dimU, setDimU] = useDimUnit();
   const S = ctx.db.settings;
   const [c, setC] = useState<JobCut>(() => block.cut ? { ...block.cut } : { machine: S.machines[0] ?? "Gang saw 1", startedOn: today(), finishedOn: today(), thicknessMm: order.thicknessMm, finish: order.finish, slabs: 0, sqft: 0, slabL: block.l, slabW: block.h, brokenSlabs: 0, brokenSqft: 0, hours: 0, note: "" });
   const [err, setErr] = useState("");
@@ -388,11 +393,11 @@ export function JobCutForm({ ctx, order, block, onClose }: { ctx: Ctx; order: Jo
         <F label="Thickness"><NumIn value={c.thicknessMm} onChange={(v) => set("thicknessMm", v)} suffix="mm" /></F>
         <F label="Finish"><Sel value={c.finish} onChange={(v) => set("finish", v)} options={[...new Set([...FINISHES, c.finish])].map((x) => ({ v: x, l: x }))} /></F>
       </Grid>
-      <Section title="Good slabs">
+      <Section title="Good slabs" aside={<DimUnitPick unit={dimU} onChange={setDimU} />}>
         <Grid cols={3}>
           <F label="Slabs"><NumIn value={c.slabs} onChange={(v) => setC((x) => ({ ...x, slabs: v, sqft: per ? r2(v * per) : x.sqft }))} /></F>
-          <F label="Average length"><NumIn value={c.slabL} onChange={(v) => setC((x) => ({ ...x, slabL: v, sqft: v && x.slabW ? r2((x.slabs * v * x.slabW) / 929.0304) : x.sqft }))} suffix="cm" /></F>
-          <F label="Average height"><NumIn value={c.slabW} onChange={(v) => setC((x) => ({ ...x, slabW: v, sqft: v && x.slabL ? r2((x.slabs * x.slabL * v) / 929.0304) : x.sqft }))} suffix="cm" /></F>
+          <F label="Average length"><DimIn value={c.slabL} onChange={(v) => setC((x) => ({ ...x, slabL: v, sqft: v && x.slabW ? r2((x.slabs * v * x.slabW) / 929.0304) : x.sqft }))} unit={dimU} /></F>
+          <F label="Average height"><DimIn value={c.slabW} onChange={(v) => setC((x) => ({ ...x, slabW: v, sqft: v && x.slabL ? r2((x.slabs * x.slabL * v) / 929.0304) : x.sqft }))} unit={dimU} /></F>
           <F label="Total sq ft" hint="Worked out from the size; type the measured figure if different"><NumIn value={c.sqft} onChange={(v) => set("sqft", v)} suffix="sq ft" /></F>
         </Grid>
       </Section>

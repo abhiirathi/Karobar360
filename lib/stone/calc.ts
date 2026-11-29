@@ -169,6 +169,9 @@ export function saleTaxable(s: Sale) {
   return s.lines.reduce((a, l) => a + l.sqft * l.rate, 0) + s.freight;
 }
 
+/** An "invoice" to our own unit in the same firm: a delivery challan that moves stock, never revenue. */
+export const isInternal = (s: Pick<Sale, "toFirm">) => s.toFirm === "_self";
+
 export function saleTotals(s: Sale, sellerState: string, buyerState: string) {
   const taxable = saleTaxable(s);
   const tax = (taxable * s.gstRate) / 100;

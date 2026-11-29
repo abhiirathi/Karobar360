@@ -7,7 +7,7 @@ import { STATUS_LABEL } from "@/lib/stone/godowns";
 import { nextLotNo, slabArea, slabNo, syncLot } from "@/lib/stone/slabs";
 import type { Block, Grade, SawJob, Slab, SlabLot } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
-import { F, Grid, Note, NumIn, Pick, Section, Sel, TextIn, Drawer } from "./ui";
+import { F, Grid, Note, NumIn, Pick, Section, Sel, TextIn, Drawer, DimIn, DimScale, DimUnitPick, useDimUnit } from "./ui";
 
 const FINISHES = ["Polished", "Honed", "Leather", "Flamed", "Unpolished"];
 const GRADES: Grade[] = ["A", "B", "C", "Commercial"];
@@ -53,6 +53,7 @@ const sqftOf = (d: Draft) => r2(d.slabs * slabArea(d.slabL, d.slabW));
  * the block's cost and processing cost are split over its lots by sq ft, and the block becomes Processed.
  */
 export default function LotsForm({ ctx, blockId, onClose }: { ctx: Ctx; blockId?: string; onClose: (savedBlockId?: string) => void }) {
+  const [dimU, setDimU] = useDimUnit();
   const { db, update } = ctx;
   const S = db.settings;
   const C = ctx.costs;
@@ -101,6 +102,8 @@ export default function LotsForm({ ctx, blockId, onClose }: { ctx: Ctx; blockId?
       if (d.locked) continue;
       if (!d.lotNo.trim()) return setErr("Every lot needs a lot no.");
       if ((d.slabs || d.broken) && (!d.slabL || !d.slabW)) return setErr(`Lot ${d.lotNo}: fill the slab size`);
+      if ((d.slabs || d.broken) && !(d.thicknessMm > 0)) return setErr(`Lot ${d.lotNo}: fill the thickness`);
+      if ((d.slabs || d.broken) && !d.finish) return setErr(`Lot ${d.lotNo}: choose the finish`);
     }
     const nos = lots.map((d) => d.lotNo.trim().toUpperCase());
     const twice = nos.find((n, i) => nos.indexOf(n) !== i);
@@ -210,16 +213,17 @@ export default function LotsForm({ ctx, blockId, onClose }: { ctx: Ctx; blockId?
                   <div className="mb-3 flex items-center gap-2">
                     <span className="font-medium">Lot {i + 1}</span>
                     <span className="text-[0.84rem] text-ink-3">{n0(sq)} sq ft{C && sq ? ` · ${rs2(share / sq)}/sq ft` : ""}</span>
-                    {lots.length > 1 && <button type="button" className="btn btn-quiet btn-sm ml-auto !text-neg" onClick={() => setLots((x) => x.filter((_, k) => k !== i))}><Trash2 size={14} />Remove</button>}
+                    <span className={lots.length > 1 ? "ml-auto" : "ml-auto"}><DimUnitPick unit={dimU} onChange={setDimU} /></span>
+                    {lots.length > 1 && <button type="button" className="btn btn-quiet btn-sm !text-neg" onClick={() => setLots((x) => x.filter((_, k) => k !== i))}><Trash2 size={14} />Remove</button>}
                   </div>
                   <div className="grid gap-3 sm:grid-cols-4">
                     <F label="Lot no. *"><TextIn value={d.lotNo} onChange={(v) => setLot(i, { lotNo: v })} upper /></F>
-                    <F label="Thickness"><NumIn value={d.thicknessMm} onChange={(v) => setLot(i, { thicknessMm: v })} suffix="mm" /></F>
-                    <F label="Finish"><Sel value={d.finish} onChange={(v) => setLot(i, { finish: v })} options={[...new Set([...FINISHES, d.finish])].map((v) => ({ v, l: v }))} /></F>
+                    <F label="Thickness *"><NumIn value={d.thicknessMm} onChange={(v) => setLot(i, { thicknessMm: v })} suffix="mm" /></F>
+                    <F label="Finish *"><Sel value={d.finish} onChange={(v) => setLot(i, { finish: v })} options={[...new Set([...FINISHES, d.finish])].map((v) => ({ v, l: v }))} /></F>
                     <F label="Grade"><Sel value={d.grade} onChange={(v) => setLot(i, { grade: v as Grade })} options={GRADES.map((g) => ({ v: g, l: g }))} /></F>
-                    <F label="Slab length"><NumIn value={d.slabL} onChange={(v) => setLot(i, { slabL: v })} suffix="cm" /></F>
-                    <F label="Slab height"><NumIn value={d.slabW} onChange={(v) => setLot(i, { slabW: v })} suffix="cm" /></F>
-                    <F label="Good slabs" hint={i === 0 ? `Block height allows about ${theoreticalSlabs(block.h, d.thicknessMm)}` : undefined}><NumIn value={d.slabs} onChange={(v) => setLot(i, { slabs: Math.max(0, Math.round(v)) })} /></F>
+                    <F label="Slab length *"><DimIn value={d.slabL} onChange={(v) => setLot(i, { slabL: v })} unit={dimU} /></F>
+                    <F label="Slab height *"><DimIn value={d.slabW} onChange={(v) => setLot(i, { slabW: v })} unit={dimU} /></F>
+                    <F label="Good slabs *" hint={i === 0 ? `Block height allows about ${theoreticalSlabs(block.h, d.thicknessMm)}` : undefined}><NumIn value={d.slabs} onChange={(v) => setLot(i, { slabs: Math.max(0, Math.round(v)) })} /></F>
                     <F label="Broken slabs"><NumIn value={d.broken} onChange={(v) => setLot(i, { broken: Math.max(0, Math.round(v)) })} /></F>
                     <F label="Rack / A-frame"><TextIn value={d.location} onChange={(v) => setLot(i, { location: v })} /></F>
                     <F label="List price" hint="Optional"><NumIn value={d.listRate} onChange={(v) => setLot(i, { listRate: v })} suffix="₹/sq ft" /></F>
