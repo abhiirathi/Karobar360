@@ -1,5 +1,5 @@
 import { currentUser, json } from "@/lib/server/auth";
-import { CODE_ERRORS, infoOf, redeem, touch } from "@/lib/server/license";
+import { CODE_ERRORS, TOO_MANY, accountRow, allowAttempt, clearAttempts, clientIp, infoOf, redeem, startAfterTrial } from "@/lib/server/license";
 
 export const dynamic = "force-dynamic";
 
@@ -10,11 +10,16 @@ export async function POST(req: Request) {
   if (!u.me.isOwner) return json({ error: "Only the owner of the account can enter an activation code." }, 403);
   const b = (await req.json().catch(() => ({}))) as { code?: string };
   if (!b.code?.trim()) return json({ error: "Enter the activation code." }, 400);
+  // About 5 tries per 15 minutes per account and per network address.
+  const keys = [`act:org:${u.me.orgId}`, `act:ip:${clientIp(req)}`];
+  if (!(await allowAttempt(keys))) return json({ error: TOO_MANY }, 429);
   try {
-    const row = await touch({ kind: "web", org: u.me.orgId, company: u.me.orgName, email: u.me.login });
+    const row = await accountRow(u.me);
     const out = await redeem(row.id, b.code);
     if (out.error) return json({ error: CODE_ERRORS[out.error] ?? "Could not activate. Try again." }, 400);
-    return json({ info: infoOf(out) });
+    await clearAttempts([keys[0]]);
+    const fixed = await startAfterTrial(row, out);
+    return json({ info: infoOf(fixed), now: Date.now() });
   } catch (e) {
     console.error("activate", e);
     return json({ error: "Could not reach the licence server. Try again in a minute." }, 503);

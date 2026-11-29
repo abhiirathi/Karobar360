@@ -8,8 +8,8 @@ import type { Ctx, View } from "./StoneApp";
 type Step = { key: string; n: number; title: string; value: string; sub: string; firm: string | null; go: [View, string]; on: boolean };
 
 /**
- * The whole stone flow on one line, across every firm of the group:
- * block at the mine → at the unit → cut into slabs → slabs in distribution. Each step opens the right firm and page.
+ * Live inventory across the group, in the order stone moves: mines → manufacturing unit → distribution.
+ * Each card opens the right firm and page.
  */
 export default function FlowStrip({ ctx, here }: { ctx: Ctx; here: "mine" | "unit" | "cut" | "dist" | null }) {
   const R = ctx.root;
@@ -22,11 +22,12 @@ export default function FlowStrip({ ctx, here }: { ctx: Ctx; here: "mine" | "uni
   if ([quarry, unit, dist].filter(Boolean).length < 2) return null;
   const c = flowCounts(R);
   const pickFirm = (list: { id: string }[]) => (multi ? list[0]?.id ?? null : null);
+  // Live inventory at each place stone sits: the mine, the manufacturing unit (blocks and the slabs cut there), distribution.
+  const unitSub = [`${n0(c.unit.t)} t`, c.cut.lots ? `${n0(c.cut.sqft)} sq ft slabs in ${c.cut.lots} lots` : "", c.unit.jw ? `${c.unit.jw} at job worker` : ""].filter(Boolean).join(" · ");
   const steps: Step[] = [
-    ...(quarry ? [{ key: "mine", n: 0, title: "At the mine", value: `${c.mine.n} blocks`, sub: `${n0(c.mine.t)} t to dispatch`, firm: pickFirm(mineFirms(S)), go: ["inventory", "blocks"] as [View, string], on: here === "mine" }] : []),
-    ...(unit || c.unit.jw ? [{ key: "unit", n: 0, title: "At the unit", value: `${c.unit.n} blocks`, sub: c.unit.jw ? `${n0(c.unit.t)} t · ${c.unit.jw} at job worker` : `${n0(c.unit.t)} t to cut`, firm: pickFirm(unitFirms(S)), go: (unit ? ["unit", "floor"] : ["jobout", ""]) as [View, string], on: here === "unit" }] : []),
-    ...(unit ? [{ key: "cut", n: 0, title: "Cut into slabs", value: `${n0(c.cut.sqft)} sq ft`, sub: dist ? `${c.cut.lots} lots to send on` : `${c.cut.lots} lots`, firm: pickFirm(unitFirms(S)), go: ["inventory", "slabs"] as [View, string], on: here === "cut" }] : []),
-    ...(dist ? [{ key: "dist", n: 0, title: "In distribution", value: `${n0(c.dist.sqft)} sq ft`, sub: `${c.dist.lots} lots for sale`, firm: pickFirm(distFirms(S)), go: ["inventory", "slabs"] as [View, string], on: here === "dist" }] : []),
+    ...(quarry ? [{ key: "mine", n: 0, title: "Mines", value: `${c.mine.n} blocks`, sub: `${n0(c.mine.t)} t at the quarry`, firm: pickFirm(mineFirms(S)), go: ["inventory", "blocks"] as [View, string], on: here === "mine" }] : []),
+    ...(unit || c.unit.jw ? [{ key: "unit", n: 0, title: "Manufacturing unit", value: `${c.unit.n} blocks`, sub: unitSub, firm: pickFirm(unitFirms(S)), go: (unit ? ["unit", "floor"] : ["jobout", ""]) as [View, string], on: here === "unit" || here === "cut" }] : []),
+    ...(dist ? [{ key: "dist", n: 0, title: "Distribution", value: `${n0(c.dist.sqft)} sq ft`, sub: `${c.dist.lots} lots for sale`, firm: pickFirm(distFirms(S)), go: ["inventory", "slabs"] as [View, string], on: here === "dist" }] : []),
   ].map((s, i) => ({ ...s, n: i + 1 }));
 
   const open = (s: Step) => {
@@ -35,7 +36,8 @@ export default function FlowStrip({ ctx, here }: { ctx: Ctx; here: "mine" | "uni
   };
 
   return (
-    <nav aria-label="Stone flow" className="mb-6">
+    <nav aria-label="Live inventory" className="mb-6">
+      <div className="mb-2 flex items-center gap-2 text-[0.82rem] font-medium text-ink-2"><span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />Live inventory</div>
       <ol className="scroll-thin -mx-1 flex items-stretch gap-0 overflow-x-auto px-1 pb-1">
         {steps.map((s, i) => (
           <li key={s.key} className="flex min-w-[150px] flex-1 items-center">

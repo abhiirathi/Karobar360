@@ -38,6 +38,8 @@ export interface Ledger {
 }
 
 const r0 = (n: number) => Math.round(n);
+/** Freight on the purchase itself. Freight added later, when the block moved between our own firms, is not the supplier's or that transporter's bill. */
+const buyFreight = (b: StoneDB["blocks"][number]) => Math.max(0, b.freight - (b.trail ?? []).reduce((a, t) => a + (t.freight || 0), 0));
 const addDays = (iso: string, d: number) => { const t = new Date(iso); t.setDate(t.getDate() + d); return t.toISOString().slice(0, 10); };
 export const paymentsOf = (db: StoneDB): Payment[] => db.payments ?? [];
 
@@ -67,7 +69,7 @@ function bills(db: StoneDB, p: Party, kind: LedgerKind): Entry[] {
     for (const [k, bs] of byBill) {
       const f = bs[0];
       const imp = f.source === "import";
-      const amt = imp ? f.imp?.cif ?? bs.reduce((a, b) => a + b.importCost, 0) : gstOn(bs.reduce((a, b) => a + purchaseValue(b) + b.royalty + b.dmft, 0), blockGst) + (f.transporterId ? 0 : bs.reduce((a, b) => a + (b.freightIncl ? 0 : b.freight), 0));
+      const amt = imp ? f.imp?.cif ?? bs.reduce((a, b) => a + b.importCost, 0) : gstOn(bs.reduce((a, b) => a + purchaseValue(b) + b.royalty + b.dmft, 0), blockGst) + (f.transporterId ? 0 : bs.reduce((a, b) => a + (b.freightIncl ? 0 : buyFreight(b)), 0));
       out.push({ date: f.date, doc: f.invoiceNo || f.no, title: `${imp ? "Import bill" : "Block bill"} ${f.invoiceNo || ""}`.trim(), detail: `${bs.length} block${bs.length > 1 ? "s" : ""}: ${bs.map((b) => b.no).join(", ")}`, bill: r0(amt), paid: 0, ref: { kind: "purchase", id: k }, due: addDays(f.date, p.creditDays || 0) });
     }
     for (const l of db.lots) {
@@ -83,11 +85,11 @@ function bills(db: StoneDB, p: Party, kind: LedgerKind): Entry[] {
   if (kind === "transporter") {
     const trips = new Map<string, typeof db.blocks>();
     for (const b of db.blocks) {
-      if (b.transporterId !== p.id || !b.freight || b.freightIncl) continue;
+      if (b.transporterId !== p.id || !buyFreight(b) || b.freightIncl) continue;
       const k = `${b.purchaseId || b.id}|${b.vehicleNo}`;
       trips.set(k, [...(trips.get(k) ?? []), b]);
     }
-    for (const [k, bs] of trips) out.push({ date: bs[0].receivedOn || bs[0].date, doc: bs[0].vehicleNo || bs[0].no, title: `Freight · ${bs[0].vehicleNo || "vehicle"}`, detail: `Blocks ${bs.map((b) => b.no).join(", ")}`, bill: r0(bs.reduce((a, b) => a + b.freight, 0)), paid: 0, ref: { kind: "freight", id: k }, due: addDays(bs[0].receivedOn || bs[0].date, p.creditDays || 0) });
+    for (const [k, bs] of trips) out.push({ date: bs[0].receivedOn || bs[0].date, doc: bs[0].vehicleNo || bs[0].no, title: `Freight · ${bs[0].vehicleNo || "vehicle"}`, detail: `Blocks ${bs.map((b) => b.no).join(", ")}`, bill: r0(bs.reduce((a, b) => a + buyFreight(b), 0)), paid: 0, ref: { kind: "freight", id: k }, due: addDays(bs[0].receivedOn || bs[0].date, p.creditDays || 0) });
     for (const s of db.sales) {
       if (s.transporterId !== p.id || !s.freight || s.freightBy === "customer") continue;
       out.push({ date: s.date, doc: s.invoiceNo, title: `Freight · invoice ${s.invoiceNo}`, detail: s.vehicleNo, bill: r0(s.freight), paid: 0, ref: { kind: "freight", id: `sale:${s.id}` }, due: addDays(s.date, p.creditDays || 0) });
@@ -193,3 +195,24 @@ export function syncPaid(db: StoneDB, partyId: string) {
 
 /** Received so far against one invoice. */
 export const receivedOn = (db: StoneDB, saleId: string) => paymentsOf(db).filter((x) => x.doc?.kind === "sale" && x.doc.id === saleId).reduce((a, x) => a + x.amount, 0);
+
+/**
+ * What parties owe, worked out one party at a time: max(0, billed − paid) each. One customer's advance never
+ * lowers another customer's dues; advances are listed on their own. Every screen uses this, so the totals agree.
+ */
+export function owed(db: StoneDB, kind: LedgerKind = "customer") {
+  const ls = ledgers(db, kind);
+  const due = ls.reduce((a, l) => a + Math.max(0, l.balance), 0);
+  const advances = ls.reduce((a, l) => a + Math.max(0, -l.balance), 0);
+  return { due: due < 1 ? 0 : due, advances, parties: ls.filter((l) => l.balance >= 1).length, overdue: ls.reduce((a, l) => a + l.overdue, 0), ledgers: ls };
+}
+
+/**
+ * Still unpaid on each sales invoice, after receipts against it and the customer's other receipts and advances,
+ * which settle the oldest open bills first (FIFO). An invoice covered by an advance shows as received.
+ */
+export function saleOpen(db: StoneDB): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const l of ledgers(db, "customer")) for (const e of l.entries) if (e.ref?.kind === "sale") m.set(e.ref.id, e.open ?? 0);
+  return m;
+}

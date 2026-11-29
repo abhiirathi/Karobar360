@@ -1,6 +1,7 @@
 import { rpc } from "@/lib/server/db";
 import { currentUser, json } from "@/lib/server/auth";
-import { ALL_SECTIONS, COST_FIELDS, permsOf, sectionAccess, type Section } from "@/lib/stone/perm";
+import { ALL_SECTIONS, COST_FIELDS, permsOf, sectionAccess, type Me, type Section } from "@/lib/stone/perm";
+import { accountLicense } from "@/lib/server/license";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -21,9 +22,28 @@ function strip(section: Section, data: unknown) {
   return data.map((x) => { const y = { ...(x as Record<string, unknown>) }; for (const k of f) if (k in y) y[k] = 0; return y; });
 }
 
-export async function GET() {
+/**
+ * The trial or the paid year, checked on the server for every read and save. Locked → 402 with what the lock screen
+ * needs. The licence cannot be read → 503: the app waits and tries again, it never opens without a licence.
+ */
+async function licenceGate(me: Me) {
+  try {
+    const L = await accountLicense(me);
+    return { lic: { info: L.info, now: L.now }, locked: L.locked, error: null as Response | null };
+  } catch (e) {
+    console.error("licence gate", e);
+    return { lic: null, locked: true, error: json({ error: "Could not check your licence. Try again in a minute.", licence: "unavailable" }, 503) };
+  }
+}
+
+export async function GET(req: Request) {
   const u = await currentUser();
   if (!u) return json({ error: "Sign in again." }, 401);
+  const gate = await licenceGate(u.me);
+  if (gate.error) return gate.error;
+  // Once locked, only the owner may still download a backup of the company's data. The workspace stays closed.
+  const backup = new URL(req.url).searchParams.get("backup") === "1";
+  if (gate.locked && !(backup && u.me.isOwner)) return json({ error: "Your free trial or subscription has ended.", locked: true, me: u.me, lic: gate.lic }, 402);
   const p = permsOf(u.me);
   const { read, write } = sectionAccess(p);
   const got = await rpc<Stored>("k_data_get", { p_org: u.me.orgId, p_sections: [...read] });
@@ -32,7 +52,7 @@ export async function GET() {
     const g = got[s];
     sections[s] = { data: g ? (p.costs ? g.data : strip(s, g.data)) : null, version: g?.version ?? 0 };
   }
-  return json({ me: u.me, sections, read: [...read], write: [...write] });
+  return json({ me: u.me, sections, read: [...read], write: [...write], lic: gate.lic, locked: gate.locked });
 }
 
 const DATA_URL = /^data:([\w/+.-]+);base64,(.+)$/s;
@@ -52,6 +72,10 @@ async function extractFiles(org: string, section: Section, data: unknown) {
   if (section === "blocks" || section === "lots") {
     for (const x of data as { photos?: unknown[] }[]) if (Array.isArray(x.photos)) x.photos = await Promise.all(x.photos.map((p) => toFile(org, p)));
   }
+  // Each slab of a lot can carry its own photos (Inventory → Gallery).
+  if (section === "lots") {
+    for (const l of data as { slabs?: { photos?: unknown[] }[] }[]) for (const x of l.slabs ?? []) if (Array.isArray(x.photos)) x.photos = await Promise.all(x.photos.map((p) => toFile(org, p)));
+  }
   if (section === "shipments") {
     for (const x of data as { blFile?: { data?: unknown } | null }[]) if (x.blFile?.data) x.blFile.data = (await toFile(org, x.blFile.data)) as string;
   }
@@ -61,6 +85,9 @@ async function extractFiles(org: string, section: Section, data: unknown) {
 export async function PUT(req: Request) {
   const u = await currentUser();
   if (!u) return json({ error: "Sign in again." }, 401);
+  const gate = await licenceGate(u.me);
+  if (gate.error) return gate.error;
+  if (gate.locked) return json({ error: "Your free trial or subscription has ended. Nothing was saved.", locked: true, me: u.me, lic: gate.lic }, 402);
   const p = permsOf(u.me);
   const { write } = sectionAccess(p);
   const body = (await req.json().catch(() => null)) as { items?: Item[] } | null;

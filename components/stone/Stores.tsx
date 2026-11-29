@@ -6,7 +6,7 @@ import { STORE_CATS, avgRate, catLabel, daysLeft, onHand, storesOf, used } from 
 import { ownMines } from "@/lib/stone/costing";
 import type { StoreCat, StoreItem, StoreMove, Stores } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
-import { Badge, Drawer, F, Grid, Note, NumIn, Section, Sel, Seg, Stat, Table, TextIn, type Col } from "./ui";
+import { Badge, Drawer, F, Grid, Note, NumIn, Section, Sel, Seg, Stat, Table, TextIn, type Col, Filter } from "./ui";
 
 type Tab = "stock" | "log";
 
@@ -21,7 +21,13 @@ export default function StoresView({ ctx }: { ctx: Ctx }) {
   const [recv, setRecv] = useState(false);
   const [issue, setIssue] = useState<StoreItem | null | "pick">(null);
 
-  const rows = useMemo(() => S.items.map((i) => ({ ...i, have: onHand(S, i.id), avg: avgRate(S, i), left: daysLeft(S, i) })), [S]);
+  // A quarry's view lists what a quarry uses (wire, diesel, spares), not the unit's epoxy and polish, unless asked.
+  const quarryOnly = ctx.mods.quarry && !ctx.mods.processing && !ctx.mods.jobwork;
+  const [everything, setEverything] = useState(false);
+  const mineNames = useMemo(() => new Set([...db.parties.filter((p) => p.kind === "mine").map((p) => p.company), ...(db.settings.ownMines ?? [])].map((m) => m.toLowerCase())), [db.parties, db.settings.ownMines]);
+  const forQuarry = (i: StoreItem) => ["blades", "fuel", "spares", "other"].includes(i.cat) || S.moves.some((m) => m.itemId === i.id && m.kind === "out" && mineNames.has((m.usedFor ?? "").toLowerCase()));
+  const items = quarryOnly && !everything ? S.items.filter(forQuarry) : S.items;
+  const rows = useMemo(() => items.map((i) => ({ ...i, have: onHand(S, i.id), avg: avgRate(S, i), left: daysLeft(S, i) })), [S, items]);
   const shown = rows.filter((r) => cat === "all" || r.cat === cat);
   const low = rows.filter((r) => r.minQty > 0 && r.have <= r.minQty);
   const value = rows.reduce((a, r) => a + Math.max(0, r.have) * r.avg, 0);
@@ -30,7 +36,7 @@ export default function StoresView({ ctx }: { ctx: Ctx }) {
   const sqft30 = db.jobs.filter((j) => j.finishedOn && Date.now() - new Date(j.finishedOn).getTime() < 30 * 864e5).reduce((a, j) => a + j.sqft, 0);
   const epoxy30 = out30.filter((m) => ["epoxy", "resin"].includes(S.items.find((x) => x.id === m.itemId)?.cat ?? "")).reduce((a, m) => { const it = S.items.find((x) => x.id === m.itemId)!; return a + m.qty * avgRate(S, it); }, 0);
   const sup = (id?: string) => ctx.root.parties.find((p) => p.id === id)?.company;
-  const cats = STORE_CATS.filter((c) => S.items.some((i) => i.cat === c.key));
+  const cats = STORE_CATS.filter((c) => items.some((i) => i.cat === c.key));
 
   const cols: Col<(typeof rows)[number]>[] = [
     { key: "n", label: "Item", render: (r) => <div><div className="font-medium">{r.name}</div><div className="text-[0.8rem] text-ink-3">{catLabel(r.cat)}{r.location ? ` · ${r.location}` : ""}{sup(r.vendorId) ? ` · ${sup(r.vendorId)}` : ""}</div></div>, sort: (r) => r.name },
@@ -67,10 +73,12 @@ export default function StoresView({ ctx }: { ctx: Ctx }) {
           {can && <button className="btn btn-primary btn-sm" onClick={() => setRecv(true)}><ArrowDownToLine size={15} />Received</button>}
         </div>
       </div>
+      {tab === "stock" && quarryOnly && items.length < S.items.length + (everything ? 1 : 0) && (
+        <p className="mt-3 text-[0.84rem] text-ink-3">{everything ? "Showing every store item of the group." : `Showing ${items.length} items a quarry uses.`} <button className="font-medium text-accent underline-offset-4 hover:underline" onClick={() => setEverything((v) => !v)}>{everything ? "Only quarry items" : `Show all ${S.items.length}`}</button></p>
+      )}
       {tab === "stock" && cats.length > 1 && (
-        <div className="mt-4 flex flex-wrap gap-1.5">
-          <button className="chip" data-on={cat === "all"} onClick={() => setCat("all")}>All</button>
-          {cats.map((c) => <button key={c.key} className="chip" data-on={cat === c.key} onClick={() => setCat(c.key)}>{c.label}</button>)}
+        <div className="mt-4">
+          <Filter label="Category" value={cat as string} onChange={(v) => setCat(v as typeof cat)} options={[{ key: "all", label: "All", count: items.length }, ...cats.map((c) => ({ key: c.key as string, label: c.label, count: items.filter((x) => x.cat === c.key).length }))]} />
         </div>
       )}
       <div className="mt-4">

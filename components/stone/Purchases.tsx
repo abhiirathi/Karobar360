@@ -1,4 +1,6 @@
 "use client";
+import { defaultFirm, kindLabel } from "@/lib/stone/firms";
+import { blockSizeProblem } from "@/lib/stone/required";
 import { useEffect, useMemo, useState } from "react";
 import { PackagePlus, Plus, Trash2 } from "lucide-react";
 import { baseCost, cbm, daysSince, dmy, lakh, n0, n2, r2, rs, rs2, today, uid, weightCheck, WEIGHT_TOLERANCE } from "@/lib/stone/calc";
@@ -134,6 +136,9 @@ function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null
     ? bill.blocks.map((b) => ({ id: b.id, quality: b.variety, no: b.no, auto: false, stoneType: b.stoneType, grade: b.grade, billed: b.billedTonnes, received: b.tonnes, l: b.l, w: b.w, h: b.h, rate: b.rate, old: b }))
     : [{ id: uid(), quality: "", no: "", auto: true, stoneType: "marble", grade: "A", billed: 0, received: 0, l: 0, w: 0, h: 0, rate: 0 }]);
   const [err, setErr] = useState("");
+  // Bought from the group view: the purchase must go to one firm (default: the unit that keeps blocks).
+  const pickFirm = !bill && !ctx.firm && ctx.firms.length > 1;
+  const [firmId, setFirmId] = useState(() => (pickFirm ? defaultFirm(ctx.firms, "blocks")?.id ?? "" : ""));
   const [unit, setUnit] = useDimUnit();
   const [perTon, setPerTon] = usePerTonne();
   const setHd = <K extends keyof Head>(k: K, v: Head[K]) => setH((x) => ({ ...x, [k]: v }));
@@ -169,12 +174,15 @@ function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null
 
   const save = () => {
     // Must-haves, from how blocks are billed and moved: see lib/stone/required.ts.
+    if (pickFirm && !firmId) return setErr("Choose the firm that bought these blocks.");
     if (!h.supplierId) return setErr("Choose the supplier.");
     if (!h.date) return setErr("Enter the date on the bill.");
     if (!lines.length) return setErr("Add at least one block.");
     if (lines.some((x) => !x.quality.trim())) return setErr("Pick the quality on every line.");
     if (lines.some((x) => !x.billed && !x.received)) return setErr("Enter the billed quantity on every line.");
     if (lines.some((x) => !(x.l > 0 && x.w > 0 && x.h > 0))) return setErr("Enter length, width and height of every block. They give the volume (CBM) and the volumetric weight.");
+    const odd = lines.map((x) => blockSizeProblem({ l: x.l, w: x.w, h: x.h, tonnes: x.received, billedTonnes: x.billed })).find(Boolean);
+    if (odd) return setErr(odd);
     if (C && !imp && lines.some((x) => !(x.rate > 0))) return setErr("Enter the block price (rate) on every line.");
     if (!h.invoiceNo.trim()) return setErr(imp ? "Enter the supplier's invoice no." : "Enter the bill / invoice no.");
     if (imp && !h.imp.blNo.trim()) return setErr("Enter the BL no.");
@@ -201,6 +209,7 @@ function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null
       if (!b.imp) delete b.imp;
       if (!b.freightIncl) delete b.freightIncl;
       if (!x.old && h.defects) b.defects = h.defects;
+      if (!x.old && pickFirm) b.firmId = firmId;
       if (!locked(x)) {
         // A purchase puts its blocks straight into the godown.
         b.status = "godown";
@@ -229,6 +238,7 @@ function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null
       footer={can ? <><button className="btn btn-primary" onClick={save}>{bill ? "Save" : `Add ${lines.length} block${lines.length > 1 ? "s" : ""}`}</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}{canDelete && <button className="btn btn-quiet btn-sm ml-auto !text-neg" onClick={del}><Trash2 size={14} />Delete purchase</button>}</> : <button className="btn btn-quiet" onClick={onClose}>Close</button>}>
       <Section title="Supplier">
         <Grid cols={3}>
+          {pickFirm && <F label="Bought by *" span={3} hint="The firm whose godown the blocks go into"><Sel value={firmId} onChange={setFirmId} placeholder="Choose firm" options={ctx.firms.map((f) => ({ v: f.id, l: `${f.name} · ${kindLabel(f.kind)}` }))} /></F>}
           <F box label="Supplier *" span={2} hint={!suppliers.length ? (canAddSup ? `No ${imp ? "import" : "domestic"} suppliers yet. Add one from the list.` : `Ask your owner to add ${imp ? "an import" : "a domestic"} supplier under Masters → Suppliers.`) : supplier ? [supplier.city, supplier.intl ? supplier.country : supplier.gstin].filter(Boolean).join(" · ") : undefined}>
             <Pick align="left" onPick={(id) => pickSupplier(id)} placeholder={supplier ? supplier.company : "Choose supplier"} search="Search suppliers, city, mine…" empty="No supplier matches"
               onAdd={canAddSup ? addSupplier : undefined} addLabel={`Add new ${imp ? "import " : ""}supplier`} options={suppliers.map((p) => ({ v: p.id, l: p.company, sub: [p.city, p.intl ? p.country : (p.mines ?? []).join(", ")].filter(Boolean).join(" · ") }))} />

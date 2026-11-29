@@ -163,6 +163,8 @@ export interface Transfer {
   vehicleNo?: string;
   eRawanna?: string; // rawanna for the move out of the quarry
   freight?: number; // ₹ freight of this move, added to the block's cost
+  ewayBill?: string; // e-way bill for the move, when its value is over ₹50,000
+  slabs?: number; // slabs sent, when only part of a lot moved
 }
 
 export type FirmKind = "mine" | "processing" | "jobwork" | "distribution" | "trade" | "other";
@@ -327,6 +329,7 @@ export interface Slab {
   status: SlabStatus;
   saleId?: string;
   note?: string;
+  photos?: string[]; // this slab's own photos (gallery); "file:<id>" in a company account
 }
 
 export interface DamageLine {
@@ -530,6 +533,8 @@ export interface StoneSettings {
   firms?: Firm[]; // the companies of the group; the first one holds records with no firm set
   dashboard?: { hidden: string[]; order: string[]; kpis?: string[]; theme?: string; kpiStyle?: "classic" | "compact" | "bold" };
   catalogue?: { enabled: boolean; showRates: boolean; whatsapp: string; note: string };
+  /** Settings → Menu: sections switched off for the whole company, e.g. "stores" or "inventory:gallery". */
+  hiddenNav?: string[];
   jobwork?: JobSettings;
   /** Optional clean-up of settled data. Off unless the owner switches it on. */
   purge?: {

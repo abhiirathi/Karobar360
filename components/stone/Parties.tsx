@@ -2,12 +2,12 @@
 import { useEffect, useState } from "react";
 import { Phone, Plus, Trash2 } from "lucide-react";
 import WhatsAppIcon from "@/components/WhatsAppIcon";
-import { STATES, checkGstin, daysSince, lakh, n0, saleTotals } from "@/lib/stone/calc";
+import { STATES, STATE_LIST, checkGstin, daysSince, lakh, n0, saleTotals } from "@/lib/stone/calc";
 import { storesOf } from "@/lib/stone/stores";
 import { emptyParty } from "@/lib/stone/seed";
 import type { Party, PartyKind, StoneDB } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
-import { Area, Badge, Drawer, F, Grid, NumIn, Section, Sel, Seg, Table, TextIn, setUrlTab, type Col } from "./ui";
+import { Area, Badge, Drawer, F, Grid, NumIn, Section, Sel, Seg, Table, TextIn, setUrlTab, type Col, Filter } from "./ui";
 
 const COUNTRIES = ["United Arab Emirates", "Saudi Arabia", "Qatar", "Oman", "Kuwait", "Bahrain", "Nepal", "Bangladesh", "Sri Lanka", "Maldives", "Mauritius", "United States", "United Kingdom", "Australia", "Canada", "Singapore", "Malaysia", "Vietnam", "Italy", "Turkey", "Greece", "Spain", "Egypt", "Kenya", "South Africa", "Brazil", "Portugal", "Iran", "China"];
 const LABEL: Record<PartyKind, string> = { customer: "Customers", supplier: "Suppliers", vendor: "Vendors", transporter: "Transporters", quality: "Quality", mine: "Mines", godown: "Godowns", jobworker: "Job workers" };
@@ -101,7 +101,7 @@ export default function Parties({ ctx, kind }: { ctx: Ctx; kind: PartyKind }) {
     <div>
       <p className="-mt-3 mb-5 text-ink-2">{HINT[kind]}</p>
       <div className="flex flex-wrap items-center gap-3">
-        {twoWay && <Seg value={where} onChange={setWhere} tabs={[{ key: "all", label: "All", count: ofKind.length }, { key: "india", label: indiaWord, count: ofKind.filter((p) => !p.intl).length }, { key: "intl", label: intlWord, count: ofKind.filter((p) => p.intl).length }]} />}
+        {twoWay && <Filter label="Show" value={where} onChange={setWhere} options={[{ key: "all", label: "All", count: ofKind.length }, { key: "india", label: indiaWord, count: ofKind.filter((p) => !p.intl).length }, { key: "intl", label: intlWord, count: ofKind.filter((p) => p.intl).length }]} />}
         {can && <div className="ml-auto"><button className="btn btn-primary btn-sm" onClick={() => setForm({ ...emptyParty(kind), ...(where === "intl" && twoWay ? { intl: true, state: "96", country: "" } : {}), ...(kind === "quality" ? { stoneType: "marble" as const } : {}) })}><Plus size={15} />Add {where === "intl" && twoWay ? `${intlWord.toLowerCase()} ${ONE[kind]}` : ONE[kind]}</button></div>}
       </div>
       <div className="mt-4"><Table rows={rows} cols={cols} onRow={setForm} search={(p) => `${p.company} ${p.name} ${p.city} ${p.country ?? ""} ${p.gstin} ${p.phone} ${(p.mines ?? []).join(" ")}`} empty={`No ${LABEL[kind].toLowerCase()} yet.`} /></div>
@@ -213,7 +213,7 @@ export function PartyForm({ initial, onSave, onDelete, onClose, inUse, can }: { 
         <Grid cols={3}>
           <F label="Street / area" span={3}><Area value={p.billing} onChange={(v) => set("billing", v)} /></F>
           <F label="City"><TextIn value={p.city} onChange={(v) => set("city", v)} /></F>
-          {p.intl ? <F label="Country"><div className="field">{p.country || "—"}</div></F> : <F label="State" hint="Decides CGST+SGST or IGST"><Sel value={p.state} onChange={(v) => set("state", v)} options={Object.entries(STATES).map(([k, v]) => ({ v: k, l: `${v} (${k})` }))} /></F>}
+          {p.intl ? <F label="Country"><div className="field">{p.country || "—"}</div></F> : <F label="State" hint="Decides CGST+SGST or IGST"><Sel value={p.state} onChange={(v) => set("state", v)} options={STATE_LIST.map(([k, v]) => ({ v: k, l: `${v} (${k})` }))} /></F>}
           <F label={p.intl ? "Postal code" : "PIN code"}><TextIn value={p.pincode} onChange={(v) => set("pincode", p.intl ? v.slice(0, 12) : v.replace(/\D/g, "").slice(0, 6))} /></F>
         </Grid>
         {p.kind === "customer" && (

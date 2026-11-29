@@ -15,7 +15,8 @@ import BlockForm, { STATUS_LABEL } from "./BlockForm";
 import QrLabels from "./QrLabels";
 import { JobCutForm, ReceiveJobBlock } from "./JobWork";
 import LotsForm from "./LotsForm";
-import { whereIs } from "@/lib/stone/godowns";
+import { inTransit, readyToProcess, unitBlocks, whereIs } from "@/lib/stone/godowns";
+import IssueButton from "./IssueButton";
 import { Badge, Drawer, F, Grid, Note, NumIn, Section, Sel, Stat, Table, TextIn, Area, type Col, DimIn, DimScale, DimUnitPick, useDimUnit } from "./ui";
 
 /** "slabs" and "lots" are steps on the chain that open Inventory → Slabs. */
@@ -49,14 +50,16 @@ export default function Unit({ ctx }: { ctx: Ctx }) {
   })));
   const jobReady = orders.flatMap((o) => o.blocks.filter((b) => b.status === "cut").map((b) => leftOf(o, b).slabs)).reduce((a, x) => a + x, 0);
   const jobLoad = (r: YardRow) => update((d) => { const b = jobsOf(d).find((o) => o.id === r.job!.o.id)?.blocks.find((x) => x.id === r.id); if (b) b.status = "on_saw"; });
-  const own: YardRow[] = db.blocks.filter((b) => b.status === "godown" || b.status === "processing").map((b) => ({ ...b, stage: b.status === "processing" ? "saw" as const : "wait" as const }));
+  // Billed or sent but not received and weighed yet: in transit, not ready for the saw.
+  const own: YardRow[] = db.blocks.filter((b) => b.status === "godown" || b.status === "processing").map((b) => ({ ...b, stage: b.status === "processing" ? "saw" as const : inTransit(b) ? "arrive" as const : "wait" as const }));
+  const ub = unitBlocks(db);
   const yard: YardRow[] = [...own, ...jobRows];
   const inYard = yard.filter((b) => b.stage !== "arrive");
   const transit = yard.filter((b) => b.stage === "arrive");
   const waiting = yard.filter((b) => b.stage === "wait");
   const onSaw = yard.filter((b) => b.stage === "saw");
-  const unweighed = own.filter((b) => b.stage === "wait" && !b.tonnes);
-  const issue = (b: Block) => { update((d) => { const x = d.blocks.find((y) => y.id === b.id); if (x) { x.status = "processing"; x.processOn = today(); } }); ctx.say(`${b.no} issued for processing`, "good"); };
+  const unweighed = own.filter((b) => b.stage === "arrive");
+  const issue = (b: Block) => { if (!readyToProcess(b)) { ctx.say(`${b.no} is in transit. Enter its received date and net weight first.`, "neg"); return; } update((d) => { const x = d.blocks.find((y) => y.id === b.id); if (x) { x.status = "processing"; x.processOn = today(); } }); ctx.say(`${b.no} issued for processing`, "good"); };
   const flagged = db.blocks.filter((b) => b.status !== "written_off" && b.status !== "at_mine" && weightCheck(b)?.flag);
   const slabsInStock = db.lots.reduce((a, l) => a + (l.slabs?.filter((x) => x.status === "stock").length ?? 0), 0);
   const unitLots = db.lots.filter((l) => l.site === "unit" && l.available > 0);
@@ -82,7 +85,7 @@ export default function Unit({ ctx }: { ctx: Ctx }) {
 
   const yardCols: Col<YardRow>[] = [
     { key: "no", label: "Block", render: (b) => <div><div className="flex items-center gap-1.5 whitespace-nowrap font-medium">{b.no}{b.job && <Badge tone="info">Job</Badge>}</div><div className="text-[0.8rem] text-ink-3">{b.variety}{b.job ? "" : ` · ${b.grade}`}</div></div>, sort: (b) => b.no },
-    { key: "od", label: "Ordered", render: (b) => <span className="num whitespace-nowrap">{dmy(b.date)}</span>, sort: (b) => b.date },
+    { key: "od", label: "Date", render: (b) => <span className="num whitespace-nowrap">{dmy(b.date)}</span>, sort: (b) => b.date },
     { key: "src", label: "From", render: (b) => b.job ? <div><div>{db.parties.find((p) => p.id === b.job!.o.customerId)?.company ?? "—"}</div><div className="text-[0.8rem] text-ink-3">{b.job.o.no} · {b.job.o.thicknessMm} mm</div></div> : <div><div>{b.source === "own_mine" ? "Own quarry" : b.source === "import" ? "Import" : db.parties.find((p) => p.id === b.supplierId)?.company ?? "—"}</div><div className="text-[0.8rem] text-ink-3">{b.vehicleNo}</div></div> },
     { key: "t", label: "Tonnes", align: "right", render: (b) => { const c = weightCheck(b); return <div><div>{n2(b.tonnes || b.billedTonnes)}</div>{c?.flag && <div className="text-[0.78rem] font-medium text-neg">{c.flag === "short" ? "short" : "over"} {(Math.abs(c.pct) * 100).toFixed(1)}% vs {n2(b.billedTonnes)}</div>}</div>; }, sort: (b) => b.tonnes },
     ...(C ? [{ key: "c", label: "₹ / tonne", align: "right" as const, render: (b: YardRow) => b.job ? <span className="text-ink-3">Customer&apos;s</span> : <div><div>{b.tonnes ? rs(perTonne(b)) : "—"}</div>{b.damageAlloc > 0 && <div className="text-[0.78rem] text-warn">+{rs(b.damageAlloc)} damage</div>}</div>, sort: (b: YardRow) => (b.job ? 0 : perTonne(b)) }] : []),
@@ -91,8 +94,9 @@ export default function Unit({ ctx }: { ctx: Ctx }) {
     { key: "act", label: "", render: (b) => (
       <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
         {b.stage === "arrive" && b.job && ctx.edit("blocks") && <button className="btn btn-quiet btn-sm" onClick={() => setJobRecv(b.job!)}>Receive</button>}
-        {b.stage === "wait" && !b.job && !b.tonnes && ctx.edit("blocks") && <button className="btn btn-quiet btn-sm" onClick={() => setReceive(b)}>Weigh</button>}
-        {b.stage === "wait" && ctx.edit("processing") && <button className="btn btn-quiet btn-sm" onClick={() => (b.job ? jobLoad(b) : issue(b))}><Play size={13} />{b.job ? "Load on saw" : "Processing"}</button>}
+        {b.stage === "arrive" && !b.job && ctx.edit("blocks") && <button className="btn btn-quiet btn-sm" onClick={() => setReceive(b)}>Receive and weigh</button>}
+        {b.stage === "wait" && b.job && ctx.edit("processing") && <button className="btn btn-quiet btn-sm" onClick={() => jobLoad(b)}><Play size={13} />Load on saw</button>}
+        {b.stage === "wait" && !b.job && ctx.edit("processing") && <IssueButton no={b.no} onIssue={() => issue(b)} />}
         {b.stage === "saw" && ctx.edit("processing") && <button className="btn btn-primary btn-sm" onClick={() => (b.job ? setJobCut(b.job) : setLotsFor(b.id))}><Scissors size={13} />{b.job ? "Slabs out" : "Create lots"}</button>}
       </div>
     ) },
@@ -113,7 +117,7 @@ export default function Unit({ ctx }: { ctx: Ctx }) {
   return (
     <div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Blocks at the unit" value={`${inYard.length} · ${n0(inYard.reduce((a, b) => a + (b.tonnes || b.billedTonnes), 0))} t`} sub={`${C ? `${lakh(own.reduce((a, b) => a + blockCost(b), 0))} at cost · ` : ""}${onSaw.length} in processing`} />
+        <Stat label="Blocks at the unit" value={`${ub.blocks.length} · ${n0(ub.tonnes)} t`} sub={`${C ? `${lakh(ub.cost)} at cost · ` : ""}${ub.onSaw} in processing${ub.transit.length ? ` · ${ub.transit.length} in transit` : ""}`} />
         <Stat label="Slabs cut, last 30 days" value={`${n0(jobsMonth.reduce((a, j) => a + j.sqft, 0))} sq ft`} sub={`${jobsMonth.length} blocks sawn`} />
         <Stat label="Average yield" value={`${n0(allT ? allSqft / allT : 0)} sq ft/t`} sub="All sawn blocks" />
         {C ? <Stat label="Slab cost, last 60 days" value={`${rs2(avgCost)}/sq ft`} sub="Block, royalty, freight, damage, sawing and stores" /> : <Stat label="Slabs at unit" value={`${n0(unitLots.reduce((a, l) => a + l.available, 0))} sq ft`} sub={`${unitLots.length} lots`} />}
@@ -121,7 +125,7 @@ export default function Unit({ ctx }: { ctx: Ctx }) {
 
       <ProcessChain tab={tab} setTab={setTab} allowed={allowed} stages={[
         { key: "yard", title: "Godown", count: waiting.length + transit.length, unit: "blocks",
-          sub: [`${waiting.length} waiting`, unweighed.length ? `${unweighed.length} to weigh` : "", transit.length ? `${transit.length} customer block${transit.length > 1 ? "s" : ""} to arrive` : ""].filter(Boolean).join(" · "),
+          sub: [`${waiting.length} ready`, unweighed.length ? `${unweighed.length} in transit, to receive and weigh` : "", transit.length - unweighed.length > 0 ? `${transit.length - unweighed.length} customer block${transit.length - unweighed.length > 1 ? "s" : ""} to arrive` : ""].filter(Boolean).join(" · "),
           todo: transit.length ? { text: `${transit.length} to receive at the gate`, go: "yard" } : waiting.length ? { text: `${waiting.length} ready for processing`, go: "yard" } : undefined },
         { key: "sawing", title: "Processing", count: onSaw.length, unit: "on the saw",
           sub: `${jobsMonth.length} blocks sawn in 30 days`,

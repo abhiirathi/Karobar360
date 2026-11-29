@@ -53,7 +53,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
     case "referral":
       return json(await rpc("k_admin_referral_save", { p_id: s("id"), p_reward: s("reward") ?? "", p_amount: b.amount == null ? null : Number(b.amount), p_paid: !!b.paid, p_note: s("note") ?? "" }));
     case "rules": {
-      for (const [k, v] of Object.entries({ ref_referee_pct: b.refereePct, ref_referrer_pct: b.referrerPct, ref_cashback: b.cashback, ref_cashback_after_days: b.cashbackAfter })) if (v != null) await rpc("k_admin_config_set", { p_key: k, p_value: String(Number(v) || 0) });
+      // Out-of-range values are refused with a reason instead of being dropped silently.
+      const num = (v: unknown) => (v == null || v === "" ? null : Number(v));
+      const checks: [string, number | null, number, number, string][] = [
+        ["ref_referee_pct", num(b.refereePct), 0, 100, "New customer's discount must be between 0 and 100%."],
+        ["ref_referrer_pct", num(b.referrerPct), 0, 100, "Referrer's renewal discount must be between 0 and 100%."],
+        ["ref_cashback", num(b.cashback), 0, 1_000_000, "Cashback must be ₹0 or more."],
+        ["ref_cashback_after_days", num(b.cashbackAfter), 1, 3650, "Cashback after must be at least 1 day."],
+      ];
+      for (const [, v, lo, hi, msg] of checks) if (v != null && (!Number.isFinite(v) || v < lo || v > hi)) return json({ error: msg }, 400);
+      for (const [k, v] of checks) if (v != null) await rpc("k_admin_config_set", { p_key: k, p_value: String(Math.round(v * 100) / 100) });
       return json({ ok: true });
     }
     case "token": {

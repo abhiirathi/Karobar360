@@ -82,7 +82,8 @@ function localTrial(first: number): LicenseInfo {
 
 export const offlineLicense = {
   /** The licence to use now. Refreshes from the server in the background when online. */
-  async load(): Promise<{ info: LicenseInfo; rules?: Rules }> {
+  /** `now` is the latest time this drive has seen, so a clock set back a few hours does not add days either. */
+  async load(): Promise<{ info: LicenseInfo; rules?: Rules; now: number }> {
     const ok = clockOk();
     let info = fromToken() ?? localTrial(await trialFirst());
     if (navigator.onLine) {
@@ -95,7 +96,7 @@ export const offlineLicense = {
     // Clock set back and no fresh word from the server: treat the period as over until it can check.
     if (!ok && info.id === "local") info = { ...info, trialEnds: new Date(0).toISOString() };
     if (!ok && info.id !== "local" && !navigator.onLine) info = { ...info, until: null, trialEnds: new Date(0).toISOString() };
-    return { info };
+    return { info, now: Math.max(Date.now(), Number(get(K.seen) || 0)) };
   },
   async register(reg: Registration) {
     put(K.reg, JSON.stringify(reg));

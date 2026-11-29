@@ -14,7 +14,8 @@ export async function notify(opts: { subject: string; fields: Record<string, str
     if (c.smtpUser && c.smtpPass) {
       const esc = (x: string) => x.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
       const rows = Object.entries(opts.fields).filter(([, v]) => v).map(([k, v]) => `<tr><td style="padding:6px 12px 6px 0;color:#78716c;vertical-align:top;white-space:nowrap">${esc(k)}</td><td style="padding:6px 0;color:#1c1917">${esc(v).replace(/\n/g, "<br>")}</td></tr>`).join("");
-      const t = nodemailer.createTransport({ host: c.smtpHost, port: 465, secure: true, auth: { user: c.smtpUser, pass: c.smtpPass } });
+      // Time-boxed: a mailbox that doesn't answer must not hold up the request (the form showed "Could not send").
+      const t = nodemailer.createTransport({ host: c.smtpHost, port: 465, secure: true, auth: { user: c.smtpUser, pass: c.smtpPass }, connectionTimeout: 6000, greetingTimeout: 6000, socketTimeout: 8000 });
       await t.sendMail({ from: c.smtpFrom || `Karobar360 <${c.smtpUser}>`, to: TO, subject: opts.subject, text: lines.join("\n"), html: `<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;max-width:560px;padding:24px;color:#1c1917"><div style="font-weight:700;font-size:18px">Karobar360</div><h1 style="font-size:20px;margin:20px 0 12px">${esc(opts.subject)}</h1><table style="border-collapse:collapse;font-size:14px">${rows}</table></div>`, ...(opts.replyTo ? { replyTo: opts.replyTo } : {}) });
       return true;
     }
@@ -26,6 +27,7 @@ export async function notify(opts: { subject: string; fields: Record<string, str
       const r = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(6000),
         body: JSON.stringify({ from: process.env.RESEND_FROM || "Karobar360 <onboarding@resend.dev>", to: [TO], subject: opts.subject, text: lines.join("\n"), ...(opts.replyTo ? { reply_to: opts.replyTo } : {}) }),
       });
       return r.ok;
@@ -33,6 +35,7 @@ export async function notify(opts: { subject: string; fields: Record<string, str
     const r = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(TO)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json", Origin: opts.origin, Referer: `${opts.origin}/contact` },
+      signal: AbortSignal.timeout(6000),
       body: JSON.stringify({ _subject: opts.subject, _template: "table", _captcha: "false", ...(opts.replyTo ? { _replyto: opts.replyTo } : {}), ...opts.fields }),
     });
     const j = await r.json().catch(() => ({}));

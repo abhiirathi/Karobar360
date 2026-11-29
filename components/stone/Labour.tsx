@@ -5,7 +5,7 @@ import { n0, rs, uid } from "@/lib/stone/calc";
 import type { Mark, Worker } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
 import { Toggle } from "./Team";
-import { Area, Badge, Drawer, F, Grid, Note, NumIn, Section, Seg, Table, TextIn, type Col } from "./ui";
+import { Area, Badge, Drawer, F, Grid, Note, NumIn, Section, Seg, Table, TextIn, type Col, Filter } from "./ui";
 
 type Tab = "today" | "register" | "workers";
 
@@ -76,6 +76,7 @@ function MarkDay({ ctx, workers, can, onAdd }: { ctx: Ctx; workers: Worker[]; ca
   const future = date > today;
   const count = (m: Mark) => shown.filter((w) => w.att?.[date] === m).length;
   const unmarked = shown.filter((w) => !w.att?.[date]);
+  const labourCost = ctx.costs ? ctx.db.mineCosts.filter((c) => c.cat === "labour").reduce((a, c) => a + c.amount, 0) + ctx.db.jobs.reduce((a, j) => a + (j.labour || 0), 0) : 0;
 
   const mark = (ids: string[], m: Mark | null) => ctx.update((d) => {
     for (const w of d.labour ?? []) {
@@ -90,6 +91,7 @@ function MarkDay({ ctx, workers, can, onAdd }: { ctx: Ctx; workers: Worker[]; ca
       <UserCheck size={26} className="mx-auto text-accent" />
       <p className="mt-3 font-medium">No workers on the list yet</p>
       <p className="mt-1 text-[0.9rem] text-ink-2">Add your labour once: name, trade and wage. Then mark attendance here every day.</p>
+      {labourCost > 0 && <p className="mx-auto mt-2 max-w-md text-[0.84rem] text-ink-3">Labour entered as a cost (quarry costs and saw jobs, {rs(labourCost)} so far) stays in costing; this register is for names and daily attendance.</p>}
       {can && <button className="btn btn-primary mt-4" onClick={onAdd}><Plus size={15} />Add the first worker</button>}
     </div>
   );
@@ -116,7 +118,7 @@ function MarkDay({ ctx, workers, can, onAdd }: { ctx: Ctx; workers: Worker[]; ca
 
       <div className="mt-5 flex flex-wrap items-center gap-2">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or trade" className="field max-w-xs !py-2" />
-        {sites.length > 1 && <Seg value={site} onChange={setSite} tabs={[{ key: "all", label: "All" }, ...sites.map((s) => ({ key: s, label: s, count: workers.filter((w) => w.site === s).length }))]} />}
+        {sites.length > 1 && <Filter label="Site" value={site} onChange={setSite} options={[{ key: "all", label: "All", count: workers.length }, ...sites.map((s) => ({ key: s, label: s, count: workers.filter((w) => w.site === s).length }))]} />}
         {can && !future && unmarked.length > 0 && <button className="btn btn-primary btn-sm ml-auto" onClick={() => mark(unmarked.map((w) => w.id), "P")}><UserCheck size={15} />Mark {unmarked.length} not marked as present</button>}
       </div>
 

@@ -33,6 +33,10 @@ jobs:
         run: npx electron-builder --win --x64 --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          # Code signing: add the certificate (.pfx, base64) and its password as repository secrets
+          # WIN_CSC_LINK and WIN_CSC_KEY_PASSWORD, and the EXE is signed, so Windows stops showing "Run anyway".
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with:
           name: Karobar360-pen-drive
