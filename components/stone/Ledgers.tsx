@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
-import { HandCoins, Plus, Printer, Trash2 } from "lucide-react";
+import { Download, HandCoins, Plus, Printer, Trash2 } from "lucide-react";
+import { downloadCsv, downloadXlsx, type Sheet } from "@/lib/stone/sheetExport";
 import { daysSince, dmy, lakh, rs, today, uid } from "@/lib/stone/calc";
 import { jobsOf } from "@/lib/stone/jobwork";
 import { ENTRY_LABEL, KIND_OF, MODE_LABEL, isCharge, isMoney, ledgerOf, ledgers, openBills, paymentsOf, syncPaid, type Ledger, type LedgerKind } from "@/lib/stone/ledger";
@@ -73,7 +74,14 @@ export default function Ledgers({ ctx, tab }: { ctx: Ctx; tab: LedgerTab }) {
       <div className="mt-8 flex flex-wrap items-center gap-3">
         {tab === "jobwork" && <Seg value={side} onChange={setSide} tabs={[{ key: "out", label: "Job workers you owe" }, { key: "in", label: "Job work customers who owe you" }]} />}
         <Filter label="Show" value={show} onChange={setShow} options={[{ key: "open", label: "Dues", count: all.filter((l) => Math.abs(l.balance) >= 1).length }, { key: "all", label: "Everyone", count: everyone.length }]} />
-        {can && <button className="btn btn-primary btn-sm ml-auto" onClick={() => setPay({ p: null, k: kind, entry: "payment" })}><Plus size={14} />Add entry</button>}
+        <div className="ml-auto flex flex-wrap gap-2">
+          <ExportMenu label="Export" items={[
+            { label: "Excel: balances and every entry", run: () => downloadXlsx(fileName(ctx, kind), [balancesSheet(rows, kind), entriesSheet(ctx, rows, kind)]) },
+            { label: "CSV: balances", run: () => downloadCsv(`${fileName(ctx, kind)}-balances`, balancesSheet(rows, kind)) },
+            { label: "CSV: every entry", run: () => downloadCsv(`${fileName(ctx, kind)}-entries`, entriesSheet(ctx, rows, kind)) },
+          ]} />
+          {can && <button className="btn btn-primary btn-sm" onClick={() => setPay({ p: null, k: kind, entry: "payment" })}><Plus size={14} />Add entry</button>}
+        </div>
       </div>
 
       <div className="mt-4">
@@ -97,7 +105,10 @@ export function Statement({ ctx, party, kind, onClose, onPay }: { ctx: Ctx; part
   const S = ctx.db.settings;
   return (
     <Drawer open wide title={party.company || party.name} sub={`${T.bal} ${rs(L.balance)}${L.overdue >= 1 ? ` · ${rs(L.overdue)} past due` : ""}${party.creditDays ? ` · ${party.creditDays} days credit` : ""}`} onClose={onClose}
-      footer={<>{can && <button className="btn btn-primary" onClick={() => onPay(undefined, "payment")}><Plus size={15} />{T.pay}</button>}{can && <button className="btn btn-quiet" onClick={() => onPay(undefined, "bill")}><Plus size={15} />Other entry</button>}<button className="btn btn-quiet" onClick={() => window.print()}><Printer size={15} />Print statement</button><button className="btn btn-quiet" onClick={onClose}>Close</button></>}>
+      footer={<>{can && <button className="btn btn-primary" onClick={() => onPay(undefined, "payment")}><Plus size={15} />{T.pay}</button>}<ExportMenu label="Export" up items={[
+        { label: "Excel", run: () => downloadXlsx(`${fileName(ctx, kind)}-${slug(party.company || party.name)}`, [statementSheet(ctx, L, kind)]) },
+        { label: "CSV", run: () => downloadCsv(`${fileName(ctx, kind)}-${slug(party.company || party.name)}`, statementSheet(ctx, L, kind)) },
+      ]} />{can && <button className="btn btn-quiet" onClick={() => onPay(undefined, "bill")}><Plus size={15} />Other entry</button>}<button className="btn btn-quiet" onClick={() => window.print()}><Printer size={15} />Print statement</button><button className="btn btn-quiet" onClick={onClose}>Close</button></>}>
       <div className="print-area rounded-2xl bg-white p-5 text-[13px] text-black">
         <div className="flex flex-wrap justify-between gap-3 border-b border-black/15 pb-3">
           {!ctx.firm && ctx.firms.length > 1 ? <div><div className="text-base font-bold">{ctx.firms.map((f) => f.name).join(" · ")}</div><div>All firms of the group · pick a firm on top for its own statement</div></div> : <div><div className="text-base font-bold">{S.company}</div><div>{S.city}{S.gstin ? ` · GSTIN ${S.gstin}` : ""}</div></div>}
@@ -224,3 +235,59 @@ function nextVoucher(db: Ctx["db"], dir: "in" | "out") {
 }
 
 export const balanceBadge = (b: number) => (b >= 1 ? <Badge tone="warn">{rs(b)} due</Badge> : <Badge tone="good">Settled</Badge>);
+
+// ─── Export: the ledger as CSV or Excel ───
+
+const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "party";
+const fileName = (ctx: Ctx, kind: LedgerKind) => `karobar360-${kind === "customer" ? "receivables" : `${kind}-payables`}-${slug(ctx.db.settings.company || "company")}-${today()}`;
+const isoDay = (d?: string) => (d ? d.slice(0, 10) : "");
+
+/** One row per party: billed, received or paid, balance, advance, past due. */
+function balancesSheet(rows: Ledger[], kind: LedgerKind): Sheet {
+  const T = TITLE[kind];
+  return {
+    name: "Balances",
+    head: [T.who, "City", "Phone", "GSTIN", kind === "customer" ? "Billed" : "Bills", kind === "customer" ? "Received" : "Paid", T.owes, "Advance", "Past due", kind === "customer" ? "Last receipt" : "Last payment"],
+    rows: rows.map((l) => [l.party.company || l.party.name, l.party.city, l.party.phone, l.party.gstin, l.billed, l.paid, Math.max(0, l.balance), Math.max(0, -l.balance), l.overdue, isoDay(l.lastPay)]),
+    money: [4, 5, 6, 7, 8],
+  };
+}
+
+/** Every bill, receipt or payment of every party, with the running balance of each party. */
+function entriesSheet(ctx: Ctx, rows: Ledger[], kind: LedgerKind): Sheet {
+  const out: Sheet["rows"] = [];
+  for (const l of rows) {
+    let run = 0;
+    for (const e of l.entries) {
+      run += e.bill - e.paid;
+      const pay = e.payId ? paymentsOf(ctx.db).find((x) => x.id === e.payId) : undefined;
+      out.push([isoDay(e.date), l.party.company || l.party.name, e.doc, e.title, e.detail ?? "", pay ? MODE_LABEL[pay.mode] : "", e.bill || null, e.paid || null, run, e.ref && e.open ? e.open : null, isoDay(e.due)]);
+    }
+  }
+  return { name: "Entries", head: ["Date", TITLE[kind].who, "Doc / ref", "Particulars", "Details", "Mode", kind === "customer" ? "Billed" : "Bill", kind === "customer" ? "Received" : "Paid", "Balance", "Still open on bill", "Due on"], rows: out, money: [6, 7, 8, 9] };
+}
+
+/** One party's statement, as printed, with its running balance. */
+function statementSheet(ctx: Ctx, L: Ledger, kind: LedgerKind): Sheet {
+  const s = entriesSheet(ctx, [L], kind);
+  return { ...s, name: (L.party.company || L.party.name || "Statement").slice(0, 31), head: s.head.filter((_, i) => i !== 1), rows: s.rows.map((r) => r.filter((_, i) => i !== 1)), money: [5, 6, 7, 8] };
+}
+
+/** A small "Export" button with a menu of formats. */
+function ExportMenu({ label, items, up }: { label: string; items: { label: string; run: () => void | Promise<void> }[]; up?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="relative" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false); }}>
+      <button type="button" className="btn btn-quiet btn-sm" aria-haspopup="menu" aria-expanded={open} disabled={busy} onClick={() => setOpen((o) => !o)}><Download size={14} />{busy ? "Preparing…" : label}</button>
+      {open && (
+        <ul role="menu" className={`absolute right-0 z-40 min-w-[15rem] rounded-2xl border border-surface-2 bg-ground p-1 shadow-xl ${up ? "bottom-full mb-1.5" : "mt-1.5"}`}>
+          {items.map((it) => (
+            <li key={it.label}><button type="button" role="menuitem" className="w-full rounded-xl px-3 py-2 text-left text-[0.88rem] hover:bg-surface-2"
+              onClick={async () => { setOpen(false); setBusy(true); try { await it.run(); } finally { setBusy(false); } }}>{it.label}</button></li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
