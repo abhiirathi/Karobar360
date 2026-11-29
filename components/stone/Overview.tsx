@@ -9,11 +9,12 @@ import { onHand, storesOf } from "@/lib/stone/stores";
 import { slabCount } from "@/lib/stone/slabs";
 import { expired, reservations } from "@/lib/stone/reserve";
 import { firmOf, kindLabel } from "@/lib/stone/firms";
+import { owed } from "@/lib/stone/ledger";
+import { MAX_BLOCK_T } from "@/lib/stone/required";
 import type { AreaKey } from "@/lib/stone/perm";
 import { TallyPanel } from "./TallyView";
 import { Drawer } from "./ui";
 import { ImportBanner } from "./ImportData";
-import HowVideos, { type VideoKey } from "@/components/HowVideos";
 import { navFor, type Ctx, type View } from "./StoneApp";
 import { Panel } from "@/components/Panels";
 import { Spark } from "@/components/Charts";
@@ -44,13 +45,16 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
   const soldMonth = sales.filter((s) => daysSince(s.date) <= 30).reduce((a, s) => a + s.lines.reduce((x, l) => x + l.sqft, 0), 0);
   const party = (id: string) => db.parties.find((p) => p.id === id);
 
-  const blockVal = [...yard, ...onSaw].reduce((a, x) => a + blockCost(x), 0);
+  // Blocks lying at our own quarry are stock too.
+  const blockVal = [...atMine, ...yard, ...onSaw].reduce((a, x) => a + blockCost(x), 0);
   const unit = (l: (typeof db.lots)[number]) => lotUnit(ctx.root, l);
   const slabVal = db.lots.reduce((a, l) => a + l.available * unit(l), 0);
   // Quarry figures count every block this mine extracted, also the ones already sent on.
   const qdb = useMemo(() => quarryDb(ctx.root, db, ctx.firm?.id ?? null), [ctx.root, db, ctx.firm?.id]);
   const mm = mineWindow(qdb, 30);
-  const recv = sales.filter((s) => !s.paid).reduce((a, s) => a + saleTotals(s, S.state, party(s.customerId)?.state ?? S.state).total, 0);
+  // Receivable per customer from their ledgers, the same figure as Sales and Ledgers.
+  const rec = useMemo(() => owed(db, "customer"), [db]);
+  const recv = rec.due;
   const recent = db.lots.filter((l) => daysSince(l.createdAt) <= 60 && l.blockId);
   const avgCost = recent.reduce((a, l) => a + lotCost(ctx.root, l), 0) / Math.max(1, recent.reduce((a, l) => a + l.sqft, 0));
 
@@ -69,6 +73,18 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
       if (x.status === "godown" && x.receivedOn && daysSince(x.receivedOn) > 45) {
         out.push({ tone: "warn", text: <><b>{x.no}</b> ({x.variety}) has waited {daysSince(x.receivedOn)} days in {x.godown || "the godown"}.{ctx.costs ? ` ${lakh(blockCost(x))} is tied up in it.` : ""}</>, go: ["unit", "yard"] });
       }
+    }
+    // Records that can't be right and would skew every cost and yield figure: check and correct them.
+    for (const x of b) {
+      if (x.status === "written_off") continue;
+      const w = x.tonnes || x.billedTonnes;
+      if (w > MAX_BLOCK_T) out.push({ tone: "neg", text: <>Block <b>{x.no}</b> is entered as {n2(w)} t. No single block weighs that much: check the weight before it is costed.</>, go: ["inventory", `blocks:open:${x.id}`] });
+      else if (!w && !cbm(x)) out.push({ tone: "warn", text: <>Block <b>{x.no}</b> has no weight and no size, so its cost per tonne and yield can&apos;t be worked out.</>, go: ["inventory", `blocks:open:${x.id}`] });
+      if (ctx.costs && x.source !== "own_mine" && !blockCost(x)) out.push({ tone: "warn", text: <>Block <b>{x.no}</b> has no purchase value (₹0). Its slabs will show as free. Enter the rate.</>, go: ["inventory", `blocks:open:${x.id}`] });
+    }
+    for (const l of db.lots) {
+      const n = l.slabs?.filter((y) => y.status !== "broken").length || l.pieces;
+      if (n > 0 && l.sqft > 0 && l.sqft / n < 1) out.push({ tone: "warn", text: <>Lot <b>{l.lotNo}</b> has {n} slabs in {n2(l.sqft)} sq ft, under 1 sq ft a slab. Check the slab size.</>, go: ["inventory", `slabs:open:${l.id}`] });
     }
     for (const s of db.shipments) {
       const f = freeDaysLeft(s);
@@ -117,7 +133,7 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
   const weeks = Array.from({ length: W }, (_, i) => W - 1 - i);
   const weekLabel = (w: number) => { const d = new Date(); d.setDate(d.getDate() - w * 7 - 6); return `${d.getDate()} ${d.toLocaleString("en-IN", { month: "short" })}`; };
   const salesWk = weeks.map((w) => sales.filter((s) => wk(s.date) === w).reduce((a, s) => a + saleTaxable(s), 0));
-  const tonWk = weeks.map((w) => b.filter((x) => x.source === "own_mine" && wk(x.date) === w).reduce((a, x) => a + x.tonnes, 0));
+  const tonWk = weeks.map((w) => qdb.blocks.filter((x) => x.source === "own_mine" && wk(x.date) === w).reduce((a, x) => a + (x.tonnes || x.billedTonnes), 0));
   const costWk = weeks.map((w) => db.mineCosts.filter((c) => wk(c.date) === w).reduce((a, c) => a + c.amount, 0));
   const buyWk = weeks.map((w) => b.filter((x) => x.source === "purchase" && wk(x.date) === w).reduce((a, x) => a + purchaseValue(x), 0) + db.lots.filter((l) => l.source === "purchase" && wk(l.createdAt) === w).reduce((a, l) => a + (l.buyValue ?? l.cost), 0));
   const sqftWk = weeks.map((w) => db.jobs.filter((j) => j.finishedOn && wk(j.finishedOn) === w).reduce((a, j) => a + j.sqft - j.rejectSqft, 0));
@@ -145,7 +161,7 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
     { key: "sales", ok: see("sales"), label: "Sales, last 30 days", value: sales30, unit: "inr", delta: ch(sales30, salesPrev), goodWhen: "up", hint: ch(sales30, salesPrev) === undefined ? `${s30.length} invoices` : undefined, spark: salesWk },
     { key: "export", ok: see("sales") && db.parties.some((p) => p.intl), label: "Export sales, last 30 days", value: s30.filter((x) => party(x.customerId)?.intl).reduce((a, x) => a + saleTaxable(x), 0), unit: "inr", hint: `${s30.filter((x) => party(x.customerId)?.intl).length} export invoices` },
     { key: "margin", ok: see("sales") && C, label: "Gross margin", value: margin30, unit: "pct", hint: `${s30.length} invoices` },
-    { key: "recv", ok: see("sales"), label: "To collect from customers", value: recv, unit: "inr", hint: `${sales.filter((s) => !s.paid).length} invoices open` },
+    { key: "recv", ok: see("sales"), label: "To collect from customers", value: recv, unit: "inr", hint: `${rec.parties} customer${rec.parties === 1 ? "" : "s"}${rec.advances >= 1 ? ` · ${lakh(rec.advances)} advances` : ""}` },
     { key: "stockval", ok: C && (see("stock") || see("blocks")), label: "Stock value at cost", value: blockVal + slabVal, unit: "inr", hint: `Blocks ${lakh(blockVal)} · slabs ${lakh(slabVal)}` },
     { key: "stocksqft", ok: !C && see("stock"), label: "Slab stock", value: stockSqft, unit: "num", hint: "sq ft in stock" },
     { key: "yard", ok: !C && see("blocks") && hasBlocks(M), label: "Blocks in yard", value: yard.length, unit: "num", hint: `${n0(sum(yard))} t · ${transit.length} to weigh` },
@@ -360,11 +376,9 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
         <ThemePick ctx={ctx} />
         {ctx.edit("settings") && <button className="btn btn-quiet btn-sm" onClick={() => setCustom(true)}><SlidersHorizontal size={14} />Customise dashboard</button>}
       </div>
-      {fewRecords && <HowItWorks ctx={ctx} />}
       {rows[0]}
       {ctx.firms.length > 1 && !ctx.firm && <FirmTable ctx={ctx} />}
       {rows.slice(1)}
-      {!fewRecords && <HowItWorks ctx={ctx} />}
       {custom && <Customise ctx={ctx} available={Object.keys(W_).filter((k) => W_[k] !== null)} kpis={kpiAll.filter((k) => k.ok)} kinds={kinds} onKind={pickKind} defaultKpis={kpis.map((k) => k.key)} onClose={() => setCustom(false)} />}
     </div>
   );
@@ -535,28 +549,6 @@ function CostBuild({ ctx }: { ctx: Ctx }) {
         ))}
       </ul>
     </div>
-  );
-}
-
-/** The three walkthrough videos, limited to the businesses this company (or the selected firm) runs. */
-function HowItWorks({ ctx }: { ctx: Ctx }) {
-  const m = ctx.mods;
-  const only: VideoKey[] = [
-    ...(m.quarry ? ["mine" as const] : []),
-    ...(m.processing || m.buyBlocks ? ["manufacturing" as const] : []),
-    ...(m.depot || m.trading ? ["distribution" as const] : []),
-  ];
-  return (
-    <section className="no-print pt-2" aria-labelledby="how-title">
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h3 id="how-title" className="text-lg font-semibold tracking-tight">How it works</h3>
-          <p className="text-[0.9rem] text-ink-2">Short Hindi videos that follow one block from the quarry to the customer’s invoice.</p>
-        </div>
-        <button className="text-sm font-medium text-accent underline-offset-4 hover:underline" onClick={() => ctx.go("help")}>Step-by-step guide</button>
-      </div>
-      <HowVideos only={only} />
-    </section>
   );
 }
 

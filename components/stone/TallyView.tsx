@@ -208,7 +208,7 @@ function Connect({ ctx }: { ctx: Ctx }) {
         <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${!t ? "bg-ink-3" : fresh ? "bg-accent" : "bg-warn"}`} aria-hidden />
         <div className="min-w-[220px] flex-1">
           <div className="font-medium">{!t ? "Not connected yet" : fresh ? "Connected" : "Connected, but no update for a while"}</div>
-          <div className="text-[0.86rem] text-ink-2">{t ? <>Last update {ago(t.syncedAt)}{t.computer ? ` from ${t.computer}` : ""}{companies.length ? ` · ${companies.join(", ")}` : ""}{!fresh && ". Check that the Tally computer is on and Tally is open."}</> : "Figures appear here a minute after you run the setup below."}</div>
+          <div className="text-[0.86rem] text-ink-2">{t ? <>Last update {ago(t.syncedAt)}{t.computer ? ` from ${t.computer}` : ""}{companies.length ? ` · ${companies.join(", ")}` : ""}{!fresh && ". Check that the Tally computer is on and Tally is open."}</> : "No figures have come from Tally yet. They appear a minute after you run the connector below. The export to Tally works without it."}</div>
         </div>
         <div className="flex gap-2">{t && !steps && <button className="btn btn-quiet btn-sm" onClick={() => setSteps(true)}>Setup steps</button>}<button className="btn btn-quiet btn-sm" onClick={() => window.location.reload()}><RefreshCw size={14} />Check again</button></div>
       </div>

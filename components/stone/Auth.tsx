@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, Check, Factory, Mountain, Store } from "lucide-react";
 import Logo from "@/components/Logo";
 import InstallApp from "@/components/InstallApp";
-import { STATES } from "@/lib/stone/calc";
+import { STATES, STATE_LIST } from "@/lib/stone/calc";
 
 type AuthInfo = { pending: { email: string; name: string } | null; google: boolean; email: boolean };
 
@@ -221,7 +221,7 @@ function Signup({ onDone, verified, onRestart }: { onDone: () => void; verified:
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
             <Fld label={picked.length > 1 ? "Group or parent company name" : "Company name"} span><input className="field" value={f.company} onChange={set("company")} placeholder="Vaid Group" required /></Fld>
             <Fld label="City"><input className="field" value={f.city} onChange={set("city")} /></Fld>
-            <Fld label="State"><select className="field" value={f.state} onChange={set("state")}>{Object.entries(STATES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Fld>
+            <Fld label="State"><select className="field" value={f.state} onChange={set("state")}>{STATE_LIST.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Fld>
             <Fld label="Your name"><input className="field" value={f.name} onChange={set("name")} required /></Fld>
             <Fld label="Mobile (optional)" hint="Printed on invoices, not used to sign in"><input className="field" inputMode="tel" autoComplete="tel" value={f.phone} onChange={set("phone")} placeholder="98290 12345" /></Fld>
           </div>

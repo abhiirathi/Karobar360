@@ -2,7 +2,8 @@
 import { createPrivateKey, randomInt, sign } from "node:crypto";
 import { rpc } from "./db";
 import { config } from "./config";
-import { CODE_ALPHABET, prettyCode, tokenBody, type Edition, type LicenseInfo } from "@/lib/license";
+import { CODE_ALPHABET, prettyCode, stateOf, tokenBody, usable, type Edition, type LicenseInfo, type LicenseState } from "@/lib/license";
+import type { Me } from "@/lib/stone/perm";
 
 /** An install row as the database returns it. */
 export type InstallRow = {
@@ -20,10 +21,83 @@ export async function touch(a: { kind: Edition; org?: string | null; serial?: st
   });
 }
 
+/** Two requests from one account at once can race on the first insert; the second try finds the row. */
+export async function touchSafe(a: Parameters<typeof touch>[0]) {
+  try {
+    const row = await touch(a);
+    if (!row?.error) return row;
+  } catch {}
+  await new Promise((r) => setTimeout(r, 350));
+  return touch(a);
+}
+
+/** The install row of a company account, read without changing it; created on the first visit. */
+export async function accountRow(me: Me): Promise<InstallRow> {
+  let row: InstallRow | null = null;
+  try { row = await rpc<InstallRow | null>("k_install_peek", { p_org: me.orgId }); } catch { row = null; }
+  // First visit (or a database without k_install_peek yet): create or read the row.
+  if (!row) row = await touchSafe({ kind: "web", org: me.orgId, company: me.orgName, email: me.isOwner ? me.login : "" });
+  if (!row || row.error) throw new Error(`licence ${row?.error ?? "missing"}`);
+  return row;
+}
+
+/**
+ * The licence of a company account, decided here with the server's clock. Every data request checks it,
+ * so changing the computer's date, editing a reply or blocking the licence call does not open the app.
+ * Throws when the licence cannot be read: callers refuse the request (fail closed).
+ */
+export async function accountLicense(me: Me): Promise<{ info: LicenseInfo; state: LicenseState; now: number; locked: boolean }> {
+  const info = infoOf(await accountRow(me));
+  const now = Date.now();
+  const state = stateOf(info, now);
+  return { info, state, now, locked: !usable(state) };
+}
+
 export async function redeem(install: string, code: string) {
   const c = await config();
   return rpc<InstallRow>("k_code_redeem", { p_install: install, p_code: prettyCode(code), p_cashback_after: c.refCashbackAfter });
 }
+
+const DAY = 864e5;
+/**
+ * A code entered during the free trial starts its year when the trial ends, not on the day it is entered,
+ * so paying early never loses trial days. Fixes up rows from a database still on the old k_code_redeem.
+ */
+export async function startAfterTrial(before: InstallRow, after: InstallRow) {
+  if (after.error || !after.license_until) return after;
+  const now = Date.now();
+  const prevUntil = before.license_until ? Date.parse(before.license_until) : 0;
+  const trialEnds = Date.parse(after.trial_ends || before.trial_ends) || 0;
+  const until = Date.parse(after.license_until);
+  const days = Math.round((until - Math.max(now, prevUntil)) / DAY);
+  const want = Math.max(now, prevUntil, trialEnds) + days * DAY;
+  if (days <= 0 || want <= until + 6e4) return after;
+  try {
+    const fixed = await rpc<InstallRow>("k_admin_install_save", { p_id: after.id, p_trial_ends: after.trial_ends, p_license_until: new Date(want).toISOString(), p_status: after.status, p_notes: after.notes ?? "", p_company: after.company, p_email: after.email, p_phone: after.phone });
+    return fixed?.id ? fixed : after;
+  } catch { return after; }
+}
+
+// ─── Attempts per key: activation codes cannot be guessed by trying thousands ───
+const memHits = new Map<string, number[]>();
+/** True when another attempt is allowed. Database-backed (k_rate_hit), with a per-server fallback. */
+export async function allowAttempt(keys: string[], max = 5, windowSec = 900) {
+  try {
+    const r = await rpc<{ ok: boolean }>("k_rate_hit", { p_keys: keys, p_max: max, p_window: windowSec });
+    if (r && typeof r.ok === "boolean") return r.ok;
+  } catch {}
+  const now = Date.now();
+  const hits = keys.map((k) => (memHits.get(k) ?? []).filter((t) => t > now - windowSec * 1000));
+  if (hits.some((h) => h.length >= max)) return false;
+  keys.forEach((k, i) => memHits.set(k, [...hits[i], now]));
+  return true;
+}
+export async function clearAttempts(keys: string[]) {
+  keys.forEach((k) => memHits.delete(k));
+  try { await rpc("k_rate_clear", { p_keys: keys }); } catch {}
+}
+export const clientIp = (req: Request) => (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || req.headers.get("x-real-ip") || "unknown";
+export const TOO_MANY = "Too many tries. Wait 15 minutes, then enter the code again.";
 
 /** Signs a licence for one pen drive. The app checks it offline with the public key. */
 export async function signInfo(info: LicenseInfo) {

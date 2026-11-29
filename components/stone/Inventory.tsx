@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowRight, ArrowRightLeft, Bookmark, ClipboardCheck, Factory, Images, Layers, Pencil, Plus, QrCode, SlidersHorizontal, Truck, Undo2 } from "lucide-react";
 import { lineValue, baseCost, blockCost, cbm, daysSince, dmy, lakh, n0, n2, perTonne, purchaseValue, rs, rs2, today } from "@/lib/stone/calc";
-import { IN_STOCK, godowns, whereIs } from "@/lib/stone/godowns";
+import { IN_STOCK, godowns, inTransit, readyToProcess, unitBlocks, whereIs } from "@/lib/stone/godowns";
+import IssueButton from "./IssueButton";
 import { lotCost, lotUnit, storesPerSqft, storesShare } from "@/lib/stone/costing";
 import { firmName, firmOf, journey } from "@/lib/stone/firms";
 import { slabCount } from "@/lib/stone/slabs";
@@ -26,7 +27,7 @@ import { fileSrc } from "./files";
 import LotsForm from "./LotsForm";
 import { AdjustForm, CountList } from "./StockCount";
 import { countsOf } from "@/lib/stone/stockcount";
-import { Badge, Drawer, Note, Seg, Sel, Stat, Table, setUrlTab, type Col } from "./ui";
+import { Badge, Drawer, Note, Seg, Sel, Stat, Table, setUrlTab, type Col, Filter } from "./ui";
 
 export default function Inventory({ ctx, page }: { ctx: Ctx; page: "blocks" | "slabs" }) {
   return page === "slabs" ? <SlabInventory ctx={ctx} /> : <BlockInventory ctx={ctx} />;
@@ -60,6 +61,7 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
 
   const blocks = db.blocks.filter((b) => (!IN[status] || IN[status]!.includes(b.status)) && (!gd || status !== "stock" || (b.status === "godown" && b.godown === gd)));
   const stock = db.blocks.filter((b) => IN.stock!.includes(b.status));
+  const ub = unitBlocks(db); // same figures as Manufacturing unit → Production floor
   const count = (k: BStatus) => db.blocks.filter((b) => IN[k]!.includes(b.status)).length;
   const gds = [...new Set([...godowns(db), ...stock.filter((b) => b.status === "godown" && b.godown).map((b) => b.godown!)])];
   const canProcess = ctx.mods.processing && ctx.edit("processing");
@@ -67,14 +69,19 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
   const canSend = canDispatch(ctx);
   const sendable = (b: Block) => canSend && b.status === "at_mine";
   const lotsOf = (b: Block) => db.lots.filter((l) => l.blockId === b.id);
-  const issue = (b: Block) => { update((d) => { const x = d.blocks.find((y) => y.id === b.id); if (x) { x.status = "processing"; x.processOn = today(); } }); ctx.say(`${b.no} issued for processing`, "good"); };
+  // Only a block received and weighed at the unit goes to the saw: costing runs on its real weight.
+  const issue = (b: Block) => {
+    if (!readyToProcess(b)) { ctx.say(`${b.no} is in transit. Enter its received date and net weight first.`, "neg"); return; }
+    update((d) => { const x = d.blocks.find((y) => y.id === b.id); if (x) { x.status = "processing"; x.processOn = today(); } });
+    ctx.say(`${b.no} issued for processing`, "good");
+  };
   const unissue = (b: Block) => update((d) => { const x = d.blocks.find((y) => y.id === b.id); if (x) { x.status = "godown"; x.processOn = ""; } });
   const from = (b: Block) => (b.source === "own_mine" ? b.mine || "Own quarry" : party(b.supplierId)?.company ?? (b.source === "import" ? b.mine || "Import" : b.mine || "—"));
 
   const cols: Col<Block>[] = [
     { key: "no", label: "Block no.", render: (b) => <span className="font-medium">{b.no}</span>, sort: (b) => b.no },
     { key: "q", label: "Quality", render: (b) => b.variety, sort: (b) => b.variety },
-    { key: "od", label: "Date", render: (b) => <span className="num whitespace-nowrap">{dmy(b.date)}</span>, sort: (b) => b.date },
+    { key: "od", label: "Date", render: (b) => <div><div className="num whitespace-nowrap">{dmy(b.date)}</div><div className="text-[0.8rem] text-ink-3">{b.source === "own_mine" ? "extracted" : "billed"}</div></div>, sort: (b) => b.date },
     { key: "rd", label: "Received", render: (b) => b.receivedOn ? <span className="num whitespace-nowrap">{dmy(b.receivedOn)}</span> : <span className="text-ink-3">—</span>, sort: (b) => b.receivedOn || "" },
     { key: "s", label: "Supplier", render: (b) => from(b), sort: (b) => from(b) },
     { key: "t", label: "Weight", align: "right", render: (b) => (b.tonnes ? `${n2(b.tonnes)} t` : <span className="text-ink-3">{n2(b.billedTonnes)} t {b.source === "own_mine" ? "est." : "billed"}</span>), sort: (b) => b.tonnes || b.billedTonnes },
@@ -87,7 +94,7 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
     ...(canProcess || canSend ? [{ key: "a", label: "", render: (b: Block) => (
       <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
         {sendable(b) && <button className="btn btn-quiet btn-sm" onClick={() => setSend(b)}><Truck size={13} />Dispatch</button>}
-        {b.status === "godown" && canProcess && <button className="btn btn-quiet btn-sm" onClick={() => issue(b)}><Factory size={13} />Start cutting</button>}
+        {readyToProcess(b) && canProcess && <IssueButton no={b.no} onIssue={() => issue(b)} />}
         {b.status === "processing" && canProcess && <>{!lotsOf(b).length && <button className="btn btn-quiet btn-sm !px-2" title="Back to the godown" aria-label="Back to the godown" onClick={() => unissue(b)}><Undo2 size={13} /></button>}<button className="btn btn-primary btn-sm" onClick={() => setLotsFor(b.id)}><Layers size={13} />Create lots</button></>}
         {b.status === "processed" && canProcess && <button className="btn btn-quiet btn-sm" onClick={() => setLotsFor(b.id)}>Lots</button>}
       </div>
@@ -109,8 +116,8 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
       <FlowStrip ctx={ctx} here={ctx.firm ? (firmStage(ctx.firm) === 0 ? "mine" : firmStage(ctx.firm) === 1 ? "unit" : null) : null} />
       {quarryOn && C ? <MineStats ctx={ctx} /> : (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat label="Blocks in stock" value={`${stock.length} · ${n0(stock.reduce((a, b) => a + (b.tonnes || b.billedTonnes), 0))} t`} sub={gds.length > 1 ? gds.map((g) => `${g} ${stock.filter((b) => b.godown === g).length}`).join(" · ") : `${new Set(stock.map((b) => b.variety)).size} qualities`} />
-          {C ? <Stat label="Stock at cost" value={lakh(stock.reduce((a, b) => a + blockCost(b), 0))} sub="Stone, royalty, freight and damage share" /> : <Stat label="Qualities in stock" value={`${new Set(stock.map((b) => b.variety)).size}`} />}
+          <Stat label="Blocks at the unit" value={`${ub.blocks.length} · ${n0(ub.tonnes)} t`} sub={[gds.length > 1 ? gds.map((g) => `${g} ${ub.blocks.filter((b) => b.status === "godown" && b.godown === g).length}`).join(" · ") : `${new Set(ub.blocks.map((b) => b.variety)).size} qualities`, ub.transit.length ? `${ub.transit.length} in transit` : ""].filter(Boolean).join(" · ")} />
+          {C ? <Stat label="Blocks at cost" value={lakh(ub.cost)} sub="In godowns and on the saw: stone, royalty, freight, damage" /> : <Stat label="Qualities at the unit" value={`${new Set(ub.blocks.map((b) => b.variety)).size}`} />}
           <Stat label="Processing" value={`${count("processing")}`} sub={`${n0(db.blocks.filter((b) => b.status === "processing").reduce((a, b) => a + (b.tonnes || b.billedTonnes), 0))} t on the saws`} tone={count("processing") ? "warn" : undefined} />
           <Stat label="Processed · sold as block" value={`${count("processed")} · ${count("sold")}`} sub={`${db.blocks.filter((b) => b.status === "written_off").length} written off`} />
         </div>
@@ -118,13 +125,13 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
 
       <div className="mt-8 flex flex-wrap items-center gap-3">
         {tabs.length > 1 && <Seg value={tab} onChange={setTab} tabs={[{ key: "blocks", label: "Blocks", count: db.blocks.length }, { key: "costs", label: "Extraction costs", count: db.mineCosts.length }, { key: "pertonne", label: "Cost per tonne" }]} />}
-        {tab === "blocks" && <Seg value={status} onChange={setStatus} tabs={([
+        {tab === "blocks" && <Filter label="Show" value={status} onChange={setStatus} options={([
           { key: "stock", label: "In stock", count: stock.length },
           ...(ctx.mods.processing || jwOutOn(ctx.mods) ? [{ key: "processing", label: jwOutOn(ctx.mods) && !ctx.mods.processing ? "At job worker" : "Processing", count: count("processing") }, { key: "processed", label: "Processed", count: count("processed") }] : []),
           { key: "sold", label: "Sold", count: count("sold") },
           { key: "all", label: "All", count: db.blocks.length },
         ] as { key: BStatus; label: string; count: number }[])} />}
-        {tab === "blocks" && status === "stock" && gds.length > 1 && <div className="w-44"><Sel value={gd} onChange={setGd} placeholder="All godowns" options={gds.map((g) => ({ v: g, l: g }))} /></div>}
+        {tab === "blocks" && status === "stock" && gds.length > 1 && (ctx.mods.processing || ctx.mods.buyBlocks || ctx.mods.imports) && <Filter label="Godown" value={gd} onChange={setGd} options={[{ key: "", label: "All", count: stock.length }, ...gds.map((g) => ({ key: g, label: g, count: stock.filter((b) => b.status === "godown" && b.godown === g).length }))]} />}
         <div className="ml-auto flex flex-wrap gap-2">
           {tab === "blocks" && <button className="btn btn-quiet btn-sm" onClick={() => setLabels(true)}><QrCode size={15} />QR labels</button>}
           {tab === "blocks" && canProcess && <button className="btn btn-primary btn-sm" onClick={() => setLotsFor("")}><Layers size={15} />Create lots</button>}
@@ -145,7 +152,7 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
       </div>
 
       {open && <BlockHistory ctx={ctx} block={db.blocks.find((x) => x.id === open.id) ?? open} onLots={canProcess ? (b) => { setOpen(null); setLotsFor(b.id); } : undefined} onClose={() => setOpen(null)} onEdit={(b) => { setOpen(null); setForm({ b, mode: "edit" }); }} onSend={sendable(open) ? (b) => { setOpen(null); setSend(b); } : undefined} />}
-      {form && <BlockForm costs={C} db={db} group={ctx.root} rateDb={quarryDb(ctx.root, db, ctx.firm?.id ?? null)} initial={form.b?.id ? form.b : null} mode={form.mode} key={form.b?.id ?? form.mode} onClose={() => setForm(null)} onSave={save}
+      {form && <BlockForm costs={C} db={db} group={ctx.root} rateDb={quarryDb(ctx.root, db, ctx.firm?.id ?? null)} firms={!ctx.firm && ctx.firms.length > 1 ? ctx.firms : undefined} initial={form.b?.id ? form.b : null} mode={form.mode} key={form.b?.id ?? form.mode} onClose={() => setForm(null)} onSave={save}
         onSaveSend={form.mode === "own" && canSend ? (b) => setSend(save(b)) : undefined} onDelete={(id) => { update((d) => { d.blocks = d.blocks.filter((x) => x.id !== id); }); setForm(null); }} />}
       {labels && <QrLabels ctx={ctx} blocks={blocks} onClose={() => setLabels(false)} />}
       {send && <Dispatch ctx={ctx} block={send} onClose={() => setSend(null)} />}
@@ -301,7 +308,7 @@ function SlabInventory({ ctx }: { ctx: Ctx }) {
 
       <div className="mt-8 flex flex-wrap items-center gap-3">
         <Seg value={view} onChange={setView} tabs={[{ key: "lots", label: "By lot" }, { key: "slabs", label: "By slab" }, { key: "reserved", label: "Reserved", count: resRows.length }, { key: "count", label: liveCount ? `Stock count · ${liveCount.no} open` : "Stock count" }]} />
-        {view === "lots" && ctx.mods.processing && <Seg value={site} onChange={setSite} tabs={[{ key: "all", label: "All" }, { key: "depot", label: "Depot" }, { key: "unit", label: "Unit" }]} />}
+        {view === "lots" && ctx.mods.processing && <Filter label="Where" value={site} onChange={setSite} options={[{ key: "all", label: "Unit and depot" }, { key: "depot", label: "Depot" }, { key: "unit", label: "Unit" }]} />}
         <div className="ml-auto flex flex-wrap gap-2">{view !== "count" && (ctx.edit("stock") || ctx.edit("processing")) && <button className="btn btn-quiet btn-sm" onClick={() => setView("count")}><ClipboardCheck size={15} />{liveCount ? "Continue count" : "Count stock"}</button>}<button className="btn btn-quiet btn-sm" onClick={() => setShare(true)}><Images size={15} />Dealer catalogue</button></div>
       </div>
       <div className="mt-4">

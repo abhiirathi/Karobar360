@@ -8,7 +8,7 @@ import { REASONS, adjustLot, closeCount, countProgress, countsOf, lineDiff, newC
 import type { CountLine, Grade, SlabLot, StockCount, StoneType } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
 import { fileSrc } from "./files";
-import { Badge, DimIn, DimUnitPick, Drawer, F, Grid, Note, NumIn, Section, Sel, Seg, Table, TextIn, readPhoto, useDimUnit, type Col } from "./ui";
+import { Badge, DimIn, DimUnitPick, Drawer, F, Grid, Note, NumIn, Section, Sel, Seg, Table, TextIn, readPhoto, useDimUnit, type Col, Filter } from "./ui";
 
 const FINISHES = ["Polished", "Honed", "Leather", "Flamed", "Rough-cut", "As cut"];
 const canCount = (ctx: Ctx) => ctx.edit("stock") || ctx.edit("processing");
@@ -118,7 +118,7 @@ function CountSheet({ ctx, countId, onClose }: { ctx: Ctx; countId: string; onCl
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full bg-accent transition-all" style={{ width: `${pct}%` }} /></div>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Seg value={show} onChange={setShow} tabs={[{ key: "pending", label: "To check", count: p.total - p.done }, { key: "ok", label: "Present", count: c.lines.filter((l) => l.state === "ok").length }, { key: "diff", label: "Differs", count: p.diff }, { key: "all", label: "All", count: p.total }]} />
+        <Filter label="Show" value={show} onChange={setShow} options={[{ key: "pending", label: "To check", count: p.total - p.done }, { key: "ok", label: "Present", count: c.lines.filter((l) => l.state === "ok").length }, { key: "diff", label: "Differs", count: p.diff }, { key: "all", label: "All", count: p.total }]} />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find lot, quality, rack" className="field max-w-xs" />
       </div>
       <div className="mt-4 space-y-2.5">

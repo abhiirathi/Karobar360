@@ -217,6 +217,12 @@ body {
   color: var(--ink-3);
 }
 
+/* A field with a problem: its input gets a red border (see F in components/stone/ui.tsx). */
+.field-err .field {
+  border-color: var(--neg);
+  box-shadow: 0 0 0 1px var(--neg);
+}
+
 .chip {
   border-radius: 999px;
   padding: 0.5rem 0.95rem;

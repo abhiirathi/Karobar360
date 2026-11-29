@@ -4,7 +4,7 @@ import { Copy, Download, KeyRound, LogOut, Plus, RefreshCw } from "lucide-react"
 import Logo from "@/components/Logo";
 import ThemeToggle from "@/components/ThemeToggle";
 import { stateOf, type LicenseInfo } from "@/lib/license";
-import { Badge, Drawer, F, Grid, Note, NumIn, Seg, Stat, Table, TextIn, type Col } from "@/components/stone/ui";
+import { Badge, Drawer, F, Filter, Grid, Note, NumIn, Seg, Stat, Table, TextIn, type Col } from "@/components/stone/ui";
 
 type Install = {
   id: string; kind: "web" | "app" | "pendrive" | "desktop"; org_id: string | null; org_name: string | null; serial: string | null; company: string; email: string; phone: string; city: string; version: string; machine: string;
@@ -17,8 +17,24 @@ type Rules = { refereePct: number; referrerPct: number; cashback: number; cashba
 type Data = { installs: Install[]; codes: Code[]; referrals: Ref[]; rules: Rules };
 
 const EDITION: Record<Install["kind"], string> = { web: "Web", app: "Installed app", pendrive: "Pen drive", desktop: "Desktop" };
+/** The offline edition tried in a plain browser registers with a WEB-… id instead of a pen drive serial. */
+const isPreview = (i: Install) => !!i.serial?.startsWith("WEB-");
+const editionOf = (i: Install) => (isPreview(i) ? "Pen drive edition, tried in a browser" : EDITION[i.kind]);
 const d = (s?: string | null) => (s ? new Date(s).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "2-digit" }) : "—");
 const iso = (s?: string | null) => (s ? s.slice(0, 10) : "");
+/** Time of day in India, e.g. "6:40 pm". */
+const tm = (s?: string | null) => (s ? new Date(s).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }) : "");
+/** Date and time for the sheet downloads, e.g. "2026-11-29 18:40 IST". */
+const stamp = (s?: string | null) => {
+  if (!s) return "";
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(s)).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute} IST`;
+};
+/** Date with the time under it, for table cells. */
+function When({ at, muted }: { at?: string | null; muted?: boolean }) {
+  if (!at) return <span className="text-ink-3">—</span>;
+  return <span className="num whitespace-nowrap"><span className={muted ? "text-ink-2" : ""}>{d(at)}</span><span className="block text-[0.76rem] text-ink-3">{tm(at)}</span></span>;
+}
 const info = (i: Install): LicenseInfo => ({ id: i.id, kind: i.kind, serial: i.serial, company: i.company, trialEnds: i.trial_ends, until: i.license_until, status: i.status });
 const phase = (i: Install) => stateOf(info(i));
 const PHASE: Record<string, { l: string; t: "good" | "warn" | "neg" | "info" }> = { trial: { l: "Trial", t: "warn" }, paid: { l: "Paid", t: "good" }, expired: { l: "Expired", t: "neg" }, revoked: { l: "Stopped", t: "neg" } };
@@ -78,10 +94,11 @@ export default function Admin({ me }: { me: string }) {
 function Summary({ data }: { data: Data }) {
   const ps = data.installs.map(phase);
   const soon = ps.filter((p) => (p.phase === "trial" || p.phase === "paid") && p.daysLeft <= 7).length;
-  const by = (k: Install["kind"]) => data.installs.filter((i) => i.kind === k).length;
+  const by = (k: Install["kind"]) => data.installs.filter((i) => i.kind === k && !isPreview(i)).length;
+  const previews = data.installs.filter(isPreview).length;
   return (
     <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <Stat label="Installs" value={data.installs.length} sub={`Web ${by("web")} · app ${by("app")} · pen drive ${by("pendrive") + by("desktop")}`} />
+      <Stat label="Installs" value={data.installs.length} sub={`Web ${by("web")} · app ${by("app")} · pen drive ${by("pendrive") + by("desktop")}${previews ? ` · ${previews} browser preview${previews > 1 ? "s" : ""}` : ""}`} />
       <Stat label="On free trial" value={ps.filter((p) => p.phase === "trial").length} sub={`${soon} end within 7 days`} tone={soon ? "warn" : undefined} />
       <Stat label="Paid" value={ps.filter((p) => p.phase === "paid").length} sub={`${data.codes.filter((c) => c.status === "new").length} unused codes`} tone="good" />
       <Stat label="Expired or stopped" value={ps.filter((p) => p.phase === "expired" || p.phase === "revoked").length} sub={`${data.referrals.filter((r) => r.status === "bought" && r.reward === "cashback" && !r.paid_at).length} cashbacks to pay`} />
@@ -98,24 +115,24 @@ function Installs({ data, reload }: { data: Data; reload: () => void }) {
   const [open, setOpen] = useState<Install | null>(null);
   const rows = data.installs.filter((i) => (ed === "all" || (ed === "web" ? i.kind === "web" || i.kind === "app" : i.kind === "pendrive" || i.kind === "desktop")) && (ph === "all" || phase(i).phase === ph || (ph === "expired" && phase(i).phase === "revoked")));
   const cols: Col<Install>[] = [
-    { key: "c", label: "Company", render: (i) => <div><div className="font-medium">{i.company || i.org_name || "—"}</div><div className="text-[0.78rem] text-ink-3">{EDITION[i.kind]}{i.city ? ` · ${i.city}` : ""}</div></div>, sort: (i) => i.company },
+    { key: "c", label: "Company", render: (i) => <div><div className="font-medium">{i.company || i.org_name || "—"}</div><div className="text-[0.78rem] text-ink-3">{editionOf(i)}{i.city ? ` · ${i.city}` : ""}</div></div>, sort: (i) => i.company },
     { key: "e", label: "Contact", render: (i) => <div><div>{i.email || "—"}</div><div className="num text-[0.78rem] text-ink-3">{i.phone}</div></div> },
     { key: "s", label: "Pen drive serial / account", render: (i) => <div><span className="num text-[0.82rem]">{i.serial ?? (i.org_name ? `Account: ${i.org_name}` : "—")}</span>{adminPassOf(i) && <div className="num text-[0.78rem] text-ink-3">Admin password <b className="text-ink">{adminPassOf(i)}</b></div>}</div> },
-    { key: "f", label: "Installed", render: (i) => <span className="num whitespace-nowrap">{d(i.first_seen)}</span>, sort: (i) => i.first_seen },
+    { key: "f", label: "Installed", render: (i) => <When at={i.first_seen} />, sort: (i) => i.first_seen },
     { key: "st", label: "Status", render: (i) => { const p = phase(i); return <div><Badge tone={PHASE[p.phase].t}>{PHASE[p.phase].l}</Badge><div className="mt-0.5 text-[0.76rem] text-ink-3">{p.phase === "expired" || p.phase === "revoked" ? `since ${d(p.ends)}` : `${p.daysLeft} d · ${d(p.ends)}`}</div></div>; }, sort: (i) => phase(i).ends },
     { key: "code", label: "Code", render: (i) => <span className="num text-[0.8rem]">{i.code ?? "—"}</span> },
     { key: "ref", label: "Referral", render: (i) => <div className="text-[0.82rem]"><div className="num">{i.ref_code}</div>{i.referrer && <div className="text-ink-3">by {i.referrer.company || i.referrer.ref_code}</div>}{i.referrals > 0 && <div className="text-accent">{i.referrals} referred</div>}</div> },
-    { key: "l", label: "Last seen", render: (i) => <span className="num whitespace-nowrap text-ink-2">{d(i.last_seen)}</span>, sort: (i) => i.last_seen },
+    { key: "l", label: "Last seen", render: (i) => <When at={i.last_seen} muted />, sort: (i) => i.last_seen },
   ];
   const exportCsv = () => csv(`karobar360-installs-${new Date().toISOString().slice(0, 10)}.csv`, [
     ["Edition", "Company", "Email", "Phone", "City", "Pen drive serial", "Admin password", "Account", "Installed", "Trial ends", "Paid until", "Status", "Code", "Own referral code", "Referred by", "Referred", "Version", "Computer", "Last seen", "Notes"],
-    ...data.installs.map((i) => [EDITION[i.kind], i.company, i.email, i.phone, i.city, i.serial, adminPassOf(i), i.org_name, iso(i.first_seen), iso(i.trial_ends), iso(i.license_until), PHASE[phase(i).phase].l, i.code, i.ref_code, i.referrer?.company ?? "", i.referrals, i.version, i.machine, iso(i.last_seen), i.notes]),
+    ...data.installs.map((i) => [editionOf(i), i.company, i.email, i.phone, i.city, i.serial, adminPassOf(i), i.org_name, stamp(i.first_seen), stamp(i.trial_ends), stamp(i.license_until), PHASE[phase(i).phase].l, i.code, i.ref_code, i.referrer?.company ?? "", i.referrals, i.version, i.machine, stamp(i.last_seen), i.notes]),
   ]);
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <Seg value={ed} onChange={setEd} tabs={[{ key: "all", label: "All editions" }, { key: "web", label: "Web and app" }, { key: "pendrive", label: "Pen drive" }]} />
-        <Seg value={ph} onChange={setPh} tabs={[{ key: "all", label: "Any status" }, { key: "trial", label: "Trial" }, { key: "paid", label: "Paid" }, { key: "expired", label: "Expired" }]} />
+        <Filter label="Edition" value={ed} onChange={setEd} options={[{ key: "all", label: "All" }, { key: "web", label: "Web and app" }, { key: "pendrive", label: "Pen drive" }]} />
+        <Filter label="Status" value={ph} onChange={setPh} options={[{ key: "all", label: "Any" }, { key: "trial", label: "Trial" }, { key: "paid", label: "Paid" }, { key: "expired", label: "Expired" }]} />
         <button className="btn btn-quiet btn-sm ml-auto" onClick={exportCsv}><Download size={14} />Download master sheet</button>
       </div>
       <Table rows={rows} cols={cols} onRow={setOpen} search={(i) => `${i.company} ${i.org_name} ${i.email} ${i.phone} ${i.serial} ${i.code} ${i.ref_code} ${i.city}`} empty="No installs yet. They appear when a company account opens Karobar360 or a pen drive registers." initialSort={{ key: "l", dir: -1 }} />
@@ -134,7 +151,7 @@ function InstallForm({ i, onClose, onSaved }: { i: Install; onClose: () => void;
   };
   const file = async () => { try { const j = await post("token", { id: i.id }); setToken(j.token); } catch (e) { setErr((e as Error).message); } };
   return (
-    <Drawer open wide title={i.company || i.org_name || "Install"} sub={`${EDITION[i.kind]} · installed ${d(i.first_seen)} · last seen ${d(i.last_seen)}`} onClose={onClose}
+    <Drawer open wide title={i.company || i.org_name || "Install"} sub={`${editionOf(i)} · installed ${d(i.first_seen)}, ${tm(i.first_seen)} · last seen ${d(i.last_seen)}, ${tm(i.last_seen)}`} onClose={onClose}
       footer={<><button className="btn btn-primary" onClick={save}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}</>}>
       <Grid>
         <F label="Company"><TextIn value={f.company} onChange={(v) => setF({ ...f, company: v })} /></F>
@@ -146,6 +163,11 @@ function InstallForm({ i, onClose, onSaved }: { i: Install; onClose: () => void;
         <F label="Notes" span={2}><TextIn value={f.notes} onChange={(v) => setF({ ...f, notes: v })} placeholder="Paid ₹60,000 by NEFT on 2 Dec, code sent on WhatsApp" /></F>
       </Grid>
       <div className="mt-5 grid gap-x-6 gap-y-2 rounded-2xl bg-surface p-4 text-[0.86rem] sm:grid-cols-2">
+        <div><span className="text-ink-3">Installed:</span> <span className="num">{stamp(i.first_seen)}</span></div>
+        <div><span className="text-ink-3">Last seen:</span> <span className="num">{stamp(i.last_seen)}</span></div>
+        <div><span className="text-ink-3">Trial started:</span> <span className="num">{stamp(i.trial_start) || "—"}</span></div>
+        <div><span className="text-ink-3">Trial ends:</span> <span className="num">{stamp(i.trial_ends)}</span></div>
+        {i.license_until && <div><span className="text-ink-3">Paid until:</span> <span className="num">{stamp(i.license_until)}</span></div>}
         <div><span className="text-ink-3">Pen drive serial:</span> <span className="num">{i.serial ?? "—"}</span></div>
         <div><span className="text-ink-3">Account:</span> {i.org_name ?? "—"}</div>
         <div><span className="text-ink-3">Code used:</span> <span className="num">{i.code ?? "—"}</span></div>
@@ -174,19 +196,19 @@ function Codes({ data, reload }: { data: Data; reload: () => void }) {
     { key: "c", label: "Code", render: (c) => <span className="num font-medium tracking-wide">{c.code}</span>, sort: (c) => c.code },
     { key: "d", label: "Opens for", align: "right", render: (c) => `${c.days} days` },
     { key: "b", label: "Batch", render: (c) => <div><div>{c.batch || "—"}</div>{c.note && <div className="text-[0.78rem] text-ink-3">{c.note}</div>}</div>, sort: (c) => c.batch },
-    { key: "m", label: "Made", render: (c) => <span className="num whitespace-nowrap">{d(c.created_at)}</span>, sort: (c) => c.created_at },
+    { key: "m", label: "Made", render: (c) => <When at={c.created_at} />, sort: (c) => c.created_at },
     { key: "s", label: "Status", render: (c) => <Badge tone={c.status === "new" ? "info" : c.status === "used" ? "good" : "neg"}>{c.status === "new" ? "Not used" : c.status === "used" ? "Used" : "Cancelled"}</Badge> },
-    { key: "u", label: "Used by", render: (c) => (c.used_company ? <div><div>{c.used_company}</div><div className="num text-[0.78rem] text-ink-3">{d(c.used_at)}</div></div> : "—") },
+    { key: "u", label: "Used by", render: (c) => (c.used_company ? <div><div>{c.used_company}</div><div className="num text-[0.78rem] text-ink-3">{d(c.used_at)} · {tm(c.used_at)}</div></div> : "—") },
     { key: "a", label: "", render: (c) => (c.status === "new" ? <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}><button className="btn btn-quiet btn-sm !px-2" aria-label="Copy" onClick={() => navigator.clipboard?.writeText(c.code)}><Copy size={13} /></button><button className="btn btn-quiet btn-sm !text-neg" onClick={async () => { await post("revoke-code", { id: c.id }); reload(); }}>Cancel</button></div> : null) },
   ];
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <Seg value={show} onChange={setShow} tabs={[{ key: "new", label: "Not used", count: data.codes.filter((c) => c.status === "new").length }, { key: "used", label: "Used or cancelled" }, { key: "all", label: "All", count: data.codes.length }]} />
-        <button className="btn btn-quiet btn-sm ml-auto" onClick={() => csv(`karobar360-codes-${new Date().toISOString().slice(0, 10)}.csv`, [["Code", "Days", "Batch", "Note", "Status", "Used by", "Used on", "Made"], ...data.codes.map((c) => [c.code, c.days, c.batch, c.note, c.status, c.used_company, iso(c.used_at), iso(c.created_at)])])}><Download size={14} />Download</button>
+        <button className="btn btn-quiet btn-sm ml-auto" onClick={() => csv(`karobar360-codes-${new Date().toISOString().slice(0, 10)}.csv`, [["Code", "Days", "Batch", "Note", "Status", "Used by", "Used on", "Made"], ...data.codes.map((c) => [c.code, c.days, c.batch, c.note, c.status, c.used_company, stamp(c.used_at), stamp(c.created_at)])])}><Download size={14} />Download</button>
         <button className="btn btn-primary btn-sm" onClick={() => setMake(true)}><Plus size={14} />Make codes</button>
       </div>
-      <Note>Each code works once, on one account or pen drive, and opens Karobar360 for its days from the day it is entered. Print them on the card inside each pen drive box, or send one on WhatsApp after payment.</Note>
+      <Note>Each code works once, on one account or pen drive, and opens Karobar360 for its days. Entered during the free trial, the year starts when the trial ends; entered later, from the day it is entered, or from the end of the current paid year if that is later. Print them on the card inside each pen drive box, or send one on WhatsApp after payment.</Note>
       <div className="mt-3"><Table rows={rows} cols={cols} search={(c) => `${c.code} ${c.batch} ${c.note} ${c.used_company ?? ""}`} empty="No codes here." /></div>
       {make && <MakeCodes onClose={() => setMake(false)} onMade={(c) => { setMake(false); setMade(c); reload(); }} />}
       {made && (
@@ -229,11 +251,16 @@ function Referrals({ data, reload }: { data: Data; reload: () => void }) {
     { key: "a", label: "Referred by", render: (x) => <div><div className="font-medium">{x.referrer_company || "—"}</div><div className="text-[0.78rem] text-ink-3">{x.referrer_phone || x.referrer_email} · using since {d(x.referrer_since)}</div></div> },
     { key: "b", label: "New customer", render: (x) => <div><div className="font-medium">{x.referee_company || "—"}</div><div className="text-[0.78rem] text-ink-3">{x.referee_phone || x.referee_email}</div></div> },
     { key: "c", label: "Code", render: (x) => <span className="num text-[0.82rem]">{x.code}</span> },
-    { key: "j", label: "Joined", render: (x) => <span className="num whitespace-nowrap">{d(x.created_at)}</span>, sort: (x) => x.created_at },
+    { key: "j", label: "Joined", render: (x) => <When at={x.created_at} />, sort: (x) => x.created_at },
     { key: "s", label: "Status", render: (x) => <div><Badge tone={x.status === "bought" ? "good" : "warn"}>{x.status === "bought" ? `Bought ${d(x.bought_at)}` : "On trial"}</Badge>{x.status === "joined" && <div className="mt-0.5 text-[0.76rem] text-ink-3">Give {data.rules.refereePct}% off when they buy</div>}</div> },
     { key: "r", label: "Reward to referrer", render: (x) => (x.status !== "bought" ? <span className="text-ink-3">After they buy</span> : <div><div>{x.reward === "cashback" ? `Cashback ₹${Number(x.amount || data.rules.cashback).toLocaleString("en-IN")}` : `${data.rules.referrerPct}% off renewal`}</div><div className={`text-[0.76rem] ${x.paid_at ? "text-accent" : "text-warn"}`}>{x.paid_at ? `Given ${d(x.paid_at)}` : "To give"}</div></div>) },
   ];
-  const saveRules = async () => { await post("rules", r); setSaved(true); setTimeout(() => setSaved(false), 1500); reload(); };
+  const [ruleErr, setRuleErr] = useState("");
+  const saveRules = async () => {
+    setRuleErr("");
+    try { await post("rules", r); setSaved(true); setTimeout(() => setSaved(false), 1500); reload(); }
+    catch (e) { setRuleErr((e as Error).message); setR(data.rules); }
+  };
   return (
     <div>
       <div className="rounded-2xl bg-surface p-5">
@@ -245,11 +272,11 @@ function Referrals({ data, reload }: { data: Data; reload: () => void }) {
           <F label="Cashback to referrer"><NumIn value={r.cashback} onChange={(v) => setR({ ...r, cashback: v })} suffix="₹" /></F>
           <F label="Cashback after using it for"><NumIn value={r.cashbackAfter} onChange={(v) => setR({ ...r, cashbackAfter: v })} suffix="days" /></F>
         </div>
-        <button className="btn btn-primary btn-sm mt-4" onClick={saveRules}>{saved ? "Saved" : "Save rules"}</button>
+        <div className="mt-4 flex flex-wrap items-center gap-3"><button className="btn btn-primary btn-sm" onClick={saveRules}>{saved ? "Saved" : "Save rules"}</button>{ruleErr && <span className="text-sm text-neg" role="alert">{ruleErr} The saved rules are shown again.</span>}</div>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <span className="text-[0.9rem] text-ink-2">Cashback still to pay: <b className="num text-ink">₹{totals.due.toLocaleString("en-IN")}</b></span>
-        <button className="btn btn-quiet btn-sm ml-auto" onClick={() => csv("karobar360-referrals.csv", [["Referrer", "Referrer phone", "Referrer email", "Referrer since", "New customer", "Phone", "Email", "Code", "Joined", "Status", "Bought", "Reward", "Amount", "Given on", "Note"], ...data.referrals.map((x) => [x.referrer_company, x.referrer_phone, x.referrer_email, iso(x.referrer_since), x.referee_company, x.referee_phone, x.referee_email, x.code, iso(x.created_at), x.status, iso(x.bought_at), x.reward, x.amount, iso(x.paid_at), x.note])])}><Download size={14} />Download</button>
+        <button className="btn btn-quiet btn-sm ml-auto" onClick={() => csv("karobar360-referrals.csv", [["Referrer", "Referrer phone", "Referrer email", "Referrer since", "New customer", "Phone", "Email", "Code", "Joined", "Status", "Bought", "Reward", "Amount", "Given on", "Note"], ...data.referrals.map((x) => [x.referrer_company, x.referrer_phone, x.referrer_email, stamp(x.referrer_since), x.referee_company, x.referee_phone, x.referee_email, x.code, stamp(x.created_at), x.status, stamp(x.bought_at), x.reward, x.amount, stamp(x.paid_at), x.note])])}><Download size={14} />Download</button>
       </div>
       <div className="mt-3"><Table rows={data.referrals} cols={cols} onRow={setOpen} empty="No referrals yet." /></div>
       {open && <RefForm x={open} rules={data.rules} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); reload(); }} />}

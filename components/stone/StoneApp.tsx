@@ -12,7 +12,7 @@ import type { Firm, Modules, PartyKind, StoneDB } from "@/lib/stone/types";
 import { kindLabel, orderedFirms, scope, tagNew } from "@/lib/stone/firms";
 import { applyTheme, isTheme, myTheme } from "@/lib/stone/themes";
 import { usable } from "@/lib/license";
-import { LicenseBanner, LockScreen, PlanDrawer, useLicense } from "./License";
+import { LicenseBanner, LockScreen, PlanDrawer, daysText, useLicense } from "./License";
 import OfflineSetup from "./OfflineSetup";
 import OfflineLogin from "./OfflineLogin";
 import { offlineAuth } from "@/lib/offline-auth";
@@ -117,9 +117,13 @@ export function navFor(mods: Modules, can: (a: AreaKey) => Level, perms: Perms):
 
 export default function StoneApp({ mode, initialView, initialSub }: { mode: StoneMode; initialView?: View; initialSub?: string }) {
   const store = useStone(mode);
-  const { db, update, reset, replace, saveError, saving, status, me, perms, notice, say, signOut, reload, createOffline } = store;
+  const { db, update, reset, replace, saveError, saving, status, me, perms, notice, say, signOut, reload, createOffline, backupCloud } = store;
   // Licence of this account or pen drive: trial, subscription, or locked. Never for the sample company.
-  const lic = useLicense(mode, mode === "offline" || !!me?.isOwner, status === "ready");
+  // A company account's licence arrives with its data and is enforced by the server on every read and save.
+  const lic = useLicense(mode, mode === "offline" || !!me?.isOwner, status === "ready" || status === "locked", store.lic);
+  // Activated from the lock screen: open the workspace.
+  const licOk = !!lic.state && usable(lic.state);
+  useEffect(() => { if (status === "locked" && licOk) reload(); }, [status, licOk, reload]);
   const [plan, setPlan] = useState(false);
   // Pen drive edition: the password is asked once each time Karobar360 opens.
   const [signedIn, setSignedIn] = useState(false);
@@ -166,15 +170,16 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   useEffect(() => () => applyTheme(null), []);
 
   const firmKey = `k360-firm-${me?.orgId ?? mode}`;
-  const [firmId, setFirmId] = useState<string | null>(null);
-  useEffect(() => { try { setFirmId(localStorage.getItem(firmKey) || null); } catch {} }, [firmKey]);
+  // The firm picked last time is read while drawing, so the page opens in it instead of switching a moment later.
+  const [firmPick, setFirmPick] = useState<{ key: string; id: string | null } | null>(null);
+  const firmId = firmPick?.key === firmKey ? firmPick.id : readFirm(firmKey);
   // People limited to some firms of the group see only those; with one firm they stay inside it.
   const allFirms = orderedFirms(db?.settings);
   const myFirms = perms.firms?.length ? allFirms.filter((f) => perms.firms!.includes(f.id)) : allFirms;
   const firms = allFirms;
   const lockedFirm = allFirms.length > 1 && !!perms.firms?.length;
   const firm = allFirms.length > 1 ? myFirms.find((f) => f.id === firmId) ?? (lockedFirm ? myFirms[0] ?? null : null) : null;
-  const setFirm = (id: string | null) => { setFirmId(id); try { if (id) localStorage.setItem(firmKey, id); else localStorage.removeItem(firmKey); } catch {} };
+  const setFirm = (id: string | null) => { setFirmPick({ key: firmKey, id }); try { if (id) localStorage.setItem(firmKey, id); else localStorage.removeItem(firmKey); } catch {} };
   const vdb = useMemo(() => (db ? scope(db, firm?.id ?? null) : db), [db, firm?.id]);
   const mods = useMemo(() => modulesOf(vdb?.settings), [vdb?.settings]);
   // Pen drive edition: no Tally (it has no internet link to a Tally PC).
@@ -196,18 +201,23 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
       </div>
     );
   }
+  const download = (d: StoneDB) => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(d)], { type: "application/json" }));
+    a.download = `karobar360-stone-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+  };
+  // The server refused the data: the trial or the paid year has ended. Only a backup can still be taken.
+  if (status === "locked") {
+    if (!lic.state || usable(lic.state)) return <div className="grid min-h-screen place-items-center text-ink-3">Checking your plan…</div>;
+    return <LockScreen lic={lic} company={me?.orgName ?? ""} onBackup={async () => { const d = await backupCloud(); if (d) download(d); else say("Could not download the backup. Try again.", "neg"); }} />;
+  }
   if (!db || status === "loading") {
     return <div className="grid min-h-screen place-items-center text-ink-3">Loading your stone workspace…</div>;
   }
   if (mode === "offline" && !signedIn) return <OfflineLogin company={db.settings.company} onDone={() => setSignedIn(true)} />;
-
-  const backup = () => {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(db)], { type: "application/json" }));
-    a.download = `karobar360-stone-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-  };
-  if (mode !== "demo" && lic.state && !usable(lic.state)) return <LockScreen lic={lic} company={db.settings.company} onBackup={backup} />;
+  if (mode !== "demo" && !lic.state) return <div className="grid min-h-screen place-items-center text-ink-3">Loading your stone workspace…</div>;
+  if (mode !== "demo" && lic.state && !usable(lic.state)) return <LockScreen lic={lic} company={db.settings.company} onBackup={() => download(db)} />;
 
   const fUpdate = (fn: (d: StoneDB) => void) => update((d) => {
     if (!firm) { fn(d); return; }
@@ -297,7 +307,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
               <button onClick={signOut} className="mt-1.5 inline-flex items-center gap-1.5 text-ink-2 hover:text-ink"><LogOut size={13} />Sign out</button>
             </div>
           )}
-          {mode !== "demo" && lic.state && <button onClick={() => setPlan(true)} className="block text-ink-2 hover:text-ink">{lic.state.phase === "trial" ? `Free trial · ${lic.state.daysLeft} days left` : "Plan and referrals"}</button>}
+          {mode !== "demo" && lic.state && <button onClick={() => setPlan(true)} className="block text-ink-2 hover:text-ink">{lic.state.phase === "trial" ? `Free trial · ${daysText(lic.state.daysLeft)} left` : "Plan and referrals"}</button>}
           <InstallApp variant="link" className="text-ink-2" />
           <div className="flex items-center gap-3"><ThemeToggle />{nav.some((n) => n.key === "services") ? <button onClick={() => go("services", "contact")} className="hover:text-ink">Contact us</button> : <Link href="/contact" className="hover:text-ink">Contact us</Link>}<Link href="/" className="hover:text-ink">All industries</Link></div>
         </div>
@@ -313,7 +323,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
             <Link href="/stone" className="text-ink-2 underline-offset-4 hover:underline">Sign in</Link>
           </div>
         )}
-        {shown !== "overview" && shown !== "scan" && current && (
+        {shown !== "overview" && shown !== "scan" && shown !== "pricing" && current && (
           <div className="no-print mb-6 flex flex-wrap items-center gap-x-3 gap-y-1">
             <h1 className="text-[1.75rem] font-semibold tracking-tight sm:text-[2rem]">{child ? <><span className="text-ink-3">{current.label} · </span>{child.label}</> : current.label}</h1>
             {saving && <span className="text-sm text-ink-3">Saving…</span>}
@@ -349,6 +359,10 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
 }
 
 export const blocksOn = hasBlocks;
+
+function readFirm(key: string): string | null {
+  try { return typeof window === "undefined" ? null : localStorage.getItem(key) || null; } catch { return null; }
+}
 
 /** One control for the firm: shows where you are working, opens a short list to switch. */
 function FirmSwitcher({ firms, firm, onPick, allowAll = true }: { firms: Firm[]; firm: Firm | null; onPick: (id: string | null) => void; allowAll?: boolean }) {

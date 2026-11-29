@@ -30,7 +30,7 @@ export default function RequestForm({ kind, prefill, extras = [], messageLabel =
     const r = await fetch("/api/request", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, ...f, details }) }).catch(() => null);
     const j = r ? await r.json().catch(() => ({})) : {};
     if (r?.ok) setState("done");
-    else { setState("idle"); setErr((j as { error?: string }).error ?? "Could not send. Check the internet connection and try again."); }
+    else { setState("idle"); setErr((j as { error?: string }).error ?? (r ? "Something went wrong on our side. Please try again, or WhatsApp us." : "Could not send. Check the internet connection and try again.")); }
   };
 
   if (state === "done") {
