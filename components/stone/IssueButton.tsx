@@ -8,7 +8,7 @@ import { Factory } from "lucide-react";
  */
 export default function IssueButton({ no, onIssue }: { no: string; onIssue: () => void }) {
   const [ask, setAsk] = useState(false);
-  if (!ask) return <button className="btn btn-quiet btn-sm" onClick={() => setAsk(true)}><Factory size={13} />Start processing</button>;
+  if (!ask) return <button className="btn btn-quiet btn-sm" onClick={() => setAsk(true)}><Factory size={13} />Start cutting</button>;
   return (
     <span className="inline-flex items-center gap-1.5 text-[0.82rem]">
       <span className="whitespace-nowrap text-ink-2">Send {no} to the saw?</span>

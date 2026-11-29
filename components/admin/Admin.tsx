@@ -106,6 +106,9 @@ function Summary({ data }: { data: Data }) {
   );
 }
 
+/** A pen drive's admin password, which the drive sends on its first time online (first line of the notes). */
+const adminPassOf = (i: Install) => /^Admin password: (\S+)/m.exec(i.notes ?? "")?.[1] ?? "";
+
 function Installs({ data, reload }: { data: Data; reload: () => void }) {
   const [ed, setEd] = useState<"all" | "web" | "pendrive">("all");
   const [ph, setPh] = useState<"all" | "trial" | "paid" | "expired">("all");
@@ -114,7 +117,7 @@ function Installs({ data, reload }: { data: Data; reload: () => void }) {
   const cols: Col<Install>[] = [
     { key: "c", label: "Company", render: (i) => <div><div className="font-medium">{i.company || i.org_name || "—"}</div><div className="text-[0.78rem] text-ink-3">{editionOf(i)}{i.city ? ` · ${i.city}` : ""}</div></div>, sort: (i) => i.company },
     { key: "e", label: "Contact", render: (i) => <div><div>{i.email || "—"}</div><div className="num text-[0.78rem] text-ink-3">{i.phone}</div></div> },
-    { key: "s", label: "Pen drive serial / account", render: (i) => <span className="num text-[0.82rem]">{i.serial ?? (i.org_name ? `Account: ${i.org_name}` : "—")}</span> },
+    { key: "s", label: "Pen drive serial / account", render: (i) => <div><span className="num text-[0.82rem]">{i.serial ?? (i.org_name ? `Account: ${i.org_name}` : "—")}</span>{adminPassOf(i) && <div className="num text-[0.78rem] text-ink-3">Admin password <b className="text-ink">{adminPassOf(i)}</b></div>}</div> },
     { key: "f", label: "Installed", render: (i) => <When at={i.first_seen} />, sort: (i) => i.first_seen },
     { key: "st", label: "Status", render: (i) => { const p = phase(i); return <div><Badge tone={PHASE[p.phase].t}>{PHASE[p.phase].l}</Badge><div className="mt-0.5 text-[0.76rem] text-ink-3">{p.phase === "expired" || p.phase === "revoked" ? `since ${d(p.ends)}` : `${p.daysLeft} d · ${d(p.ends)}`}</div></div>; }, sort: (i) => phase(i).ends },
     { key: "code", label: "Code", render: (i) => <span className="num text-[0.8rem]">{i.code ?? "—"}</span> },
@@ -122,8 +125,8 @@ function Installs({ data, reload }: { data: Data; reload: () => void }) {
     { key: "l", label: "Last seen", render: (i) => <When at={i.last_seen} muted />, sort: (i) => i.last_seen },
   ];
   const exportCsv = () => csv(`karobar360-installs-${new Date().toISOString().slice(0, 10)}.csv`, [
-    ["Edition", "Company", "Email", "Phone", "City", "Pen drive serial", "Account", "Installed", "Trial ends", "Paid until", "Status", "Code", "Own referral code", "Referred by", "Referred", "Version", "Computer", "Last seen", "Notes"],
-    ...data.installs.map((i) => [editionOf(i), i.company, i.email, i.phone, i.city, i.serial, i.org_name, stamp(i.first_seen), stamp(i.trial_ends), stamp(i.license_until), PHASE[phase(i).phase].l, i.code, i.ref_code, i.referrer?.company ?? "", i.referrals, i.version, i.machine, stamp(i.last_seen), i.notes]),
+    ["Edition", "Company", "Email", "Phone", "City", "Pen drive serial", "Admin password", "Account", "Installed", "Trial ends", "Paid until", "Status", "Code", "Own referral code", "Referred by", "Referred", "Version", "Computer", "Last seen", "Notes"],
+    ...data.installs.map((i) => [editionOf(i), i.company, i.email, i.phone, i.city, i.serial, adminPassOf(i), i.org_name, stamp(i.first_seen), stamp(i.trial_ends), stamp(i.license_until), PHASE[phase(i).phase].l, i.code, i.ref_code, i.referrer?.company ?? "", i.referrals, i.version, i.machine, stamp(i.last_seen), i.notes]),
   ]);
   return (
     <div>

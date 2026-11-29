@@ -129,6 +129,7 @@ export default function LotsForm({ ctx, blockId, onClose }: { ctx: Ctx; blockId?
       if ((d.slabs || d.broken) && !(d.thicknessMm > 0)) return setErr(`Lot ${d.lotNo}: fill the thickness`);
       if ((d.slabs || d.broken) && !d.finish) return setErr(`Lot ${d.lotNo}: choose the finish`);
     }
+    // Slab count against the block size: see yieldCheck below (10% margin, a manager can confirm more).
     const nos = lots.map((d) => d.lotNo.trim().toUpperCase());
     const twice = nos.find((n, i) => nos.indexOf(n) !== i);
     if (twice) return setErr(`Lot ${twice} is entered twice`);

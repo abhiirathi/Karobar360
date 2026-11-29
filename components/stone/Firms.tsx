@@ -112,6 +112,7 @@ function FirmForm({ ctx, firm, onClose, used }: { ctx: Ctx; firm: Firm | null; o
         <F label="Firm name *" span={2}><TextIn value={f.name} onChange={(v) => set("name", v)} placeholder="Shree Shyam Minerals" /></F>
         <F label="GSTIN" err={f.gstin && !g.ok ? g.msg : undefined}><TextIn value={f.gstin} onChange={(v) => { set("gstin", v); const c = checkGstin(v); if (c.ok) set("state", c.state!); }} upper /></F>
         <F label="Invoice prefix" hint="Each firm numbers its own invoices"><TextIn value={f.invoicePrefix} onChange={(v) => set("invoicePrefix", v)} placeholder="SSM/26-27/" /></F>
+        <F label="First invoice no." hint="Later invoices of this firm follow it"><TextIn value={f.firstInvoiceNo ?? ""} onChange={(v) => set("firstInvoiceNo", v.trim() ? v : undefined)} upper placeholder={`${f.invoicePrefix || "SSM/26-27/"}0001`} /></F>
         <F label="Address" span={2}><TextIn value={f.address} onChange={(v) => set("address", v)} /></F>
         <F label="City"><TextIn value={f.city} onChange={(v) => set("city", v)} /></F>
         <F label="State"><Sel value={f.state} onChange={(v) => set("state", v)} options={STATE_LIST.map(([k, v]) => ({ v: k, l: v }))} /></F>

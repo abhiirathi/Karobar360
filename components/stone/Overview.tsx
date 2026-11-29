@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronRight, Palette, SlidersHorizontal } from "lucide-react";
-import { blockCost, flowBlocks, isInternal, cbm, checkGstin, daysSince, freeDaysLeft, lakh, mineWindow, mipCheck, n0, n2, purchaseValue, rs, rs2, saleCost, saleTaxable, saleTotals, weightCheck } from "@/lib/stone/calc";
+import { blockCost, isInternal, cbm, checkGstin, daysSince, freeDaysLeft, lakh, mineWindow, mipCheck, n0, n2, purchaseValue, rs, rs2, saleCost, saleTaxable, saleTotals, weightCheck } from "@/lib/stone/calc";
 import { DASH_WIDGETS, hasBlocks, jobOnly, tallyOf } from "@/lib/stone/modules";
 import { billTotals, jobsOf, leftOf, rentDays, unbilled } from "@/lib/stone/jobwork";
 import { lotCost, lotUnit, storesAlloc } from "@/lib/stone/costing";
@@ -21,6 +21,7 @@ import { Spark } from "@/components/Charts";
 import { ChartBody } from "@/components/Charts";
 import { fullDate } from "@/lib/format";
 import type { ChartSpec, KPI } from "@/lib/types";
+import { quarryDb } from "@/lib/stone/flow";
 import { CHART_KINDS, KIND_LABEL, chartKinds, dashCharts, moreKpis, saveChartKind, type ChartKind } from "@/lib/stone/dashboard";
 import { THEMES, applyTheme, isTheme, myTheme, setMyTheme, type ThemeKey } from "@/lib/stone/themes";
 import { delta, fmt } from "@/lib/format";
@@ -48,7 +49,9 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
   const blockVal = [...atMine, ...yard, ...onSaw].reduce((a, x) => a + blockCost(x), 0);
   const unit = (l: (typeof db.lots)[number]) => lotUnit(ctx.root, l);
   const slabVal = db.lots.reduce((a, l) => a + l.available * unit(l), 0);
-  const mm = mineWindow(db, 30);
+  // Quarry figures count every block this mine extracted, also the ones already sent on.
+  const qdb = useMemo(() => quarryDb(ctx.root, db, ctx.firm?.id ?? null), [ctx.root, db, ctx.firm?.id]);
+  const mm = mineWindow(qdb, 30);
   // Receivable per customer from their ledgers, the same figure as Sales and Ledgers.
   const rec = useMemo(() => owed(db, "customer"), [db]);
   const recv = rec.due;
@@ -130,7 +133,7 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
   const weeks = Array.from({ length: W }, (_, i) => W - 1 - i);
   const weekLabel = (w: number) => { const d = new Date(); d.setDate(d.getDate() - w * 7 - 6); return `${d.getDate()} ${d.toLocaleString("en-IN", { month: "short" })}`; };
   const salesWk = weeks.map((w) => sales.filter((s) => wk(s.date) === w).reduce((a, s) => a + saleTaxable(s), 0));
-  const tonWk = weeks.map((w) => flowBlocks(db).filter((x) => x.source === "own_mine" && wk(x.date) === w).reduce((a, x) => a + (x.tonnes || x.billedTonnes), 0));
+  const tonWk = weeks.map((w) => qdb.blocks.filter((x) => x.source === "own_mine" && wk(x.date) === w).reduce((a, x) => a + (x.tonnes || x.billedTonnes), 0));
   const costWk = weeks.map((w) => db.mineCosts.filter((c) => wk(c.date) === w).reduce((a, c) => a + c.amount, 0));
   const buyWk = weeks.map((w) => b.filter((x) => x.source === "purchase" && wk(x.date) === w).reduce((a, x) => a + purchaseValue(x), 0) + db.lots.filter((l) => l.source === "purchase" && wk(l.createdAt) === w).reduce((a, l) => a + (l.buyValue ?? l.cost), 0));
   const sqftWk = weeks.map((w) => db.jobs.filter((j) => j.finishedOn && wk(j.finishedOn) === w).reduce((a, j) => a + j.sqft - j.rejectSqft, 0));
@@ -140,13 +143,13 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
   const sales30 = s30.reduce((a, s) => a + saleTaxable(s), 0);
   const salesPrev = sPrev.reduce((a, s) => a + saleTaxable(s), 0);
   const margin30 = sales30 ? (sales30 - s30.reduce((a, s) => a + s.freight + saleCost(s, db.lots, db.blocks, unit), 0)) / (sales30 - s30.reduce((a, s) => a + s.freight, 0) || 1) : 0;
-  const mPrev = mineWindow(db, 30, 30);
+  const mPrev = mineWindow(qdb, 30, 30);
   const ch = (a: number, p: number) => { const d = p ? (a - p) / p : undefined; return d !== undefined && Math.abs(d) <= 2 ? d : undefined; };
 
   const C = ctx.costs;
   const M = ctx.mods;
-  const xk = useMemo(() => moreKpis(db, ctx.root), [db, ctx.root]);
-  const charts = useMemo(() => dashCharts(db, ctx.root, { costs: C, quarry: M.quarry && ctx.can("quarry") !== "none" }), [db, ctx.root, C, M.quarry]); // eslint-disable-line react-hooks/exhaustive-deps
+  const xk = useMemo(() => moreKpis(db, ctx.root, qdb), [db, ctx.root, qdb]);
+  const charts = useMemo(() => dashCharts(db, ctx.root, { costs: C, quarry: M.quarry && ctx.can("quarry") !== "none" }, qdb), [db, ctx.root, C, M.quarry, qdb]); // eslint-disable-line react-hooks/exhaustive-deps
   const [kinds, setKinds] = useState<Record<string, ChartKind>>({});
   useEffect(() => { setKinds(chartKinds()); }, []);
   const kindOf = (id: string) => (kinds[id] && CHART_KINDS[id]?.includes(kinds[id]) ? kinds[id] : CHART_KINDS[id]?.[0] ?? "bar");
@@ -250,7 +253,7 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
         <div className="text-sm text-ink-3">{fullDate(new Date())} · {S.company}</div>
         <h2 className="mt-1 text-[1.65rem] font-semibold leading-tight tracking-tight">{hello}{ctx.me ? `, ${ctx.me.name.split(" ")[0]}` : ""}</h2>
         {empty ? (
-          <p className="mt-3 max-w-[65ch] text-ink-2">Your workspace is empty. Upload your existing data with the Excel template, start adding {see("parties") ? "your customers and suppliers" : "your first entries"}, or load the sample company to look around.</p>
+          <p className="mt-3 max-w-[65ch] text-ink-2">Your workspace is empty. Upload your existing data with the Excel template, start adding {see("parties") ? "your customers and suppliers" : "your first entries"}{ctx.mode === "offline" ? "." : ", or load the sample company to look around."}</p>
         ) : (
           <p className="mt-3 max-w-[65ch] text-ink-2">{summary ? `${summary}.` : ""} {myAlerts.length ? `${myAlerts.length} things need you today.` : "Nothing needs you today."}</p>
         )}
@@ -357,7 +360,7 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
   return (
     <div className="space-y-4">
       {ctx.edit("settings") && fewRecords && <ImportBanner ctx={ctx} />}
-      {owner && fewRecords && (
+      {owner && fewRecords && ctx.mode !== "offline" && (
         <div className="no-print flex flex-wrap items-center gap-4 rounded-[22px] bg-accent-soft p-5">
           <div className="min-w-[240px] flex-1">
             <div className="font-semibold">New here? See every section filled in.</div>

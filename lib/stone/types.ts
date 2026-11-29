@@ -181,6 +181,7 @@ export interface Firm {
   pincode: string;
   phone: string;
   invoicePrefix: string;
+  firstInvoiceNo?: string; // this firm's first invoice no.; its later invoices follow it
   modules: Modules;
 }
 
@@ -512,6 +513,8 @@ export interface StoneSettings {
   state: string;
   phone: string;
   invoicePrefix: string;
+  firstInvoiceNo?: string; // first invoice no. the owner fed in; later invoices follow it
+  firstBlockNo?: string; // first block no.; later blocks follow it (else each quality has its own series)
   royaltyPerTonne: number;
   dmftPct: number;
   density: number; // t per m³

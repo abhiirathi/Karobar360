@@ -74,7 +74,7 @@ export function scope(db: StoneDB, firmId: string | null): StoneDB {
   out.tally = tallyOfFirm(db, f);
   // Extraction and production are flows: they stay with the firm where they happened, wherever the block is now.
   withFlow(out, db.blocks.filter((b) => originFirm(b, db.settings) === f.id));
-  out.settings = { ...db.settings, company: f.name, gstin: f.gstin, address: f.address, city: f.city, state: f.state, pincode: f.pincode, phone: f.phone || db.settings.phone, invoicePrefix: f.invoicePrefix, modules: f.modules };
+  out.settings = { ...db.settings, company: f.name, gstin: f.gstin, address: f.address, city: f.city, state: f.state, pincode: f.pincode, phone: f.phone || db.settings.phone, invoicePrefix: f.invoicePrefix, firstInvoiceNo: f.firstInvoiceNo, modules: f.modules };
   return out;
 }
 
@@ -86,11 +86,35 @@ export function tagNew(before: StoneDB, after: StoneDB, firmId: string) {
   }
 }
 
-/** Moves a block or lot to another firm and records the move. */
+/** 0 mine, 1 manufacturing unit, 2 distribution: the order stone moves in. */
+export type FirmStage = 0 | 1 | 2;
+export function firmStage(f: Firm): FirmStage {
+  if (f.kind === "mine") return 0;
+  if (f.kind === "processing" || f.kind === "jobwork") return 1;
+  if (f.kind === "distribution" || f.kind === "trade") return 2;
+  return f.modules.quarry ? 0 : f.modules.processing ? 1 : 2;
+}
+
+/**
+ * Whether a move between two firms goes forward: a lot (slabs) only ever moves into distribution,
+ * and nothing moves to an earlier stage than the one it is at.
+ */
+export function moveIsForward(kind: "block" | "lot", fromId: string, toId: string, s: StoneSettings) {
+  const fs = firmsOf(s);
+  const from = fs.find((f) => f.id === fromId);
+  const to = fs.find((f) => f.id === toId);
+  if (!to) return false;
+  if (kind === "lot") return firmStage(to) === 2 && (!from || firmStage(from) < 2);
+  return !from || firmStage(to) >= firmStage(from);
+}
+
+/** Moves a block or lot to another firm and records the move. Refuses a move backwards in the flow. */
 export function transfer(item: Block | SlabLot, s: StoneSettings, t: Omit<Transfer, "from">) {
   const from = firmOf(item, s);
+  if (!moveIsForward("lotNo" in item ? "lot" : "block", from, t.to, s)) return false;
   item.trail = [...(item.trail ?? []), { ...t, from }];
   item.firmId = t.to;
+  return true;
 }
 
 // ─── Trace: the journey of a block, lot or slab across the group ───

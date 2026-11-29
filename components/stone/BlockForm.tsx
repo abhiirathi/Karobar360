@@ -8,6 +8,7 @@ import { ownMines, qualities } from "@/lib/stone/costing";
 import type { Block, Firm, StoneDB } from "@/lib/stone/types";
 import { STATUS_LABEL, godowns } from "@/lib/stone/godowns";
 import { blockProblems, type BlockProblem } from "@/lib/stone/required";
+import { nextBlockNoOffered } from "@/lib/stone/numbering";
 import { Area, DimIn, DimScale, DimUnitPick, Drawer, F, Grid, Note, NumIn, PerTonIn, PerTonPick, Section, Sel, TextIn, perTonHint, readPhoto, useDimUnit, usePerTonne } from "./ui";
 import { fileSrc } from "./files";
 
@@ -21,7 +22,7 @@ export const VARIETIES = [
 
 export type BlockMode = "own" | "purchase" | "import" | "receive" | "edit";
 
-export default function BlockForm({ db, initial, mode, onSave, onDelete, onClose, costs = true, onTransfer, onSaveSend, firms }: {
+export default function BlockForm({ db, group, rateDb, initial, mode, onSave, onDelete, onClose, costs = true, onTransfer, onSaveSend, firms }: {
   costs?: boolean;
   /** Group view of several firms: the new block must be put in one of them. */
   firms?: Firm[];
@@ -29,6 +30,10 @@ export default function BlockForm({ db, initial, mode, onSave, onDelete, onClose
   /** New quarry block: save it and go straight on to sending it to the manufacturing unit. */
   onSaveSend?: (b: Block) => void;
   db: StoneDB;
+  /** The whole group, so a block number is unique across every firm. */
+  group?: StoneDB;
+  /** Quarry figures to take the latest cost per tonne from (blocks this mine extracted). */
+  rateDb?: StoneDB;
   initial: Block | null;
   mode: BlockMode;
   onSave: (b: Block) => void;
@@ -40,20 +45,22 @@ export default function BlockForm({ db, initial, mode, onSave, onDelete, onClose
   const gds = godowns(db);
   const lastMineRate = useMemo(() => {
     // Last 30 days at the quarry, else the latest month with blocks: cost of every block extracted, wherever it is now.
-    const w = mineWindow(db, 30);
+    const src = rateDb ?? db;
+    const w = mineWindow(src, 30);
     if (w.perTonne && w.tonnes) return Math.round(w.perTonne);
-    const ms = months(db).reverse();
+    const ms = months(src).reverse();
     for (const m of ms) {
-      const x = mineMonth(db, null, m);
+      const x = mineMonth(src, null, m);
       if (x.perTonne) return Math.round(x.perTonne);
     }
     return 0;
-  }, [db]);
+  }, [db, rateDb]);
 
   const [b, setB] = useState<Block>(() => {
     if (initial) return structuredClone(initial);
     const e = emptyBlock();
     e.date = today();
+    e.no = nextBlockNoOffered(db);
     if (mode === "import") {
       e.source = "import";
       e.status = "godown";
@@ -88,7 +95,7 @@ export default function BlockForm({ db, initial, mode, onSave, onDelete, onClose
   const total = baseCost(b) + b.damageAlloc;
   const suppliers = db.parties.filter((p) => p.kind === "supplier");
   const transporters = db.parties.filter((p) => p.kind === "transporter");
-  const dup = db.blocks.find((x) => x.no.trim().toLowerCase() === b.no.trim().toLowerCase() && x.id !== b.id && b.no.trim());
+  const dup = (group ?? db).blocks.find((x) => x.no.trim().toLowerCase() === b.no.trim().toLowerCase() && x.id !== b.id && b.no.trim());
 
   const atMine = b.status === "at_mine";
   // Every problem is shown at once, next to its field, and disappears as soon as that field is fixed.
@@ -141,7 +148,7 @@ export default function BlockForm({ db, initial, mode, onSave, onDelete, onClose
       )}
       <Section title="Block">
         <Grid cols={3}>
-          <F label="Block no. *" err={dup ? "Already in register" : pe("no")}><TextIn value={b.no} onChange={(v) => set("no", v)} upper placeholder="e.g. MW-233" /></F>
+          <F label="Block no. *" err={dup ? "Already in register" : pe("no")} hint={!initial && !dup && b.no ? "Next in your series; type over it if the block is marked differently" : undefined}><TextIn value={b.no} onChange={(v) => set("no", v)} upper placeholder="e.g. MW-233" /></F>
           <F label="Quality *" span={2} err={pe("variety")}>
             <TextIn value={b.variety} onChange={(v) => set("variety", v)} list="stone-varieties" placeholder="Makrana Albeta" />
             <datalist id="stone-varieties">{[...new Set([...qualities(db), ...VARIETIES])].map((v) => <option key={v} value={v} />)}</datalist>

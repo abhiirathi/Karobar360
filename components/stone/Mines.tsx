@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import { dmy, lakh, mineMonth, mineWindow, months, n0, n2, rs, today, uid } from "@/lib/stone/calc";
 import { ownMines } from "@/lib/stone/costing";
+import { quarryDb } from "@/lib/stone/flow";
 import type { MineCost, MineCostCat } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
 import { Area, Drawer, F, Grid, Note, NumIn, Sel, Stat, Table, TextIn, type Col } from "./ui";
@@ -32,8 +33,10 @@ export function monthName(m: string) {
 
 /** Quarry figures for the last 30 days, shown above own-quarry blocks. */
 export function MineStats({ ctx }: { ctx: Ctx }) {
-  const m = mineWindow(ctx.db, 30);
-  const prev = mineWindow(ctx.db, 30, 30);
+  // Every block this mine extracted counts, also the ones already sent to the unit.
+  const qdb = quarryDb(ctx.root, ctx.db, ctx.firm?.id ?? null);
+  const m = mineWindow(qdb, 30);
+  const prev = mineWindow(qdb, 30, 30);
   const pt = (x: number) => (m.tonnes ? x / m.tonnes : 0);
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -68,7 +71,7 @@ export function MineCostList({ ctx, onOpen }: { ctx: Ctx; onOpen: (c: MineCost) 
 
 /** Cost per tonne, head by head, for the last six months. */
 export function MinePerTonne({ ctx }: { ctx: Ctx }) {
-  const { db } = ctx;
+  const db = useMemo(() => quarryDb(ctx.root, ctx.db, ctx.firm?.id ?? null), [ctx.root, ctx.db, ctx.firm?.id]);
   const ms = months(db);
   const series = useMemo(() => ms.slice(-6).map((mm) => ({ m: mm, ...mineMonth(db, null, mm) })), [db, ms]);
   const heads: MineCostCat[] = [...CAT_ORDER, "stores"];

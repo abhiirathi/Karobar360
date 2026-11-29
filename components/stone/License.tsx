@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Copy, Gift, KeyRound, Lock, MessageCircle, Phone, Share2 } from "lucide-react";
 import { prettyCode, savedRef, stateOf, usable, type LicenseInfo, type LicenseState } from "@/lib/license";
-import { SALES, waLink } from "@/lib/contact";
+import { PEN_DRIVE, PEN_DRIVE_PHONES, SALES, penDrivePhones, waLink } from "@/lib/contact";
 import { SITE_URL } from "@/lib/site";
 import type { LicSeed, StoneMode } from "@/lib/stone/store";
 import { offlineLicense } from "@/lib/license-offline";
@@ -80,7 +80,7 @@ export function LicenseBanner({ lic, onOpen }: { lic: Lic; onOpen: () => void })
   const soon = s.daysLeft <= 3;
   return (
     <div className={`no-print mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl px-4 py-3 text-[0.9rem] ${soon ? "bg-warn-soft" : "bg-surface"}`}>
-      <span><b>{s.phase === "trial" ? "Free trial" : "Subscription"}:</b> {daysText(s.daysLeft)} left · ends {dmy(s.ends)}.</span>
+      <span><b>{s.phase === "trial" ? "Free trial" : "Subscription"}:</b> {daysText(s.daysLeft)} left · ends {dmy(s.ends)}.{s.info.kind === "pendrive" && <> To continue after that, contact the provider at <b className="num">{penDrivePhones()}</b>.</>}</span>
       <button className="font-medium text-accent underline-offset-4 hover:underline" onClick={onOpen}>{lic.owner ? (s.phase === "trial" ? "Activate the full version" : "Renew") : "See plan"}</button>
       {lic.rules && s.info.refCode && <button className="ml-auto inline-flex items-center gap-1.5 text-ink-2 underline-offset-4 hover:underline" onClick={onOpen}><Gift size={14} />Refer and earn</button>}
     </div>
@@ -109,11 +109,15 @@ function ActivateBox({ lic, onDone }: { lic: Lic; onDone?: () => void }) {
   );
 }
 
-function Contact({ company, why }: { company: string; why: string }) {
+/** WhatsApp and call buttons. The pen drive edition goes to its provider's number. */
+function Contact({ company, why, pen }: { company: string; why: string; pen?: boolean }) {
+  const to = pen ? PEN_DRIVE : SALES;
+  // The pen drive edition shows both numbers to call: the provider's and Karobar360 sales.
+  const calls = pen ? PEN_DRIVE_PHONES : [SALES];
   return (
     <div className="flex flex-wrap gap-2">
-      <a className="btn btn-quiet" href={waLink(`Hi, ${why} for Karobar360${company ? ` (${company})` : ""}.`)} target="_blank" rel="noreferrer"><MessageCircle size={15} />WhatsApp us</a>
-      <a className="btn btn-quiet" href={`tel:+${SALES.whatsapp}`}><Phone size={15} /><span className="num">{SALES.phoneLabel}</span></a>
+      <a className="btn btn-quiet" href={waLink(`Hi, ${why} for Karobar360${company ? ` (${company})` : ""}.`, to.whatsapp)} target="_blank" rel="noreferrer"><MessageCircle size={15} />WhatsApp us</a>
+      {calls.map((c) => <a key={c.whatsapp} className="btn btn-quiet" href={`tel:+${c.whatsapp}`}><Phone size={15} /><span className="num">{c.phoneLabel}</span></a>)}
     </div>
   );
 }
@@ -124,6 +128,7 @@ export function LockScreen({ lic, company, onBackup }: { lic: Lic; company: stri
   // Charts leave a hidden measuring element (with the last figure they measured, e.g. "1.5k") in the page.
   useEffect(() => { document.getElementById("recharts_measurement_span")?.remove(); }, []);
   const revoked = s.phase === "revoked";
+  const pen = s.info.kind === "pendrive";
   return (
     <div className="grid min-h-screen place-items-center px-5 py-10">
       <div className="w-full max-w-lg rounded-[28px] bg-surface p-7 sm:p-9">
@@ -132,8 +137,9 @@ export function LockScreen({ lic, company, onBackup }: { lic: Lic; company: stri
         <p className="mt-2 text-ink-2">{revoked ? "Contact Karobar360 to restore access." : `${company || "Your company"}'s data is safe and nothing has been deleted. ${lic.owner ? "Enter an activation code to open Karobar360 again for a year." : "Ask the owner of the account to activate the full version."}`}</p>
         {!revoked && lic.owner && <div className="mt-6"><F label="Activation code" box><ActivateBox lic={lic} /></F></div>}
         <div className="mt-6 border-t border-surface-2 pt-5">
+          {pen && <div className="mb-2 font-semibold">To continue using Karobar360, contact the provider at <span className="num">{penDrivePhones()}</span></div>}
           <div className="mb-2 text-[0.86rem] text-ink-3">No code yet? We will send one as soon as the payment is done.</div>
-          <Contact company={company} why={revoked ? "I need help with my licence" : "I want to activate the full version"} />
+          <Contact company={company} pen={pen} why={revoked ? "I need help with my licence" : "I want to activate the full version"} />
         </div>
         {onBackup && lic.owner && <button className="mt-5 text-[0.86rem] text-ink-2 underline underline-offset-4" onClick={onBackup}>Download a backup of your data</button>}
       </div>
@@ -164,7 +170,7 @@ export function PlanDrawer({ lic, company, onClose }: { lic: Lic; company: strin
           <div className="mb-2 font-semibold">{s?.phase === "paid" ? "Add another year" : "Activate the full version"}</div>
           <ActivateBox lic={lic} onDone={onClose} />
           <p className="mt-2 text-[0.82rem] text-ink-3">Each code works once and opens Karobar360 for a year. Entered during the free trial, the year starts when the trial ends, so no trial days are lost; entered later, from the day it is entered, or from the end of your current year if that is later.</p>
-          <div className="mt-3"><Contact company={company} why="I want an activation code" /></div>
+          <div className="mt-3"><Contact company={company} pen={s?.info.kind === "pendrive"} why="I want an activation code" /></div>
         </div>
       )}
       {code && r && (

@@ -13,7 +13,6 @@ import type { Ctx } from "./StoneApp";
 import { Weighment } from "./Weigh";
 import BlockForm, { STATUS_LABEL } from "./BlockForm";
 import QrLabels from "./QrLabels";
-import TransferForm from "./Transfer";
 import { JobCutForm, ReceiveJobBlock } from "./JobWork";
 import LotsForm from "./LotsForm";
 import { inTransit, readyToProcess, unitBlocks, whereIs } from "@/lib/stone/godowns";
@@ -38,7 +37,6 @@ export default function Unit({ ctx }: { ctx: Ctx }) {
   const [jobCut, setJobCut] = useState<{ o: JobOrder; b: JobBlock } | null>(null);
   const tab: Tab = allowed.includes(tabRaw) ? tabRaw : allowed[0] ?? "yard";
   const [labels, setLabels] = useState(false);
-  const [send, setSend] = useState<Block | null>(null);
   const C = ctx.costs;
   const [edit, setEdit] = useState<Block | null>(null);
   const [receive, setReceive] = useState<Block | null>(null);
@@ -168,9 +166,8 @@ export default function Unit({ ctx }: { ctx: Ctx }) {
       </div>
 
       {labels && <QrLabels ctx={ctx} blocks={yard.filter((b) => !b.job)} onClose={() => setLabels(false)} />}
-      {edit && <BlockForm costs={C} db={db} initial={edit} mode="edit" onTransfer={ctx.firms.length > 1 && ctx.edit("blocks") && edit.status === "godown" ? () => { setSend(edit); setEdit(null); } : undefined} onClose={() => setEdit(null)} onSave={(b) => { putBlock(b); setEdit(null); }} onDelete={(id) => { update((d) => { d.blocks = d.blocks.filter((x) => x.id !== id); }); setEdit(null); }} />}
+      {edit && <BlockForm costs={C} db={db} initial={edit} mode="edit" onClose={() => setEdit(null)} onSave={(b) => { putBlock(b); setEdit(null); }} onDelete={(id) => { update((d) => { d.blocks = d.blocks.filter((x) => x.id !== id); }); setEdit(null); }} />}
       {receive && <ReceiveForm ctx={ctx} block={receive} density={db.settings.density} onClose={() => setReceive(null)} onSave={(b, damaged) => { putBlock(b); setReceive(null); if (damaged) { setTab("damage"); setDmg("new"); } }} />}
-      {send && <TransferForm ctx={ctx} item={send} kind="block" onClose={() => setSend(null)} />}
       {jobRecv && <ReceiveJobBlock ctx={ctx} order={jobRecv.o} block={jobRecv.b} onClose={() => setJobRecv(null)} />}
       {jobCut && <JobCutForm ctx={ctx} order={jobCut.o} block={jobCut.b} onClose={() => setJobCut(null)} />}
       {dmg && <DamageForm ctx={ctx} initial={dmg === "new" ? null : dmg} onClose={() => setDmg(null)} />}

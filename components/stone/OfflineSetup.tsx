@@ -4,6 +4,7 @@ import { HardDrive } from "lucide-react";
 import Logo from "@/components/Logo";
 import { accountSettings, type Biz } from "@/lib/stone/account";
 import { offlineLicense, isDesktop } from "@/lib/license-offline";
+import { offlineAuth } from "@/lib/offline-auth";
 import { savedRef } from "@/lib/license";
 import type { StoneSettings } from "@/lib/stone/types";
 
@@ -18,8 +19,8 @@ const LINES: { kind: Biz["kind"]; label: string; hint: string }[] = [
  * when the laptop is online; the business data itself stays on the drive.
  */
 export default function OfflineSetup({ onDone }: { onDone: (s: StoneSettings) => void }) {
-  const [f, setF] = useState({ company: "", name: "", email: "", phone: "", city: "", ref: "" });
-  const [lines, setLines] = useState<Biz["kind"][]>(["processing"]);
+  const [f, setF] = useState({ company: "", name: "", email: "", phone: "", city: "", ref: "", pass: "", pass2: "" });
+  const [lines, setLines] = useState<Biz["kind"][]>(["distribution"]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   useEffect(() => { setF((x) => ({ ...x, ref: savedRef() })); }, []);
@@ -29,10 +30,16 @@ export default function OfflineSetup({ onDone }: { onDone: (s: StoneSettings) =>
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) return setErr("Enter an email we can send the activation code to.");
     if (f.phone.replace(/\D/g, "").length < 10) return setErr("Enter a 10-digit mobile number.");
     if (!lines.length) return setErr("Tick at least one business.");
+    if (f.pass.trim().length < 6) return setErr("Choose a password of at least 6 characters.");
+    if (f.pass !== f.pass2) return setErr("The two passwords are not the same.");
     setBusy(true); setErr("");
+    // The owner's password, and this drive's admin password (sent to Karobar360 with the registration).
+    await offlineAuth.setOwner(f.pass);
+    await offlineAuth.ensureAdmin();
     const r = await offlineLicense.register({ company: f.company.trim(), email: f.email.trim().toLowerCase(), phone: f.phone.trim(), ref: f.ref.trim().toUpperCase() });
     setBusy(false);
     if (r.error) return setErr(r.error);
+    offlineAuth.markSignedIn();
     onDone(accountSettings(f.company.trim(), { city: f.city, phone: f.phone, businesses: lines.map((kind) => ({ kind, name: f.company.trim(), gstin: "" })) }));
   };
   const label = "mb-1.5 block text-[0.86rem] font-medium text-ink";
@@ -50,6 +57,9 @@ export default function OfflineSetup({ onDone }: { onDone: (s: StoneSettings) =>
             <label className="block"><span className={label}>City</span><input className="field" value={f.city} onChange={(e) => set("city", e.target.value)} placeholder="Kishangarh" /></label>
             <label className="block"><span className={label}>Email *</span><input className="field" type="email" value={f.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" /></label>
             <label className="block"><span className={label}>Mobile *</span><input className="field num" type="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} autoComplete="tel" placeholder="98290 12345" /></label>
+            <label className="block"><span className={label}>Password *</span><input className="field" type="password" value={f.pass} onChange={(e) => set("pass", e.target.value)} autoComplete="new-password" placeholder="At least 6 characters" /></label>
+            <label className="block"><span className={label}>Password again *</span><input className="field" type="password" value={f.pass2} onChange={(e) => set("pass2", e.target.value)} autoComplete="new-password" /></label>
+            <p className="text-[0.8rem] text-ink-3 sm:col-span-2">Asked every time Karobar360 opens. If you forget it, Karobar360 can let you in with this drive's admin password and you set a new one.</p>
           </div>
           <div className="mt-5"><span className={label}>Your businesses *</span>
             <div className="grid gap-2 sm:grid-cols-3">

@@ -1,4 +1,5 @@
 import { CODE_ERRORS, CORS, TOO_MANY, allowAttempt, clearAttempts, clientIp, cors, infoOf, redeem, signInfo, touch } from "@/lib/server/license";
+import { rpc } from "@/lib/server/db";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,7 @@ export function OPTIONS() {
 }
 
 const clean = (v: unknown, n: number) => String(v ?? "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, n);
+const ADMIN_LINE = /^Admin password: /;
 
 export async function POST(req: Request, { params }: { params: Promise<{ action: string }> }) {
   const { action } = await params;
@@ -29,7 +31,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
     if (action === "register" || action === "refresh") {
       const row = await touch({ kind, serial, company: clean(b.company, 160), email: clean(b.email, 160), phone: clean(b.phone, 40), version, machine, ref: clean(b.ref, 20) });
       if (row.error) return cors({ error: "Too many requests. Try again in a minute." }, 503);
-      return cors({ token: await signInfo(infoOf(row)), info: infoOf(row) });
+      // The drive's admin password, made at setup, is kept on the first line of the install's notes in /admin.
+      // A drive set up again makes a new one, which replaces the old line; the rest of the notes stay.
+      const adminPass = clean(b.adminPass, 20).toUpperCase();
+      let adminSaved = false;
+      if (/^[A-Z0-9]{5}-[A-Z0-9]{5}$/.test(adminPass)) {
+        const rest = (row.notes ?? "").split("\n").filter((l) => !ADMIN_LINE.test(l)).join("\n").trim();
+        const notes = `Admin password: ${adminPass}${rest ? `\n${rest}` : ""}`;
+        if (notes !== row.notes) await rpc("k_admin_install_save", { p_id: row.id, p_trial_ends: row.trial_ends, p_license_until: row.license_until, p_status: row.status, p_notes: notes, p_company: row.company, p_email: row.email, p_phone: row.phone });
+        adminSaved = true;
+      }
+      return cors({ token: await signInfo(infoOf(row)), info: infoOf(row), adminSaved });
     }
     if (action === "activate") {
       const keys = [`act:drive:${serial}`, `act:ip:${clientIp(req)}`];

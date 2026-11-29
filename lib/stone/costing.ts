@@ -1,5 +1,6 @@
 import { cbm, monthKey, r2 } from "./calc";
 import { avgRate, storesOf } from "./stores";
+import { nextBlockFromFirst } from "./numbering";
 import type { Block, Party, SlabLot, StoneDB } from "./types";
 
 /** Own quarries: the ones in Masters, plus any typed in Settings before Masters had them. */
@@ -17,6 +18,9 @@ export const qualityOf = (db: StoneDB, name: string): Party | undefined => db.pa
 
 /** Next block no. for a quality: its initials and a running number, e.g. Makrana Albeta → MA-007. */
 export function nextBlockNo(db: StoneDB, quality: string, taken: string[] = []) {
+  // The first block no. fed in Settings starts one series for every block.
+  const fromFirst = nextBlockFromFirst(db, taken);
+  if (fromFirst) return fromFirst;
   const prefix = (quality.match(/[A-Za-z0-9]+/g) ?? ["BL"]).slice(0, 3).map((w) => w[0]).join("").toUpperCase() || "BL";
   const used = new Set([...db.blocks.map((b) => b.no.toUpperCase()), ...taken.map((t) => t.toUpperCase())]);
   const re = new RegExp(`^${prefix}-(\\d+)$`);

@@ -106,8 +106,8 @@ function mineSpan(db: StoneDB, mine: string | null, when: (d: string) => boolean
   const blocks = flowBlocks(db).filter((b) => b.source === "own_mine" && when(b.date) && (!mine || b.mine === mine));
   const stores = mineStoresIssued(db, mine, when);
   const total = costs.reduce((a, c) => a + c.amount, 0) + stores;
-  // A quarry block is weighed at the unit; until then its rawanna / volumetric weight stands in.
-  const tonnes = blocks.reduce((a, b) => a + (b.tonnes || b.billedTonnes), 0);
+  // Weighbridge weight, else the billed / rawanna weight (a quarry block often has only its volumetric weight).
+  const tonnes = blocks.reduce((a, b) => a + (b.tonnes || b.billedTonnes || 0), 0);
   const vol = blocks.reduce((a, b) => a + cbm(b), 0);
   const byCat: Record<string, number> = {};
   for (const c of costs) byCat[c.cat] = (byCat[c.cat] ?? 0) + c.amount;
