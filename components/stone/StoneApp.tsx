@@ -10,7 +10,7 @@ import { level, roleLabel, type AreaKey, type Level, type Me, type Perms } from 
 import { hasBlocks, jobOnly, jwOutOn, modulesOf } from "@/lib/stone/modules";
 import type { Firm, Modules, PartyKind, StoneDB } from "@/lib/stone/types";
 import { kindLabel, orderedFirms, scope, tagNew } from "@/lib/stone/firms";
-import { applyTheme, isTheme, myTheme } from "@/lib/stone/themes";
+import { applyTheme, clearTheme, isTheme, myTheme } from "@/lib/stone/themes";
 import { usable } from "@/lib/license";
 import { LicenseBanner, LockScreen, PlanDrawer, daysText, useLicense } from "./License";
 import OfflineSetup from "./OfflineSetup";
@@ -164,10 +164,10 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   const orgTheme = db?.settings.dashboard?.theme;
   useEffect(() => {
     if (!db) return;
-    try { if (isTheme(orgTheme) && orgTheme !== "forest") localStorage.setItem("karobar360.palette.org", orgTheme); else localStorage.removeItem("karobar360.palette.org"); } catch {}
+    try { if (isTheme(orgTheme)) localStorage.setItem("karobar360.palette.org", orgTheme); else localStorage.removeItem("karobar360.palette.org"); } catch {}
     applyTheme(myTheme() ?? (isTheme(orgTheme) ? orgTheme : null));
   }, [orgTheme, !!db]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => applyTheme(null), []);
+  useEffect(() => () => clearTheme(), []);
 
   const firmKey = `k360-firm-${me?.orgId ?? mode}`;
   // The firm picked last time is read while drawing, so the page opens in it instead of switching a moment later.
@@ -236,7 +236,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[272px_minmax(0,1fr)]">
-      <aside className="no-print sticky top-0 z-30 border-b border-surface-2 bg-ground/95 backdrop-blur lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r lg:bg-surface/60">
+      <aside className="side no-print sticky top-0 z-30 border-b border-surface-2 bg-ground/95 backdrop-blur lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r lg:bg-surface/60">
         <div className="flex items-center gap-3 px-4 py-3 lg:px-5 lg:pt-5">
           <Logo />
           <div className="ml-auto flex items-center gap-2 lg:hidden">
