@@ -1,6 +1,6 @@
 "use client";
-import { useMemo, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowRight, ArrowUp, ChevronRight, SlidersHorizontal } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronRight, Palette, SlidersHorizontal } from "lucide-react";
 import { blockCost, isInternal, cbm, checkGstin, daysSince, freeDaysLeft, lakh, mineWindow, mipCheck, n0, n2, purchaseValue, rs, rs2, saleCost, saleTaxable, saleTotals, weightCheck } from "@/lib/stone/calc";
 import { DASH_WIDGETS, hasBlocks, jobOnly, tallyOf } from "@/lib/stone/modules";
 import { billTotals, jobsOf, leftOf, rentDays, unbilled } from "@/lib/stone/jobwork";
@@ -15,10 +15,14 @@ import { Drawer } from "./ui";
 import { ImportBanner } from "./ImportData";
 import HowVideos, { type VideoKey } from "@/components/HowVideos";
 import { navFor, type Ctx, type View } from "./StoneApp";
-import { Panel, KpiCard } from "@/components/Panels";
+import { Panel } from "@/components/Panels";
+import { Spark } from "@/components/Charts";
 import { ChartBody } from "@/components/Charts";
 import { fullDate } from "@/lib/format";
 import type { ChartSpec, KPI } from "@/lib/types";
+import { CHART_KINDS, KIND_LABEL, chartKinds, dashCharts, moreKpis, saveChartKind, type ChartKind } from "@/lib/stone/dashboard";
+import { THEMES, applyTheme, isTheme, myTheme, setMyTheme, type ThemeKey } from "@/lib/stone/themes";
+import { delta, fmt } from "@/lib/format";
 
 type Alert = { tone: "neg" | "warn"; text: ReactNode; go: [View, string?] };
 
@@ -125,6 +129,12 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
 
   const C = ctx.costs;
   const M = ctx.mods;
+  const xk = useMemo(() => moreKpis(db, ctx.root), [db, ctx.root]);
+  const charts = useMemo(() => dashCharts(db, ctx.root, { costs: C, quarry: M.quarry && ctx.can("quarry") !== "none" }), [db, ctx.root, C, M.quarry]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [kinds, setKinds] = useState<Record<string, ChartKind>>({});
+  useEffect(() => { setKinds(chartKinds()); }, []);
+  const kindOf = (id: string) => (kinds[id] && CHART_KINDS[id]?.includes(kinds[id]) ? kinds[id] : CHART_KINDS[id]?.[0] ?? "bar");
+  const pickKind = (id: string, k: ChartKind) => { saveChartKind(id, k); setKinds((x) => ({ ...x, [id]: k })); };
   const see = (a: AreaKey) => ctx.can(a) !== "none";
   const nav = navFor(M, ctx.can, ctx.perms).filter((n) => n.show).map((n) => n.key);
   const stockSqft = db.lots.reduce((a, l) => a + l.available, 0);
@@ -139,13 +149,23 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
     { key: "slabcost", ok: C && M.processing, label: "Slab cost per sq ft", value: avgCost, unit: "inr", hint: "Block to polished, all-in", spark: sqftWk },
     { key: "quarry", ok: C && M.quarry && see("quarry"), label: "Quarry cost per tonne", value: mm.perTonne, unit: "inr", delta: ch(mm.perTonne, mPrev.perTonne), goodWhen: "down", spark: tonWk.map((t, i) => (t ? costWk[i] / t : 0)) },
     { key: "buying", ok: C && (M.trading || M.buyBlocks), label: "Stock bought, 30 days", value: buyWk.slice(-4).reduce((a, x) => a + x, 0), unit: "inr", hint: "Blocks and slabs on supplier bills", spark: buyWk },
+    { key: "collected", ok: C && see("sales"), label: "Collected, last 30 days", value: xk.collected, unit: "inr", hint: "Receipts and invoices marked received" },
+    { key: "overdue", ok: C && see("sales"), label: "Past credit days", value: xk.overdue, unit: "inr", hint: "Owed by customers, late" },
+    { key: "payable", ok: C && (see("blocks") || see("jobwork")), label: "You owe suppliers", value: xk.payable, unit: "inr", hint: "Suppliers, transporters and job workers" },
+    { key: "avgrate", ok: see("sales") && (M.depot || M.trading || M.processing), label: "Average slab rate, 30 days", value: xk.avgRate, unit: "inr", hint: `per sq ft on ${n0(xk.soldSqft)} sq ft sold` },
+    { key: "sold", ok: see("sales") && (M.depot || M.trading || M.processing), label: "Slabs sold, 30 days", value: xk.soldSqft, unit: "num", hint: "sq ft invoiced" },
+    { key: "yield", ok: M.processing && see("processing") && xk.yieldSqT > 0, label: "Yield per tonne", value: xk.yieldSqT, unit: "num", hint: "sq ft of slab from a tonne of block" },
+    { key: "slow", ok: (M.depot || M.trading || M.processing) && see("stock"), label: "Slow stock, over 90 days", value: xk.slowSqft, unit: "num", hint: `sq ft in ${xk.slowLots} lots` },
+    { key: "atmine", ok: M.quarry && see("quarry"), label: "Blocks at the quarry", value: xk.atMine, unit: "num", hint: `${n0(xk.atMineT)} t waiting to go to the unit` },
+    { key: "extracted", ok: M.quarry && see("quarry"), label: "Extracted, 30 days", value: xk.extracted30, unit: "num", hint: "tonnes", spark: tonWk },
   ];
   const kpiPick = S.dashboard?.kpis;
-  const kpis = kpiAll.filter((k) => k.ok && (!kpiPick || kpiPick.includes(k.key))).slice(0, 6);
+  const kpis = (kpiPick ? kpiPick.map((key) => kpiAll.find((k) => k.key === key)).filter((k): k is (typeof kpiAll)[number] => !!k && k.ok) : kpiAll.filter((k) => k.ok).slice(0, 6)).slice(0, MAX_KPIS);
+  const kStyle = S.dashboard?.kpiStyle ?? "classic";
 
   const spendWk = weeks.map((_, i) => costWk[i] + buyWk[i]);
   const chart: ChartSpec = {
-    id: "weekly", title: C ? "Sales and stock buying, last 12 weeks" : "Sales, last 12 weeks", kind: "bar", unit: "inr", xKey: "w",
+    id: "weekly", title: C ? "Sales and stock buying, last 12 weeks" : "Sales, last 12 weeks", kind: kindOf("chart"), unit: "inr", xKey: "w",
     finding: [M.quarry && `${n0(tonWk.reduce((a, x) => a + x, 0))} t came out of the quarry`, M.processing && `${n0(sqftWk.reduce((a, x) => a + x, 0))} sq ft of slab came off the saws`, `${lakh(salesWk.reduce((a, x) => a + x, 0))} invoiced`].filter(Boolean).join(", ") + " in this period.",
     data: weeks.map((w, i) => ({ w: weekLabel(w), sales: Math.round(salesWk[i]), ...(C ? { spend: Math.round(spendWk[i]) } : {}) })),
     series: [{ key: "sales", label: "Sales invoiced", tone: "accent" }, ...(C ? [{ key: "spend", label: M.quarry ? "Quarry and buying" : "Buying", tone: "faint" as const }] : [])],
@@ -234,7 +254,7 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
         </ul>
       </Panel>
     ) : null,
-    kpis: kpis.length ? <div className="grid grid-cols-2 gap-4 md:grid-cols-3 2xl:grid-cols-6">{kpis.map((k, i) => <KpiCard key={k.key} k={k} lang="en" i={i} />)}</div> : null,
+    kpis: kpis.length ? <KpiGrid kpis={kpis} style={kStyle} /> : null,
     tally: see("tally") && db.tally && T.show.length ? <div><h3 className="mb-3 font-medium">From Tally</h3><TallyPanel t={db.tally} show={T.show} /></div> : null,
     flow: flow.length > 1 ? (
       <div className="scroll-thin -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
@@ -254,11 +274,12 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
     ) : null,
     chart: see("sales") ? (
       <Panel className="enter">
-        <div className="mb-1 flex items-baseline justify-between gap-4">
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <h3 className="font-medium">{chart.title}</h3>
-          <div className="flex shrink-0 gap-3 text-xs text-ink-3">
+          <div className="flex shrink-0 flex-wrap items-center gap-3 text-xs text-ink-3">
             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-accent" />Sales</span>
             {C && <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: "var(--data-3)" }} />{chart.series[1]?.label}</span>}
+            <KindPick id="chart" value={kindOf("chart")} onPick={pickKind} />
           </div>
         </div>
         <p className="mb-4 text-sm text-ink-2">{chart.finding}</p>
@@ -289,6 +310,11 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
         <TradeReport ctx={ctx} />
       </Panel>
     ) : null,
+    ...Object.fromEntries(["cashflow", "salesmix", "topcust", "recvage", "ageing", "stockmix", "quarrytrend"].map((id) => {
+      const spec = charts[id];
+      const ok = spec && (id === "salesmix" || id === "topcust" ? see("sales") : id === "recvage" || id === "cashflow" ? see("sales") || see("blocks") : id === "quarrytrend" ? see("quarry") : see("stock") || see("processing"));
+      return [id, ok ? <ChartCard key={id} spec={{ ...spec!, kind: kindOf(id) }} id={id} onPick={pickKind} /> : null];
+    })),
     costbuild: C && M.processing && db.jobs.length ? (
       <Panel className="enter">
         <h3 className="font-medium">Where a sq ft of slab gets its cost</h3>
@@ -301,12 +327,15 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
   const hidden = new Set(S.dashboard?.hidden ?? []);
   const visible = order.filter((k) => !hidden.has(k) && W_[k]);
   // Pair a few widgets side by side the way an owner reads them: summary with health, chart with alerts.
+  // The smaller charts sit two to a row.
   const PAIRS: [string, string][] = [["greeting", "health"], ["chart", "attention"]];
+  const HALF = new Set(["cashflow", "salesmix", "topcust", "recvage", "ageing", "stockmix", "quarrytrend", "trade", "costbuild"]);
   const rows: ReactNode[] = [];
   for (let i = 0; i < visible.length; i++) {
     const k = visible[i], nxt = visible[i + 1];
     const pair = PAIRS.find(([a, b2]) => (a === k && b2 === nxt) || (b2 === k && a === nxt));
     if (pair) { rows.push(<div key={k} className="grid gap-4 lg:grid-cols-3"><div className="lg:col-span-2 [&>section]:h-full">{W_[k === pair[0] ? k : nxt]}</div><div className="[&>section]:h-full">{W_[k === pair[0] ? nxt : k]}</div></div>); i++; }
+    else if (HALF.has(k) && nxt && HALF.has(nxt)) { rows.push(<div key={k} className="grid gap-4 lg:grid-cols-2 [&>section]:h-full">{W_[k]}{W_[nxt]}</div>); i++; }
     else rows.push(<div key={k}>{W_[k]}</div>);
   }
 
@@ -328,11 +357,10 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
           </div>
         </div>
       )}
-      {ctx.edit("settings") && (
-        <div className="no-print flex justify-end">
-          <button className="btn btn-quiet btn-sm" onClick={() => setCustom(true)}><SlidersHorizontal size={14} />Customise dashboard</button>
-        </div>
-      )}
+      <div className="no-print flex flex-wrap justify-end gap-2">
+        <ThemePick ctx={ctx} />
+        {ctx.edit("settings") && <button className="btn btn-quiet btn-sm" onClick={() => setCustom(true)}><SlidersHorizontal size={14} />Customise dashboard</button>}
+      </div>
       {fewRecords && <HowItWorks ctx={ctx} />}
       {rows[0]}
       {ctx.firms.length > 1 && !ctx.firm && <FirmTable ctx={ctx} />}
@@ -418,16 +446,19 @@ function Customise({ ctx, available, kpis, onClose }: { ctx: Ctx; available: str
   const S = ctx.db.settings;
   const [order, setOrder] = useState<string[]>(() => [...(S.dashboard?.order ?? []), ...DASH_WIDGETS.map((w) => w.key)].filter((k, i, a) => a.indexOf(k) === i));
   const [hidden, setHidden] = useState<Set<string>>(() => new Set(S.dashboard?.hidden ?? []));
-  const [pick, setPick] = useState<Set<string>>(() => new Set(S.dashboard?.kpis ?? kpis.map((k) => k.key)));
+  const [pick, setPick] = useState<string[]>(() => (S.dashboard?.kpis ?? kpis.slice(0, 6).map((k) => k.key)).filter((k) => kpis.some((x) => x.key === k)));
+  const [theme, setTheme] = useState<string>(S.dashboard?.theme ?? "forest");
+  const [kStyle, setKStyle] = useState<"classic" | "compact" | "bold">(S.dashboard?.kpiStyle ?? "classic");
   const move = (i: number, d: -1 | 1) => setOrder((o) => { const n = [...o]; const j = i + d; if (j < 0 || j >= n.length) return o; [n[i], n[j]] = [n[j], n[i]]; return n; });
   const save = () => {
-    ctx.update((db) => { db.settings.dashboard = { order, hidden: [...hidden], kpis: pick.size === kpis.length ? undefined : [...pick] }; });
+    ctx.update((db) => { db.settings.dashboard = { order, hidden: [...hidden], kpis: pick, ...(theme !== "forest" ? { theme } : {}), ...(kStyle !== "classic" ? { kpiStyle: kStyle } : {}) }; });
+    if (!myTheme()) applyTheme(isTheme(theme) ? theme : null);
     ctx.say("Dashboard saved for everyone in your company", "good");
     onClose();
   };
   return (
     <Drawer open title="Customise dashboard" sub="Choose what appears on the Overview and in what order. Each person still sees only what their access allows." onClose={onClose}
-      footer={<><button className="btn btn-primary" onClick={save}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button><button className="btn btn-quiet btn-sm ml-auto" onClick={() => { setOrder(DASH_WIDGETS.map((w) => w.key)); setHidden(new Set()); setPick(new Set(kpis.map((k) => k.key))); }}>Reset</button></>}>
+      footer={<><button className="btn btn-primary" onClick={save}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button><button className="btn btn-quiet btn-sm ml-auto" onClick={() => { setOrder(DASH_WIDGETS.map((w) => w.key)); setHidden(new Set()); setPick(kpis.slice(0, 6).map((k) => k.key)); setTheme("forest"); setKStyle("classic"); }}>Reset</button></>}>
       <ul className="divide-y divide-surface-2 rounded-2xl bg-surface">
         {order.map((k, i) => {
           const w = DASH_WIDGETS.find((x) => x.key === k);
@@ -443,10 +474,17 @@ function Customise({ ctx, available, kpis, onClose }: { ctx: Ctx; available: str
           );
         })}
       </ul>
-      <div className="mt-6 text-sm font-medium">Key numbers to show <span className="font-normal text-ink-3">(up to 6)</span></div>
+      <div className="mt-6 text-sm font-medium">Key numbers to show <span className="font-normal text-ink-3">(up to {MAX_KPIS}, in the order you tap them)</span></div>
       <div className="mt-2 flex flex-wrap gap-1.5">
-        {kpis.map((k) => <button key={k.key} className="chip" data-on={pick.has(k.key)} onClick={() => setPick((p) => { const n = new Set(p); if (n.has(k.key)) n.delete(k.key); else if (n.size < 6) n.add(k.key); return n; })}>{k.label}</button>)}
+        {kpis.map((k) => { const n = pick.indexOf(k.key); return <button key={k.key} className="chip" data-on={n >= 0} onClick={() => setPick((p) => (p.includes(k.key) ? p.filter((x) => x !== k.key) : p.length < MAX_KPIS ? [...p, k.key] : p))}>{n >= 0 && <span className="num mr-1 opacity-70">{n + 1}</span>}{k.label}</button>; })}
       </div>
+      <div className="mt-6 text-sm font-medium">Card style</div>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {([["classic", "Classic"], ["compact", "Compact"], ["bold", "Bold first card"]] as const).map(([k, l]) => <button key={k} className="chip" data-on={kStyle === k} onClick={() => setKStyle(k)}>{l}</button>)}
+      </div>
+      <div className="mt-6 text-sm font-medium">Company theme</div>
+      <p className="text-[0.82rem] text-ink-3">Everyone in your company sees this unless they pick their own with the Theme button.</p>
+      <ThemeSwatches value={theme} onPick={(k) => { setTheme(k); if (!myTheme()) applyTheme(k); }} />
       <p className="mt-6 text-[0.84rem] text-ink-2">Figures from Tally are chosen on the Tally page.</p>
     </Drawer>
   );
@@ -519,5 +557,100 @@ function HowItWorks({ ctx }: { ctx: Ctx }) {
       </div>
       <HowVideos only={only} />
     </section>
+  );
+}
+
+const MAX_KPIS = 8;
+
+/** Key number cards in the style the company picked. */
+function KpiGrid({ kpis, style }: { kpis: KPI[]; style: "classic" | "compact" | "bold" }) {
+  const cols = kpis.length > 6 ? "md:grid-cols-4" : "md:grid-cols-3 2xl:grid-cols-6";
+  return (
+    <div className={`grid grid-cols-2 gap-3 sm:gap-4 ${style === "compact" ? "md:grid-cols-4" : cols}`}>
+      {kpis.map((k, i) => <StoneKpi key={k.label} k={k} i={i} compact={style === "compact"} bold={style === "bold" && i === 0} />)}
+    </div>
+  );
+}
+
+function StoneKpi({ k, i, compact, bold }: { k: KPI; i: number; compact?: boolean; bold?: boolean }) {
+  const good = k.delta === undefined || !k.goodWhen ? null : (k.delta >= 0) === (k.goodWhen === "up");
+  return (
+    <section className={`enter group flex flex-col justify-between rounded-2xl p-4 transition-transform duration-200 hover:-translate-y-0.5 sm:p-5 ${bold ? "bg-accent text-accent-ink" : "bg-surface"} ${compact ? "min-h-[96px]" : "min-h-[136px]"}`} style={{ ["--d" as string]: `${i * 50}ms` }}>
+      <div className={`text-[0.84rem] leading-snug ${bold ? "opacity-85" : "text-ink-2"}`}>{k.label}</div>
+      <div className="mt-3 flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <div className={`num whitespace-nowrap font-semibold leading-none tracking-tight ${compact ? "text-[1.3rem]" : "text-[1.6rem] sm:text-[1.75rem]"}`}>{fmt(k.value, k.unit)}</div>
+          {!compact && <div className={`mt-2 truncate text-xs ${bold ? "opacity-80" : "text-ink-3"}`}>
+            {k.delta !== undefined && <span className={`num mr-1.5 font-medium ${bold ? "" : good === null ? "text-ink-2" : good ? "text-accent" : "text-neg"}`}>{delta(k.delta)}</span>}
+            {k.hint ?? (k.delta !== undefined ? "vs previous period" : "")}
+          </div>}
+        </div>
+        {k.spark && !compact && !bold && <Spark data={k.spark} />}
+      </div>
+    </section>
+  );
+}
+
+/** Small switch for how a chart is drawn. */
+function KindPick({ id, value, onPick }: { id: string; value: ChartKind; onPick: (id: string, k: ChartKind) => void }) {
+  const ks = CHART_KINDS[id] ?? [];
+  if (ks.length < 2) return null;
+  return (
+    <div className="no-print inline-flex rounded-full bg-surface-2 p-0.5" role="radiogroup" aria-label="Chart type">
+      {ks.map((k) => <button key={k} type="button" role="radio" aria-checked={value === k} onClick={() => onPick(id, k)} className={`rounded-full px-2.5 py-1 text-[0.74rem] font-medium transition-colors ${value === k ? "bg-surface text-ink shadow-sm" : "text-ink-3 hover:text-ink"}`}>{KIND_LABEL[k]}</button>)}
+    </div>
+  );
+}
+
+function ChartCard({ spec, id, onPick }: { spec: ChartSpec; id: string; onPick: (id: string, k: ChartKind) => void }) {
+  return (
+    <Panel className="enter flex flex-col">
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h3 className="font-medium">{spec.title}</h3>
+        <div className="flex items-center gap-3 text-xs text-ink-3">
+          {spec.series.length > 1 && spec.kind !== "donut" && spec.series.map((s) => <span key={s.key} className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: s.tone === "accent" ? "var(--accent)" : "var(--data-3)" }} />{s.label}</span>)}
+          <KindPick id={id} value={spec.kind} onPick={onPick} />
+        </div>
+      </div>
+      {spec.finding && <p className="mb-4 text-sm text-ink-2">{spec.finding}</p>}
+      <div className="mt-auto"><ChartBody spec={spec} height={260} /></div>
+    </Panel>
+  );
+}
+
+function ThemeSwatches({ value, onPick }: { value: string; onPick: (k: ThemeKey) => void }) {
+  return (
+    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+      {THEMES.map((t) => (
+        <button key={t.key} type="button" onClick={() => onPick(t.key)} aria-pressed={value === t.key} className={`focusable flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition-colors ${value === t.key ? "border-accent bg-accent-soft" : "border-surface-2 bg-surface hover:bg-surface-2"}`}>
+          <span className="relative flex h-8 w-8 shrink-0 overflow-hidden rounded-lg" aria-hidden="true">
+            <span className="flex-1" style={{ background: t.swatch[0] }} /><span className="flex-1" style={{ background: t.swatch[1] }} /><span className="flex-1" style={{ background: t.swatch[2] }} />
+          </span>
+          <span className="min-w-0"><span className="block text-[0.86rem] font-medium">{t.label}</span><span className="block truncate text-[0.74rem] text-ink-3">{t.hint}</span></span>
+          {value === t.key && <Check size={14} className="ml-auto shrink-0 text-accent" />}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Anyone can pick their own theme; it stays on their device. */
+function ThemePick({ ctx }: { ctx: Ctx }) {
+  const [open, setOpen] = useState(false);
+  const [mine, setMine] = useState<ThemeKey | null>(null);
+  useEffect(() => { setMine(myTheme()); }, []);
+  const company = isTheme(ctx.db.settings.dashboard?.theme) ? (ctx.db.settings.dashboard!.theme as ThemeKey) : "forest";
+  const pick = (k: ThemeKey | null) => { setMyTheme(k); setMine(k); applyTheme(k ?? company); };
+  return (
+    <>
+      <button className="btn btn-quiet btn-sm" onClick={() => setOpen(true)}><Palette size={14} />Theme</button>
+      {open && (
+        <Drawer open title="Theme" sub="Colours for this device. Light or dark follows the moon button." onClose={() => setOpen(false)}
+          footer={<><button className="btn btn-primary" onClick={() => setOpen(false)}>Done</button>{mine && <button className="btn btn-quiet" onClick={() => pick(null)}>Use the company theme</button>}</>}>
+          <ThemeSwatches value={mine ?? company} onPick={(k) => pick(k)} />
+          <p className="mt-4 text-[0.84rem] text-ink-3">{mine ? "Your own pick. Others in the company keep theirs." : `Following the company theme (${THEMES.find((t) => t.key === company)?.label}).`}</p>
+        </Drawer>
+      )}
+    </>
   );
 }

@@ -26,7 +26,7 @@ export const viewport: Viewport = {
   ],
 };
 
-const boot = `(function(){try{var d=document.documentElement;d.classList.add('js');var t=localStorage.getItem('karobar360.theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches))d.classList.add('dark');}catch(e){}})();`;
+const boot = `(function(){try{var d=document.documentElement;d.classList.add('js');var t=localStorage.getItem('karobar360.theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches))d.classList.add('dark');if(location.pathname.indexOf('/stone')===0){var p=localStorage.getItem('karobar360.palette')||localStorage.getItem('karobar360.palette.org');if(p&&p!=='forest')d.setAttribute('data-theme',p);}}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

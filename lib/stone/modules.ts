@@ -70,4 +70,11 @@ export const DASH_WIDGETS: { key: string; label: string }[] = [
   { key: "attention", label: "Needs attention" },
   { key: "trade", label: "Imports and exports" },
   { key: "costbuild", label: "Cost of a sq ft by variety" },
+  { key: "cashflow", label: "Money in and out, 12 weeks" },
+  { key: "salesmix", label: "Sales by quality, 90 days" },
+  { key: "topcust", label: "Top customers, 90 days" },
+  { key: "recvage", label: "Money to collect, by age" },
+  { key: "ageing", label: "Slab stock by age" },
+  { key: "stockmix", label: "Slab stock by quality" },
+  { key: "quarrytrend", label: "Quarry output and cost per tonne" },
 ];

@@ -10,6 +10,7 @@ import { level, roleLabel, type AreaKey, type Level, type Me, type Perms } from 
 import { hasBlocks, jobOnly, jwOutOn, modulesOf } from "@/lib/stone/modules";
 import type { Firm, Modules, PartyKind, StoneDB } from "@/lib/stone/types";
 import { kindLabel, orderedFirms, scope, tagNew } from "@/lib/stone/firms";
+import { applyTheme, isTheme, myTheme } from "@/lib/stone/themes";
 import Overview from "./Overview";
 import Inventory from "./Inventory";
 import Unit from "./Unit";
@@ -143,6 +144,15 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
     window.history.replaceState(null, "", `${base}${qs ? `?${qs}` : ""}`);
     window.scrollTo({ top: 0 });
   };
+
+  // Colour theme: the person's own pick, else the company's. Only inside the workspace.
+  const orgTheme = db?.settings.dashboard?.theme;
+  useEffect(() => {
+    if (!db) return;
+    try { if (isTheme(orgTheme) && orgTheme !== "forest") localStorage.setItem("karobar360.palette.org", orgTheme); else localStorage.removeItem("karobar360.palette.org"); } catch {}
+    applyTheme(myTheme() ?? (isTheme(orgTheme) ? orgTheme : null));
+  }, [orgTheme, !!db]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => applyTheme(null), []);
 
   const firmKey = `k360-firm-${me?.orgId ?? mode}`;
   const [firmId, setFirmId] = useState<string | null>(null);
