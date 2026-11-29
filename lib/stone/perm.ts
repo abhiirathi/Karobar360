@@ -2,7 +2,7 @@
 
 export type Level = "none" | "view" | "edit";
 export type AreaKey = "quarry" | "blocks" | "processing" | "jobwork" | "stores" | "stock" | "sales" | "trade" | "parties" | "tally" | "settings" | "labour";
-export type Section = "settings" | "parties" | "blocks" | "mineCosts" | "jobs" | "lots" | "damages" | "shipments" | "sales" | "tally" | "tallyCfg" | "stores" | "jobwork" | "labour" | "payments";
+export type Section = "settings" | "parties" | "blocks" | "mineCosts" | "jobs" | "lots" | "damages" | "shipments" | "sales" | "tally" | "tallyCfg" | "stores" | "jobwork" | "labour" | "payments" | "counts";
 
 export interface Perms {
   areas: Partial<Record<AreaKey, Level>>;
@@ -41,16 +41,16 @@ export const AREAS: { key: AreaKey; label: string; hint: string }[] = [
   { key: "settings", label: "Company settings", hint: "Rates, royalty, invoice format, catalogue" },
 ];
 
-export const ALL_SECTIONS: Section[] = ["settings", "parties", "blocks", "mineCosts", "jobs", "lots", "damages", "shipments", "sales", "tally", "tallyCfg", "stores", "jobwork", "labour", "payments"];
+export const ALL_SECTIONS: Section[] = ["settings", "parties", "blocks", "mineCosts", "jobs", "lots", "damages", "shipments", "sales", "tally", "tallyCfg", "stores", "jobwork", "labour", "payments", "counts"];
 
 /** Data each area reads, and the part of it the area may change. */
 const AREA_SECTIONS: Record<AreaKey, { rw: Section[]; r: Section[] }> = {
   quarry: { rw: ["blocks", "mineCosts"], r: ["parties"] },
   blocks: { rw: ["blocks", "jobwork", "payments"], r: ["parties", "shipments", "stores"] },
-  processing: { rw: ["blocks", "jobs", "lots", "damages", "jobwork"], r: ["parties", "stores"] },
+  processing: { rw: ["blocks", "jobs", "lots", "damages", "jobwork", "counts"], r: ["parties", "stores"] },
   jobwork: { rw: ["jobwork", "payments"], r: ["parties", "sales", "tallyCfg"] },
   stores: { rw: ["stores"], r: ["parties", "jobs"] },
-  stock: { rw: ["lots"], r: ["blocks", "jobs"] },
+  stock: { rw: ["lots", "counts"], r: ["blocks", "jobs"] },
   sales: { rw: ["sales", "lots", "blocks", "payments"], r: ["parties", "tallyCfg", "jobwork"] },
   trade: { rw: ["shipments", "blocks", "lots"], r: ["parties"] },
   parties: { rw: ["parties"], r: [] },

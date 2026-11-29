@@ -258,6 +258,45 @@ export interface SlabLot {
   firmId?: string;
   trail?: Transfer[];
   reserves?: Reservation[]; // slabs kept aside for customers, one entry per customer
+  adjust?: StockAdjust[]; // stock corrected by hand or by a physical count, oldest first
+}
+
+/** A correction to a lot's stock: slabs found that were never recorded, or recorded slabs not in the yard. */
+export interface StockAdjust {
+  id: string;
+  date: string;
+  slabs: number; // + found, − short
+  sqft: number; // + / −
+  reason: string; // why it was not recorded, or where it went
+  by: string; // who counted
+  countId?: string; // the physical count it came from
+  slabIds?: string[]; // slabs added or marked missing
+}
+
+/** One lot on a physical count: what the tool expects and what was found in the yard. */
+export interface CountLine {
+  lotId: string;
+  expSlabs: number;
+  expSqft: number;
+  state: "pending" | "ok" | "diff";
+  found?: number; // slabs found (or sq ft when the lot has no slab count)
+  seen?: string[]; // slabs ticked one by one, when the lot tracks single slabs
+  reason?: string;
+  note?: string;
+}
+
+/** A physical stock count of slab lots in the yard: tick what is there, note what differs, add what is missing. */
+export interface StockCount {
+  id: string;
+  no: string;
+  date: string;
+  by: string; // who is counting
+  site: "all" | "depot" | "unit";
+  lines: CountLine[];
+  added: string[]; // lots added during the count (found in the yard, not in the tool)
+  closedOn?: string;
+  note: string;
+  firmId?: string;
 }
 
 /** Slabs of a lot a customer has picked and will lift later. Kept for them until billed or released, even after the till date. */
@@ -273,7 +312,7 @@ export interface Reservation {
   by?: string; // who reserved
 }
 
-export type SlabStatus = "stock" | "sold" | "broken";
+export type SlabStatus = "stock" | "sold" | "broken" | "missing";
 
 /** One physical slab cut from a block. Its lot is the SlabLot that holds it. */
 export interface Slab {
@@ -558,6 +597,8 @@ export interface StoneDB {
   jobwork?: JobOrder[];
   /** Receipts and payments, for the ledgers. Added Nov 2026; missing in older data. */
   payments?: Payment[];
+  /** Physical stock counts. Added Nov 2026; missing in older data. */
+  counts?: StockCount[];
 }
 
 // ─── Job work: cutting a customer's own block into slabs for a charge ───
