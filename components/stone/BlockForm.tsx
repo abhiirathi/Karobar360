@@ -7,6 +7,7 @@ import { ownMines, qualities } from "@/lib/stone/costing";
 import type { Block, StoneDB } from "@/lib/stone/types";
 import { STATUS_LABEL, godowns } from "@/lib/stone/godowns";
 import { blockMissing } from "@/lib/stone/required";
+import { nextBlockNoOffered } from "@/lib/stone/numbering";
 import { Area, DimIn, DimScale, DimUnitPick, Drawer, F, Grid, Note, NumIn, PerTonIn, PerTonPick, Section, Sel, TextIn, perTonHint, readPhoto, useDimUnit, usePerTonne } from "./ui";
 import { fileSrc } from "./files";
 
@@ -48,6 +49,7 @@ export default function BlockForm({ db, initial, mode, onSave, onDelete, onClose
     if (initial) return structuredClone(initial);
     const e = emptyBlock();
     e.date = today();
+    e.no = nextBlockNoOffered(db);
     if (mode === "import") {
       e.source = "import";
       e.status = "godown";
@@ -116,7 +118,7 @@ export default function BlockForm({ db, initial, mode, onSave, onDelete, onClose
       </>}>
       <Section title="Block">
         <Grid cols={3}>
-          <F label="Block no. *" err={dup ? "Already in register" : undefined}><TextIn value={b.no} onChange={(v) => set("no", v)} upper placeholder="e.g. MW-233" /></F>
+          <F label="Block no. *" err={dup ? "Already in register" : undefined} hint={!initial && !dup && b.no ? "Next in your series; type over it if the block is marked differently" : undefined}><TextIn value={b.no} onChange={(v) => set("no", v)} upper placeholder="e.g. MW-233" /></F>
           <F label="Quality *" span={2}>
             <TextIn value={b.variety} onChange={(v) => set("variety", v)} list="stone-varieties" placeholder="Makrana Albeta" />
             <datalist id="stone-varieties">{[...new Set([...qualities(db), ...VARIETIES])].map((v) => <option key={v} value={v} />)}</datalist>

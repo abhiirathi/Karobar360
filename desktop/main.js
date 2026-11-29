@@ -4,7 +4,7 @@
 // - Reads the pen drive's hardware serial and hands it to the page as window.k360Desktop.serial. The licence
 //   (14-day trial, then an activation code) is signed by the server for that serial, so a copy on another drive
 //   or laptop does not open.
-const { app, BrowserWindow, dialog, net, protocol, shell } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, net, protocol, session, shell } = require("electron");
 const { execFileSync, spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
@@ -55,17 +55,24 @@ function freePort() {
   });
 }
 
-function waitFor(port, ms = 30000) {
+// The first start on a computer can be slow (a new pen drive, the antivirus reading every file once), so the
+// window shows "Starting Karobar360…" and waits up to 4 minutes; it gives up at once if the server stops.
+function waitFor(port, ms = 240000) {
   const end = Date.now() + ms;
   return new Promise((resolve, reject) => {
     const tryOnce = () => {
-      const req = http.get({ host: "127.0.0.1", port, path: "/robots.txt", timeout: 2000 }, (r) => { r.resume(); resolve(); });
-      req.on("error", () => (Date.now() > end ? reject(new Error("The app did not start")) : setTimeout(tryOnce, 300)));
+      if (server && server.exitCode !== null) return reject(new Error("The app stopped while starting. Please open it again."));
+      const req = http.get({ host: "127.0.0.1", port, path: "/robots.txt", timeout: 10000 }, (r) => { r.resume(); resolve(); });
+      req.on("error", () => (Date.now() > end ? reject(new Error("The app did not start in 4 minutes. Please open it again.")) : setTimeout(tryOnce, 500)));
       req.on("timeout", () => req.destroy());
     };
     tryOnce();
   });
 }
+
+const SPLASH = `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><body style="margin:0;height:100vh;display:grid;place-items:center;background:#d3d9d1;font-family:Segoe UI,system-ui,sans-serif;color:#1d2a22">
+<div style="text-align:center"><div style="font-size:22px;font-weight:600">Starting Karobar360…</div>
+<div style="margin-top:8px;font-size:14px;color:#4a5a50">The first start on a computer can take a minute.</div></div></body></html>`)}`;
 
 let server = null;
 async function startServer() {
@@ -82,15 +89,42 @@ async function startServer() {
   return port;
 }
 
+/**
+ * The 14-day trial runs once per pen drive serial. Its start is kept outside the data folder too: in a hidden
+ * folder at the root of the pen drive and in this computer's app data. Deleting or replacing the data folder,
+ * or restoring a backup into a fresh setup, therefore does not start a new trial. (Once the drive has been
+ * online, the server's record for the serial decides anyway.)
+ */
+function trialFiles(serial) {
+  const h = crypto.createHash("sha256").update(`k360-trial|${serial}`).digest("hex").slice(0, 16);
+  const root = path.parse(exeDir).root;
+  const local = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
+  return [path.join(root, ".karobar360", `t-${h}`), path.join(local, "Karobar360", `t-${h}`)];
+}
+function trialStart(serial, ms) {
+  const files = trialFiles(serial);
+  const seen = files.map((f) => { try { return Number(fs.readFileSync(f, "utf8").trim()) || 0; } catch { return 0; } }).filter((x) => x > 1.5e12);
+  const first = Math.min(...seen, ms > 1.5e12 ? ms : Infinity);
+  if (!Number.isFinite(first)) return 0;
+  for (const f of files) {
+    try {
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, String(first));
+      if (f.startsWith(path.parse(exeDir).root + ".karobar360")) execFileSync("attrib", ["+h", path.dirname(f)], { windowsHide: true, timeout: 5000 });
+    } catch { /* read-only drive or no rights: the other copy still holds it */ }
+  }
+  return first;
+}
+
 async function main() {
   const serial = driveSerial();
-  const port = await startServer();
-  protocol.handle(SCHEME, (req) => {
-    const u = new URL(req.url);
-    const init = { method: req.method, headers: req.headers, redirect: "manual" };
-    if (!["GET", "HEAD"].includes(req.method)) { init.body = req.body; init.duplex = "half"; }
-    return net.fetch(`http://127.0.0.1:${port}${u.pathname}${u.search}`, init);
-  });
+  ipcMain.handle("k360-trial-start", (_e, ms) => trialStart(serial, Number(ms) || 0));
+  // The records live in the window's storage, which Chromium writes to the drive lazily. Write it out after
+  // every save and every 2 seconds, so a pen drive pulled out or a power cut loses as little as possible.
+  const flush = () => { try { session.defaultSession.flushStorageData(); } catch {} };
+  ipcMain.handle("k360-flush", () => { flush(); return true; });
+  setInterval(flush, 2000).unref?.();
+  app.on("before-quit", flush);
 
   const win = new BrowserWindow({
     width: 1360, height: 860, minWidth: 380, show: false, backgroundColor: "#d3d9d1", title: "Karobar360",
@@ -107,6 +141,17 @@ async function main() {
   const outside = (url) => !url.startsWith(`${SCHEME}://`);
   win.webContents.setWindowOpenHandler(({ url }) => { if (outside(url)) shell.openExternal(url); return { action: "deny" }; });
   win.webContents.on("will-navigate", (e, url) => { if (outside(url)) { e.preventDefault(); shell.openExternal(url); } });
+  // Something on screen at once, while the app server starts.
+  await win.loadURL(SPLASH);
+  win.show();
+
+  const port = await startServer();
+  protocol.handle(SCHEME, (req) => {
+    const u = new URL(req.url);
+    const init = { method: req.method, headers: req.headers, redirect: "manual" };
+    if (!["GET", "HEAD"].includes(req.method)) { init.body = req.body; init.duplex = "half"; }
+    return net.fetch(`http://127.0.0.1:${port}${u.pathname}${u.search}`, init);
+  });
   await win.loadURL(`${SCHEME}://app${START}`);
 }
 

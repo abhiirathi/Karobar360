@@ -34,6 +34,8 @@ function loadLocal(): StoneDB {
 function saveLocal(db: StoneDB, key = KEY) {
   try {
     localStorage.setItem(key, JSON.stringify(db));
+    // Pen drive edition: have the desktop shell write the storage to the drive now, not whenever Chromium gets to it.
+    window.k360Desktop?.flush?.().catch(() => {});
     return true;
   } catch {
     return false;

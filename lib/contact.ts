@@ -5,5 +5,15 @@ export const SALES = {
   email: "iamabhirathi@gmail.com",
 };
 
-export const waLink = (text: string) => `https://wa.me/${SALES.whatsapp}?text=${encodeURIComponent(text)}`;
+/** The pen drive edition's provider: shown on its trial, lock and activation screens. */
+export const PEN_DRIVE = {
+  whatsapp: "917728070898",
+  phoneLabel: "+91 7728070898",
+};
+
+/** Both numbers the pen drive edition shows: the provider's, then Karobar360 sales. */
+export const PEN_DRIVE_PHONES = [PEN_DRIVE, SALES];
+export const penDrivePhones = () => PEN_DRIVE_PHONES.map((p) => p.phoneLabel).join(" or ");
+
+export const waLink = (text: string, to = SALES.whatsapp) => `https://wa.me/${to}?text=${encodeURIComponent(text)}`;
 export const mailLink = (subject: string, body = "") => `mailto:${SALES.email}?subject=${encodeURIComponent(subject)}${body ? `&body=${encodeURIComponent(body)}` : ""}`;

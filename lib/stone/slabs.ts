@@ -82,12 +82,37 @@ export function moveSlabs(db: StoneDB, ids: string[], toLotNo: string) {
   db.lots = db.lots.filter((l) => !(touched.has(l) && l.slabs && !l.slabs.length && !billed.has(l.id)));
 }
 
-/** Gives a lot that was stocked before slab tracking one record per slab, sharing its stock evenly. */
+/**
+ * Gives a lot that was stocked before slab tracking one record per slab, sharing its stock evenly.
+ * When part of the lot was already sold by sq ft, that part becomes slabs marked sold (with no invoice), so the
+ * lot keeps its size, slab count and cost per sq ft: its stock value and the cost of earlier sales do not change.
+ */
 export function splitLot(lot: SlabLot, prefix: string, grade: Grade = lot.grade) {
-  const n = Math.max(1, lot.pieces || 1);
-  const each = r2(lot.available / n);
-  lot.slabs = Array.from({ length: n }, (_, i) => ({ id: uid(), no: slabNo(prefix, i + 1), blockId: lot.blockId, l: 0, w: 0, sqft: each, grade, status: "stock" as const }));
-  lot.sqft = r2(Math.max(lot.sqft, each * n));
+  const total = Math.max(lot.sqft, lot.available);
+  const sold = Math.max(0, total - lot.available);
+  const part = sold > 0.01 && lot.available > 0.01;
+  const pieces = Math.max(part ? 2 : 1, lot.pieces || 1);
+  const nSold = part ? Math.min(pieces - 1, Math.max(1, Math.round((pieces * sold) / total))) : 0;
+  const nStock = pieces - nSold;
+  const each = r2(lot.available / nStock);
+  const eachSold = nSold ? r2(sold / nSold) : 0;
+  lot.slabs = Array.from({ length: pieces }, (_, i) => ({ id: uid(), no: slabNo(prefix, i + 1), blockId: lot.blockId, l: 0, w: 0, sqft: i < nSold ? eachSold : each, grade, status: (i < nSold ? "sold" : "stock") as Slab["status"] }));
+  if (!nSold) lot.sqft = r2(Math.max(lot.sqft, each * nStock));
+  syncLot(lot);
+}
+
+/**
+ * Puts sq ft back into a lot that has slab records, for an invoice line billed by sq ft before the lot had them
+ * (invoice cancelled or edited): its slabs marked sold with no invoice come back first, any rest as one slab.
+ */
+export function returnSqft(lot: SlabLot, sqft: number) {
+  if (!lot.slabs?.length) { lot.available += sqft; return; }
+  let left = sqft;
+  for (const x of lot.slabs) if (left > 0.01 && x.status === "sold" && !x.saleId) { x.status = "stock"; left -= x.sqft; }
+  if (left > 0.01) {
+    const n = lot.slabs.reduce((m, x) => Math.max(m, Number(/\/(\d+)$/.exec(x.no)?.[1] ?? 0)), 0) + 1;
+    lot.slabs.push({ id: uid(), no: slabNo(lot.slabs[0].no.replace(/\/\d+$/, "") || lot.lotNo, n), blockId: lot.blockId, l: 0, w: 0, sqft: r2(left), grade: lot.grade, status: "stock" });
+  }
   syncLot(lot);
 }
 
