@@ -1,8 +1,10 @@
 "use client";
 import { useState } from "react";
 import { ArrowRightLeft, Truck } from "lucide-react";
-import { blockCost, n0, rs, today } from "@/lib/stone/calc";
-import { firmOf, kindLabel, transfer } from "@/lib/stone/firms";
+import { blockCost, n0, r2, rs, today, uid } from "@/lib/stone/calc";
+import { firmOf, kindLabel, receivers, transfer } from "@/lib/stone/firms";
+import { lotCost } from "@/lib/stone/costing";
+import { syncLot } from "@/lib/stone/slabs";
 import type { Block, SlabLot } from "@/lib/stone/types";
 import { godowns } from "@/lib/stone/godowns";
 import type { Ctx } from "./StoneApp";
@@ -24,17 +26,29 @@ export function canSendOn(ctx: Ctx) {
 export default function TransferForm({ ctx, item, kind, onClose }: { ctx: Ctx; item: Block | SlabLot; kind: "block" | "lot"; onClose: () => void }) {
   const S = ctx.root.settings;
   const C = ctx.costs;
+  // Destinations come from the firm that holds it now, and only firms that can take it: a raw block goes to a unit, not a depot.
   const from = firmOf(item, S);
-  const others = ctx.firms.filter((f) => f.id !== from);
+  const others = receivers(ctx.firms, from, kind);
   const prefer = others.find((f) => (kind === "block" ? f.modules.processing : f.modules.depot || f.modules.trading)) ?? others[0];
   const blk = kind === "block" ? (item as Block) : null;
+  const lot = kind === "lot" ? (item as SlabLot) : null;
+  // Slabs of the lot free to send: in stock and not reserved for a customer.
+  const held = new Set((lot?.reserves ?? []).flatMap((r) => r.slabIds));
+  const free = (lot?.slabs ?? []).filter((x) => x.status === "stock" && !held.has(x.id)).sort((a, b) => a.no.localeCompare(b.no, "en", { numeric: true }));
+  const fullCost = lot ? Math.round(lotCost(ctx.root, lot)) : 0;
+  const [count, setCount] = useState(free.length);
+  const part = !!lot && free.length > 0 && count > 0 && count < free.length;
+  const sendSqft = lot ? (free.length ? r2(free.slice(0, count).reduce((a, x) => a + x.sqft, 0)) : lot.available) : 0;
+  const lotValue = (n: number) => (lot && lot.sqft > 0 ? Math.round((fullCost * (free.length ? r2(free.slice(0, n).reduce((a, x) => a + x.sqft, 0)) : lot.available)) / lot.sqft) : 0);
+  const [ewb, setEwb] = useState("");
+  const [rack, setRack] = useState("");
   const fromMine = !!blk && blk.status === "at_mine";
   const sameFirmOk = !!blk && fromMine && ctx.mods.processing && (!others.length || !others.some((f) => f.modules.processing));
   const moves = ctx.root.blocks.reduce((a, b) => a + (b.trail?.length ?? 0), 0) + ctx.root.lots.reduce((a, l) => a + (l.trail?.length ?? 0), 0);
   const [to, setTo] = useState(prefer?.id ?? (sameFirmOk ? SAME_FIRM : ""));
   const [date, setDate] = useState(today());
   const [doc, setDoc] = useState(`DC/${String(moves + 1).padStart(4, "0")}`);
-  const [value, setValue] = useState(() => Math.round(blk ? blockCost(blk) : (item as SlabLot).cost));
+  const [value, setValue] = useState(() => (blk ? Math.round(blockCost(blk)) : lotValue(free.length)));
   const [vehicle, setVehicle] = useState(blk?.vehicleNo ?? "");
   const [rawanna, setRawanna] = useState(blk?.eRawanna ?? "");
   const t = blk ? blk.billedTonnes || blk.tonnes : 0;
@@ -57,7 +71,11 @@ export default function TransferForm({ ctx, item, kind, onClose }: { ctx: Ctx; i
     if (!to) return setErr("Choose where it goes.");
     if (!date) return setErr("Enter the date.");
     if (!doc.trim()) return setErr("Enter the delivery challan / invoice no.");
-    if (blk && !vehicle.trim()) return setErr("Enter the vehicle no.");
+    if (!vehicle.trim()) return setErr("Enter the vehicle no.");
+    if (lot && free.length && !(count > 0)) return setErr("Enter how many slabs go.");
+    if (lot && free.length && count > free.length) return setErr(`Only ${free.length} slabs of this lot are free to send.`);
+    // Lot numbers are one series for the whole group, so the same number can't be at two firms.
+    if (lot && !part && !same && ctx.root.lots.some((l) => l.id !== lot.id && l.lotNo.trim().toUpperCase() === lot.lotNo.trim().toUpperCase() && firmOf(l, S) === to)) return setErr(`${destName} already has a lot ${lot.lotNo}. Change this lot's number before sending it.`);
     if (fromMine && ownQuarry && !rawanna.trim()) return setErr("Enter the e-Rawanna no. Stone can't leave the quarry without it.");
     if (fromMine && ownQuarry && C && !(royalty > 0)) return setErr("Enter the royalty paid on this block.");
     if (blk && C && !noFreight && !(freight > 0)) return setErr("Enter the freight, or tick “No freight to pay”.");
@@ -66,7 +84,7 @@ export default function TransferForm({ ctx, item, kind, onClose }: { ctx: Ctx; i
     ctx.update((d) => {
       const x = blk ? d.blocks.find((b) => b.id === item.id) : d.lots.find((l) => l.id === item.id);
       if (!x) return;
-      if (!same) transfer(x, d.settings, { date, to, doc: doc.trim(), value: C ? value : 0, note: note.trim(), ...(blk ? { vehicleNo: v, eRawanna: rawanna.trim().toUpperCase(), freight: C && !noFreight ? freight : 0 } : {}) });
+      if (!same && !part) transfer(x, d.settings, { date, to, doc: doc.trim(), value: C ? value : 0, note: note.trim(), vehicleNo: v, ...(blk ? { eRawanna: rawanna.trim().toUpperCase(), freight: C && !noFreight ? freight : 0 } : { ewayBill: ewb.trim().toUpperCase() || undefined, slabs: free.length || undefined }) });
       if (blk) {
         const b = x as Block;
         if (v) b.vehicleNo = v;
@@ -79,11 +97,29 @@ export default function TransferForm({ ctx, item, kind, onClose }: { ctx: Ctx; i
         if (toYard && (b.status === "at_mine" || b.status === "godown")) { b.status = "godown"; b.godown = godown; b.receivedOn = date; }
         if (same) b.notes = [b.notes, `Sent from the quarry to the unit on ${date}, challan ${doc.trim()}${note.trim() ? ` · ${note.trim()}` : ""}`].filter(Boolean).join("\n");
       } else {
-        const l = x as SlabLot;
+        let l = x as SlabLot;
+        if (part) {
+          // Part of the lot goes: the slabs sent become their own lot (same slab numbers), carrying their share of the cost.
+          const ids = new Set(free.slice(0, count).map((y) => y.id));
+          const moving = (l.slabs ?? []).filter((y) => ids.has(y.id));
+          const share = l.sqft > 0 ? Math.round((l.cost * moving.reduce((a, y) => a + y.sqft, 0)) / l.sqft) : 0;
+          const taken = new Set(d.lots.map((y) => y.lotNo.trim().toUpperCase()));
+          let n = 2, no = "";
+          do { no = `${l.lotNo}-${n++}`; } while (taken.has(no.toUpperCase()));
+          const child: SlabLot = { ...structuredClone(l), id: uid(), lotNo: no, slabs: moving, reserves: [], adjust: [], cost: share, catalogue: false, trail: [...(l.trail ?? [])] };
+          l.slabs = (l.slabs ?? []).filter((y) => !ids.has(y.id));
+          l.cost = Math.max(0, l.cost - share);
+          syncLot(l); syncLot(child);
+          d.lots.push(child);
+          transfer(child, d.settings, { date, to, doc: doc.trim(), value: C ? value : 0, note: [`${count} slabs of lot ${lot!.lotNo}`, note.trim()].filter(Boolean).join(" · "), vehicleNo: v, ewayBill: ewb.trim().toUpperCase() || undefined, slabs: count });
+          l = child;
+        }
         if (dest) l.site = dest.modules.processing && !dest.modules.depot ? "unit" : "depot";
+        // The unit's rack means nothing at the depot.
+        if (dest) l.location = rack.trim();
       }
     });
-    ctx.say(`${name[0].toUpperCase()}${name.slice(1)} sent to ${destName}`, "good");
+    ctx.say(part ? `${count} slabs of lot ${lot!.lotNo} sent to ${destName}` : `${name[0].toUpperCase()}${name.slice(1)} sent to ${destName}`, "good");
     onClose();
   };
 
@@ -98,13 +134,16 @@ export default function TransferForm({ ctx, item, kind, onClose }: { ctx: Ctx; i
             <F label="Send to *" span={2}><Sel value={to} onChange={setTo} placeholder="Choose" options={options} /></F>
             <F label="Date *"><TextIn type="date" value={date} onChange={setDate} /></F>
             <F label="Challan / invoice no. *" hint="The document that goes with the goods"><TextIn value={doc} onChange={setDoc} upper /></F>
-            {blk && <F label="Vehicle no. *"><TextIn value={vehicle} onChange={setVehicle} upper placeholder="RJ 01 GA 4417" /></F>}
+            {lot && free.length > 0 && <F label="Slabs to send *" hint={part ? `${n0(sendSqft)} sq ft. The rest stays here as lot ${lot.lotNo}; these go as lot ${lot.lotNo}-2.` : `All ${free.length} free slabs · ${n0(sendSqft)} sq ft${held.size ? ` (${held.size} reserved stay)` : ""}`}><NumIn value={count} onChange={(v) => { const n = Math.max(0, Math.min(free.length, Math.round(v))); setCount(n); setValue(lotValue(n)); }} suffix={`of ${free.length}`} /></F>}
+            <F label="Vehicle no. *"><TextIn value={vehicle} onChange={setVehicle} upper placeholder="RJ 01 GA 4417" /></F>
+            {lot && <F label="e-Way bill no." hint={value > 50000 ? "Needed: the goods are worth over ₹50,000" : "Needed when the value is over ₹50,000"}><TextIn value={ewb} onChange={setEwb} upper /></F>}
+            {lot && !same && <F label={`Rack at ${dest?.name ?? "the destination"}`} hint="Leave empty if not decided yet"><TextIn value={rack} onChange={setRack} placeholder="Depot rack A3" /></F>}
             {fromMine && <F label="e-Rawanna no." req={ownQuarry} hint="Must travel with the vehicle"><TextIn value={rawanna} onChange={setRawanna} upper placeholder="ER…" /></F>}
             {fromMine && ownQuarry && C && <F label="Royalty paid *" hint={t ? <button type="button" className="underline" onClick={() => setRoyalty(suggestRoyalty)}>Use {rs(suggestRoyalty)} ({rs(S.royaltyPerTonne)}/t)</button> : "Enter the weight on the block to work it out"}><NumIn value={royalty} onChange={setRoyalty} suffix="₹" /></F>}
             {blk && C && <F label="Freight" req={!noFreight} hint="Added to the block's cost"><NumIn value={noFreight ? 0 : freight} onChange={setFreight} suffix="₹" /></F>}
-            {!same && C && <F label="Transfer value" hint={blk ? `Block cost so far ${rs(blockCost(blk))}` : `Lot cost ${rs((item as SlabLot).cost)} · ${n0((item as SlabLot).available)} sq ft`}><NumIn value={value} onChange={setValue} suffix="₹" /></F>}
+            {!same && C && <F label="Transfer value" hint={blk ? `Block cost so far ${rs(blockCost(blk))}` : `Lot cost ${rs(fullCost)} with stores · ${n0(lot!.available)} sq ft${part ? ` · this part ${rs(lotValue(count))}` : ""}`}><NumIn value={value} onChange={setValue} suffix="₹" /></F>}
             {toYard && <F label="Into godown *" hint={gds.length ? undefined : "Add godowns under Masters → Godowns"}><Sel value={godown} onChange={setGodown} placeholder="Choose godown" options={gds.map((g) => ({ v: g, l: g }))} /></F>}
-            <F label="Note" span={2}><TextIn value={note} onChange={setNote} placeholder="Sent for sawing on gang saw 2" /></F>
+            <F label="Note" span={2}><TextIn value={note} onChange={setNote} placeholder={blk ? "Sent for sawing on gang saw 2" : "For the showroom order of 12 Dec"} /></F>
           </Grid>
           {blk && C && <label className="mt-3 flex items-start gap-2.5 text-[0.88rem]">
             <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[var(--accent)]" checked={noFreight} onChange={(e) => setNoFreight(e.target.checked)} />

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRightLeft, Camera, ChevronDown, Download, HandCoins, Plus, Printer, Trash2 } from "lucide-react";
-import { STATES, isInternal, lineValue, slabTonnes, blockCost, checkGstin, daysSince, dmy, inWords, lakh, n0, n2, rs, rs2, saleCost, saleTaxable, saleTotals, today, uid } from "@/lib/stone/calc";
+import { STATES, isInternal, lineValue, slabTonnes, blockCost, checkGstin, daysSince, dmy, inWords, lakh, n0, n2, rs, rs2, saleCost, saleTaxable, saleTotals, today, uid, purgePlan } from "@/lib/stone/calc";
 import { lotUnit, qualities } from "@/lib/stone/costing";
 import { godowns, inStock } from "@/lib/stone/godowns";
 import { firmOf, firmsOf, scope, transfer } from "@/lib/stone/firms";
@@ -13,7 +13,7 @@ import { slabCount, syncLot } from "@/lib/stone/slabs";
 import { freeCount, reservations, reservedMap, sellableSqft, sellableTo, tidyReserves } from "@/lib/stone/reserve";
 import type { Ctx } from "./StoneApp";
 import { PaymentForm } from "./Ledgers";
-import { receivedOn } from "@/lib/stone/ledger";
+import { owed, saleOpen } from "@/lib/stone/ledger";
 import { STATUS_LABEL } from "./BlockForm";
 import { fileSrc } from "./files";
 import { Badge, Drawer, F, Grid, Note, NumIn, Pick, Section, Sel, Seg, Stat, Table, TextIn, Area, readPhoto, setUrlTab, type Col } from "./ui";
@@ -36,20 +36,30 @@ export default function Depot({ ctx }: { ctx: Ctx }) {
   useEffect(() => { if (ctx.sub.startsWith("inv:")) setUrlTab(""); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [confirmPay, setConfirmPay] = useState<Sale | null>(null);
   const [receipt, setReceipt] = useState<Sale | null>(null);
-  const clearsNow = !!db.settings.purge?.enabled && db.settings.purge.after === "paid";
+  // Settled invoices are only hidden from the list (never deleted before 72 months), so marking one received needs no warning.
+  const clearsNow = false;
+  const hiddenIds = useMemo(() => new Set(db.settings.purge?.enabled ? purgePlan(db).sales.map((x) => x.id) : []), [db]);
+  const [showHidden, setShowHidden] = useState(false);
   const unitCost = (l: SlabLot) => lotUnit(ctx.root, l);
 
   const cust = (id: string) => db.parties.find((p) => p.id === id);
-  const outstanding = db.sales.filter((s) => !s.paid).reduce((a, s) => a + saleTotals(s, db.settings.state, cust(s.customerId)?.state ?? db.settings.state).total, 0);
-  const overdue = db.sales.filter((s) => !s.paid && daysSince(s.date) > (cust(s.customerId)?.creditDays ?? 30));
   const total = (x: Sale) => saleTotals(x, db.settings.state, cust(x.customerId)?.state ?? db.settings.state).total;
-  const late = (x: Sale) => !x.paid && daysSince(x.date) > (cust(x.customerId)?.creditDays ?? 30);
+  // What is still unpaid on each invoice comes from the customer's ledger: receipts against it, then the customer's
+  // other receipts and advances on the oldest bills first. The same figures as Ledgers and Overview.
+  const openMap = useMemo(() => saleOpen(db), [db]);
+  const openOf = (x: Sale) => (isInternal(x) ? 0 : x.paid ? 0 : openMap.get(x.id) ?? Math.round(total(x)));
+  const unpaid = (x: Sale) => openOf(x) >= 1;
+  const rec = useMemo(() => owed(db, "customer"), [db]);
+  const outstanding = rec.due;
+  const lateSale = (x: Sale) => unpaid(x) && daysSince(x.date) > (cust(x.customerId)?.creditDays ?? 30);
+  const late = lateSale;
+  const overdue = db.sales.filter(lateSale);
   const exp = (x: Sale) => isExport(cust(x.customerId));
   const recent = db.sales.filter((x) => daysSince(x.date) <= 30 && !isInternal(x));
   const fyStart = `${new Date().getMonth() >= 3 ? new Date().getFullYear() : new Date().getFullYear() - 1}-04-01`;
   const fy = db.sales.filter((x) => x.date >= fyStart && !isInternal(x));
   const sum = (xs: Sale[]) => xs.reduce((a, x) => a + saleTaxable(x), 0);
-  const salesRows = [...db.sales].reverse().filter((x) => (market === "all" || (market === "export") === exp(x)) && (pay === "all" || (pay === "paid" ? x.paid : pay === "overdue" ? late(x) : !x.paid)));
+  const salesRows = [...db.sales].reverse().filter((x) => (showHidden || !hiddenIds.has(x.id)) && (market === "all" || (market === "export") === exp(x)) && (pay === "all" || (pay === "paid" ? !unpaid(x) : pay === "overdue" ? late(x) : unpaid(x))));
   const marketSales = db.sales.filter((x) => market === "all" || (market === "export") === exp(x));
   const saleCols: Col<Sale>[] = [
     { key: "d", label: "Sold on", render: (s) => <span className="num whitespace-nowrap">{dmy(s.date)}</span>, sort: (s) => s.date },
@@ -59,8 +69,9 @@ export default function Depot({ ctx }: { ctx: Ctx }) {
     { key: "q", label: "Qty", align: "right", render: (s) => <span className="whitespace-nowrap">{s.lines.some((l) => l.blockId) ? `${n2(s.lines.reduce((a, l) => a + l.sqft, 0))} t` : `${n0(s.lines.reduce((a, l) => a + l.sqft, 0))} sq ft`}</span> },
     { key: "t", label: "Total", align: "right", render: (s) => rs(saleTotals(s, db.settings.state, cust(s.customerId)?.state ?? "08").total), sort: (s) => saleTaxable(s) },
     ...(C ? [{ key: "m", label: "Margin", align: "right" as const, render: (s: Sale) => { const tx = saleTaxable(s) - s.freight; const m = tx - saleCost(s, ctx.root.lots, ctx.root.blocks, unitCost); return <span className={m < 0 ? "text-neg" : ""}>{tx ? `${Math.round((m / tx) * 100)}%` : "—"}</span>; } }] : []),
-    { key: "p", label: "Payment", render: (s) => { const late = !s.paid && daysSince(s.date) > (cust(s.customerId)?.creditDays ?? 30); const tone = s.paid ? "bg-accent-soft text-accent" : late ? "bg-neg-soft text-neg" : "bg-warn-soft text-warn"; const got = s.paid ? 0 : receivedOn(db, s.id); const label = s.paid ? "Received" : got > 0 ? `Part paid · ${rs(total(s) - got)} due` : late ? `Overdue ${daysSince(s.date)} d` : "Due";
-      if (!ctx.edit("sales")) return <Badge tone={s.paid ? "good" : late ? "neg" : "warn"}>{label}</Badge>;
+    { key: "p", label: "Payment", render: (s) => { const open = openOf(s); const settled = !s.paid && open < 1; const isLate = lateSale(s); const tone = s.paid || settled ? "bg-accent-soft text-accent" : isLate ? "bg-neg-soft text-neg" : "bg-warn-soft text-warn"; const part = open >= 1 && open < Math.round(total(s)) - 0.5; const label = s.paid ? "Received" : settled ? "Received (advance)" : part ? `Part paid · ${rs(open)} due` : isLate ? `Overdue ${daysSince(s.date)} d` : "Due";
+      const late = isLate;
+      if (!ctx.edit("sales") || settled) return <Badge tone={s.paid || settled ? "good" : late ? "neg" : "warn"}>{label}</Badge>;
       return (
         <div className="relative inline-flex" onClick={(e) => e.stopPropagation()}>
           <select aria-label={`Payment for ${s.invoiceNo}`} value={s.paid ? "paid" : "due"} onChange={(e) => { const paid = e.target.value === "paid"; if (paid && clearsNow) { setConfirmPay(s); return; } update((d) => { const x = d.sales.find((y) => y.id === s.id)!; x.paid = paid; x.paidOn = paid ? today() : ""; }); ctx.say(paid ? `${s.invoiceNo} marked received` : `${s.invoiceNo} marked due`, "good"); }}
@@ -71,7 +82,7 @@ export default function Depot({ ctx }: { ctx: Ctx }) {
           <ChevronDown size={13} className={`pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 ${s.paid ? "text-accent" : late ? "text-neg" : "text-warn"}`} />
         </div>
       ); } },
-    { key: "a", label: "", render: (s) => <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>{!s.paid && !isInternal(s) && ctx.edit("sales") && cust(s.customerId) && <button className="btn btn-quiet btn-sm" title="Record a full or part payment" onClick={() => setReceipt(s)}><HandCoins size={13} />Receipt</button>}<button className="btn btn-quiet btn-sm" onClick={() => setInv(s)}><Printer size={13} />Invoice</button></div> },
+    { key: "a", label: "", render: (s) => <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>{unpaid(s) && ctx.edit("sales") && cust(s.customerId) && <button className="btn btn-quiet btn-sm" title="Record a full or part payment" onClick={() => setReceipt(s)}><HandCoins size={13} />Receipt</button>}<button className="btn btn-quiet btn-sm" onClick={() => setInv(s)}><Printer size={13} />Invoice</button></div> },
   ];
 
   if (sale) return <SaleForm ctx={ctx} initial={sale === "new" ? null : sale} billFor={sale === "new" ? billFor : ""} onClose={() => setSale(null)} onSaved={(s) => { setSale(null); setInv(s); }} />;
@@ -80,24 +91,24 @@ export default function Depot({ ctx }: { ctx: Ctx }) {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="India sales, last 30 days" value={lakh(sum(recent.filter((x) => !exp(x))))} sub={`${recent.filter((x) => !exp(x)).length} invoices · ${lakh(sum(fy.filter((x) => !exp(x))))} this year`} />
         <Stat label="Export sales, last 30 days" value={lakh(sum(recent.filter(exp)))} sub={`${recent.filter(exp).length} invoices · ${lakh(sum(fy.filter(exp)))} this year`} />
-        <Stat label="To collect" value={lakh(outstanding)} sub={`India ${lakh(db.sales.filter((x) => !x.paid && !exp(x)).reduce((a, x) => a + total(x), 0))} · export ${lakh(db.sales.filter((x) => !x.paid && exp(x)).reduce((a, x) => a + total(x), 0))}`} />
-        <Stat label="Past credit days" value={`${overdue.length}`} sub={overdue.length ? lakh(overdue.reduce((a, x) => a + total(x), 0)) : "Nothing overdue"} tone={overdue.length ? "neg" : undefined} />
+        <Stat label="To collect" value={lakh(outstanding)} sub={`${rec.parties} customer${rec.parties === 1 ? "" : "s"}${rec.advances >= 1 ? ` · ${lakh(rec.advances)} advances held` : ""}`} />
+        <Stat label="Past credit days" value={`${overdue.length}`} sub={overdue.length ? lakh(overdue.reduce((a, x) => a + openOf(x), 0)) : "Nothing overdue"} tone={overdue.length ? "neg" : undefined} />
       </div>
 
       <div className="mt-8 flex flex-wrap items-center gap-3">
         <Seg value={market} onChange={setMarket} tabs={[{ key: "all", label: "All sales", count: db.sales.length }, { key: "india", label: "India", count: db.sales.filter((x) => !exp(x)).length }, { key: "export", label: "Export", count: db.sales.filter(exp).length }]} />
-        <Seg value={pay} onChange={setPay} tabs={[{ key: "all", label: "Any payment" }, { key: "due", label: "Due", count: marketSales.filter((x) => !x.paid).length }, { key: "overdue", label: "Overdue", count: marketSales.filter(late).length }, { key: "paid", label: "Received" }]} />
+        <Seg value={pay} onChange={setPay} tabs={[{ key: "all", label: "Any payment" }, { key: "due", label: "Due", count: marketSales.filter(unpaid).length }, { key: "overdue", label: "Overdue", count: marketSales.filter(late).length }, { key: "paid", label: "Received" }]} />
         <div className="ml-auto flex flex-wrap gap-2">
           {ctx.edit("sales") && <button className="btn btn-primary btn-sm" onClick={() => setSale("new")}><Plus size={15} />{market === "export" ? "New export sale" : "New sale"}</button>}
         </div>
       </div>
       <div className="mt-4">
-        {db.settings.purge?.enabled && <div className="mb-3"><Note>Paid invoices are deleted {db.settings.purge.after === "paid" ? "as soon as payment is marked received" : `${db.settings.purge.days} days after payment`}. Change this in Settings.</Note></div>}
+        {hiddenIds.size > 0 && <div className="mb-3 flex flex-wrap items-center gap-2 text-[0.86rem] text-ink-2">{showHidden ? "Showing settled invoices too." : `${hiddenIds.size} settled invoice${hiddenIds.size > 1 ? "s are" : " is"} hidden (kept for 72 months).`}<button className="font-medium text-accent underline-offset-4 hover:underline" onClick={() => setShowHidden((v) => !v)}>{showHidden ? "Hide them" : "Show them"}</button></div>}
         {market !== "all" && salesRows.length > 0 && <div className="mb-3 text-sm text-ink-2">{salesRows.length} invoices · {lakh(sum(salesRows))} before GST · {lakh(salesRows.reduce((a, x) => a + total(x), 0))} billed</div>}
         <Table rows={salesRows} cols={saleCols} onRow={(s) => (ctx.edit("sales") ? setSale(s) : setInv(s))} search={(s) => `${s.invoiceNo} ${cust(s.customerId)?.company} ${cust(s.customerId)?.country ?? ""} ${s.vehicleNo} ${s.lines.map((l) => db.lots.find((x) => x.id === l.lotId)?.lotNo ?? "").join(" ")}`} empty={market === "export" ? "No export sales yet. Add an international customer under Masters → Customers, then make a sale to them." : market === "india" ? "No sales in India yet." : "No sales yet."} />
       </div>
 
-      {receipt && cust(receipt.customerId) && <PaymentForm ctx={ctx} party={cust(receipt.customerId)!} kind="customer" doc={{ kind: "sale", id: receipt.id }} amount={Math.max(0, Math.round(total(receipt) - receivedOn(db, receipt.id)))} onClose={() => setReceipt(null)} />}
+      {receipt && cust(receipt.customerId) && <PaymentForm ctx={ctx} party={cust(receipt.customerId)!} kind="customer" doc={{ kind: "sale", id: receipt.id }} amount={Math.max(0, Math.round(openOf(receipt)))} onClose={() => setReceipt(null)} />}
       {inv && <Invoice ctx={ctx} sale={db.sales.find((x) => x.id === inv.id) ?? inv} onClose={() => setInv(null)} />}
       {confirmPay && (
         <Drawer open title={`Payment received for ${confirmPay.invoiceNo}?`} sub={`${cust(confirmPay.customerId)?.company ?? ""} · ${rs(total(confirmPay))}`} onClose={() => setConfirmPay(null)}

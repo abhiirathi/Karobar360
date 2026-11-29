@@ -31,7 +31,7 @@ export default function QuoteForm({ prefill }: { prefill?: { name?: string; comp
     }).catch(() => null);
     const j = r ? await r.json().catch(() => ({})) : {};
     if (r?.ok) setState("done");
-    else { setState("idle"); setErr({ text: (j as { error?: string }).error ?? "Could not send. Check the internet connection and try again." }); }
+    else { setState("idle"); setErr({ text: (j as { error?: string }).error ?? (r ? "Something went wrong on our side. Please try again, or WhatsApp us." : "Could not send. Check the internet connection and try again.") }); }
   };
 
   const label = "mb-1.5 block text-[0.86rem] font-medium text-ink";
@@ -53,7 +53,7 @@ export default function QuoteForm({ prefill }: { prefill?: { name?: string; comp
             <label className="block"><span className={label}>Company</span><input className={`field ${bad("company")}`} value={f.company} onChange={(e) => set("company", e.target.value)} autoComplete="organization" /></label>
             <label className="block sm:col-span-2"><span className={label}>Work email</span><input className={`field ${bad("email")}`} type="email" inputMode="email" value={f.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" /></label>
             <label className="block sm:col-span-2"><span className={label}>Phone</span>
-              <div className="relative"><span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-3">+91</span><input className={`field num !pl-12 ${bad("phone")}`} type="tel" inputMode="tel" value={f.phone} onChange={(e) => set("phone", e.target.value.replace(/[^\d ]/g, "").slice(0, 12))} autoComplete="tel-national" placeholder="98290 12345" /></div>
+              <div className="relative"><span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-3">+91</span><input className={`field num !pl-12 ${bad("phone")}`} type="tel" inputMode="tel" value={f.phone} onChange={(e) => set("phone", e.target.value.replace(/[^\d ]/g, "").slice(0, 12))} autoComplete="tel-national" /></div>
             </label>
             <label className="block"><span className={label}>What does your business do?</span>
               <select className={`field ${bad("business")}`} value={f.business} onChange={(e) => set("business", e.target.value)}><option value="">Choose</option>{BUSINESS.map((o) => <option key={o}>{o}</option>)}</select>

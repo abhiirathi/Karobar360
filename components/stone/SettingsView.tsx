@@ -139,13 +139,13 @@ function Cleanup({ s, db, onChange }: { s: StoneSettings; db: StoneDB; onChange:
   const plan = purgePlan(db, { ...p, enabled: true });
   const preset = p.after === "paid" ? "paid" : p.days === 60 ? "60" : p.days === 90 ? "90" : "custom";
   return (
-    <Section title="Clear settled invoices automatically">
+    <Section title="Hide settled invoices">
       <div className="rounded-2xl bg-surface p-4">
         <label className="flex items-start gap-3">
           <input type="checkbox" className="mt-1 h-4 w-4 accent-[var(--accent)]" checked={p.enabled} onChange={(e) => onChange({ ...p, enabled: e.target.checked })} />
           <span>
-            <span className="block font-medium">Delete a sales invoice once it is fully paid</span>
-            <span className="block text-[0.86rem] text-ink-2">Off by default. For owners who don’t want old bills kept here. Your accounts software and GST returns keep their own copy. Before an invoice is marked received you are asked to confirm, and can download a copy first.</span>
+            <span className="block font-medium">Hide a sales invoice from the list once it is fully paid</span>
+            <span className="block text-[0.86rem] text-ink-2">Off by default. Keeps the sales list short. Nothing is deleted: GST law asks you to keep records for 72 months, and yield, cost and margin reports need them. Hidden invoices are one click away on the Sales page.</span>
           </span>
         </label>
         <div className={`mt-4 space-y-4 ${p.enabled ? "" : "pointer-events-none opacity-50"}`}>
@@ -159,12 +159,8 @@ function Cleanup({ s, db, onChange }: { s: StoneSettings; db: StoneDB; onChange:
             </div>
             {preset === "custom" && <div className="mt-2 w-44"><NumIn value={p.days} onChange={(v) => onChange({ ...p, days: Math.max(1, Math.round(v)) })} suffix="days" /></div>}
           </div>
-          <p className="text-[0.86rem] text-ink-2">The whole trail goes with the invoice: a sold-out lot and its slabs, and once a block's last lot is gone, the block itself with its purchase line, processing record and transfers. A block sold without processing goes with its invoice. Yield and cost history for those blocks goes too.</p>
-          <Note tone={plan.sales.length ? "warn" : "plain"}>
-            {plan.sales.length
-              ? <>With this rule, {plan.sales.length} paid invoice{plan.sales.length > 1 ? "s" : ""}{plan.lots.length ? `, ${plan.lots.length} sold-out lot${plan.lots.length > 1 ? "s" : ""}` : ""}{plan.blocks.length ? ` and ${plan.blocks.length} block${plan.blocks.length > 1 ? "s" : ""}` : ""} would be deleted when you save. Deleted data can’t be brought back, so download a backup first if you may need it.</>
-              : p.after === "paid" ? "No invoice is marked received right now. Each one will be deleted the moment you mark its payment received." : `No invoice has been paid for ${p.days} days yet. Paid invoices will be cleared as they reach it.`}
-          </Note>
+          <p className="text-[0.86rem] text-ink-2">Records of a settled invoice (the invoice, its sold-out lots, the block&apos;s purchase, processing and transfers) are deleted only after 72 months, when the law no longer asks for them.</p>
+          <Note>{plan.sales.length ? `${plan.sales.length} paid invoice${plan.sales.length > 1 ? "s are" : " is"} hidden from the sales list with this rule.` : p.after === "paid" ? "No invoice is marked received right now." : `No invoice has been paid for ${p.days} days yet.`}</Note>
         </div>
       </div>
     </Section>

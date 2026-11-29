@@ -2,7 +2,7 @@
 // Each chart can be drawn more than one way; the way a person picks is kept on their device.
 
 import type { ChartSpec } from "@/lib/types";
-import { daysSince, isInternal, mineWindow, saleTaxable } from "./calc";
+import { daysSince, flowBlocks, isInternal, mineWindow, saleTaxable } from "./calc";
 import { isMoney, ledgers, openBills, paymentsOf, receivedOn } from "./ledger";
 import { lotUnit } from "./costing";
 import type { StoneDB } from "./types";
@@ -104,7 +104,7 @@ export function dashCharts(db: StoneDB, root: StoneDB, opt: { costs: boolean; qu
 
   // Quarry: tonnes out and cost per tonne, week by week.
   if (opt.quarry) {
-    const t = weeks.map((w) => db.blocks.filter((b) => b.source === "own_mine" && wk(b.date) === w).reduce((a, b) => a + (b.tonnes || b.billedTonnes), 0));
+    const t = weeks.map((w) => flowBlocks(db).filter((b) => b.source === "own_mine" && wk(b.date) === w).reduce((a, b) => a + (b.tonnes || b.billedTonnes), 0));
     const cost = weeks.map((w) => db.mineCosts.filter((x) => wk(x.date) === w).reduce((a, x) => a + x.amount, 0));
     const m = mineWindow(db, 84);
     out.quarrytrend = t.some(Boolean) ? {
@@ -131,7 +131,8 @@ export function moreKpis(db: StoneDB, root: StoneDB) {
   const last = (d: string, n = 30) => daysSince(d) <= n;
   const collected = pays.filter((p) => p.dir === "in" && last(p.date)).reduce((a, p) => a + p.amount, 0)
     + sales.filter((s) => s.paid && s.paidOn && last(s.paidOn) && !receivedOn(db, s.id)).reduce((a, s) => a + saleTaxable(s), 0);
-  const payable = (["supplier", "transporter", "jobworker"] as const).reduce((a, k) => a + ledgers(db, k).reduce((x, l) => x + Math.max(0, l.balance), 0), 0);
+  // Balances under ₹1 are rounding on GST bills, not money owed.
+  const payable = (["supplier", "transporter", "jobworker"] as const).reduce((a, k) => a + ledgers(db, k).reduce((x, l) => x + (l.balance >= 1 ? l.balance : 0), 0), 0);
   const overdue = ledgers(db, "customer").reduce((a, l) => a + l.overdue, 0);
   const slabLines = sales.filter((s) => last(s.date)).flatMap((s) => s.lines.filter((l) => !l.blockId));
   const sq = slabLines.reduce((a, l) => a + l.sqft, 0);

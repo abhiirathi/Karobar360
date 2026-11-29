@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { Lock, Plus, Trash2 } from "lucide-react";
 import { blockCost, jobCost, n0, n2, r2, rs, rs2, theoreticalSlabs, today, uid } from "@/lib/stone/calc";
-import { firmOf } from "@/lib/stone/firms";
+import { firmName, firmOf } from "@/lib/stone/firms";
 import { STATUS_LABEL } from "@/lib/stone/godowns";
 import { nextLotNo, slabArea, slabNo, syncLot } from "@/lib/stone/slabs";
 import type { Block, Grade, SawJob, Slab, SlabLot } from "@/lib/stone/types";
@@ -48,6 +48,26 @@ function draftOf(l: SlabLot, block: Block, s: Ctx["root"]["settings"]): Draft {
 
 const sqftOf = (d: Draft) => r2(d.slabs * slabArea(d.slabL, d.slabW));
 
+/** Smallest slab side the form accepts, in cm; anything less is a piece, not a slab. */
+const MIN_SIDE = 30;
+const KERF_MM = 5;
+/**
+ * Whether the lots fit in the block. A gang saw gets about height ÷ (thickness + blade) slabs out of a block;
+ * more than 10% over that is almost always a typo (200 for 20). Slab faces can't be larger than the block's.
+ */
+function yieldCheck(block: Block, lots: Draft[]) {
+  const live = lots.filter((d) => !d.locked && (d.slabs || d.broken));
+  const usedMm = lots.reduce((a, d) => a + (d.slabs + d.broken) * ((d.thicknessMm || 18) + KERF_MM), 0);
+  const slabs = lots.reduce((a, d) => a + d.slabs + d.broken, 0);
+  const capMm = block.h * 10;
+  const t = live[0]?.thicknessMm || 18;
+  const fit = capMm > 0 ? Math.floor(capMm / (t + KERF_MM)) : 0;
+  const face = [block.l, block.w].sort((a, b) => b - a);
+  const small = live.find((d) => d.slabL > 0 && d.slabW > 0 && Math.min(d.slabL, d.slabW) < MIN_SIDE)?.lotNo;
+  const big = face[0] > 0 ? live.find((d) => { const s = [d.slabL, d.slabW].sort((a, b) => b - a); return s[0] > face[0] * 1.05 || s[1] > face[1] * 1.05; })?.lotNo : undefined;
+  return { over: capMm > 0 && usedMm > capMm * 1.1, slabs, fit, small, big };
+}
+
 /**
  * After processing: pick the block, then enter its lots one by one. The slabs go into slab inventory,
  * the block's cost and processing cost are split over its lots by sq ft, and the block becomes Processed.
@@ -64,7 +84,7 @@ export default function LotsForm({ ctx, blockId, onClose }: { ctx: Ctx; blockId?
   const oldLots = useMemo(() => (block ? db.lots.filter((l) => l.blockId === block.id) : []), [block, db.lots]);
 
   const fresh = (b: Block, taken: string[]): Draft => ({
-    id: "", lotNo: nextLotNo(db, taken), thicknessMm: b.stoneType === "granite" ? 17 : 18, finish: "Polished", grade: b.grade,
+    id: "", lotNo: nextLotNo(ctx.root, taken), thicknessMm: b.stoneType === "granite" ? 17 : 18, finish: "Polished", grade: b.grade,
     slabL: Math.max(0, b.l - 6), slabW: Math.max(0, b.w - 4), slabs: 0, broken: 0, location: "Unit rack 1", listRate: 0, locked: "",
   });
   const startJob = (b: Block): SawJob => oldJob ?? {
@@ -74,6 +94,10 @@ export default function LotsForm({ ctx, blockId, onClose }: { ctx: Ctx; blockId?
   const [job, setJob] = useState<SawJob | null>(() => (block ? startJob(block) : null));
   const [lots, setLots] = useState<Draft[]>(() => (block ? (oldLots.length ? oldLots.map((l) => draftOf(l, block, ctx.root.settings)) : [fresh(block, [])]) : []));
   const [err, setErr] = useState("");
+  // Managers (owner, or whoever edits company settings) may save a count beyond what the block allows, after checking it.
+  const canOverride = !!ctx.me?.isOwner || ctx.mode !== "cloud" || ctx.can("settings") === "edit";
+  const [override, setOverride] = useState(false);
+  const check = block ? yieldCheck(block, lots) : null;
 
   const pick = (id: string) => {
     const b = db.blocks.find((x) => x.id === id);
@@ -84,7 +108,7 @@ export default function LotsForm({ ctx, blockId, onClose }: { ctx: Ctx; blockId?
     setLots(ls.length ? ls.map((l) => draftOf(l, b, ctx.root.settings)) : [fresh(b, [])]);
     setErr("");
   };
-  const setLot = (i: number, p: Partial<Draft>) => setLots((x) => x.map((d, k) => (k === i ? { ...d, ...p } : d)));
+  const setLot = (i: number, p: Partial<Draft>) => { setErr(""); setLots((x) => x.map((d, k) => (k === i ? { ...d, ...p } : d))); };
   const setJ = <K extends keyof SawJob>(k: K, v: SawJob[K]) => setJob((x) => (x ? { ...x, [k]: v } : x));
 
   const good = r2(lots.reduce((a, d) => a + (d.locked ? oldLots.find((l) => l.id === d.id)?.sqft ?? 0 : sqftOf(d)), 0));
@@ -108,8 +132,18 @@ export default function LotsForm({ ctx, blockId, onClose }: { ctx: Ctx; blockId?
     const nos = lots.map((d) => d.lotNo.trim().toUpperCase());
     const twice = nos.find((n, i) => nos.indexOf(n) !== i);
     if (twice) return setErr(`Lot ${twice} is entered twice`);
-    const clash = lots.find((d) => db.lots.some((l) => l.lotNo.trim().toUpperCase() === d.lotNo.trim().toUpperCase() && l.id !== d.id && l.blockId !== block.id && firmOf(l, S) === firmOf(block, S)));
-    if (clash) return setErr(`Lot ${clash.lotNo} is already used for another block`);
+    // Lot numbers are one series for the whole group: the depot's L-120 and the unit's L-120 would be mixed up on invoices and labels.
+    const clash = lots.find((d) => !d.locked && ctx.root.lots.some((l) => l.lotNo.trim().toUpperCase() === d.lotNo.trim().toUpperCase() && l.id !== d.id && l.blockId !== block.id));
+    if (clash) {
+      const other = ctx.root.lots.find((l) => l.lotNo.trim().toUpperCase() === clash.lotNo.trim().toUpperCase() && l.id !== clash.id);
+      const where = other && ctx.firms.length > 1 ? ` at ${firmName(ctx.root.settings, firmOf(other, ctx.root.settings))}` : "";
+      return setErr(`Lot ${clash.lotNo} is already used${where}. Use ${nextLotNo(ctx.root, nos)}.`);
+    }
+    // The slabs must fit in the block: height ÷ (slab + blade), and slab size within the block's face.
+    const check = yieldCheck(block, lots);
+    if (check.small) return setErr(`Lot ${check.small}: slabs under 30 cm a side are pieces, not slabs. Check the slab size.`);
+    if (check.big) return setErr(`Lot ${check.big}: the slab is larger than the block (${block.l} × ${block.w} cm). Check the slab size.`);
+    if (check.over && !override) return setErr(canOverride ? `${check.slabs} slabs don't fit in a ${block.h} cm block (about ${check.fit} at these thicknesses). Check the count, or tick “Count checked” to save anyway.` : `${check.slabs} slabs don't fit in a ${block.h} cm block (about ${check.fit}). Check the count, or ask a manager to save it.`);
 
     update((x) => {
       const firm = firmOf(block, x.settings);
@@ -232,6 +266,9 @@ export default function LotsForm({ ctx, blockId, onClose }: { ctx: Ctx; blockId?
               );
             })}
           </div>
+          {check?.over && <div className="mt-3"><Note tone="neg">{check.slabs} slabs is more than a {block.h} cm block gives (about {check.fit} at {lots[0]?.thicknessMm || 18} mm with a {KERF_MM} mm blade). Check the count before saving: a wrong count changes the cost per sq ft of every slab.</Note>
+            {canOverride && <label className="mt-2 flex items-start gap-2.5 text-[0.88rem]"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-[var(--accent)]" checked={override} onChange={(e) => setOverride(e.target.checked)} /><span>Count checked: save it anyway<span className="block text-[0.78rem] text-ink-3">Only when the block really gave this many slabs.</span></span></label>}
+          </div>}
           {oldLots.length > 0 && <div className="mt-3"><Note>Saving re-splits the block&apos;s cost over all its lots by sq ft. Lots that are already sold from or moved keep their slabs.</Note></div>}
         </Section>
 

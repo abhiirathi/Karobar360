@@ -9,6 +9,18 @@
 
 import type { Block, Sale } from "./types";
 
+/** Heaviest block a quarry crane and a gang saw take, about. Anything heavier is almost always a typo (500 for 50). */
+export const MAX_BLOCK_T = 40;
+const MAX_BLOCK_CBM = 16; // ≈ 43 t of marble
+
+/** A weight or size that can't be a single block, or "". */
+export function blockSizeProblem(b: Pick<Block, "l" | "w" | "h" | "tonnes" | "billedTonnes">): string {
+  const t = Math.max(b.tonnes || 0, b.billedTonnes || 0);
+  if (t > MAX_BLOCK_T) return `${t} t is more than any single block (about ${MAX_BLOCK_T} t at most). Check the weight.`;
+  if ((b.l * b.w * b.h) / 1e6 > MAX_BLOCK_CBM) return "The size is larger than any single block. Check length, width and height (in the unit picked).";
+  return "";
+}
+
 /** Statuses where a block can still be changed in full. Later on only its number and quality are checked. */
 const OPEN: Block["status"][] = ["at_mine", "godown"];
 
@@ -23,6 +35,8 @@ export function blockMissing(b: Block, o: BlockCheck): string {
   if (own && !b.mine.trim()) return "Choose the quarry the block came from.";
   if (!b.date) return own ? "Enter the date the block was extracted." : "Enter the date on the bill.";
   if (!(b.l > 0 && b.w > 0 && b.h > 0)) return "Enter length, width and height. They give the volume (CBM) and the volumetric weight.";
+  const size = blockSizeProblem(b);
+  if (size) return size;
   if (!own && !imp) {
     if (!b.supplierId) return "Choose the supplier.";
     if (!b.invoiceNo.trim()) return "Enter the supplier's bill / invoice no.";

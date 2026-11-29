@@ -70,6 +70,19 @@ export function theoreticalSlabs(hCm: number, thicknessMm: number, kerfMm = 5) {
   return Math.floor((hCm * 10) / (thicknessMm + kerfMm));
 }
 
+// ─── Flow figures (extraction, production) ───
+
+const FLOW = "__flowBlocks";
+/**
+ * Blocks to count for flows such as tonnes extracted: in one firm's view, every block that started in that firm,
+ * including those sent on since. Stock on hand still counts only what the firm holds now (db.blocks).
+ */
+export const flowBlocks = (db: StoneDB): Block[] => (db as unknown as Record<string, Block[] | undefined>)[FLOW] ?? db.blocks;
+/** Attaches flow blocks to a firm's view without making them part of the saved data. */
+export function withFlow(view: StoneDB, blocks: Block[]) {
+  Object.defineProperty(view, FLOW, { value: blocks, enumerable: false, configurable: true });
+}
+
 // ─── Mines ───
 
 export const monthKey = (d: string) => d.slice(0, 7);
@@ -90,10 +103,11 @@ export function mineStoresIssued(db: StoneDB, mine: string | null, when: (d: str
 /** Quarry cost and output for the dates `when` accepts: cost entries plus store issues to the quarry. */
 function mineSpan(db: StoneDB, mine: string | null, when: (d: string) => boolean) {
   const costs = db.mineCosts.filter((c) => when(c.date) && (!mine || c.mine === mine));
-  const blocks = db.blocks.filter((b) => b.source === "own_mine" && when(b.date) && (!mine || b.mine === mine));
+  const blocks = flowBlocks(db).filter((b) => b.source === "own_mine" && when(b.date) && (!mine || b.mine === mine));
   const stores = mineStoresIssued(db, mine, when);
   const total = costs.reduce((a, c) => a + c.amount, 0) + stores;
-  const tonnes = blocks.reduce((a, b) => a + b.tonnes, 0);
+  // A quarry block is weighed at the unit; until then its rawanna / volumetric weight stands in.
+  const tonnes = blocks.reduce((a, b) => a + (b.tonnes || b.billedTonnes), 0);
   const vol = blocks.reduce((a, b) => a + cbm(b), 0);
   const byCat: Record<string, number> = {};
   for (const c of costs) byCat[c.cat] = (byCat[c.cat] ?? 0) + c.amount;
@@ -115,7 +129,7 @@ export function mineWindow(db: StoneDB, days: number, offset = 0) {
 export function months(db: StoneDB) {
   const s = new Set<string>();
   db.mineCosts.forEach((c) => s.add(monthKey(c.date)));
-  db.blocks.filter((b) => b.source === "own_mine").forEach((b) => s.add(monthKey(b.date)));
+  flowBlocks(db).filter((b) => b.source === "own_mine").forEach((b) => s.add(monthKey(b.date)));
   return [...s].sort();
 }
 
@@ -209,11 +223,15 @@ export function mineCostTotal(costs: MineCost[]) {
 // ─── Optional clean-up of settled data ───
 
 export const PURGE_DEFAULT = { enabled: false, after: "days" as const, days: 90 };
+/** GST law (CGST Act s.36) keeps books for 72 months from the annual return's due date: about six years. Nothing settled is deleted sooner. */
+export const KEEP_DAYS = 6 * 366 + 300;
 
-/** What the clean-up rule would remove right now. */
-export function purgePlan(db: StoneDB, rule = db.settings.purge ?? PURGE_DEFAULT) {
-  // "paid" clears an invoice as soon as it is marked received; the sales screen asks before marking it.
-  const sales = db.sales.filter((s) => s.paid && (rule.after === "paid" || daysSince(s.paidOn || s.date) >= rule.days));
+/**
+ * Settled invoices the rule hides from the sales list (`minAge` 0), or deletes for good (`minAge` KEEP_DAYS).
+ * Hiding never deletes: the invoice, its lots, the block's purchase, processing and cost history stay for reports.
+ */
+export function purgePlan(db: StoneDB, rule = db.settings.purge ?? PURGE_DEFAULT, minAge = 0) {
+  const sales = db.sales.filter((s) => s.paid && (rule.after === "paid" || daysSince(s.paidOn || s.date) >= rule.days) && daysSince(s.date) >= minAge);
   const goneSales = new Set(sales.map((s) => s.id));
   const left = db.sales.filter((s) => !goneSales.has(s.id));
   const stillBilled = new Set(left.flatMap((s) => s.lines.map((l) => l.lotId)));
@@ -230,11 +248,11 @@ export function purgePlan(db: StoneDB, rule = db.settings.purge ?? PURGE_DEFAULT
   return { sales, lots, jobs, blocks };
 }
 
-/** Applies the clean-up in place. Returns true when anything was removed. */
+/** Deletes settled records only once they are past the 72-month retention period. Returns true when anything was removed. */
 export function applyPurge(db: StoneDB) {
   const rule = db.settings.purge;
   if (!rule?.enabled) return false;
-  const p = purgePlan(db, rule);
+  const p = purgePlan(db, rule, KEEP_DAYS);
   if (!p.sales.length && !p.lots.length && !p.blocks.length) return false;
   const ids = (xs: { id: string }[]) => new Set(xs.map((x) => x.id));
   const s = ids(p.sales), l = ids(p.lots), j = ids(p.jobs), b = ids(p.blocks);

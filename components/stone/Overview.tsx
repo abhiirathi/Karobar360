@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronRight, Palette, SlidersHorizontal } from "lucide-react";
-import { blockCost, isInternal, cbm, checkGstin, daysSince, freeDaysLeft, lakh, mineWindow, mipCheck, n0, n2, purchaseValue, rs, rs2, saleCost, saleTaxable, saleTotals, weightCheck } from "@/lib/stone/calc";
+import { blockCost, flowBlocks, isInternal, cbm, checkGstin, daysSince, freeDaysLeft, lakh, mineWindow, mipCheck, n0, n2, purchaseValue, rs, rs2, saleCost, saleTaxable, saleTotals, weightCheck } from "@/lib/stone/calc";
 import { DASH_WIDGETS, hasBlocks, jobOnly, tallyOf } from "@/lib/stone/modules";
 import { billTotals, jobsOf, leftOf, rentDays, unbilled } from "@/lib/stone/jobwork";
 import { lotCost, lotUnit, storesAlloc } from "@/lib/stone/costing";
@@ -9,6 +9,7 @@ import { onHand, storesOf } from "@/lib/stone/stores";
 import { slabCount } from "@/lib/stone/slabs";
 import { expired, reservations } from "@/lib/stone/reserve";
 import { firmOf, kindLabel } from "@/lib/stone/firms";
+import { owed } from "@/lib/stone/ledger";
 import type { AreaKey } from "@/lib/stone/perm";
 import { TallyPanel } from "./TallyView";
 import { Drawer } from "./ui";
@@ -43,11 +44,14 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
   const soldMonth = sales.filter((s) => daysSince(s.date) <= 30).reduce((a, s) => a + s.lines.reduce((x, l) => x + l.sqft, 0), 0);
   const party = (id: string) => db.parties.find((p) => p.id === id);
 
-  const blockVal = [...yard, ...onSaw].reduce((a, x) => a + blockCost(x), 0);
+  // Blocks lying at our own quarry are stock too.
+  const blockVal = [...atMine, ...yard, ...onSaw].reduce((a, x) => a + blockCost(x), 0);
   const unit = (l: (typeof db.lots)[number]) => lotUnit(ctx.root, l);
   const slabVal = db.lots.reduce((a, l) => a + l.available * unit(l), 0);
   const mm = mineWindow(db, 30);
-  const recv = sales.filter((s) => !s.paid).reduce((a, s) => a + saleTotals(s, S.state, party(s.customerId)?.state ?? S.state).total, 0);
+  // Receivable per customer from their ledgers, the same figure as Sales and Ledgers.
+  const rec = useMemo(() => owed(db, "customer"), [db]);
+  const recv = rec.due;
   const recent = db.lots.filter((l) => daysSince(l.createdAt) <= 60 && l.blockId);
   const avgCost = recent.reduce((a, l) => a + lotCost(ctx.root, l), 0) / Math.max(1, recent.reduce((a, l) => a + l.sqft, 0));
 
@@ -114,7 +118,7 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
   const weeks = Array.from({ length: W }, (_, i) => W - 1 - i);
   const weekLabel = (w: number) => { const d = new Date(); d.setDate(d.getDate() - w * 7 - 6); return `${d.getDate()} ${d.toLocaleString("en-IN", { month: "short" })}`; };
   const salesWk = weeks.map((w) => sales.filter((s) => wk(s.date) === w).reduce((a, s) => a + saleTaxable(s), 0));
-  const tonWk = weeks.map((w) => b.filter((x) => x.source === "own_mine" && wk(x.date) === w).reduce((a, x) => a + x.tonnes, 0));
+  const tonWk = weeks.map((w) => flowBlocks(db).filter((x) => x.source === "own_mine" && wk(x.date) === w).reduce((a, x) => a + (x.tonnes || x.billedTonnes), 0));
   const costWk = weeks.map((w) => db.mineCosts.filter((c) => wk(c.date) === w).reduce((a, c) => a + c.amount, 0));
   const buyWk = weeks.map((w) => b.filter((x) => x.source === "purchase" && wk(x.date) === w).reduce((a, x) => a + purchaseValue(x), 0) + db.lots.filter((l) => l.source === "purchase" && wk(l.createdAt) === w).reduce((a, l) => a + (l.buyValue ?? l.cost), 0));
   const sqftWk = weeks.map((w) => db.jobs.filter((j) => j.finishedOn && wk(j.finishedOn) === w).reduce((a, j) => a + j.sqft - j.rejectSqft, 0));
@@ -142,7 +146,7 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
     { key: "sales", ok: see("sales"), label: "Sales, last 30 days", value: sales30, unit: "inr", delta: ch(sales30, salesPrev), goodWhen: "up", hint: ch(sales30, salesPrev) === undefined ? `${s30.length} invoices` : undefined, spark: salesWk },
     { key: "export", ok: see("sales") && db.parties.some((p) => p.intl), label: "Export sales, last 30 days", value: s30.filter((x) => party(x.customerId)?.intl).reduce((a, x) => a + saleTaxable(x), 0), unit: "inr", hint: `${s30.filter((x) => party(x.customerId)?.intl).length} export invoices` },
     { key: "margin", ok: see("sales") && C, label: "Gross margin", value: margin30, unit: "pct", hint: `${s30.length} invoices` },
-    { key: "recv", ok: see("sales"), label: "To collect from customers", value: recv, unit: "inr", hint: `${sales.filter((s) => !s.paid).length} invoices open` },
+    { key: "recv", ok: see("sales"), label: "To collect from customers", value: recv, unit: "inr", hint: `${rec.parties} customer${rec.parties === 1 ? "" : "s"}${rec.advances >= 1 ? ` · ${lakh(rec.advances)} advances` : ""}` },
     { key: "stockval", ok: C && (see("stock") || see("blocks")), label: "Stock value at cost", value: blockVal + slabVal, unit: "inr", hint: `Blocks ${lakh(blockVal)} · slabs ${lakh(slabVal)}` },
     { key: "stocksqft", ok: !C && see("stock"), label: "Slab stock", value: stockSqft, unit: "num", hint: "sq ft in stock" },
     { key: "yard", ok: !C && see("blocks") && hasBlocks(M), label: "Blocks in yard", value: yard.length, unit: "num", hint: `${n0(sum(yard))} t · ${transit.length} to weigh` },

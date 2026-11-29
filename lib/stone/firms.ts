@@ -1,4 +1,5 @@
 import { ALL_MODULES, presetModules } from "./modules";
+import { withFlow } from "./calc";
 import type { Block, Firm, FirmKind, Modules, SlabLot, StoneDB, StoneSettings, Transfer } from "./types";
 
 export const FIRM_KINDS: { key: FirmKind; label: string; hint: string; m: Partial<Modules> }[] = [
@@ -17,8 +18,39 @@ export const firmsOf = (s: StoneSettings | undefined): Firm[] => s?.firms ?? [];
 const FLOW: Record<FirmKind, number> = { mine: 0, processing: 1, jobwork: 1, distribution: 2, trade: 3, other: 4 };
 export const orderedFirms = (s: StoneSettings | undefined): Firm[] => firmsOf(s).map((f, i) => ({ f, i })).sort((a, b) => (FLOW[a.f.kind] ?? 9) - (FLOW[b.f.kind] ?? 9) || a.i - b.i).map((x) => x.f);
 export const multiFirm = (s: StoneSettings | undefined) => firmsOf(s).length > 1;
-/** Records made before firms were set up belong to the first firm. */
-export const firmOf = (x: { firmId?: string }, s: StoneSettings) => x.firmId || firmsOf(s)[0]?.id || "";
+/**
+ * Records made before firms were set up belong to the first firm. An own-quarry block still lying at the quarry
+ * belongs to the group's mine, wherever it was saved from.
+ */
+export const firmOf = (x: { firmId?: string; source?: string; status?: string; cat?: string; mine?: string }, s: StoneSettings) =>
+  x.firmId || (quarryRecord(x) ? firmsOf(s).find((f) => f.modules.quarry)?.id : undefined) || firmsOf(s)[0]?.id || "";
+/** An own-quarry block still at the quarry, or a quarry cost entry. */
+const quarryRecord = (x: { source?: string; status?: string; cat?: string; mine?: string }) =>
+  (x.source === "own_mine" && x.status === "at_mine") || (x.cat !== undefined && x.mine !== undefined && x.source === undefined);
+
+/** Where a block is counted: its own firm, but a processed block with the firm whose saw cut it. */
+export function blockFirm(db: StoneDB, b: Block) {
+  if (b.status === "processed") { const j = db.jobs.find((x) => x.blockId === b.id); if (j) return firmOf(j, db.settings); }
+  return firmOf(b, db.settings);
+}
+
+/** The firm a block started in: where it was extracted or bought, before any transfer. */
+export const originFirm = (b: Block, s: StoneSettings) => b.trail?.[0]?.from || firmOf(b, s);
+
+/** The firm a new record should go to when it is made from the group view. */
+export function defaultFirm(firms: Firm[], what: "quarry" | "blocks" | "slabs"): Firm | undefined {
+  const m = (f: Firm) => f.modules;
+  if (what === "quarry") return firms.find((f) => m(f).quarry) ?? firms[0];
+  if (what === "blocks") return firms.find((f) => m(f).processing || m(f).buyBlocks) ?? firms.find((f) => !m(f).quarry) ?? firms[0];
+  return firms.find((f) => m(f).depot || m(f).trading) ?? firms[0];
+}
+
+/** Firms that can take a block (a unit that cuts it) or a lot (a depot or a unit), other than where it is now. */
+export function receivers(firms: Firm[], from: string, kind: "block" | "lot") {
+  return firms.filter((f) => f.id !== from && (kind === "block"
+    ? !!(f.modules.processing || f.modules.buyBlocks || f.modules.jobwork)
+    : !!(f.modules.depot || f.modules.trading || f.modules.processing || f.modules.exports)));
+}
 export const firmName = (s: StoneSettings, id: string) => firmsOf(s).find((f) => f.id === id)?.name ?? "—";
 
 const SCOPED = ["blocks", "lots", "sales", "mineCosts", "jobs", "shipments", "damages", "jobwork", "labour", "payments", "counts"] as const;
@@ -37,7 +69,11 @@ export function scope(db: StoneDB, firmId: string | null): StoneDB {
   if (!f) return db;
   const out = { ...db } as StoneDB;
   for (const k of SCOPED) (out as unknown as Record<string, { firmId?: string }[]>)[k] = ((db[k] ?? []) as { firmId?: string }[]).filter((x) => firmOf(x, db.settings) === f.id);
+  // A processed block stays with the firm that cut it, wherever its lots go.
+  out.blocks = db.blocks.filter((b) => blockFirm(db, b) === f.id);
   out.tally = tallyOfFirm(db, f);
+  // Extraction and production are flows: they stay with the firm where they happened, wherever the block is now.
+  withFlow(out, db.blocks.filter((b) => originFirm(b, db.settings) === f.id));
   out.settings = { ...db.settings, company: f.name, gstin: f.gstin, address: f.address, city: f.city, state: f.state, pincode: f.pincode, phone: f.phone || db.settings.phone, invoicePrefix: f.invoicePrefix, modules: f.modules };
   return out;
 }

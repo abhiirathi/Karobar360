@@ -29,7 +29,7 @@ export function syncLot(lot: SlabLot) {
   lot.available = r2(lot.slabs.filter((s) => s.status === "stock").reduce((a, s) => a + s.sqft, 0));
 }
 
-/** Next free lot number, following the numbering just used (L-108 → L-109, 007 → 008). */
+/** Next free lot number, following the numbering just used (L-108 → L-109, 007 → 008). Pass the whole group's data: one series for all firms. */
 export function nextLotNo(db: StoneDB, skip: string[] = []) {
   const taken = new Set([...db.lots.map((l) => l.lotNo), ...skip]);
   const last = [...skip].reverse().find((x) => /\d+$/.test(x)) ?? [...db.lots].reverse().find((l) => /\d+$/.test(l.lotNo))?.lotNo ?? "L-100";

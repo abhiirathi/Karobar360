@@ -1,5 +1,6 @@
 // Where our own blocks are and what has happened to them.
 import type { Block, BlockStatus, StoneDB } from "./types";
+import { blockCost } from "./calc";
 
 export const STATUS_LABEL: Record<BlockStatus, string> = {
   at_mine: "At mine",
@@ -17,8 +18,27 @@ export const inStock = (b: Block) => IN_STOCK.includes(b.status);
 /** Godown names from Masters, in the order they were added. */
 export const godowns = (db: StoneDB) => db.parties.filter((p) => p.kind === "godown").map((p) => p.company).filter(Boolean);
 
+/** The block has arrived: received date and weighbridge net weight entered (a block bought per CBM needs only the date). */
+export const isReceived = (b: Block) => !!b.receivedOn && (b.tonnes > 0 || (b.source === "import" && b.rateBasis === "cbm"));
+/** Billed or sent, not yet received and weighed at the unit. Can't be processed until it is. */
+export const inTransit = (b: Block) => b.status === "godown" && !isReceived(b);
+/** Ready for the saw: in a godown, received and weighed. */
+export const readyToProcess = (b: Block) => b.status === "godown" && isReceived(b);
+
+/** Blocks at the unit: received into a godown or on the saw. Every screen counts them with this, so the figures agree. */
+export function unitBlocks(db: StoneDB) {
+  const blocks = db.blocks.filter((b) => readyToProcess(b) || b.status === "processing");
+  const transit = db.blocks.filter(inTransit);
+  return {
+    blocks, transit,
+    tonnes: blocks.reduce((a, b) => a + (b.tonnes || b.billedTonnes), 0),
+    cost: blocks.reduce((a, b) => a + blockCost(b), 0),
+    onSaw: blocks.filter((b) => b.status === "processing").length,
+  };
+}
+
 /** Where a block is, in a few words. */
-export const whereIs = (b: Block) => (b.status === "godown" ? b.godown || "Godown" : b.status === "processing" && b.jw && !b.jw.closedOn ? "At job worker" : STATUS_LABEL[b.status] ?? b.status);
+export const whereIs = (b: Block) => (inTransit(b) ? "In transit" : b.status === "godown" ? b.godown || "Godown" : b.status === "processing" && b.jw && !b.jw.closedOn ? "At job worker" : STATUS_LABEL[b.status] ?? b.status);
 
 // Statuses used before blocks moved to godown → processing → processed.
 const OLD: Record<string, BlockStatus> = { in_yard: "godown", in_transit: "godown", on_saw: "processing", sawn: "processed", rejected: "written_off" };

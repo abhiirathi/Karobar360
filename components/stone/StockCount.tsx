@@ -196,7 +196,7 @@ function LotLine({ ctx, lot, ln, can, onChange }: { ctx: Ctx; lot: SlabLot; ln: 
 export function AddMissingForm({ ctx, countId, by: who, onClose }: { ctx: Ctx; countId?: string; by?: string; onClose: () => void }) {
   const C = ctx.costs;
   const [dimU, setDimU] = useDimUnit();
-  const [f, setF] = useState({ lotNo: nextLotNo(ctx.db), variety: "", stoneType: "marble" as StoneType, thicknessMm: 18, finish: "Polished", grade: "A" as Grade, slabs: 0, l: 0, w: 0, sqft: 0, location: "", site: (ctx.mods.depot || ctx.mods.trading ? "depot" : "unit") as SlabLot["site"], costPerSqft: 0, blockId: "", reason: "", by: who ?? ctx.me?.name ?? "", photos: [] as string[] });
+  const [f, setF] = useState({ lotNo: nextLotNo(ctx.root), variety: "", stoneType: "marble" as StoneType, thicknessMm: 18, finish: "Polished", grade: "A" as Grade, slabs: 0, l: 0, w: 0, sqft: 0, location: "", site: (ctx.mods.depot || ctx.mods.trading ? "depot" : "unit") as SlabLot["site"], costPerSqft: 0, blockId: "", reason: "", by: who ?? ctx.me?.name ?? "", photos: [] as string[] });
   const [err, setErr] = useState("");
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => {
     const n = { ...x, [k]: v };

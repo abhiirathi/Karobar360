@@ -5,11 +5,14 @@ import { DEFAULT_SETTINGS, seed, seedLabour } from "./seed";
 import { ALL_SECTIONS, permsOf, type Me, type Perms, type Section } from "./perm";
 import type { StoneDB } from "./types";
 import { migrateBlocks } from "./godowns";
+import type { LicenseInfo } from "@/lib/license";
 
 const KEY = "karobar360.stone.v6"; // v6: godowns, processing and lots in the sample company
 /** demo: the sample company in this browser. cloud: a company account. offline: the pen drive edition, data on the drive. */
 export type StoneMode = "demo" | "cloud" | "offline";
-export type Status = "loading" | "ready" | "signedout" | "error" | "setup";
+export type Status = "loading" | "ready" | "signedout" | "error" | "setup" | "locked";
+/** The licence the server sent with the data: its view and its clock (`now`), and when it arrived here (`at`). */
+export type LicSeed = { info: LicenseInfo; now: number; at: number };
 // The pen drive edition keeps its data in the browser storage of the desktop shell, which lives on the drive.
 const OFF_KEY = "karobar360.offline.v1";
 const local = (m: StoneMode) => m === "demo" || m === "offline";
@@ -53,7 +56,13 @@ function loadOffline(): StoneDB | null {
 
 const EMPTY = { parties: [], blocks: [], mineCosts: [], jobs: [], lots: [], damages: [], shipments: [], sales: [], jobwork: [], stores: { items: [], moves: [] }, tally: undefined };
 
-type Payload = { me: Me; sections: Record<string, { data: unknown; version: number }>; read: Section[]; write: Section[] };
+type Payload = { me: Me; sections: Record<string, { data: unknown; version: number }>; read: Section[]; write: Section[]; lic?: { info: LicenseInfo; now: number } | null };
+
+/** Copies of the sample company from older versions of the app, never read again: they only fill the storage quota. */
+const OLD_KEYS = ["karobar360.stone.v1", "karobar360.stone.v2", "karobar360.stone.v3", "karobar360.stone.v4", "karobar360.stone.v5", "stone.v1", "stone.v3", "stone.v4"];
+function dropOldCopies() {
+  try { for (const k of OLD_KEYS) localStorage.removeItem(k); } catch {}
+}
 
 function build(p: Payload): StoneDB {
   const s = p.sections;
@@ -81,6 +90,7 @@ export function useStone(mode: StoneMode) {
   const [notice, setNotice] = useState<{ text: string; tone: "neg" | "good" | "plain" } | null>(null);
   const [saveError, setSaveError] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [lic, setLic] = useState<LicSeed | null>(null);
   const dbRef = useRef<StoneDB | null>(null);
   const versions = useRef<Record<string, number>>({});
   const access = useRef<{ read: Set<Section>; write: Set<Section> }>({ read: new Set(ALL_SECTIONS), write: new Set(ALL_SECTIONS) });
@@ -93,18 +103,29 @@ export function useStone(mode: StoneMode) {
     window.setTimeout(() => setNotice((n) => (n?.text === text ? null : n)), 5000);
   }, []);
 
+  /** The server says the trial or the paid year has ended: show the lock screen. Data stays on the server. */
+  const lockOut = useCallback((j: { me?: Me; lic?: { info: LicenseInfo; now: number } | null }) => {
+    if (j.me) setMe(j.me);
+    if (j.lic?.info) setLic({ ...j.lic, at: Date.now() });
+    setStatus("locked");
+  }, []);
+
   const fetchCloud = useCallback(async (): Promise<StoneDB | null> => {
     const r = await fetch("/api/stone/data", { cache: "no-store" });
     if (r.status === 401) { setStatus("signedout"); setMe(null); return null; }
+    if (r.status === 402) { lockOut(await r.json().catch(() => ({}))); return null; }
     if (!r.ok) throw new Error(String(r.status));
     const p = (await r.json()) as Payload;
+    if (p.lic?.info) setLic({ ...p.lic, at: Date.now() });
     versions.current = Object.fromEntries(Object.entries(p.sections).map(([k, v]) => [k, v.version]));
     access.current = { read: new Set(p.read), write: new Set(p.write) };
     setMe(p.me);
     const d = build(p);
     migrateBlocks(d);
     return d;
-  }, []);
+  }, [lockOut]);
+
+  useEffect(() => { dropOldCopies(); }, []);
 
   useEffect(() => {
     if (mode === "demo") {
@@ -166,6 +187,7 @@ export function useStone(mode: StoneMode) {
         if (fresh) { set(fresh); return push(fn, attempt + 1); }
       }
       if (r.status === 401) { setStatus("signedout"); return; }
+      if (r.status === 402) { lockOut(j); return; }
       const fresh = await fetchCloud().catch(() => null);
       if (fresh) set(fresh);
       say(j.error ?? "Could not save. Check the connection and try again.", "neg");
@@ -176,7 +198,7 @@ export function useStone(mode: StoneMode) {
     } finally {
       setSaving(false);
     }
-  }, [fetchCloud, say]);
+  }, [fetchCloud, say, lockOut]);
 
   const update = useCallback((fn: (d: StoneDB) => void) => {
     if (local(mode)) {
@@ -235,6 +257,13 @@ export function useStone(mode: StoneMode) {
     try { const d = await fetchCloud(); if (d) { set(d); setStatus("ready"); } } catch { setStatus("error"); }
   }, [fetchCloud]);
 
+  /** Owner, while locked: the company's data as a backup file. The server allows only this read. */
+  const backupCloud = useCallback(async (): Promise<StoneDB | null> => {
+    const r = await fetch("/api/stone/data?backup=1", { cache: "no-store" });
+    if (!r.ok) return null;
+    return build((await r.json()) as Payload);
+  }, []);
+
   /** Pen drive edition, first run: an empty workspace with the company's own name and sections. */
   const createOffline = useCallback((settings: StoneDB["settings"]) => {
     const fresh = seed();
@@ -245,5 +274,5 @@ export function useStone(mode: StoneMode) {
   }, []);
 
   const perms: Perms = local(mode) ? permsOf({ isOwner: true, perms: { areas: {}, costs: true, team: true } }) : permsOf(me);
-  return { db, update, reset, replace, saveError, saving, status, me, perms, notice, say, signOut, reload, createOffline };
+  return { db, update, reset, replace, saveError, saving, status, me, perms, notice, say, signOut, reload, createOffline, lic, backupCloud };
 }

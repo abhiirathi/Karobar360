@@ -163,6 +163,8 @@ export interface Transfer {
   vehicleNo?: string;
   eRawanna?: string; // rawanna for the move out of the quarry
   freight?: number; // ₹ freight of this move, added to the block's cost
+  ewayBill?: string; // e-way bill for the move, when its value is over ₹50,000
+  slabs?: number; // slabs sent, when only part of a lot moved
 }
 
 export type FirmKind = "mine" | "processing" | "jobwork" | "distribution" | "trade" | "other";

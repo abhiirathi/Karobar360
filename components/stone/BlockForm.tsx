@@ -1,10 +1,11 @@
 "use client";
 import { useMemo, useState } from "react";
 import { ArrowRightLeft, Camera, Trash2, Truck } from "lucide-react";
-import { baseCost, cbm, mineMonth, months, n2, purchaseValue, rs, today, uid, weightCheck } from "@/lib/stone/calc";
+import { baseCost, cbm, mineMonth, mineWindow, months, n2, purchaseValue, rs, today, uid, weightCheck } from "@/lib/stone/calc";
+import { defaultFirm, kindLabel } from "@/lib/stone/firms";
 import { emptyBlock } from "@/lib/stone/seed";
 import { ownMines, qualities } from "@/lib/stone/costing";
-import type { Block, StoneDB } from "@/lib/stone/types";
+import type { Block, Firm, StoneDB } from "@/lib/stone/types";
 import { STATUS_LABEL, godowns } from "@/lib/stone/godowns";
 import { blockMissing } from "@/lib/stone/required";
 import { Area, DimIn, DimScale, DimUnitPick, Drawer, F, Grid, Note, NumIn, PerTonIn, PerTonPick, Section, Sel, TextIn, perTonHint, readPhoto, useDimUnit, usePerTonne } from "./ui";
@@ -20,8 +21,10 @@ export const VARIETIES = [
 
 export type BlockMode = "own" | "purchase" | "import" | "receive" | "edit";
 
-export default function BlockForm({ db, initial, mode, onSave, onDelete, onClose, costs = true, onTransfer, onSaveSend }: {
+export default function BlockForm({ db, initial, mode, onSave, onDelete, onClose, costs = true, onTransfer, onSaveSend, firms }: {
   costs?: boolean;
+  /** Group view of several firms: the new block must be put in one of them. */
+  firms?: Firm[];
   onTransfer?: () => void;
   /** New quarry block: save it and go straight on to sending it to the manufacturing unit. */
   onSaveSend?: (b: Block) => void;
@@ -36,6 +39,9 @@ export default function BlockForm({ db, initial, mode, onSave, onDelete, onClose
   const mines = ownMines(db);
   const gds = godowns(db);
   const lastMineRate = useMemo(() => {
+    // Last 30 days at the quarry, else the latest month with blocks: cost of every block extracted, wherever it is now.
+    const w = mineWindow(db, 30);
+    if (w.perTonne && w.tonnes) return Math.round(w.perTonne);
     const ms = months(db).reverse();
     for (const m of ms) {
       const x = mineMonth(db, null, m);
@@ -66,6 +72,10 @@ export default function BlockForm({ db, initial, mode, onSave, onDelete, onClose
     return e;
   });
   const set = <K extends keyof Block>(k: K, v: Block[K]) => setB((x) => ({ ...x, [k]: v }));
+  const pickFirm = !initial && !!firms && firms.length > 1;
+  const firmFor = (src: Block["source"]) => defaultFirm(firms ?? [], src === "own_mine" ? "quarry" : "blocks")?.id ?? "";
+  const [firmId, setFirmId] = useState(() => (pickFirm ? firmFor(mode === "own" ? "own_mine" : mode === "import" ? "import" : "purchase") : ""));
+  const [firmTouched, setFirmTouched] = useState(false);
   const [err, setErr] = useState("");
   const [unit, setUnit] = useDimUnit();
   const [perTon, setPerTon] = usePerTonne();
@@ -85,7 +95,9 @@ export default function BlockForm({ db, initial, mode, onSave, onDelete, onClose
     const miss = blockMissing(b, { costs });
     if (miss) return setErr(miss);
     if (dup) return setErr(`Block ${b.no} is already in your register.`);
+    if (pickFirm && !firmId) return setErr("Choose the firm this block belongs to.");
     const out = { ...b, id: b.id || uid() };
+    if (pickFirm) out.firmId = firmId;
     // No weighbridge at the quarry: carry the volumetric weight until the block is weighed.
     if (out.source === "own_mine" && !out.tonnes && !out.billedTonnes && estT) out.billedTonnes = Math.round(estT * 100) / 100;
     if (!out.receivedOn && out.status === "godown" && out.tonnes) out.receivedOn = today();
@@ -114,6 +126,15 @@ export default function BlockForm({ db, initial, mode, onSave, onDelete, onClose
         {initial && onTransfer && <button className="btn btn-quiet btn-sm ml-auto" onClick={onTransfer}><ArrowRightLeft size={14} />Send to firm</button>}
         {initial && onDelete && <button className={`btn btn-quiet btn-sm !text-neg ${onTransfer ? "" : "ml-auto"}`} onClick={() => onDelete(initial.id)}><Trash2 size={14} />Delete</button>}
       </>}>
+      {pickFirm && (
+        <Section title="Firm">
+          <Grid>
+            <F label="Belongs to *" span={2} hint={b.source === "own_mine" ? "A block from your own quarry starts at the mine. Send it to the unit when it leaves." : "The firm that bought it and keeps it in its godown."}>
+              <Sel value={firmId} onChange={(v) => { setFirmId(v); setFirmTouched(true); }} placeholder="Choose firm" options={firms!.map((f) => ({ v: f.id, l: `${f.name} · ${kindLabel(f.kind)}` }))} />
+            </F>
+          </Grid>
+        </Section>
+      )}
       <Section title="Block">
         <Grid cols={3}>
           <F label="Block no. *" err={dup ? "Already in register" : undefined}><TextIn value={b.no} onChange={(v) => set("no", v)} upper placeholder="e.g. MW-233" /></F>
@@ -123,7 +144,7 @@ export default function BlockForm({ db, initial, mode, onSave, onDelete, onClose
           </F>
           <F label="Stone"><Sel value={b.stoneType} onChange={(v) => set("stoneType", v as Block["stoneType"])} options={["marble", "granite", "sandstone", "quartzite", "onyx", "other"].map((v) => ({ v, l: v[0].toUpperCase() + v.slice(1) }))} /></F>
           <F label="Grade"><Sel value={b.grade} onChange={(v) => set("grade", v as Block["grade"])} options={["A", "B", "C", "Commercial"].map((v) => ({ v, l: v }))} /></F>
-          <F label="Source"><Sel value={b.source} onChange={(v) => set("source", v as Block["source"])} options={[{ v: "own_mine", l: "Own quarry" }, { v: "purchase", l: "Bought from mine owner" }, { v: "import", l: "Imported" }]} /></F>
+          <F label="Source"><Sel value={b.source} onChange={(v) => { set("source", v as Block["source"]); if (pickFirm && !firmTouched) setFirmId(firmFor(v as Block["source"])); }} options={[{ v: "own_mine", l: "Own quarry" }, { v: "purchase", l: "Bought from mine owner" }, { v: "import", l: "Imported" }]} /></F>
           <F label="Quarry / mine" req={isOwn} span={2}>
             {isOwn ? <Sel value={b.mine} onChange={(v) => set("mine", v)} options={mines.map((m) => ({ v: m, l: m }))} /> : <TextIn value={b.mine} onChange={(v) => set("mine", v)} placeholder="e.g. Ulodi quarry, Makrana" />}
           </F>

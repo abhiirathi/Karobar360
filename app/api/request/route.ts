@@ -1,9 +1,10 @@
 import { rpc } from "@/lib/server/db";
 import { currentUser, json } from "@/lib/server/auth";
 import { notify } from "@/lib/server/notify";
+import { after } from "next/server";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 20;
+export const maxDuration = 30;
 
 // What customers can ask for. The label goes in the email subject.
 const KINDS: Record<string, string> = {
@@ -36,16 +37,21 @@ export async function POST(req: Request) {
   const u = await currentUser().catch(() => null);
   const saved = await rpc<{ ok: boolean; id?: string; error?: string }>("k_request_add", {
     p_kind: kind, p_org: u?.me.orgId ?? null, p_user: u?.me.id ?? null, p_name: name, p_company: company, p_phone: phone, p_email: email, p_message: message, p_details: details,
-  }).catch(() => null);
+  }).catch((e) => { console.error("request save", e); return null; });
   const origin = new URL(req.url).origin;
-  const sent = await notify({
+  const mail = () => notify({
     subject: `Karobar360: ${KINDS[kind]} from ${company || name}`,
     replyTo: email || undefined,
     origin,
     fields: { Request: KINDS[kind], Name: name, Company: company, Mobile: phone, Email: email, ...Object.fromEntries(Object.entries(details).map(([k, v]) => [k, v])), Message: message, Account: u ? `${u.me.orgName} (signed in as ${u.me.name})` : "Not signed in" },
-  });
-  // Either one is enough: the email reaches the team, or the request waits in the database.
-  if (!saved?.ok && !sent) return json({ error: "We could not send that just now. Please try again in a minute, or WhatsApp us." }, 503);
-  if (sent && saved?.id) await rpc("k_request_mark", { p_id: saved.id }).catch(() => {});
-  return json({ ok: true, emailed: sent });
+  }).catch((e) => { console.error("request notify", e); return false; });
+  // Saved: answer the customer straight away and email the team after the reply has gone.
+  if (saved?.ok) {
+    after(async () => { const sent = await mail(); if (sent && saved.id) await rpc("k_request_mark", { p_id: saved.id }).catch(() => {}); else if (!sent) console.error("request notify failed", saved.id); });
+    return json({ ok: true });
+  }
+  // Not saved: the email is the only copy, so wait for it.
+  const sent = await mail();
+  if (!sent) return json({ error: "We could not send that just now. Please try again in a minute, or WhatsApp us." }, 503);
+  return json({ ok: true, emailed: true });
 }
