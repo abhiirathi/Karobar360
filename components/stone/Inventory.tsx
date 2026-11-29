@@ -25,12 +25,13 @@ import { MoveForm } from "./Unit";
 import { CostForm, MineCostList, MinePerTonne, MineStats } from "./Mines";
 import { fileSrc } from "./files";
 import LotsForm from "./LotsForm";
+import Gallery from "./Gallery";
 import { AdjustForm, CountList } from "./StockCount";
 import { countsOf } from "@/lib/stone/stockcount";
 import { Badge, Drawer, Note, Seg, Sel, Stat, Table, setUrlTab, type Col, Filter } from "./ui";
 
-export default function Inventory({ ctx, page }: { ctx: Ctx; page: "blocks" | "slabs" }) {
-  return page === "slabs" ? <SlabInventory ctx={ctx} /> : <BlockInventory ctx={ctx} />;
+export default function Inventory({ ctx, page }: { ctx: Ctx; page: "blocks" | "slabs" | "gallery" }) {
+  return page === "gallery" ? <Gallery ctx={ctx} /> : page === "slabs" ? <SlabInventory ctx={ctx} /> : <BlockInventory ctx={ctx} />;
 }
 
 // ─── Blocks ───
