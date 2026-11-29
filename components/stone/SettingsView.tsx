@@ -6,6 +6,7 @@ import type { Ctx } from "./StoneApp";
 import { MODULE_INFO, hasBlocks, modOn, modulesOf } from "@/lib/stone/modules";
 import { F, Grid, Note, NumIn, Section, Sel, TextIn } from "./ui";
 import FirmsSettings from "./Firms";
+import MenuSettings from "./MenuSettings";
 import { jobSettings } from "@/lib/stone/jobwork";
 import type { JobSettings } from "@/lib/stone/types";
 import { WeighbridgeSettings } from "./Weigh";
@@ -27,9 +28,9 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
         // Company details and sections belong to the selected firm; rates and clean-up are shared by the group.
         const firms = (d.settings.firms ?? []).map((x) => x.id === firm.id ? { ...x, name: s.company, gstin: s.gstin, address: s.address, city: s.city, state: s.state, pincode: s.pincode ?? "", phone: s.phone, invoicePrefix: s.invoicePrefix, firstInvoiceNo: s.firstInvoiceNo, modules: modulesOf(s) } : x);
         const keep = { company: d.settings.company, gstin: d.settings.gstin, address: d.settings.address, city: d.settings.city, state: d.settings.state, pincode: d.settings.pincode, phone: d.settings.phone, invoicePrefix: d.settings.invoicePrefix, firstInvoiceNo: d.settings.firstInvoiceNo, modules: d.settings.modules };
-        d.settings = { ...d.settings, ...s, ...keep, firms, catalogue: d.settings.catalogue, dashboard: d.settings.dashboard };
+        d.settings = { ...d.settings, ...s, ...keep, firms, catalogue: d.settings.catalogue, dashboard: d.settings.dashboard, hiddenNav: d.settings.hiddenNav };
       } else {
-        d.settings = { ...d.settings, ...s, firms: d.settings.firms, catalogue: d.settings.catalogue, dashboard: d.settings.dashboard };
+        d.settings = { ...d.settings, ...s, firms: d.settings.firms, catalogue: d.settings.catalogue, dashboard: d.settings.dashboard, hiddenNav: d.settings.hiddenNav };
       }
     });
     setMsg("Saved.");
@@ -60,6 +61,7 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
       {!canEdit && <div className="mb-4"><Note>You can view these settings. Only the owner or a manager can change them.</Note></div>}
       {firm && <div className="mb-4"><Note>Settings for <b>{firm.name}</b>. Company details and sections are this firm’s own; rates and clean-up apply to every firm.</Note></div>}
       {!firm && ctx.firms.length > 1 && <div className="mb-4"><Note>You are looking at all firms. Company details below are the group’s; pick a firm in the sidebar to change its own details.</Note></div>}
+      <MenuSettings ctx={ctx} />
       {canEdit && <FirmsSettings ctx={ctx} />}
       {(firm || ctx.firms.length < 2) && <Section title={firm ? `What ${firm.name} does` : "What your business does"}>
         <p className="-mt-1 mb-3 text-[0.9rem] text-ink-2">Sections, dashboard panels and team access follow these. Switching one off hides it; nothing is deleted.</p>

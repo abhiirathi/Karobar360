@@ -533,6 +533,8 @@ export interface StoneSettings {
   firms?: Firm[]; // the companies of the group; the first one holds records with no firm set
   dashboard?: { hidden: string[]; order: string[]; kpis?: string[]; theme?: string; kpiStyle?: "classic" | "compact" | "bold" };
   catalogue?: { enabled: boolean; showRates: boolean; whatsapp: string; note: string };
+  /** Settings → Menu: sections switched off for the whole company, e.g. "stores" or "inventory:gallery". */
+  hiddenNav?: string[];
   jobwork?: JobSettings;
   /** Optional clean-up of settled data. Off unless the owner switches it on. */
   purge?: {
