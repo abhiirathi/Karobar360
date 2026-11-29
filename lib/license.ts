@@ -1,0 +1,82 @@
+// Licence rules shared by every edition: the 14-day free trial, one-time activation codes and the yearly subscription.
+//
+// Web and the installed app: the server holds the licence of each company account and the app asks it on opening.
+// Pen drive edition: the server signs a licence token for that pen drive's serial with Karobar360's private key.
+// The app keeps the token on the drive and checks it with the public key below, so it works offline and a token
+// cannot be edited or copied to another pen drive. Only the server can make one.
+
+import * as ed from "@noble/ed25519";
+import { sha512 } from "@noble/hashes/sha512";
+
+ed.etc.sha512Sync = (...m) => sha512(ed.etc.concatBytes(...m));
+
+/** Karobar360 licence signing key, public half. The private half is server-only (k_config.license_key). */
+export const LICENSE_PUBLIC_KEY = "tbKVAAWLsc8NtXObGlZ/o6V/6yJie3gbjjksXx8OB9g=";
+export const TRIAL_DAYS = 14;
+
+export type Edition = "web" | "app" | "pendrive" | "desktop";
+
+/** What the server says about one install, and what a signed token carries. */
+export interface LicenseInfo {
+  id: string; // install id
+  kind: Edition;
+  serial?: string | null;
+  company: string;
+  trialEnds: string; // ISO
+  until?: string | null; // paid subscription end, ISO
+  status: "active" | "revoked";
+  refCode?: string | null;
+  iat?: number; // token issued at, ms
+}
+
+export type LicenseState = { phase: "trial" | "paid" | "expired" | "revoked"; daysLeft: number; ends: string; info: LicenseInfo };
+
+const DAY = 864e5;
+
+/** Where an install stands today. Paid time counts from the code; the trial runs alongside until it ends. */
+export function stateOf(info: LicenseInfo, now = Date.now()): LicenseState {
+  if (info.status === "revoked") return { phase: "revoked", daysLeft: 0, ends: info.until ?? info.trialEnds, info };
+  const until = info.until ? Date.parse(info.until) : 0;
+  const trial = Date.parse(info.trialEnds);
+  if (until > now) return { phase: "paid", daysLeft: Math.ceil((until - now) / DAY), ends: info.until!, info };
+  if (trial > now) return { phase: "trial", daysLeft: Math.ceil((trial - now) / DAY), ends: info.trialEnds, info };
+  return { phase: "expired", daysLeft: 0, ends: until > trial ? info.until! : info.trialEnds, info };
+}
+
+export const usable = (s: LicenseState) => s.phase === "trial" || s.phase === "paid";
+
+// ─── Signed tokens (pen drive edition) ───
+
+const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64u = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
+export const tokenBody = (info: LicenseInfo) => b64u(new TextEncoder().encode(JSON.stringify(info)));
+
+/** Checks a token's signature and that it belongs to this serial. Returns its licence, or null. */
+export function verifyToken(token: string, serial: string): LicenseInfo | null {
+  try {
+    const [body, sig] = token.trim().split(".");
+    if (!body || !sig) return null;
+    const pub = Uint8Array.from(atob(LICENSE_PUBLIC_KEY), (c) => c.charCodeAt(0));
+    if (!ed.verify(unb64u(sig), new TextEncoder().encode(body), pub)) return null;
+    const info = JSON.parse(new TextDecoder().decode(unb64u(body))) as LicenseInfo;
+    if (!info.serial || info.serial !== serial) return null;
+    return info;
+  } catch {
+    return null;
+  }
+}
+
+/** Activation codes look like K360-XXXX-XXXX-XXXX (no 0/O, 1/I/L). */
+export const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+export const normCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^K360/, "");
+export const prettyCode = (s: string) => { const n = normCode(s); return n ? `K360-${n.match(/.{1,4}/g)!.join("-")}` : ""; };
+
+/** Referral codes: K360-XXXXXX. Picked up from ?ref= on any page and kept until the account or pen drive registers. */
+export const REF_KEY = "k360-ref";
+export function rememberRef() {
+  try {
+    const r = new URLSearchParams(window.location.search).get("ref");
+    if (r && /^K360-[A-Z0-9]{6}$/i.test(r.trim())) localStorage.setItem(REF_KEY, r.trim().toUpperCase());
+  } catch {}
+}
+export const savedRef = () => { try { return localStorage.getItem(REF_KEY) ?? ""; } catch { return ""; } };

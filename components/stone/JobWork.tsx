@@ -429,7 +429,7 @@ function DispatchForm({ ctx, order: o, onClose }: { ctx: Ctx; order: JobOrder; o
   const set = <K extends keyof JobDispatch>(k: K, v: JobDispatch[K]) => setD((x) => ({ ...x, [k]: v }));
   const setLine = (i: number, p: Partial<JobDispatch["lines"][number]>) => setD((x) => ({ ...x, lines: x.lines.map((l, j) => (j === i ? { ...l, ...p } : l)) }));
   const hold = holdReason(ctx.root, c);
-  const owner = ctx.mode === "demo" || !!ctx.me?.isOwner;
+  const owner = ctx.mode !== "cloud" || !!ctx.me?.isOwner;
   const done = billedIds(o);
   const notBilled = d.lines.filter((l) => (l.slabs || l.broken) && !done.has(l.blockId)).map((l) => o.blocks.find((b) => b.id === l.blockId)?.no);
   const transporters = db.parties.filter((p) => p.kind === "transporter");

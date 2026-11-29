@@ -335,7 +335,7 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
     else rows.push(<div key={k}>{W_[k]}</div>);
   }
 
-  const owner = ctx.mode === "demo" || !!ctx.me?.isOwner;
+  const owner = ctx.mode !== "cloud" || !!ctx.me?.isOwner;
   const fewRecords = ctx.root.blocks.length + ctx.root.sales.length + ctx.root.lots.length < 3;
   const anyRecords = ctx.root.blocks.length + ctx.root.sales.length + ctx.root.parties.length > 0;
   return (

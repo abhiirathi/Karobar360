@@ -11,6 +11,9 @@ import { hasBlocks, jobOnly, jwOutOn, modulesOf } from "@/lib/stone/modules";
 import type { Firm, Modules, PartyKind, StoneDB } from "@/lib/stone/types";
 import { kindLabel, orderedFirms, scope, tagNew } from "@/lib/stone/firms";
 import { applyTheme, isTheme, myTheme } from "@/lib/stone/themes";
+import { usable } from "@/lib/license";
+import { LicenseBanner, LockScreen, PlanDrawer, useLicense } from "./License";
+import OfflineSetup from "./OfflineSetup";
 import Overview from "./Overview";
 import Inventory from "./Inventory";
 import Unit from "./Unit";
@@ -112,7 +115,10 @@ export function navFor(mods: Modules, can: (a: AreaKey) => Level, perms: Perms):
 
 export default function StoneApp({ mode, initialView, initialSub }: { mode: StoneMode; initialView?: View; initialSub?: string }) {
   const store = useStone(mode);
-  const { db, update, reset, replace, saveError, saving, status, me, perms, notice, say, signOut, reload } = store;
+  const { db, update, reset, replace, saveError, saving, status, me, perms, notice, say, signOut, reload, createOffline } = store;
+  // Licence of this account or pen drive: trial, subscription, or locked. Never for the sample company.
+  const lic = useLicense(mode, mode === "offline" || !!me?.isOwner, status === "ready");
+  const [plan, setPlan] = useState(false);
   const [view, setView] = useState<View>(MOVED[initialView ?? ""]?.[0] ?? initialView ?? "overview");
   const [sub, setSub] = useState(MOVED[initialView ?? ""]?.[1] ?? initialSub ?? "");
   const [openNav, setOpenNav] = useState<Set<View>>(new Set());
@@ -128,7 +134,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
     setSub(p.get("t") ?? "");
   }, [initialView]);
 
-  const base = mode === "demo" ? "/stone/demo" : "/stone";
+  const base = mode === "demo" ? "/stone/demo" : mode === "offline" ? "/stone/offline" : "/stone";
   // Bumped on every navigation so a sidebar click leaves an open full-page form
   const [navN, setNavN] = useState(0);
   const go = (v: View, t = "") => {
@@ -167,8 +173,8 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   const vdb = useMemo(() => (db ? scope(db, firm?.id ?? null) : db), [db, firm?.id]);
   const mods = useMemo(() => modulesOf(vdb?.settings), [vdb?.settings]);
   const can = (a: AreaKey) => level(perms, a);
-  const nav = navFor(mods, can, perms).filter((n) => n.show);
-  const canFirms = (mode === "demo" || !!me?.isOwner) && can("settings") === "edit";
+  const nav = navFor(mods, can, perms).filter((n) => n.show && !(mode === "offline" && n.key === "team"));
+  const canFirms = (mode !== "cloud" || !!me?.isOwner) && can("settings") === "edit";
   // What the search box may open: only sections this person can see.
   const searchScope = {
     views: new Set<string>(nav.filter((n) => n.key !== "unit" || (n.children ?? []).some((c) => c.sub === "jobwork" && c.show)).map((n) => n.key)),
@@ -176,6 +182,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   };
 
   if (status === "signedout") return <Auth onDone={reload} />;
+  if (status === "setup") return <OfflineSetup onDone={createOffline} />;
   if (status === "error") {
     return (
       <div className="grid min-h-screen place-items-center px-6 text-center">
@@ -186,6 +193,14 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   if (!db || status === "loading") {
     return <div className="grid min-h-screen place-items-center text-ink-3">Loading your stone workspace…</div>;
   }
+
+  const backup = () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(db)], { type: "application/json" }));
+    a.download = `karobar360-stone-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+  };
+  if (mode !== "demo" && lic.state && !usable(lic.state)) return <LockScreen lic={lic} company={db.settings.company} onBackup={backup} />;
 
   const fUpdate = (fn: (d: StoneDB) => void) => update((d) => {
     if (!firm) { fn(d); return; }
@@ -275,12 +290,15 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
               <button onClick={signOut} className="mt-1.5 inline-flex items-center gap-1.5 text-ink-2 hover:text-ink"><LogOut size={13} />Sign out</button>
             </div>
           )}
+          {mode !== "demo" && lic.state && <button onClick={() => setPlan(true)} className="block text-ink-2 hover:text-ink">{lic.state.phase === "trial" ? `Free trial · ${lic.state.daysLeft} days left` : "Plan and referrals"}</button>}
           <InstallApp variant="link" className="text-ink-2" />
           <div className="flex items-center gap-3"><ThemeToggle />{nav.some((n) => n.key === "services") ? <button onClick={() => go("services", "contact")} className="hover:text-ink">Contact us</button> : <Link href="/contact" className="hover:text-ink">Contact us</Link>}<Link href="/" className="hover:text-ink">All industries</Link></div>
         </div>
       </aside>
 
       <main className="min-w-0 px-4 pb-24 pt-5 sm:px-6 lg:px-10 lg:pt-8">
+        {mode !== "demo" && <LicenseBanner lic={lic} onOpen={() => setPlan(true)} />}
+        {plan && <PlanDrawer lic={lic} company={db.settings.company} onClose={() => setPlan(false)} />}
         {mode === "demo" && (
           <div className="no-print mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-accent-soft px-4 py-3 text-[0.9rem]">
             <span><b>Demo company.</b> Sample data, saved only in this browser.</span>
@@ -294,7 +312,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
             {saving && <span className="text-sm text-ink-3">Saving…</span>}
           </div>
         )}
-        {saveError && mode === "demo" && <div className="no-print mb-4 rounded-full bg-neg-soft px-3 py-1 text-sm text-neg">Browser storage is full. Remove photos or export a backup.</div>}
+        {saveError && mode !== "cloud" && <div className="no-print mb-4 rounded-full bg-neg-soft px-3 py-1 text-sm text-neg">Browser storage is full. Remove photos or export a backup.</div>}
         {shown === "overview" && <Overview ctx={ctx} />}
         {shown === "inventory" && <Inventory ctx={ctx} page={childSub === "slabs" ? "slabs" : "blocks"} key={sub || childSub} />}
         {shown === "unit" && (childSub === "jobwork" ? <JobWork ctx={ctx} key={navN} /> : <Unit ctx={ctx} />)}
