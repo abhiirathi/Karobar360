@@ -1,0 +1,180 @@
+// Ledgers: what each party owes us and what we owe them, from the bills already in Karobar360 and the payments recorded.
+//
+// Customers (receivable): sales invoices and job work bills, less receipts.
+// Suppliers (payable): block purchases (stone value, royalty, DMFT and GST on the bill), slabs bought, stores bought, less payments.
+// Transporters (payable): freight on blocks they carried and on sales they delivered, less payments.
+// Job workers (payable): cutting charges on blocks sent out for job work, less payments.
+// Invoices marked "received" before ledgers existed count as fully paid on that date, so old balances are not inflated.
+
+import { daysSince, isInternal, purchaseValue, saleTotals } from "./calc";
+import { billTotals, jobsOf } from "./jobwork";
+import { cuttingCharge } from "./jobout";
+import type { Party, PayDoc, Payment, StoneDB } from "./types";
+
+export type LedgerKind = "customer" | "supplier" | "transporter" | "jobworker";
+
+/** One line of a party's statement. `debit` raises what they owe us (or lowers what we owe them); `credit` the reverse. */
+export interface Entry {
+  date: string;
+  doc: string;
+  title: string;
+  detail?: string;
+  bill: number; // ₹ billed (to them for customers, by them for payables)
+  paid: number; // ₹ settled
+  ref?: PayDoc; // the bill, for allocating a payment
+  payId?: string; // the payment, for editing it
+  due?: string; // credit period ends
+  open?: number; // ₹ of this bill still unpaid
+}
+
+export interface Ledger {
+  party: Party;
+  entries: Entry[]; // oldest first
+  billed: number;
+  paid: number;
+  balance: number; // billed − paid: owed to us (customers) or by us (payables)
+  overdue: number;
+  lastPay?: string;
+}
+
+const r0 = (n: number) => Math.round(n);
+const addDays = (iso: string, d: number) => { const t = new Date(iso); t.setDate(t.getDate() + d); return t.toISOString().slice(0, 10); };
+export const paymentsOf = (db: StoneDB): Payment[] => db.payments ?? [];
+
+/** Every bill against a party, as entries without payments. */
+function bills(db: StoneDB, p: Party, kind: LedgerKind): Entry[] {
+  const S = db.settings;
+  const out: Entry[] = [];
+  const gstOn = (amt: number, rate: number) => amt + (amt * rate) / 100;
+  if (kind === "customer") {
+    for (const s of db.sales) {
+      if (s.customerId !== p.id || isInternal(s)) continue;
+      out.push({ date: s.date, doc: s.invoiceNo, title: `Invoice ${s.invoiceNo}`, detail: `${s.lines.length} line${s.lines.length > 1 ? "s" : ""}`, bill: r0(saleTotals(s, S.state, p.state || S.state).total), paid: 0, ref: { kind: "sale", id: s.id }, due: addDays(s.date, p.creditDays || 0) });
+    }
+    for (const o of jobsOf(db)) {
+      if (o.customerId !== p.id) continue;
+      for (const b of o.bills) out.push({ date: b.date, doc: b.invoiceNo, title: `Job work bill ${b.invoiceNo}`, detail: `Order ${o.no}`, bill: r0(billTotals(b, S.state, p.state || S.state).total), paid: 0, ref: { kind: "jobbill", id: b.id }, due: addDays(b.date, p.creditDays || 0) });
+    }
+  }
+  if (kind === "supplier") {
+    const blockGst = db.tallyCfg?.blockGst ?? 5;
+    const byBill = new Map<string, typeof db.blocks>();
+    for (const b of db.blocks) {
+      if (b.supplierId !== p.id || b.source === "own_mine") continue;
+      const k = b.purchaseId || b.id;
+      byBill.set(k, [...(byBill.get(k) ?? []), b]);
+    }
+    for (const [k, bs] of byBill) {
+      const f = bs[0];
+      const imp = f.source === "import";
+      const amt = imp ? f.imp?.cif ?? bs.reduce((a, b) => a + b.importCost, 0) : gstOn(bs.reduce((a, b) => a + purchaseValue(b) + b.royalty + b.dmft, 0), blockGst) + (f.transporterId ? 0 : bs.reduce((a, b) => a + (b.freightIncl ? 0 : b.freight), 0));
+      out.push({ date: f.date, doc: f.invoiceNo || f.no, title: `${imp ? "Import bill" : "Block bill"} ${f.invoiceNo || ""}`.trim(), detail: `${bs.length} block${bs.length > 1 ? "s" : ""}: ${bs.map((b) => b.no).join(", ")}`, bill: r0(amt), paid: 0, ref: { kind: "purchase", id: k }, due: addDays(f.date, p.creditDays || 0) });
+    }
+    for (const l of db.lots) {
+      if (l.supplierId !== p.id || l.source !== "purchase") continue;
+      out.push({ date: l.createdAt, doc: l.invoiceNo || l.lotNo, title: `Slab bill ${l.invoiceNo || ""}`.trim(), detail: `Lot ${l.lotNo} · ${l.variety}`, bill: r0(gstOn(l.buyValue ?? 0, l.gstRate ?? 18)), paid: 0, ref: { kind: "slabbuy", id: l.id }, due: addDays(l.createdAt, p.creditDays || 0) });
+    }
+    for (const m of db.stores?.moves ?? []) {
+      if (m.kind !== "in" || m.supplierId !== p.id) continue;
+      const item = db.stores?.items.find((x) => x.id === m.itemId);
+      out.push({ date: m.date, doc: m.billNo || item?.name || "Stores", title: `Stores bill ${m.billNo || ""}`.trim(), detail: `${item?.name ?? "Item"} · ${m.qty} ${item?.unit ?? ""}`, bill: r0(gstOn(m.qty * m.rate, m.gstRate ?? 18)), paid: 0, ref: { kind: "stores", id: m.id }, due: addDays(m.date, p.creditDays || 0) });
+    }
+  }
+  if (kind === "transporter") {
+    const trips = new Map<string, typeof db.blocks>();
+    for (const b of db.blocks) {
+      if (b.transporterId !== p.id || !b.freight || b.freightIncl) continue;
+      const k = `${b.purchaseId || b.id}|${b.vehicleNo}`;
+      trips.set(k, [...(trips.get(k) ?? []), b]);
+    }
+    for (const [k, bs] of trips) out.push({ date: bs[0].receivedOn || bs[0].date, doc: bs[0].vehicleNo || bs[0].no, title: `Freight · ${bs[0].vehicleNo || "vehicle"}`, detail: `Blocks ${bs.map((b) => b.no).join(", ")}`, bill: r0(bs.reduce((a, b) => a + b.freight, 0)), paid: 0, ref: { kind: "freight", id: k }, due: addDays(bs[0].receivedOn || bs[0].date, p.creditDays || 0) });
+    for (const s of db.sales) {
+      if (s.transporterId !== p.id || !s.freight || s.freightBy === "customer") continue;
+      out.push({ date: s.date, doc: s.invoiceNo, title: `Freight · invoice ${s.invoiceNo}`, detail: s.vehicleNo, bill: r0(s.freight), paid: 0, ref: { kind: "freight", id: `sale:${s.id}` }, due: addDays(s.date, p.creditDays || 0) });
+    }
+  }
+  if (kind === "jobworker") {
+    for (const b of db.blocks) {
+      if (!b.jw || b.jw.workerId !== p.id) continue;
+      const c = cuttingCharge(b);
+      if (!c) continue;
+      out.push({ date: b.jw.closedOn || b.jw.sentOn, doc: b.no, title: `Cutting · block ${b.no}`, detail: b.jw.closedOn ? "All slabs back" : "Slabs still coming", bill: r0(c), paid: 0, ref: { kind: "jobout", id: b.id }, due: addDays(b.jw.closedOn || b.jw.sentOn, p.creditDays || 0) });
+    }
+  }
+  return out;
+}
+
+const sameDoc = (a?: PayDoc, b?: PayDoc) => !!a && !!b && a.kind === b.kind && a.id === b.id;
+
+/** A party's full statement: bills, payments set against them, running balance. */
+export function ledgerOf(db: StoneDB, p: Party, kind: LedgerKind): Ledger {
+  const dir = kind === "customer" ? "in" : "out";
+  const bs = bills(db, p, kind).sort((a, b) => a.date.localeCompare(b.date));
+  const pays = paymentsOf(db).filter((x) => x.partyId === p.id && x.dir === dir).sort((a, b) => a.date.localeCompare(b.date));
+  // Payments named against a bill settle it first; the rest go to the oldest open bills.
+  const left = new Map(bs.map((b, i) => [i, b.bill]));
+  for (const x of pays) {
+    let amt = x.amount;
+    const i = bs.findIndex((b) => sameDoc(b.ref, x.doc));
+    if (i >= 0) { const take = Math.min(amt, left.get(i)!); left.set(i, left.get(i)! - take); amt -= take; }
+    for (let j = 0; j < bs.length && amt > 0; j++) { const take = Math.min(amt, left.get(j)!); left.set(j, left.get(j)! - take); amt -= take; }
+  }
+  // Invoices ticked "received" before payments were recorded count as paid then.
+  const legacy: Entry[] = [];
+  if (kind === "customer") {
+    bs.forEach((b, i) => {
+      const s = b.ref?.kind === "sale" ? db.sales.find((x) => x.id === b.ref!.id) : undefined;
+      const jb = b.ref?.kind === "jobbill" ? jobsOf(db).flatMap((o) => o.bills).find((x) => x.id === b.ref!.id) : undefined;
+      const paidFlag = s?.paid ? s.paidOn || s.date : jb?.paid ? jb.paidOn || jb.date : "";
+      const rest = left.get(i)!;
+      if (paidFlag && rest > 0) { legacy.push({ date: paidFlag, doc: b.doc, title: `Marked received · ${b.doc}`, bill: 0, paid: rest }); left.set(i, 0); }
+    });
+  }
+  bs.forEach((b, i) => { b.open = Math.max(0, left.get(i)!); });
+  const entries: Entry[] = [
+    ...bs,
+    ...legacy,
+    ...pays.map((x) => ({ date: x.date, doc: x.ref || x.mode.toUpperCase(), title: `${kind === "customer" ? "Received" : "Paid"} · ${MODE_LABEL[x.mode]}`, detail: [x.doc ? `against ${bs.find((b) => sameDoc(b.ref, x.doc))?.doc ?? "a bill"}` : "on account", x.by, x.note].filter(Boolean).join(" · "), bill: 0, paid: x.amount, payId: x.id })),
+  ].sort((a, b) => a.date.localeCompare(b.date) || b.bill - a.bill);
+  const billed = bs.reduce((a, b) => a + b.bill, 0);
+  const paid = entries.reduce((a, e) => a + e.paid, 0);
+  const overdue = bs.reduce((a, b, i) => a + (b.due && daysSince(b.due) > 0 ? Math.max(0, left.get(i)!) : 0), 0);
+  return { party: p, entries, billed, paid, balance: billed - paid, overdue, lastPay: pays[pays.length - 1]?.date };
+}
+
+/** Bills still open, oldest first, for the "against bill" picker. */
+export const openBills = (db: StoneDB, p: Party, kind: LedgerKind) => ledgerOf(db, p, kind).entries.filter((e) => e.ref && (e.open ?? 0) > 0);
+
+export const MODE_LABEL: Record<Payment["mode"], string> = { cash: "Cash", bank: "Bank transfer", upi: "UPI", cheque: "Cheque", other: "Other" };
+
+export const KIND_OF: Record<LedgerKind, Party["kind"]> = { customer: "customer", supplier: "supplier", transporter: "transporter", jobworker: "jobworker" };
+
+/** Ledgers for every party of a kind, with balances. Parties with nothing on them are left out. */
+export function ledgers(db: StoneDB, kind: LedgerKind): Ledger[] {
+  return db.parties.filter((p) => p.kind === KIND_OF[kind] && !p.ownFirm).map((p) => ledgerOf(db, p, kind)).filter((l) => l.billed || l.paid);
+}
+
+/** After a receipt, mark invoices that are now fully paid as received. */
+export function syncPaid(db: StoneDB, partyId: string) {
+  const p = db.parties.find((x) => x.id === partyId);
+  if (!p || p.kind !== "customer") return;
+  const S = db.settings;
+  const pays = paymentsOf(db).filter((x) => x.partyId === p.id && x.dir === "in");
+  const total = (k: PayDoc["kind"], id: string) => pays.filter((x) => x.doc?.kind === k && x.doc.id === id).reduce((a, x) => a + x.amount, 0);
+  for (const s of db.sales) {
+    if (s.customerId !== p.id || s.paid) continue;
+    const t = saleTotals(s, S.state, p.state || S.state).total;
+    if (total("sale", s.id) >= Math.round(t)) { s.paid = true; s.paidOn = pays.filter((x) => x.doc?.id === s.id).map((x) => x.date).sort().pop() ?? s.date; }
+  }
+  for (const o of jobsOf(db)) {
+    if (o.customerId !== p.id) continue;
+    for (const b of o.bills) {
+      if (b.paid) continue;
+      const t = billTotals(b, S.state, p.state || S.state).total;
+      if (total("jobbill", b.id) >= t) { b.paid = true; b.paidOn = pays.filter((x) => x.doc?.id === b.id).map((x) => x.date).sort().pop() ?? b.date; }
+    }
+  }
+}
+
+/** Received so far against one invoice. */
+export const receivedOn = (db: StoneDB, saleId: string) => paymentsOf(db).filter((x) => x.doc?.kind === "sale" && x.doc.id === saleId).reduce((a, x) => a + x.amount, 0);

@@ -371,6 +371,7 @@ export interface SaleLine {
   sqft: number; // quantity: sq ft for slabs, tonnes for blocks
   rate: number;
   slabIds?: string[]; // the exact slabs sold from the lot
+  tonnes?: number; // slabs sold by weight: billed tonnes, with rate in ₹ per tonne (sq ft still leaves stock)
 }
 
 export interface Sale {
@@ -517,6 +518,27 @@ export interface Worker {
   att?: Record<string, Mark>;
 }
 
+// ─── Ledgers: money received from and paid to parties ───
+
+export type PayMode = "cash" | "bank" | "upi" | "cheque" | "other";
+/** What a payment settles. Empty = on account, against the oldest bills. */
+export type PayDoc = { kind: "sale" | "jobbill" | "purchase" | "slabbuy" | "jobout" | "freight" | "stores"; id: string };
+
+/** Money received from a customer (in) or paid to a supplier, transporter or job worker (out). */
+export interface Payment {
+  id: string;
+  date: string;
+  partyId: string;
+  dir: "in" | "out";
+  amount: number; // ₹
+  mode: PayMode;
+  ref: string; // cheque no., UTR, UPI ref
+  doc?: PayDoc;
+  note: string;
+  by?: string; // who received or paid it
+  firmId?: string;
+}
+
 export interface StoneDB {
   v: 1;
   settings: StoneSettings;
@@ -534,6 +556,8 @@ export interface StoneDB {
   /** Labour list with daily attendance. Added Nov 2026; missing in older data. */
   labour?: Worker[];
   jobwork?: JobOrder[];
+  /** Receipts and payments, for the ledgers. Added Nov 2026; missing in older data. */
+  payments?: Payment[];
 }
 
 // ─── Job work: cutting a customer's own block into slabs for a charge ───

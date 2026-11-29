@@ -52,6 +52,7 @@ function build(p: Payload): StoneDB {
     tallyCfg: (s.tallyCfg?.data as StoneDB["tallyCfg"]) ?? undefined,
     stores: (s.stores?.data as StoneDB["stores"]) ?? undefined,
     labour: arr("labour"),
+    payments: arr("payments"),
   };
 }
 

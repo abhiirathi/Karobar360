@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { BookOpenCheck, Boxes, Building2, Check, ChevronDown, ChevronsUpDown, Globe, IndianRupee, LifeBuoy, Factory, ReceiptText, HardHat, LayoutDashboard, LogOut, Mountain, Package, Scissors, Settings, ShoppingCart, UserCog, Users } from "lucide-react";
+import { BookOpenCheck, Boxes, Building2, Check, ChevronDown, ChevronsUpDown, Globe, IndianRupee, LifeBuoy, Factory, ReceiptText, HardHat, LayoutDashboard, LogOut, Mountain, Package, Scissors, Settings, ShoppingCart, UserCog, Users, Wallet } from "lucide-react";
 import Logo from "@/components/Logo";
 import ThemeToggle from "@/components/ThemeToggle";
 import InstallApp from "@/components/InstallApp";
@@ -20,6 +20,7 @@ import StoresView from "./Stores";
 import Labour from "./Labour";
 import Purchases from "./Purchases";
 import Parties from "./Parties";
+import Ledgers, { type LedgerTab } from "./Ledgers";
 import SettingsView from "./SettingsView";
 import Team from "./Team";
 import TallyView from "./TallyView";
@@ -30,7 +31,7 @@ import Services from "./Services";
 import GlobalSearch from "./Search";
 import Pricing from "@/components/Pricing";
 
-export type View = "overview" | "inventory" | "unit" | "jobout" | "stores" | "purchases" | "sales" | "parties" | "tally" | "team" | "settings" | "services" | "pricing" | "help" | "scan" | "labour";
+export type View = "overview" | "inventory" | "unit" | "jobout" | "stores" | "purchases" | "sales" | "parties" | "tally" | "team" | "settings" | "services" | "pricing" | "help" | "scan" | "labour" | "ledgers";
 
 /** Sections that were merged into others; old links still land in the right place. */
 const MOVED: Record<string, [View, string]> = { mines: ["inventory", "blocks"], depot: ["inventory", "slabs"], trade: ["purchases", "import"], trace: ["inventory", "blocks"] };
@@ -92,6 +93,12 @@ export function navFor(mods: Modules, can: (a: AreaKey) => Level, perms: Perms):
     { key: "labour", label: "Labour", icon: HardHat, show: v("labour") && (mods.processing || mods.quarry || mods.stores) },
     { key: "purchases", label: "Purchases", icon: ShoppingCart, show: buyOn },
     { key: "sales", label: "Sales", icon: ReceiptText, show: v("sales") && !jobOnly(mods) },
+    { key: "ledgers", label: "Ledgers", icon: Wallet, show: perms.costs && (v("sales") || v("blocks") || v("jobwork")), children: [
+      { sub: "customer", label: "Customers (receivable)", show: v("sales") || v("jobwork") },
+      { sub: "supplier", label: "Suppliers (payable)", show: v("blocks") && !jobOnly(mods) },
+      { sub: "transporter", label: "Transporters", show: v("blocks") || v("sales") },
+      { sub: "jobwork", label: "Job work", show: (jwOutOn(mods) && v("blocks")) || (!!mods.jobwork && v("jobwork")) },
+    ] },
     { key: "parties", label: "Masters", icon: Users, show: v("parties"), children: masterKinds(mods) },
     { key: "tally", label: "Tally", icon: BookOpenCheck, show: v("tally") },
     { key: "team", label: "Team", icon: UserCog, show: perms.team },
@@ -172,7 +179,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
 
   const fUpdate = (fn: (d: StoneDB) => void) => update((d) => {
     if (!firm) { fn(d); return; }
-    const before = { ...d, blocks: [...d.blocks], lots: [...d.lots], sales: [...d.sales], mineCosts: [...d.mineCosts], jobs: [...d.jobs], shipments: [...d.shipments], damages: [...d.damages], jobwork: [...(d.jobwork ?? [])], labour: [...(d.labour ?? [])] };
+    const before = { ...d, blocks: [...d.blocks], lots: [...d.lots], sales: [...d.sales], mineCosts: [...d.mineCosts], jobs: [...d.jobs], shipments: [...d.shipments], damages: [...d.damages], jobwork: [...(d.jobwork ?? [])], labour: [...(d.labour ?? [])], payments: [...(d.payments ?? [])] };
     fn(d);
     tagNew(before, d, firm.id);
   });
@@ -286,6 +293,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
         {shown === "jobout" && <JobOut ctx={ctx} key={navN} />}
         {shown === "purchases" && <Purchases ctx={ctx} key={navN} />}
         {shown === "sales" && <Depot ctx={ctx} key={navN} />}
+        {shown === "ledgers" && <Ledgers ctx={ctx} tab={(childSub || "customer") as LedgerTab} key={childSub} />}
         {shown === "parties" && <Parties ctx={ctx} kind={(childSub || "customer") as PartyKind} key={childSub} />}
         {shown === "tally" && <TallyView ctx={ctx} />}
         {shown === "team" && <Team ctx={ctx} />}

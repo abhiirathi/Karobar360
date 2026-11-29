@@ -1,5 +1,5 @@
 // e-Invoice (IRP schema 1.1) and e-way bill JSON built from a Karobar360 invoice.
-import { checkGstin, saleTotals } from "./calc";
+import { checkGstin, lineValue, saleTotals } from "./calc";
 import type { Party, Sale, StoneDB } from "./types";
 
 const ddmmyyyy = (iso: string) => { const [y, m, d] = iso.slice(0, 10).split("-"); return `${d}/${m}/${y}`; };
@@ -33,8 +33,8 @@ function lines(db: StoneDB, s: Sale): Line[] {
   const out: Line[] = s.lines.map((l) => {
     const lot = db.lots.find((x) => x.id === l.lotId);
     const b = db.blocks.find((x) => x.id === l.blockId);
-    if (b) return { desc: `${b.variety} ${b.stoneType} block ${b.no}`.slice(0, 300), hsn: s.hsn, qty: l.sqft, unit: "TON", rate: l.rate, amount: l.sqft * l.rate, service: false };
-    return { desc: `${lot?.variety ?? ""} ${lot?.stoneType ?? ""} slabs ${lot?.thicknessMm ?? ""}mm ${lot?.finish ?? ""} lot ${lot?.lotNo ?? ""}`.replace(/\s+/g, " ").trim().slice(0, 300), hsn: s.hsn, qty: l.sqft, unit: "SQF", rate: l.rate, amount: l.sqft * l.rate, service: false };
+    if (b) return { desc: `${b.variety} ${b.stoneType} block ${b.no}`.slice(0, 300), hsn: s.hsn, qty: l.sqft, unit: "TON", rate: l.rate, amount: lineValue(l), service: false };
+    return { desc: `${lot?.variety ?? ""} ${lot?.stoneType ?? ""} slabs ${lot?.thicknessMm ?? ""}mm ${lot?.finish ?? ""} lot ${lot?.lotNo ?? ""}`.replace(/\s+/g, " ").trim().slice(0, 300), hsn: s.hsn, ...(l.tonnes != null ? { qty: l.tonnes, unit: "TON" } : { qty: l.sqft, unit: "SQF" }), rate: l.rate, amount: lineValue(l), service: false };
   });
   if (s.freight > 0) out.push({ desc: "Freight and cartage", hsn: "996511", qty: 1, unit: "OTH", rate: s.freight, amount: s.freight, service: true });
   return out;
