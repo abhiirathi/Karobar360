@@ -24,7 +24,6 @@ fs.rmSync(out, { recursive: true, force: true });
 fs.cpSync(path.join(root, ".next", "standalone"), out, { recursive: true });
 fs.cpSync(path.join(root, ".next", "static"), path.join(out, ".next", "static"), { recursive: true });
 fs.cpSync(path.join(root, "public"), path.join(out, "public"), { recursive: true });
-fs.rmSync(path.join(out, "public", "videos"), { recursive: true, force: true }); // marketing videos are not used offline
 
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
   const p = path.join(dir, e.name);
