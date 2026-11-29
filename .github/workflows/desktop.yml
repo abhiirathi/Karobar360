@@ -1,0 +1,43 @@
+# Builds the Windows pen drive edition (Karobar360.exe).
+# Run it from GitHub: Actions → "Pen drive EXE" → Run workflow. The EXE and the zip appear under the run's
+# Artifacts. Pushing a tag such as desktop-v1.0.0 also builds it, and so does any pull request that changes desktop/.
+name: Pen drive EXE
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["desktop/**", ".github/workflows/desktop.yml", "next.config.ts"]
+  push:
+    tags: ["desktop-v*"]
+
+jobs:
+  windows:
+    name: Build Windows EXE
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - name: Build and protect the app code
+        run: node desktop/pack.mjs
+      - name: Package Karobar360.exe
+        working-directory: desktop
+        run: npx electron-builder --win --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Karobar360-pen-drive
+          path: |
+            desktop/dist/*.exe
+            desktop/dist/*.zip
+          if-no-files-found: error
+          retention-days: 30

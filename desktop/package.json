@@ -1,0 +1,35 @@
+{
+  "name": "karobar360-desktop",
+  "productName": "Karobar360",
+  "version": "1.0.0",
+  "description": "Karobar360 pen drive edition",
+  "author": "Karobar360",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "pack": "node pack.mjs",
+    "start": "electron .",
+    "dist": "electron-builder --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
+    "javascript-obfuscator": "5.11.0"
+  },
+  "build": {
+    "appId": "in.karobar360.pendrive",
+    "productName": "Karobar360",
+    "copyright": "© Karobar360",
+    "directories": { "output": "dist", "buildResources": "assets" },
+    "files": ["main.js", "preload.js", "package.json"],
+    "extraResources": [{ "from": "build/server", "to": "server", "filter": ["**/*"] }],
+    "asar": true,
+    "electronLanguages": ["en-US"],
+    "win": {
+      "target": [{ "target": "portable", "arch": ["x64"] }, { "target": "zip", "arch": ["x64"] }],
+      "icon": "assets/icon.png",
+      "artifactName": "Karobar360-${version}-${arch}.${ext}"
+    },
+    "portable": { "artifactName": "Karobar360-${version}-portable.exe", "unpackDirName": "Karobar360" }
+  }
+}

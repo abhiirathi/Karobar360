@@ -21,7 +21,7 @@ export function AppSetup() {
     const done = () => { w.__k360Install = null; window.dispatchEvent(new Event(READY)); };
     window.addEventListener("beforeinstallprompt", keep);
     window.addEventListener("appinstalled", done);
-    if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
+    if ("serviceWorker" in navigator && process.env.NODE_ENV === "production" && !window.k360Desktop) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
     return () => { window.removeEventListener("beforeinstallprompt", keep); window.removeEventListener("appinstalled", done); };
