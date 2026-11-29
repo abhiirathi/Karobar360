@@ -6,7 +6,7 @@ export const SQCM_PER_SQFT = 929.03;
 export const slabArea = (l: number, w: number) => r2((l * w) / SQCM_PER_SQFT);
 export const slabNo = (prefix: string, i: number) => `${prefix}/${String(i).padStart(2, "0")}`;
 
-export const SLAB_STATUS: Record<Slab["status"], string> = { stock: "In stock", sold: "Sold", broken: "Broken" };
+export const SLAB_STATUS: Record<Slab["status"], string> = { stock: "In stock", sold: "Sold", broken: "Broken", missing: "Missing" };
 
 /** Slabs still in stock in a lot (or its piece count when slabs are not tracked one by one). */
 export const slabCount = (l: SlabLot) => (l.slabs?.length ? l.slabs.filter((x) => x.status === "stock").length : l.available > 0 ? l.pieces : 0);
@@ -23,7 +23,7 @@ export function allSlabs(db: StoneDB): SlabRow[] {
 /** Keeps a lot's sq ft, stock and piece count in line with its slabs. Cost is left alone. */
 export function syncLot(lot: SlabLot) {
   if (!lot.slabs?.length) return;
-  const good = lot.slabs.filter((s) => s.status !== "broken");
+  const good = lot.slabs.filter((s) => s.status !== "broken" && s.status !== "missing");
   lot.pieces = good.length;
   lot.sqft = r2(good.reduce((a, s) => a + s.sqft, 0));
   lot.available = r2(lot.slabs.filter((s) => s.status === "stock").reduce((a, s) => a + s.sqft, 0));

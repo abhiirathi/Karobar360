@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowRight, ArrowRightLeft, Bookmark, Factory, Images, Layers, Pencil, Plus, QrCode, Truck, Undo2 } from "lucide-react";
+import { ArrowRight, ArrowRightLeft, Bookmark, ClipboardCheck, Factory, Images, Layers, Pencil, Plus, QrCode, SlidersHorizontal, Truck, Undo2 } from "lucide-react";
 import { lineValue, baseCost, blockCost, cbm, daysSince, dmy, lakh, n0, n2, perTonne, purchaseValue, rs, rs2, today } from "@/lib/stone/calc";
 import { IN_STOCK, godowns, whereIs } from "@/lib/stone/godowns";
 import { lotCost, lotUnit, storesPerSqft, storesShare } from "@/lib/stone/costing";
@@ -21,6 +21,8 @@ import { MoveForm } from "./Unit";
 import { CostForm, MineCostList, MinePerTonne, MineStats } from "./Mines";
 import { fileSrc } from "./files";
 import LotsForm from "./LotsForm";
+import { AdjustForm, CountList } from "./StockCount";
+import { countsOf } from "@/lib/stone/stockcount";
 import { Badge, Drawer, Note, Seg, Sel, Stat, Table, setUrlTab, type Col } from "./ui";
 
 export default function Inventory({ ctx, page }: { ctx: Ctx; page: "blocks" | "slabs" }) {
@@ -236,7 +238,9 @@ function SlabInventory({ ctx }: { ctx: Ctx }) {
   const { db, update } = ctx;
   const C = ctx.costs;
   const R = ctx.root;
-  const [view, setView] = useState<"lots" | "slabs" | "reserved">(ctx.sub === "slabs:reserved" ? "reserved" : "lots");
+  const [view, setView] = useState<"lots" | "slabs" | "reserved" | "count">(ctx.sub === "slabs:reserved" ? "reserved" : ctx.sub === "slabs:count" ? "count" : "lots");
+  const [adjust, setAdjust] = useState<SlabLot | null>(null);
+  const liveCount = countsOf(db).find((c) => !c.closedOn);
   useEffect(() => { if (ctx.sub === "slabs:reserved") setUrlTab("slabs"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [reserve, setReserve] = useState<{ lot: SlabLot; r?: Reservation } | null>(null);
   const canReserve = ctx.edit("sales") || ctx.edit("stock");
@@ -285,12 +289,12 @@ function SlabInventory({ ctx }: { ctx: Ctx }) {
       </div>
 
       <div className="mt-8 flex flex-wrap items-center gap-3">
-        <Seg value={view} onChange={setView} tabs={[{ key: "lots", label: "By lot" }, { key: "slabs", label: "By slab" }, { key: "reserved", label: "Reserved", count: resRows.length }]} />
+        <Seg value={view} onChange={setView} tabs={[{ key: "lots", label: "By lot" }, { key: "slabs", label: "By slab" }, { key: "reserved", label: "Reserved", count: resRows.length }, { key: "count", label: liveCount ? `Stock count · ${liveCount.no} open` : "Stock count" }]} />
         {view === "lots" && ctx.mods.processing && <Seg value={site} onChange={setSite} tabs={[{ key: "all", label: "All" }, { key: "depot", label: "Depot" }, { key: "unit", label: "Unit" }]} />}
-        <div className="ml-auto flex flex-wrap gap-2"><button className="btn btn-quiet btn-sm" onClick={() => setShare(true)}><Images size={15} />Dealer catalogue</button></div>
+        <div className="ml-auto flex flex-wrap gap-2">{view !== "count" && (ctx.edit("stock") || ctx.edit("processing")) && <button className="btn btn-quiet btn-sm" onClick={() => setView("count")}><ClipboardCheck size={15} />{liveCount ? "Continue count" : "Count stock"}</button>}<button className="btn btn-quiet btn-sm" onClick={() => setShare(true)}><Images size={15} />Dealer catalogue</button></div>
       </div>
       <div className="mt-4">
-        {view === "reserved" ? <ReservedList ctx={ctx} onEdit={(lot, r) => setReserve({ lot, r })} /> : view === "slabs" ? <SlabsView ctx={ctx} /> : (
+        {view === "count" ? <CountList ctx={ctx} /> : view === "reserved" ? <ReservedList ctx={ctx} onEdit={(lot, r) => setReserve({ lot, r })} /> : view === "slabs" ? <SlabsView ctx={ctx} /> : (
           <>
             <Table rows={lots} cols={cols} onRow={setOpen} search={(l) => `${l.lotNo} ${src(l)} ${l.variety} ${l.location} ${l.finish}`} empty="No slabs in stock." initialSort={{ key: "age", dir: -1 }} />
             <p className="mt-2 text-[0.8rem] text-ink-3">Click a lot to see its history: opening, every sale, its cost so far and the margin on what is sold. Slabs and sq ft show what is free to sell; reserved slabs are under Reserved.{C ? " Stores issued each month are spread over the sq ft cut that month." : ""}</p>
@@ -301,7 +305,9 @@ function SlabInventory({ ctx }: { ctx: Ctx }) {
       {open && <LotHistory ctx={ctx} lot={db.lots.find((x) => x.id === open.id) ?? open} onClose={() => setOpen(null)}
         onEdit={ctx.edit("stock") || ctx.edit("processing") ? (l) => { setOpen(null); setEdit(l); } : undefined}
         onSend={ctx.firms.length > 1 && (ctx.edit("stock") || ctx.edit("processing")) ? (l) => { setOpen(null); setSend(l); } : undefined}
-        onMove={ctx.firms.length < 2 && ctx.edit("processing") ? (l) => { setOpen(null); setMove(l); } : undefined} />}
+        onMove={ctx.firms.length < 2 && ctx.edit("processing") ? (l) => { setOpen(null); setMove(l); } : undefined}
+        onAdjust={ctx.edit("stock") || ctx.edit("processing") ? (l) => { setOpen(null); setAdjust(l); } : undefined} />}
+      {adjust && <AdjustForm ctx={ctx} lot={db.lots.find((x) => x.id === adjust.id) ?? adjust} onClose={() => setAdjust(null)} />}
       {edit && <LotForm ctx={ctx} lot={edit} onClose={() => setEdit(null)} onSave={(l) => { update((d) => { const i = d.lots.findIndex((x) => x.id === l.id); d.lots[i] = l; }); setEdit(null); }} />}
       {send && <TransferForm ctx={ctx} item={send} kind="lot" onClose={() => setSend(null)} />}
       {move && <MoveForm lot={move} onClose={() => setMove(null)} onSave={(freight, loc) => { update((d) => { const l = d.lots.find((x) => x.id === move.id)!; l.site = "depot"; l.location = loc; l.cost += freight; }); setMove(null); }} />}
@@ -312,7 +318,7 @@ function SlabInventory({ ctx }: { ctx: Ctx }) {
 }
 
 /** A lot from opening to today: where it came from, each sale on its own line, cost so far and margin on what is sold. */
-function LotHistory({ ctx, lot: l, onClose, onEdit, onSend, onMove }: { ctx: Ctx; lot: SlabLot; onClose: () => void; onEdit?: (l: SlabLot) => void; onSend?: (l: SlabLot) => void; onMove?: (l: SlabLot) => void }) {
+function LotHistory({ ctx, lot: l, onClose, onEdit, onSend, onMove, onAdjust }: { ctx: Ctx; lot: SlabLot; onClose: () => void; onEdit?: (l: SlabLot) => void; onSend?: (l: SlabLot) => void; onMove?: (l: SlabLot) => void; onAdjust?: (l: SlabLot) => void }) {
   const R = ctx.root;
   const C = ctx.costs;
   const party = (id: string) => R.parties.find((p) => p.id === id);
@@ -338,7 +344,7 @@ function LotHistory({ ctx, lot: l, onClose, onEdit, onSend, onMove }: { ctx: Ctx
 
   return (
     <Drawer open wide title={`Lot ${l.lotNo}`} sub={`${l.variety} · ${l.thicknessMm} mm ${l.finish} · grade ${l.grade} · ${l.site === "depot" ? "depot" : "unit"} ${l.location}`} onClose={onClose}
-      footer={<>{onEdit && <button className="btn btn-primary" onClick={() => onEdit(l)}><Pencil size={14} />Price, rack and photos</button>}<button className="btn btn-quiet" onClick={onClose}>Close</button>
+      footer={<>{onEdit && <button className="btn btn-primary" onClick={() => onEdit(l)}><Pencil size={14} />Price, rack and photos</button>}{onAdjust && <button className="btn btn-quiet" onClick={() => onAdjust(l)}><SlidersHorizontal size={14} />Adjust stock</button>}<button className="btn btn-quiet" onClick={onClose}>Close</button>
         {onSend && <button className="btn btn-quiet btn-sm ml-auto" onClick={() => onSend(l)}><ArrowRightLeft size={14} />Send to firm</button>}
         {onMove && l.site === "unit" && <button className="btn btn-quiet btn-sm ml-auto" onClick={() => onMove(l)}>Send to depot <ArrowRight size={14} /></button>}</>}>
       {C && (
@@ -369,6 +375,13 @@ function LotHistory({ ctx, lot: l, onClose, onEdit, onSend, onMove }: { ctx: Ctx
             <span className="num">{dmy(s.date)}</span>
             <span><b>Sale</b> · {s.invoiceNo} · {party(s.customerId)?.company ?? "—"}<span className="block text-[0.8rem] text-ink-3">{ln.slabIds?.length ? `${ln.slabIds.length} slab${ln.slabIds.length > 1 ? "s" : ""} · ` : ""}{rs2(ln.rate)}/sq ft{C ? ` · cost ${rs(cost)} · margin ${rs(m)}` : ""}{s.paid ? "" : " · payment due"}</span></span>
             <span className="num text-right">−{n0(ln.sqft)}{C && <span className={`block text-[0.8rem] ${m < 0 ? "text-neg" : "text-ink-3"}`}>{rs(amount)}</span>}</span>
+          </div>
+        ))}
+        {(l.adjust ?? []).map((a) => (
+          <div key={a.id} className={`${row} border-t border-surface-2`}>
+            <span className="num">{dmy(a.date)}</span>
+            <span><b>Stock {a.slabs > 0 || a.sqft > 0 ? "added" : "removed"}</b>{a.countId ? ` · count ${countsOf(R).find((c) => c.id === a.countId)?.no ?? ""}` : ""}<span className="block text-[0.8rem] text-ink-3">{a.slabs ? `${a.slabs > 0 ? "+" : ""}${a.slabs} slabs · ` : ""}{a.reason} · counted by {a.by}</span></span>
+            <span className={`num text-right ${a.sqft < 0 ? "text-neg" : ""}`}>{a.sqft > 0 ? "+" : "−"}{n0(Math.abs(a.sqft))}</span>
           </div>
         ))}
         <div className={`${row} border-t border-surface-2 bg-surface-2/50 font-semibold`}>

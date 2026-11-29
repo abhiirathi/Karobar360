@@ -53,6 +53,7 @@ function build(p: Payload): StoneDB {
     stores: (s.stores?.data as StoneDB["stores"]) ?? undefined,
     labour: arr("labour"),
     payments: arr("payments"),
+    counts: arr("counts"),
   };
 }
 

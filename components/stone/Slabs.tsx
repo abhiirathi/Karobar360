@@ -73,7 +73,7 @@ export default function SlabsView({ ctx }: { ctx: Ctx }) {
 
       <div className="mt-6 flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap gap-1.5">
-          {(["stock", "sold", "broken", "all"] as St[]).map((k) => <button key={k} className="chip" data-on={status === k} onClick={() => setStatus(k)}>{k === "all" ? "All" : SLAB_STATUS[k]}</button>)}
+          {(["stock", "sold", "broken", ...(allSlabs(ctx.db).some((x) => x.status === "missing") ? ["missing"] : []), "all"] as St[]).map((k) => <button key={k} className="chip" data-on={status === k} onClick={() => setStatus(k)}>{k === "all" ? "All" : SLAB_STATUS[k]}</button>)}
         </div>
         {ctx.mods.processing && (ctx.mods.depot || ctx.mods.trading) && (
           <div className="flex flex-wrap gap-1.5">
@@ -126,7 +126,7 @@ export default function SlabsView({ ctx }: { ctx: Ctx }) {
                 <td className="num px-3 py-2">{r.l && r.w ? `${n0(r.l)} × ${n0(r.w)}` : <span className="text-ink-3">Not measured</span>}</td>
                 <td className="num px-3 py-2 text-right">{n2(r.sqft)}</td>
                 <td className="px-3 py-2">{r.grade}</td>
-                <td className="px-3 py-2">{held.has(r.id) ? <Badge tone="warn">Reserved · {who(r.id)}</Badge> : <Badge tone={r.status === "stock" ? "good" : r.status === "broken" ? "neg" : "plain"}>{SLAB_STATUS[r.status]}</Badge>}</td>
+                <td className="px-3 py-2">{held.has(r.id) ? <Badge tone="warn">Reserved · {who(r.id)}</Badge> : <Badge tone={r.status === "stock" ? "good" : r.status === "broken" || r.status === "missing" ? "neg" : "plain"}>{SLAB_STATUS[r.status]}</Badge>}</td>
                 <td className="px-3 py-2 pr-4"><span>{r.lot.site === "depot" ? "Depot" : "Unit"}</span><span className="block text-[0.78rem] text-ink-3">{r.lot.location}</span></td>
               </tr>
             ))}
@@ -169,7 +169,7 @@ function SlabForm({ ctx, row, onClose }: { ctx: Ctx; row: SlabRow; onClose: () =
         <F label="Length *" hint={<DimUnitPick unit={dimU} onChange={setDimU} />}><DimIn value={s.l} onChange={(v) => set("l", v)} unit={dimU} /></F>
         <F label="Width *" hint={s.l && s.w ? `${dimText(s.l, "in")} × ${dimText(s.w, "in")} · ${dimText(s.l, "ft")} × ${dimText(s.w, "ft")}` : undefined}><DimIn value={s.w} onChange={(v) => set("w", v)} unit={dimU} /></F>
         <F label="Area" hint={s.l && s.w ? "Worked out from the size" : undefined}><NumIn value={s.sqft} onChange={(v) => set("sqft", v)} suffix="sq ft" /></F>
-        <F label="Status">{row.status === "sold" ? <div className="field">Sold</div> : <Sel value={s.status} onChange={(v) => set("status", v as SlabStatus)} options={[{ v: "stock", l: "In stock" }, { v: "broken", l: "Broken" }]} />}</F>
+        <F label="Status">{row.status === "sold" ? <div className="field">Sold</div> : <Sel value={s.status} onChange={(v) => set("status", v as SlabStatus)} options={[{ v: "stock", l: "In stock" }, { v: "broken", l: "Broken" }, { v: "missing", l: "Missing (not in the yard)" }]} />}</F>
         <F label="Note" span={2}><TextIn value={s.note ?? ""} onChange={(v) => set("note", v)} placeholder="Crack at one corner, book-matched with /08" /></F>
       </Grid>
     </Drawer>
