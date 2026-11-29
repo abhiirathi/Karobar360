@@ -96,6 +96,29 @@
   --accent: #d4ad57; --accent-ink: #161004; --accent-soft: #352b15; --data-2: #786a4c; --data-3: #3d3627;
 }
 
+/* Lapis, the default workspace theme: deep indigo on a soft blue-grey ground, white cards, a navy sidebar. */
+[data-theme="lapis"] {
+  --ground: #eef0f8; --surface: #ffffff; --surface-2: #e8ebf5; --surface-3: #d9ddee;
+  --ink: #141a33; --ink-2: #4a5170; --ink-3: #7c84a3;
+  --accent: #4f46e5; --accent-ink: #ffffff; --accent-soft: #e4e3fb; --data-2: #a5a1f0; --data-3: #cfcdf6;
+}
+.dark[data-theme="lapis"] {
+  --ground: #0b0e1d; --surface: #131729; --surface-2: #1b2036; --surface-3: #262c46;
+  --ink: #eceefa; --ink-2: #aab0cc; --ink-3: #7a819f;
+  --accent: #8b85ff; --accent-ink: #0d0b2a; --accent-soft: #24224a; --data-2: #5b58a8; --data-3: #34335f;
+}
+/* The sidebar is navy in Lapis: the same classes, its own colours. */
+[data-theme="lapis"] .side {
+  --ground: #1b2350; --surface: #1b2350; --surface-2: #273169; --surface-3: #334082;
+  --ink: #f4f5ff; --ink-2: #c4c9ec; --ink-3: #8f97c9;
+  --accent: #5b55f2; --accent-ink: #ffffff; --accent-soft: #2c3577;
+  background: #1b2350; color: var(--ink);
+}
+.dark[data-theme="lapis"] .side {
+  --ground: #0f1430; --surface: #0f1430; --surface-2: #1a2147; --surface-3: #262f5e;
+  background: #0f1430;
+}
+
 @theme inline {
   --color-ground: var(--ground);
   --color-surface: var(--surface);
