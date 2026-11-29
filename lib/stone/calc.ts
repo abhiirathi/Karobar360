@@ -298,6 +298,8 @@ export const STATES: Record<string, string> = {
   "32": "Kerala", "33": "Tamil Nadu", "34": "Puducherry", "35": "Andaman & Nicobar", "36": "Telangana", "37": "Andhra Pradesh",
   "38": "Ladakh", "97": "Other territory",
 };
+/** States in GST code order (01 Jammu and Kashmir … 38 Ladakh, then 96, 97). Object.entries would put 10–38 before 01–09. */
+export const STATE_LIST: [string, string][] = Object.entries(STATES).sort((a, b) => Number(a[0]) - Number(b[0]));
 
 // ─── Amount in words (Indian system) ───
 

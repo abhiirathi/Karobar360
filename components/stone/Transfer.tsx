@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRightLeft, Truck } from "lucide-react";
 import { blockCost, n0, r2, rs, today, uid } from "@/lib/stone/calc";
 import { firmOf, kindLabel, receivers, transfer } from "@/lib/stone/firms";
@@ -58,6 +58,8 @@ export default function TransferForm({ ctx, item, kind, onClose }: { ctx: Ctx; i
   const [noFreight, setNoFreight] = useState(false);
   const [note, setNote] = useState("");
   const [err, setErr] = useState("");
+  // A message about a field goes as soon as anything is changed.
+  useEffect(() => { setErr(""); }, [to, date, doc, vehicle, rawanna, royalty, freight, noFreight, count]);
   const gds = godowns(ctx.root);
   const [godown, setGodown] = useState(gds[0] ?? "");
   const name = blk ? `block ${blk.no}` : `lot ${(item as SlabLot).lotNo}`;

@@ -13,15 +13,68 @@ export function Stat({ label, value, sub, tone }: { label: string; value: ReactN
   );
 }
 
+/** Views of one page (Stock / Received and issued): one quiet segmented track, the open view raised. */
 export function Seg<T extends string>({ tabs, value, onChange }: { tabs: { key: T; label: string; count?: number }[]; value: T; onChange: (k: T) => void }) {
   return (
-    <div className="scroll-thin -mx-1 flex gap-1 overflow-x-auto px-1" role="tablist">
-      {tabs.map((t) => (
-        <button key={t.key} role="tab" aria-selected={value === t.key} onClick={() => onChange(t.key)} className="chip shrink-0" data-on={value === t.key}>
-          {t.label}
-          {t.count !== undefined && <span className="num ml-1.5 opacity-70">{t.count}</span>}
-        </button>
-      ))}
+    <div className="scroll-thin max-w-full overflow-x-auto">
+      <div className="inline-flex gap-0.5 rounded-full bg-surface-2 p-1" role="tablist">
+        {tabs.map((t) => {
+          const on = value === t.key;
+          return (
+            <button key={t.key} role="tab" aria-selected={on} onClick={() => onChange(t.key)}
+              className={`focusable shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[0.86rem] transition-colors ${on ? "bg-ground font-medium text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-ink-2 hover:text-ink"}`}>
+              {t.label}
+              {t.count !== undefined && <span className={`num ml-1.5 text-[0.8rem] ${on ? "text-ink-3" : "opacity-70"}`}>{t.count}</span>}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A filter on a list (category, status, where): one compact button showing what is picked, opening a short menu.
+ * The first option is the "show everything" one; picking anything else marks the button as filtered.
+ */
+export function Filter<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (k: T) => void; options: { key: T; label: string; count?: number }[] }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", off);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  const cur = options.find((o) => o.key === value) ?? options[0];
+  const filtered = cur && options[0] && cur.key !== options[0].key;
+  return (
+    <div ref={box} className="relative">
+      <button type="button" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+        className={`focusable inline-flex max-w-[16rem] items-center gap-1.5 rounded-full border px-3 py-1.5 text-[0.86rem] transition-colors ${filtered ? "border-accent bg-accent-soft text-ink" : "border-surface-3 bg-ground text-ink hover:border-ink-3"}`}>
+        <span className="shrink-0 text-ink-3">{label}</span>
+        <span className="truncate font-medium">{cur?.label}</span>
+        {cur?.count !== undefined && <span className="num shrink-0 text-[0.8rem] text-ink-3">{cur.count}</span>}
+        <ChevronDown size={14} className={`shrink-0 text-ink-3 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <ul role="listbox" aria-label={label} className="absolute left-0 z-40 mt-1.5 max-h-80 min-w-[14rem] overflow-y-auto rounded-2xl border border-surface-2 bg-ground p-1 shadow-xl">
+          {options.map((o) => {
+            const on = o.key === value;
+            return (
+              <li key={o.key} role="option" aria-selected={on}>
+                <button type="button" onClick={() => { onChange(o.key); setOpen(false); }}
+                  className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-[0.88rem] transition-colors ${on ? "bg-accent-soft font-medium" : "hover:bg-surface-2"}`}>
+                  <span className="min-w-0 flex-1">{o.label}</span>
+                  {o.count !== undefined && <span className="num text-[0.8rem] text-ink-3">{o.count}</span>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }
@@ -163,7 +216,7 @@ export function F({ label, hint, children, span = 1, err, box, req }: { label: s
   const must = req || label.endsWith(" *");
   const text = label.endsWith(" *") ? label.slice(0, -2) : label;
   return (
-    <Tag className={`block ${s}`}>
+    <Tag className={`block ${s} ${err ? "field-err" : ""}`} {...(err ? { "data-err": "" } : {})}>
       <span className="mb-1 block text-[0.82rem] font-medium text-ink-2">{text}{must && <span className="ml-0.5 text-neg" aria-label="required">*</span>}</span>
       {children}
       {err ? <span className="mt-1 block text-[0.78rem] text-neg">{err}</span> : hint ? <span className="mt-1 block text-[0.78rem] text-ink-3">{hint}</span> : null}
@@ -191,7 +244,8 @@ export function TextIn({ value, onChange, placeholder, type = "text", upper, lis
   return <input className="field" type={type} value={value} list={list} placeholder={placeholder} onChange={(e) => onChange(upper ? e.target.value.toUpperCase() : e.target.value)} />;
 }
 
-export function NumIn({ value, onChange, placeholder, step = "any", suffix }: { value: number; onChange: (v: number) => void; placeholder?: string; step?: string; suffix?: string }) {
+/** A number field. Negative numbers are refused unless `neg` (no weight, size, rate or amount here is below zero). */
+export function NumIn({ value, onChange, placeholder, step = "any", suffix, neg }: { value: number; onChange: (v: number) => void; placeholder?: string; step?: string; suffix?: string; neg?: boolean }) {
   const [txt, setTxt] = useState(value ? String(value) : "");
   useEffect(() => {
     if ((Number(txt) || 0) !== value) setTxt(value ? String(value) : "");
@@ -199,8 +253,8 @@ export function NumIn({ value, onChange, placeholder, step = "any", suffix }: { 
   }, [value]);
   return (
     <div className="relative">
-      <input className={`field num ${suffix ? "pr-12" : ""}`} inputMode="decimal" type="number" step={step} value={txt} placeholder={placeholder ?? "0"}
-        onChange={(e) => { setTxt(e.target.value); onChange(Number(e.target.value) || 0); }} />
+      <input className={`field num ${suffix ? "pr-12" : ""}`} inputMode="decimal" type="number" step={step} min={neg ? undefined : 0} value={txt} placeholder={placeholder ?? "0"}
+        onChange={(e) => { const v = e.target.value; if (!neg && v.trim().startsWith("-")) { setTxt(v.replace(/-/g, "")); onChange(Math.abs(Number(v) || 0)); return; } setTxt(v); onChange(Number(v) || 0); }} />
       {suffix && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[0.8rem] text-ink-3">{suffix}</span>}
     </div>
   );
@@ -373,8 +427,8 @@ export function DimIn({ value, onChange, unit, placeholder }: { value: number; o
   }, [value, unit]);
   return (
     <div className="relative">
-      <input className="field num pr-12" inputMode="decimal" type="number" step="any" value={txt} placeholder={placeholder ?? "0"}
-        onChange={(e) => { setTxt(e.target.value); onChange(toCm(Number(e.target.value) || 0, unit)); }} />
+      <input className="field num pr-12" inputMode="decimal" type="number" step="any" min={0} value={txt} placeholder={placeholder ?? "0"}
+        onChange={(e) => { const v = e.target.value.replace(/-/g, ""); setTxt(v); onChange(toCm(Number(v) || 0, unit)); }} />
       <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[0.8rem] text-ink-3">{unit === "in" ? "inch" : unit}</span>
     </div>
   );

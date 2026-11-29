@@ -6,7 +6,7 @@ import { jobsOf } from "@/lib/stone/jobwork";
 import { ENTRY_LABEL, KIND_OF, MODE_LABEL, isCharge, isMoney, ledgerOf, ledgers, openBills, paymentsOf, syncPaid, type Ledger, type LedgerKind } from "@/lib/stone/ledger";
 import type { LedgerEntry, Party, PayDoc, PayMode, Payment } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
-import { Badge, Drawer, F, Grid, Note, NumIn, Pick, Sel, Seg, Stat, Table, TextIn, type Col } from "./ui";
+import { Badge, Drawer, F, Grid, Note, NumIn, Pick, Sel, Seg, Stat, Table, TextIn, type Col, Filter } from "./ui";
 
 export type LedgerTab = "customer" | "supplier" | "transporter" | "jobwork";
 
@@ -72,7 +72,7 @@ export default function Ledgers({ ctx, tab }: { ctx: Ctx; tab: LedgerTab }) {
 
       <div className="mt-8 flex flex-wrap items-center gap-3">
         {tab === "jobwork" && <Seg value={side} onChange={setSide} tabs={[{ key: "out", label: "Job workers you owe" }, { key: "in", label: "Job work customers who owe you" }]} />}
-        <Seg value={show} onChange={setShow} tabs={[{ key: "open", label: "With a balance", count: all.filter((l) => Math.abs(l.balance) >= 1).length }, { key: "all", label: "All", count: everyone.length }]} />
+        <Filter label="Show" value={show} onChange={setShow} options={[{ key: "open", label: "With a balance", count: all.filter((l) => Math.abs(l.balance) >= 1).length }, { key: "all", label: "Everyone", count: everyone.length }]} />
         {can && <button className="btn btn-primary btn-sm ml-auto" onClick={() => setPay({ p: null, k: kind, entry: "payment" })}><Plus size={14} />Add entry</button>}
       </div>
 

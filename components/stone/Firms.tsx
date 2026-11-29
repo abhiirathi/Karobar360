@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Building2, Plus } from "lucide-react";
-import { STATES, checkGstin, uid } from "@/lib/stone/calc";
+import { STATES, STATE_LIST, checkGstin, uid } from "@/lib/stone/calc";
 import { FIRM_KINDS, firmOf, firmsOf, kindLabel, kindModules } from "@/lib/stone/firms";
 import { MODULE_INFO, modOn, modulesOf } from "@/lib/stone/modules";
 import type { Firm, FirmKind } from "@/lib/stone/types";
@@ -114,7 +114,7 @@ function FirmForm({ ctx, firm, onClose, used }: { ctx: Ctx; firm: Firm | null; o
         <F label="Invoice prefix" hint="Each firm numbers its own invoices"><TextIn value={f.invoicePrefix} onChange={(v) => set("invoicePrefix", v)} placeholder="SSM/26-27/" /></F>
         <F label="Address" span={2}><TextIn value={f.address} onChange={(v) => set("address", v)} /></F>
         <F label="City"><TextIn value={f.city} onChange={(v) => set("city", v)} /></F>
-        <F label="State"><Sel value={f.state} onChange={(v) => set("state", v)} options={Object.entries(STATES).map(([k, v]) => ({ v: k, l: v }))} /></F>
+        <F label="State"><Sel value={f.state} onChange={(v) => set("state", v)} options={STATE_LIST.map(([k, v]) => ({ v: k, l: v }))} /></F>
         <F label="Pincode"><TextIn value={f.pincode} onChange={(v) => set("pincode", v.replace(/\D/g, "").slice(0, 6))} /></F>
         <F label="Phone"><TextIn type="tel" value={f.phone} onChange={(v) => set("phone", v)} /></F>
       </Grid></div>

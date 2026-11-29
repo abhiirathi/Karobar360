@@ -24,7 +24,7 @@ import { fileSrc } from "./files";
 import LotsForm from "./LotsForm";
 import { AdjustForm, CountList } from "./StockCount";
 import { countsOf } from "@/lib/stone/stockcount";
-import { Badge, Drawer, Note, Seg, Sel, Stat, Table, setUrlTab, type Col } from "./ui";
+import { Badge, Drawer, Note, Seg, Sel, Stat, Table, setUrlTab, type Col, Filter } from "./ui";
 
 export default function Inventory({ ctx, page }: { ctx: Ctx; page: "blocks" | "slabs" }) {
   return page === "slabs" ? <SlabInventory ctx={ctx} /> : <BlockInventory ctx={ctx} />;
@@ -115,13 +115,13 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
 
       <div className="mt-8 flex flex-wrap items-center gap-3">
         {tabs.length > 1 && <Seg value={tab} onChange={setTab} tabs={[{ key: "blocks", label: "Blocks", count: db.blocks.length }, { key: "costs", label: "Extraction costs", count: db.mineCosts.length }, { key: "pertonne", label: "Cost per tonne" }]} />}
-        {tab === "blocks" && <Seg value={status} onChange={setStatus} tabs={([
+        {tab === "blocks" && <Filter label="Show" value={status} onChange={setStatus} options={([
           { key: "stock", label: "In stock", count: stock.length },
           ...(ctx.mods.processing || jwOutOn(ctx.mods) ? [{ key: "processing", label: jwOutOn(ctx.mods) && !ctx.mods.processing ? "At job worker" : "Processing", count: count("processing") }, { key: "processed", label: "Processed", count: count("processed") }] : []),
           { key: "sold", label: "Sold", count: count("sold") },
           { key: "all", label: "All", count: db.blocks.length },
         ] as { key: BStatus; label: string; count: number }[])} />}
-        {tab === "blocks" && status === "stock" && gds.length > 1 && <div className="w-44"><Sel value={gd} onChange={setGd} placeholder="All godowns" options={gds.map((g) => ({ v: g, l: g }))} /></div>}
+        {tab === "blocks" && status === "stock" && gds.length > 1 && (ctx.mods.processing || ctx.mods.buyBlocks || ctx.mods.imports) && <Filter label="Godown" value={gd} onChange={setGd} options={[{ key: "", label: "All", count: stock.length }, ...gds.map((g) => ({ key: g, label: g, count: stock.filter((b) => b.status === "godown" && b.godown === g).length }))]} />}
         <div className="ml-auto flex flex-wrap gap-2">
           {tab === "blocks" && <button className="btn btn-quiet btn-sm" onClick={() => setLabels(true)}><QrCode size={15} />QR labels</button>}
           {tab === "blocks" && canProcess && <button className="btn btn-primary btn-sm" onClick={() => setLotsFor("")}><Layers size={15} />Create lots</button>}
@@ -297,7 +297,7 @@ function SlabInventory({ ctx }: { ctx: Ctx }) {
 
       <div className="mt-8 flex flex-wrap items-center gap-3">
         <Seg value={view} onChange={setView} tabs={[{ key: "lots", label: "By lot" }, { key: "slabs", label: "By slab" }, { key: "reserved", label: "Reserved", count: resRows.length }, { key: "count", label: liveCount ? `Stock count · ${liveCount.no} open` : "Stock count" }]} />
-        {view === "lots" && ctx.mods.processing && <Seg value={site} onChange={setSite} tabs={[{ key: "all", label: "All" }, { key: "depot", label: "Depot" }, { key: "unit", label: "Unit" }]} />}
+        {view === "lots" && ctx.mods.processing && <Filter label="Where" value={site} onChange={setSite} options={[{ key: "all", label: "Unit and depot" }, { key: "depot", label: "Depot" }, { key: "unit", label: "Unit" }]} />}
         <div className="ml-auto flex flex-wrap gap-2">{view !== "count" && (ctx.edit("stock") || ctx.edit("processing")) && <button className="btn btn-quiet btn-sm" onClick={() => setView("count")}><ClipboardCheck size={15} />{liveCount ? "Continue count" : "Count stock"}</button>}<button className="btn btn-quiet btn-sm" onClick={() => setShare(true)}><Images size={15} />Dealer catalogue</button></div>
       </div>
       <div className="mt-4">

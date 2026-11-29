@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { PURGE_DEFAULT, STATES, checkGstin, purgePlan } from "@/lib/stone/calc";
+import { PURGE_DEFAULT, STATES, STATE_LIST, checkGstin, purgePlan } from "@/lib/stone/calc";
 import type { StoneDB, StoneSettings } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
 import { MODULE_INFO, hasBlocks, modOn, modulesOf } from "@/lib/stone/modules";
@@ -76,7 +76,7 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
         <Grid>
           <F label="Company name" span={2}><TextIn value={s.company} onChange={(v) => set("company", v)} /></F>
           <F label="GSTIN" err={s.gstin && !g.ok ? g.msg : undefined}><TextIn value={s.gstin} onChange={(v) => { set("gstin", v); const c = checkGstin(v); if (c.ok) set("state", c.state!); }} upper /></F>
-          <F label="State"><Sel value={s.state} onChange={(v) => set("state", v)} options={Object.entries(STATES).map(([k, v]) => ({ v: k, l: `${v} (${k})` }))} /></F>
+          <F label="State"><Sel value={s.state} onChange={(v) => set("state", v)} options={STATE_LIST.map(([k, v]) => ({ v: k, l: `${v} (${k})` }))} /></F>
           <F label="Address" span={2}><TextIn value={s.address} onChange={(v) => set("address", v)} /></F>
           <F label="City"><TextIn value={s.city} onChange={(v) => set("city", v)} /></F>
           <F label="Pincode" hint="Needed for e-invoice and e-way bill"><TextIn value={s.pincode ?? ""} onChange={(v) => set("pincode", v.replace(/\D/g, "").slice(0, 6))} /></F>

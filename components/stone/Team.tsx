@@ -95,7 +95,7 @@ export default function Team({ ctx }: { ctx: Ctx }) {
                     <span className="mt-0.5 block truncate text-[0.82rem] text-ink-3">{u.isOwner ? "Full access to everything" : accessLine(u.perms, areas)}</span>
                   </span>
                   <span className="hidden shrink-0 text-right text-[0.8rem] sm:block">
-                    {!u.active ? <span className="font-medium text-neg">Switched off</span> : <span className="text-ink-3">{u.lastLogin ? `Last in ${new Date(u.lastLogin).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : "Not signed in yet"}</span>}
+                    {!u.active ? <span className="font-medium text-neg">Switched off</span> : <span className="text-ink-3">{u.id === ctx.me?.id ? "Active now" : u.lastLogin ? lastIn(u.lastLogin) : "Not signed in yet"}</span>}
                   </span>
                   <ChevronRight size={16} className="shrink-0 text-ink-3" />
                 </button>
@@ -175,16 +175,22 @@ function PersonForm({ ctx, person, areas, demo, onClose, onSaved, onRemoved, onD
   };
   const setArea = (a: AreaKey, l: Level) => { setRole("custom"); setPerms({ ...perms, areas: { ...perms.areas, [a]: l } }); };
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(login.trim());
-  const ready = !!name.trim() && emailOk;
+  const ready0 = !!name.trim() && emailOk;
   const firmsAll = ctx.firms;
   const firmChoice = (mine.firms?.length ? firmsAll.filter((f) => mine.firms!.includes(f.id)) : firmsAll);
+  // Least privilege: a new person gets no firm until one is picked. "All firms" (with the group view) is a choice of its own.
+  const [allFirms, setAllFirms] = useState(() => !!person && !person.isOwner && !person.perms?.firms?.length);
   const toggleFirm = (id: string) => {
     const cur = perms.firms ?? [];
     const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+    setAllFirms(false);
     setPerms({ ...perms, firms: next.length ? next : undefined });
   };
+  const needFirm = !isOwnerRow && firmsAll.length > 1 && !allFirms && !perms.firms?.length;
 
+  const ready = ready0 && !needFirm;
   const save = async () => {
+    if (needFirm) return setErr("Pick the firms this person works in.");
     if (demo) {
       const u: Me = { ...(person ?? { id: `d${Date.now()}`, orgId: "demo", orgName: "", isOwner: false, lastLogin: null }), name, login: login.trim().toLowerCase(), role, perms: limited, active } as Me;
       onDemoSave(u);
@@ -232,8 +238,14 @@ function PersonForm({ ctx, person, areas, demo, onClose, onSaved, onRemoved, onD
 
       {!isOwnerRow && firmsAll.length > 1 && (
         <>
-          <Step n={2} title="Which firms" sub="Pick the companies of your group this person works in. None picked means all firms." />
+          <Step n={2} title="Which firms" sub="Pick the companies of your group this person works in. They see nothing else." />
           <div className="flex flex-wrap gap-2">
+            {firmChoice.length === firmsAll.length && (
+              <button type="button" aria-pressed={allFirms} onClick={() => { setAllFirms(true); setPerms({ ...perms, firms: undefined }); }}
+                className={`focusable inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-[0.9rem] transition-colors ${allFirms ? "border-accent bg-accent-soft font-medium" : "border-surface-2 hover:bg-surface-2"}`}>
+                {allFirms && <Check size={14} className="text-accent" />}All firms and the group view
+              </button>
+            )}
             {firmChoice.map((f) => {
               const on = !!perms.firms?.includes(f.id);
               return (
@@ -244,7 +256,7 @@ function PersonForm({ ctx, person, areas, demo, onClose, onSaved, onRemoved, onD
               );
             })}
           </div>
-          <p className="mt-2 text-[0.82rem] text-ink-3">{perms.firms?.length ? `Sees only ${firmsAll.filter((f) => perms.firms!.includes(f.id)).map((f) => f.name).join(", ")}.` : "Sees every firm and the group view."}</p>
+          <p className={`mt-2 text-[0.82rem] ${needFirm ? "text-neg" : "text-ink-3"}`}>{perms.firms?.length ? `Sees only ${firmsAll.filter((f) => perms.firms!.includes(f.id)).map((f) => f.name).join(", ")}.` : allFirms ? "Sees every firm and the group view." : "Pick at least one firm."}</p>
         </>
       )}
 
@@ -310,3 +322,13 @@ function Toggle({ on, onChange, label, hint, disabled }: { on: boolean; onChange
 }
 
 export { Toggle };
+
+/** "Active today", "Last in yesterday", "Last in 26 Nov". */
+function lastIn(iso: string) {
+  const d = new Date(iso), now = new Date();
+  const day = (x: Date) => x.toISOString().slice(0, 10);
+  if (day(d) === day(now)) return `Active today, ${d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}`;
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (day(d) === day(y)) return "Last in yesterday";
+  return `Last in ${d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`;
+}

@@ -4,7 +4,7 @@ import { Copy, Download, KeyRound, LogOut, Plus, RefreshCw } from "lucide-react"
 import Logo from "@/components/Logo";
 import ThemeToggle from "@/components/ThemeToggle";
 import { stateOf, type LicenseInfo } from "@/lib/license";
-import { Badge, Drawer, F, Grid, Note, NumIn, Seg, Stat, Table, TextIn, type Col } from "@/components/stone/ui";
+import { Badge, Drawer, F, Filter, Grid, Note, NumIn, Seg, Stat, Table, TextIn, type Col } from "@/components/stone/ui";
 
 type Install = {
   id: string; kind: "web" | "app" | "pendrive" | "desktop"; org_id: string | null; org_name: string | null; serial: string | null; company: string; email: string; phone: string; city: string; version: string; machine: string;
@@ -128,8 +128,8 @@ function Installs({ data, reload }: { data: Data; reload: () => void }) {
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <Seg value={ed} onChange={setEd} tabs={[{ key: "all", label: "All editions" }, { key: "web", label: "Web and app" }, { key: "pendrive", label: "Pen drive" }]} />
-        <Seg value={ph} onChange={setPh} tabs={[{ key: "all", label: "Any status" }, { key: "trial", label: "Trial" }, { key: "paid", label: "Paid" }, { key: "expired", label: "Expired" }]} />
+        <Filter label="Edition" value={ed} onChange={setEd} options={[{ key: "all", label: "All" }, { key: "web", label: "Web and app" }, { key: "pendrive", label: "Pen drive" }]} />
+        <Filter label="Status" value={ph} onChange={setPh} options={[{ key: "all", label: "Any" }, { key: "trial", label: "Trial" }, { key: "paid", label: "Paid" }, { key: "expired", label: "Expired" }]} />
         <button className="btn btn-quiet btn-sm ml-auto" onClick={exportCsv}><Download size={14} />Download master sheet</button>
       </div>
       <Table rows={rows} cols={cols} onRow={setOpen} search={(i) => `${i.company} ${i.org_name} ${i.email} ${i.phone} ${i.serial} ${i.code} ${i.ref_code} ${i.city}`} empty="No installs yet. They appear when a company account opens Karobar360 or a pen drive registers." initialSort={{ key: "l", dir: -1 }} />
