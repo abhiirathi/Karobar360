@@ -14,6 +14,8 @@ import { WeighbridgeSettings } from "./Weigh";
 import { ImportButtons } from "./ImportData";
 import { nextBlockFromFirst, nextInvoiceNo } from "@/lib/stone/numbering";
 import { offlineAuth } from "@/lib/offline-auth";
+import { PACKS } from "@/lib/license";
+import { TYPE_LABEL, changeFits, overPack, usage } from "@/lib/stone/pack";
 
 export default function SettingsView({ ctx }: { ctx: Ctx }) {
   const { db, update, reset, replace } = ctx;
@@ -24,6 +26,13 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
   const g = checkGstin(s.gstin);
   const firm = ctx.firm;
   const save = () => {
+    // Pen drive: switching on another type of business must stay inside the package.
+    if (ctx.pack) {
+      const R = ctx.root.settings;
+      const next = firm ? { ...R, firms: (R.firms ?? []).map((x) => (x.id === firm.id ? { ...x, modules: modulesOf(s) } : x)) } : { ...R, ...s, firms: R.firms };
+      const e = changeFits(ctx.pack, next);
+      if (e) { setMsg(e); return; }
+    }
     update((d) => {
       if (firm) {
         // Company details and sections belong to the selected firm; rates and clean-up are shared by the group.
@@ -70,6 +79,7 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
         </div>
       )}
       {!canEdit && <div className="mb-4"><Note>You can view these settings. Only the owner or a manager can change them.</Note></div>}
+      {ctx.pack && <PackSection ctx={ctx} />}
       {firm && <div className="mb-4"><Note>Settings for <b>{firm.name}</b>. Company details and sections are this firm’s own; rates and clean-up apply to every firm.</Note></div>}
       {!firm && ctx.firms.length > 1 && <div className="mb-4"><Note>You are looking at all firms. Company details below are the group’s; pick a firm in the sidebar to change its own details.</Note></div>}
       <MenuSettings ctx={ctx} />
@@ -243,6 +253,26 @@ function PasswordSection() {
         <button className="btn btn-primary btn-sm" disabled={busy || !f.cur || !f.p1} onClick={save}>{busy ? "Saving…" : "Change password"}</button>
         {msg && <span className={`text-sm ${msg.ok ? "text-accent" : "text-neg"}`}>{msg.t}</span>}
       </div>
+    </Section>
+  );
+}
+
+/** Pen drive: the package of this drive's licence, and what the drive uses of it. */
+function PackSection({ ctx }: { ctx: Ctx }) {
+  const P = PACKS[ctx.pack!];
+  const u = usage(ctx.root.settings);
+  const over = overPack(ctx.pack!, u);
+  return (
+    <Section title="Package">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl bg-surface px-4 py-3">
+        <div className="min-w-[180px] flex-1">
+          <div className="text-[1.05rem] font-semibold">{P.label}</div>
+          <div className="text-[0.84rem] text-ink-2">{P.about}</div>
+        </div>
+        <div className="text-[0.86rem] text-ink-2">This drive: <b className="text-ink">{u.firms} firm{u.firms > 1 ? "s" : ""}</b> · {u.types.length ? u.types.map((t) => TYPE_LABEL[t]).join(", ") : "no type picked yet"}</div>
+      </div>
+      {over && <div className="mt-3"><Note tone="warn">{over} New firms and types can&apos;t be added. Ask the provider for a bigger package.</Note></div>}
+      <p className="mt-2 text-[0.8rem] text-ink-3">Silver: 1 firm, one type. Gold: up to 2 firms, at most 2 types. Platinum: up to 5 firms of mine, manufacturing and distribution. The free trial and codes made before packages count as Platinum.</p>
     </Section>
   );
 }

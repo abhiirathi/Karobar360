@@ -6,6 +6,7 @@ import { FIRM_KINDS, firmOf, firmsOf, kindLabel, kindModules } from "@/lib/stone
 import { MODULE_INFO, modOn, modulesOf } from "@/lib/stone/modules";
 import type { Firm, FirmKind } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
+import { changeFits } from "@/lib/stone/pack";
 import { Badge, Drawer, F, Grid, Note, Section, Sel, TextIn } from "./ui";
 
 /** The companies of the group. Each keeps its own GSTIN, invoices and sections; stock moves between them. */
@@ -70,15 +71,19 @@ function FirmForm({ ctx, firm, onClose, used }: { ctx: Ctx; firm: Firm | null; o
   const save = () => {
     if (!f.name.trim()) return setErr("Enter the firm name.");
     if (f.gstin && !g.ok) return setErr("Fix the GSTIN or leave it blank.");
-    ctx.update((d) => {
-      const list = [...(d.settings.firms ?? [])];
+    const mainId = uid();
+    const out = { ...f, id: f.id || uid(), invoicePrefix: f.invoicePrefix || `${f.name.replace(/[^A-Za-z ]/g, "").split(/\s+/).filter(Boolean).map((w) => w[0]).join("").toUpperCase().slice(0, 4) || "INV"}/26-27/` };
+    const nextFirms = (S: typeof R) => {
+      const list = [...(S.firms ?? [])];
       // The first time, the company already set up becomes the main firm and keeps every existing record.
-      if (!list.length) list.push({ id: uid(), name: d.settings.company, kind: "other", gstin: d.settings.gstin, address: d.settings.address, city: d.settings.city, state: d.settings.state, pincode: d.settings.pincode ?? "", phone: d.settings.phone, invoicePrefix: d.settings.invoicePrefix, modules: modulesOf(d.settings) });
-      const out = { ...f, id: f.id || uid(), invoicePrefix: f.invoicePrefix || `${f.name.replace(/[^A-Za-z ]/g, "").split(/\s+/).filter(Boolean).map((w) => w[0]).join("").toUpperCase().slice(0, 4) || "INV"}/26-27/` };
+      if (!list.length) list.push({ id: mainId, name: S.company, kind: "other", gstin: S.gstin, address: S.address, city: S.city, state: S.state, pincode: S.pincode ?? "", phone: S.phone, invoicePrefix: S.invoicePrefix, modules: modulesOf(S) });
       const i = list.findIndex((x) => x.id === out.id);
       if (i >= 0) list[i] = out; else list.push(out);
-      d.settings.firms = list;
-    });
+      return list;
+    };
+    // Pen drive: the package decides how many firms and types of business the drive may have.
+    if (ctx.pack) { const e = changeFits(ctx.pack, { ...R, firms: nextFirms(R) }); if (e) return setErr(e); }
+    ctx.update((d) => { d.settings.firms = nextFirms(d.settings); });
     ctx.say(firm ? "Firm saved" : `${f.name} added. Pick it in the sidebar to work in it.`, "good");
     onClose();
   };

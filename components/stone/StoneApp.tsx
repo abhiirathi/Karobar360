@@ -11,7 +11,8 @@ import { hasBlocks, jobOnly, jwOutOn, modulesOf } from "@/lib/stone/modules";
 import type { Firm, Modules, PartyKind, StoneDB } from "@/lib/stone/types";
 import { kindLabel, orderedFirms, scope, tagNew } from "@/lib/stone/firms";
 import { applyTheme, clearTheme, isTheme, myTheme } from "@/lib/stone/themes";
-import { usable } from "@/lib/license";
+import { packOf, usable, type Pack } from "@/lib/license";
+import { codeFits } from "@/lib/stone/pack";
 import { LicenseBanner, LockScreen, PlanDrawer, daysText, useLicense } from "./License";
 import OfflineSetup from "./OfflineSetup";
 import OfflineLogin from "./OfflineLogin";
@@ -61,6 +62,8 @@ export type Ctx = {
   firms: Firm[];
   firm: Firm | null;
   setFirm: (id: string | null) => void;
+  /** Pen drive edition: the package of its licence (Silver, Gold, Platinum). Null elsewhere: no firm limits. */
+  pack?: Pack | null;
 };
 
 export type NavChild = { sub: string; label: string; show: boolean };
@@ -135,7 +138,9 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   const { db, update, reset, replace, saveError, saving, status, me, perms, notice, say, signOut, reload, createOffline, backupCloud } = store;
   // Licence of this account or pen drive: trial, subscription, or locked. Never for the sample company.
   // A company account's licence arrives with its data and is enforced by the server on every read and save.
-  const lic = useLicense(mode, mode === "offline" || !!me?.isOwner, status === "ready" || status === "locked", store.lic);
+  const lic0 = useLicense(mode, mode === "offline" || !!me?.isOwner, status === "ready" || status === "locked", store.lic);
+  // Pen drive: a package code is checked against the firms on the drive before it is sent (a used code can't be undone).
+  const lic = mode === "offline" ? { ...lic0, activate: async (code: string) => (db ? codeFits(code, db.settings) : null) ?? lic0.activate(code) } : lic0;
   // Activated from the lock screen: open the workspace.
   const licOk = !!lic.state && usable(lic.state);
   useEffect(() => { if (status === "locked" && licOk) reload(); }, [status, licOk, reload]);
@@ -240,7 +245,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
     fn(d);
     tagNew(before, d, firm.id);
   });
-  const ctx: Ctx = { db: vdb!, update: fUpdate, go, sub, reset, replace, mode, me, perms, can, edit: (a) => can(a) === "edit", costs: perms.costs, mods, say, root: db, firms, firm, setFirm };
+  const ctx: Ctx = { db: vdb!, update: fUpdate, go, sub, reset, replace, mode, me, perms, can, edit: (a) => can(a) === "edit", costs: perms.costs, mods, say, root: db, firms, firm, setFirm, pack: mode === "offline" ? packOf(lic.state?.info) : null };
   const allowed = view === "scan" || nav.some((n) => n.key === view);
   const shown: View = allowed ? view : "overview";
   const current = nav.find((n) => n.key === shown);
