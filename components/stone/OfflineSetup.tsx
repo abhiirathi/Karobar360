@@ -27,8 +27,9 @@ export default function OfflineSetup({ onDone }: { onDone: (s: StoneSettings) =>
   const set = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }));
   const go = async () => {
     if (!f.company.trim()) return setErr("Enter your company name.");
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) return setErr("Enter an email we can send the activation code to.");
-    if (f.phone.replace(/\D/g, "").length < 10) return setErr("Enter a 10-digit mobile number.");
+    // Email and mobile are optional; when typed they must be complete.
+    if (f.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) return setErr("Check the email, or leave it blank.");
+    if (f.phone.trim() && f.phone.replace(/\D/g, "").length < 10) return setErr("Enter a 10-digit mobile number, or leave it blank.");
     if (!lines.length) return setErr("Tick at least one business.");
     if (f.pass.trim().length < 6) return setErr("Choose a password of at least 6 characters.");
     if (f.pass !== f.pass2) return setErr("The two passwords are not the same.");
@@ -55,8 +56,8 @@ export default function OfflineSetup({ onDone }: { onDone: (s: StoneSettings) =>
             <label className="block sm:col-span-2"><span className={label}>Company name *</span><input className="field" value={f.company} onChange={(e) => set("company", e.target.value)} autoComplete="organization" /></label>
             <label className="block"><span className={label}>Your name</span><input className="field" value={f.name} onChange={(e) => set("name", e.target.value)} autoComplete="name" /></label>
             <label className="block"><span className={label}>City</span><input className="field" value={f.city} onChange={(e) => set("city", e.target.value)} placeholder="Kishangarh" /></label>
-            <label className="block"><span className={label}>Email *</span><input className="field" type="email" value={f.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" /></label>
-            <label className="block"><span className={label}>Mobile *</span><input className="field num" type="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} autoComplete="tel" placeholder="98290 12345" /></label>
+            <label className="block"><span className={label}>Email <span className="font-normal text-ink-3">(optional)</span></span><input className="field" type="email" value={f.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" /></label>
+            <label className="block"><span className={label}>Mobile <span className="font-normal text-ink-3">(optional)</span></span><input className="field num" type="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} autoComplete="tel" placeholder="98290 12345" /></label>
             <label className="block"><span className={label}>Password *</span><input className="field" type="password" value={f.pass} onChange={(e) => set("pass", e.target.value)} autoComplete="new-password" placeholder="At least 6 characters" /></label>
             <label className="block"><span className={label}>Password again *</span><input className="field" type="password" value={f.pass2} onChange={(e) => set("pass2", e.target.value)} autoComplete="new-password" /></label>
             <p className="text-[0.8rem] text-ink-3 sm:col-span-2">Asked every time Karobar360 opens. If password is forgotten, contact provider!</p>
