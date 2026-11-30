@@ -5,7 +5,7 @@ import { ArrowRight, ChevronDown } from "lucide-react";
 import { lakh, n0, n2, rs } from "@/lib/stone/calc";
 import { RANGES, dashFigures, isRange, type DashFigures, type Range } from "@/lib/stone/dash";
 import { firmStage, quarryDb } from "@/lib/stone/flow";
-import { jobOnly } from "@/lib/stone/modules";
+import { jobOnly, jwOutOn } from "@/lib/stone/modules";
 import { axisTick } from "@/lib/format";
 import type { AreaKey } from "@/lib/stone/perm";
 import type { Ctx, View } from "./StoneApp";
@@ -68,6 +68,12 @@ export default function Dashboard({ ctx, alerts, extra, actions }: { ctx: Ctx; a
   let cards: Card[];
   if (own && segs.includes(own)) cards = money ? [segCard[own], revenueCard, ...(C ? [profitCard] : []), duesCard] : [segCard[own], ...prodCards];
   else cards = [...(sales ? [revenueCard] : []), ...segs.map((s) => segCard[s]), ...(sales ? [duesCard] : [])];
+  // Blocks sent out to job workers and not back yet: fills the fourth place when there is room.
+  if (jwOutOn(M) && see("blocks") && cards.length < 4) {
+    const out = db.blocks.filter((b) => b.jw && !b.jw.closedOn);
+    const workers = new Set(out.map((b) => b.jw!.workerId)).size;
+    cards.push({ key: "jw", label: "Blocks at job worker", value: `${n0(out.length)} block${out.length === 1 ? "" : "s"}`, sub: <>{out.length ? `${n0(out.reduce((a, b) => a + (b.tonnes || b.billedTonnes || 0), 0))} t with ${workers} job worker${workers === 1 ? "" : "s"}` : "None out for cutting"}</>, go: ["jobout"] });
+  }
   cards = cards.slice(0, 4);
 
   // Money in and out, beside the headline numbers: what we owe, what came in, what we bought.
