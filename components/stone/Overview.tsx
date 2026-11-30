@@ -111,9 +111,17 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
   const owner = ctx.mode !== "cloud" || !!ctx.me?.isOwner;
   const fewRecords = ctx.root.blocks.length + ctx.root.sales.length + ctx.root.lots.length < 3;
   const anyRecords = ctx.root.blocks.length + ctx.root.sales.length + ctx.root.parties.length > 0;
+  // "Bring in your existing data" sits on the dashboard for the first 30 days, then only in Settings → Your data.
+  const started = ctx.root.settings.startedOn;
+  useEffect(() => {
+    if (started || ctx.mode === "demo" || !ctx.edit("settings")) return;
+    const day = (ctx.mode === "cloud" && ctx.me?.isOwner && ctx.me.createdAt ? ctx.me.createdAt : new Date().toISOString()).slice(0, 10);
+    ctx.update((d) => { d.settings.startedOn ??= day; });
+  }, [started]); // eslint-disable-line react-hooks/exhaustive-deps
+  const importBanner = ctx.edit("settings") && (ctx.mode === "demo" ? fewRecords : !started || daysSince(started) <= 30);
   return (
     <div className="space-y-4">
-      {ctx.edit("settings") && fewRecords && <ImportBanner ctx={ctx} />}
+      {importBanner && <ImportBanner ctx={ctx} />}
       {owner && fewRecords && ctx.mode !== "offline" && (
         <div className="no-print flex flex-wrap items-center gap-4 rounded-[22px] bg-accent-soft p-5">
           <div className="min-w-[240px] flex-1">

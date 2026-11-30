@@ -535,6 +535,8 @@ export interface StoneSettings {
   catalogue?: { enabled: boolean; showRates: boolean; whatsapp: string; note: string };
   /** Settings → Menu: sections switched off for the whole company, e.g. "stores" or "inventory:gallery". */
   hiddenNav?: string[];
+  /** The day this company started using Karobar360 (yyyy-mm-dd). The "bring in your data" banner shows for 30 days from it. */
+  startedOn?: string;
   /** Settings → Ledgers: keep balances bill by bill, per kind of ledger. Off unless switched on. */
   billWise?: { customer?: boolean; supplier?: boolean; vendor?: boolean; transporter?: boolean; jobworker?: boolean };
   jobwork?: JobSettings;

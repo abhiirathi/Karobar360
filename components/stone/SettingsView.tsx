@@ -20,7 +20,7 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
   const [s, setS] = useState<StoneSettings>({ ...db.settings });
   const [msg, setMsg] = useState("");
   const [confirm, setConfirm] = useState<false | true | "sample">(false);
-  const set = <K extends keyof StoneSettings>(k: K, v: StoneSettings[K]) => setS((x) => ({ ...x, [k]: v }));
+  const set = <K extends keyof StoneSettings>(k: K, v: StoneSettings[K]) => { setMsg(""); setS((x) => ({ ...x, [k]: v })); };
   const g = checkGstin(s.gstin);
   const firm = ctx.firm;
   const save = () => {
@@ -62,6 +62,13 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
   };
   return (
     <div className="max-w-3xl">
+      {/* Save stays in view while scrolling: top right on a computer, bottom right on a phone (the menu is on top there). */}
+      {canEdit && (
+        <div className="no-print fixed bottom-5 right-4 z-40 flex items-center gap-2 lg:bottom-auto lg:right-10 lg:top-6">
+          {msg && <span className="rounded-full bg-surface px-3 py-1.5 text-sm text-ink-2 shadow">{msg}</span>}
+          <button className="btn btn-primary shadow-lg" onClick={save}>Save settings</button>
+        </div>
+      )}
       {!canEdit && <div className="mb-4"><Note>You can view these settings. Only the owner or a manager can change them.</Note></div>}
       {firm && <div className="mb-4"><Note>Settings for <b>{firm.name}</b>. Company details and sections are this firm’s own; rates and clean-up apply to every firm.</Note></div>}
       {!firm && ctx.firms.length > 1 && <div className="mb-4"><Note>You are looking at all firms. Company details below are the group’s; pick a firm in the sidebar to change its own details.</Note></div>}
@@ -137,10 +144,6 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
       {M.jobwork && <JobDefaults s={s} onChange={(j) => set("jobwork", j)} />}
       {canEdit && hasBlocks(M) && <WeighbridgeSettings ctx={ctx} />}
       {owner && <Cleanup s={s} db={db} onChange={(p) => set("purge", p)} />}
-      <div className="mt-6 flex flex-wrap items-center gap-2">
-        <button className="btn btn-primary" disabled={!canEdit} onClick={save}>Save settings</button>
-        {msg && <span className="text-sm text-ink-2">{msg}</span>}
-      </div>
 
       <Section title="Your data">
         <Note>{ctx.mode === "offline" ? "This pen drive edition keeps your data only on the pen drive. Karobar360 does not store it anywhere else, so download a backup to another place regularly." : ctx.mode === "demo" ? "This demo is saved only in this browser. Create a company account to share it with your team." : "Your company’s data is stored online and shared with your team, each person seeing only what you allow. Download a backup whenever you want a copy."}</Note>
@@ -229,7 +232,7 @@ function PasswordSection() {
   };
   return (
     <Section title="Password">
-      <p className="-mt-1 mb-3 text-[0.9rem] text-ink-2">Asked every time Karobar360 opens on this pen drive. If you forget it, the provider can open it with this drive&apos;s admin password.</p>
+      <p className="-mt-1 mb-3 text-[0.9rem] text-ink-2">Asked every time Karobar360 opens on this pen drive. If password is forgotten, contact provider!</p>
       <Grid>
         <F label="Current password"><input className="field" type="password" value={f.cur} onChange={(e) => setF({ ...f, cur: e.target.value })} autoComplete="current-password" /></F>
         <span className="hidden sm:block" />

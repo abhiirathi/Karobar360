@@ -59,7 +59,7 @@ export default function OfflineLogin({ company, onDone }: { company: string; onD
               </label>
               {err && <p className="mt-2 text-sm text-neg" role="alert">{err}</p>}
               <button className="btn btn-primary mt-5 w-full justify-center" disabled={busy || !pass}>{busy ? "Checking…" : "Open Karobar360"}</button>
-              <p className="mt-4 text-[0.84rem] text-ink-2">Forgot your password? Contact the provider at <b className="num">{penDrivePhones()}</b>. They can open it for you with this drive&apos;s admin password, and you then choose a new one.</p>
+              <p className="mt-4 text-[0.84rem] text-ink-2">If password is forgotten, contact provider! <b className="num">{penDrivePhones()}</b></p>
             </form>
           ) : (
             <form onSubmit={choose}>
