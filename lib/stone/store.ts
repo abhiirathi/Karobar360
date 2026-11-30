@@ -45,13 +45,39 @@ function saveLocal(db: StoneDB, key = KEY) {
   }
 }
 
+/** Pen drive EXE: the records file on the drive (desktop/main.js). Absent in a plain browser. */
+const driveFile = () => (typeof window !== "undefined" ? window.k360Desktop?.records : undefined);
+
+/**
+ * Pen drive edition: saves the records. In the EXE they go to a file on the drive (no 10 MB storage limit);
+ * the write finishes in the background and onFail is called if the drive refused it (pulled out, full).
+ * In a plain browser (trying the offline edition on the web) they stay in the browser storage.
+ */
+function saveOffline(db: StoneDB, onFail?: () => void) {
+  const f = driveFile();
+  if (!f) return saveLocal(db, OFF_KEY);
+  f.save(JSON.stringify(db)).then((ok) => { if (!ok) onFail?.(); }, () => onFail?.());
+  return true;
+}
+
 function loadOffline(): StoneDB | null {
   try {
-    const raw = localStorage.getItem(OFF_KEY);
+    const f = driveFile();
+    let raw = f ? f.read() : null;
+    const old = localStorage.getItem(OFF_KEY);
+    if (f && raw && old) {
+      // Moved to the file on an earlier start, and the file reads back: free the old copy in the window storage.
+      localStorage.removeItem(OFF_KEY);
+      window.k360Desktop?.flush?.().catch(() => {});
+    }
+    // A drive set up before the records file existed: open from the window storage and copy it into the file.
+    // The old copy stays until a later start finds the file, so nothing is lost if this first write fails.
+    const moving = !!f && !raw && !!old;
+    if (!raw) raw = old;
     if (!raw) return null;
     const db = JSON.parse(raw) as StoneDB;
     if (db?.v !== 1) return null;
-    if (migrateBlocks(db) || applyPurge(db)) saveLocal(db, OFF_KEY);
+    if (migrateBlocks(db) || applyPurge(db) || moving) saveOffline(db);
     return db;
   } catch { return null; }
 }
@@ -209,7 +235,7 @@ export function useStone(mode: StoneMode) {
       const next = structuredClone(prev);
       fn(next);
       applyPurge(next);
-      setSaveError(!saveLocal(next, mode === "offline" ? OFF_KEY : KEY));
+      setSaveError(!(mode === "offline" ? saveOffline(next, () => setSaveError(true)) : saveLocal(next, KEY)));
       set(next);
       return;
     }
@@ -229,7 +255,7 @@ export function useStone(mode: StoneMode) {
     if (mode === "offline" && cur) {
       const src = empty ? { ...fresh, ...EMPTY } : fresh;
       const next: StoneDB = { ...src, settings: empty ? cur.settings : { ...fresh.settings, company: cur.settings.company, phone: cur.settings.phone, modules: cur.settings.modules, dashboard: cur.settings.dashboard } };
-      saveLocal(next, OFF_KEY);
+      saveOffline(next);
       set(next);
       return;
     }
@@ -243,7 +269,7 @@ export function useStone(mode: StoneMode) {
   }, [mode, update]);
 
   const replace = useCallback((next: StoneDB) => {
-    if (local(mode)) { saveLocal(next, mode === "offline" ? OFF_KEY : KEY); set(next); return; }
+    if (local(mode)) { if (mode === "offline") saveOffline(next); else saveLocal(next, KEY); set(next); return; }
     update((d) => { Object.assign(d, structuredClone(next)); });
   }, [mode, update]);
 
@@ -270,7 +296,7 @@ export function useStone(mode: StoneMode) {
   const createOffline = useCallback((settings: StoneDB["settings"]) => {
     const fresh = seed();
     const next: StoneDB = { ...fresh, ...EMPTY, labour: [], payments: [], counts: [], settings: { ...fresh.settings, ...settings, firms: settings.firms ?? [] } };
-    saveLocal(next, OFF_KEY);
+    saveOffline(next);
     set(next);
     setStatus("ready");
   }, []);
