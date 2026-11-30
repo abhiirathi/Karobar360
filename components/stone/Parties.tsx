@@ -1,12 +1,15 @@
 "use client";
-import { useEffect, useState } from "react";
-import { Phone, Plus, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { HandCoins, Phone, Plus, Trash2 } from "lucide-react";
 import WhatsAppIcon from "@/components/WhatsAppIcon";
-import { STATES, STATE_LIST, checkGstin, daysSince, lakh, n0, saleTotals } from "@/lib/stone/calc";
+import { STATES, STATE_LIST, checkGstin, lakh, n0 } from "@/lib/stone/calc";
 import { storesOf } from "@/lib/stone/stores";
+import { ledgerKindOf, ledgerOf } from "@/lib/stone/ledger";
 import { emptyParty } from "@/lib/stone/seed";
 import type { Party, PartyKind, StoneDB } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
+import { ImportMaster } from "./ImportData";
+import { PaymentForm, canPay } from "./Ledgers";
 import { Area, Badge, Drawer, F, Grid, NumIn, Section, Sel, Seg, Table, TextIn, setUrlTab, type Col, Filter } from "./ui";
 
 const COUNTRIES = ["United Arab Emirates", "Saudi Arabia", "Qatar", "Oman", "Kuwait", "Bahrain", "Nepal", "Bangladesh", "Sri Lanka", "Maldives", "Mauritius", "United States", "United Kingdom", "Australia", "Canada", "Singapore", "Malaysia", "Vietnam", "Italy", "Turkey", "Greece", "Spain", "Egypt", "Kenya", "South Africa", "Brazil", "Portugal", "Iran", "China"];
@@ -37,8 +40,31 @@ function usedBy(db: StoneDB, p: Party) {
     || st.items.some((i) => i.vendorId === p.id) || st.moves.some((m) => m.supplierId === p.id) || db.mineCosts.some((c) => c.vendorId === p.id);
 }
 
+/** Block nos. tied to each master record, so a master list can be searched by block no. */
+function blockNos(db: StoneDB): Map<string, string> {
+  const m = new Map<string, Set<string>>();
+  const add = (k: string | undefined, no: string | undefined) => { if (!k || !no) return; if (!m.has(k)) m.set(k, new Set()); m.get(k)!.add(no); };
+  const name = (s?: string) => (s ? `n:${s.trim().toLowerCase()}` : undefined);
+  const byId = new Map(db.blocks.map((b) => [b.id, b.no]));
+  for (const b of db.blocks) {
+    add(b.supplierId, b.no); add(b.transporterId, b.no); add(b.jw?.workerId, b.no);
+    add(name(b.variety), b.no); add(name(b.mine), b.no); add(name(b.godown), b.no);
+  }
+  for (const s of db.sales) for (const l of s.lines) {
+    const no = l.blockId ? byId.get(l.blockId) : byId.get(db.lots.find((x) => x.id === l.lotId)?.blockId ?? "");
+    add(s.customerId, no); add(s.transporterId, no);
+  }
+  for (const o of db.jobwork ?? []) for (const b of o.blocks) add(o.customerId, b.no);
+  return new Map([...m].map(([k, v]) => [k, [...v].join(" ")]));
+}
+
 export default function Parties({ ctx, kind }: { ctx: Ctx; kind: PartyKind }) {
   const { db, update } = ctx;
+  const nos = useMemo(() => blockNos(db), [db]);
+  const noOf = (p: Party) => `${nos.get(p.id) ?? ""} ${nos.get(`n:${p.company.trim().toLowerCase()}`) ?? ""}`;
+  const lk = ledgerKindOf(kind);
+  const money = !!lk && canPay(ctx, lk);
+  const [pay, setPay] = useState<Party | null>(null);
   const [form, setForm] = useState<Party | null>(() => { const [, act, id] = ctx.sub.split(":"); return act === "open" ? db.parties.find((p) => p.id === id && p.kind === kind) ?? null : null; });
   useEffect(() => { if (ctx.sub.includes(":open:")) setUrlTab(kind); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [where, setWhere] = useState<"all" | "india" | "intl">("all");
@@ -46,8 +72,10 @@ export default function Parties({ ctx, kind }: { ctx: Ctx; kind: PartyKind }) {
   const ofKind = db.parties.filter((p) => p.kind === kind);
   const twoWay = kind === "customer" || kind === "supplier";
   const rows = ofKind.filter((p) => !twoWay || where === "all" || (where === "intl") === !!p.intl);
-  const due = (p: Party) => db.sales.filter((s) => s.customerId === p.id && !s.paid).reduce((a, s) => a + saleTotals(s, db.settings.state, p.state).total, 0);
-  const late = (p: Party) => db.sales.some((s) => s.customerId === p.id && !s.paid && daysSince(s.date) > p.creditDays);
+  // Same figures as Ledgers: invoices and job work bills, less receipts and advances.
+  const custLedger = useMemo(() => new Map(kind === "customer" ? db.parties.filter((p) => p.kind === "customer").map((p) => [p.id, ledgerOf(db, p, "customer")]) : []), [db, kind]);
+  const due = (p: Party) => Math.max(0, Math.round(custLedger.get(p.id)?.balance ?? 0));
+  const late = (p: Party) => (custLedger.get(p.id)?.overdue ?? 0) >= 1;
   const bought = (p: Party) => db.blocks.filter((b) => b.supplierId === p.id).length;
   const st = storesOf(db);
   const supplies = (p: Party) => st.items.filter((i) => i.vendorId === p.id).length + db.mineCosts.filter((c) => c.vendorId === p.id).length;
@@ -59,6 +87,7 @@ export default function Parties({ ctx, kind }: { ctx: Ctx; kind: PartyKind }) {
     <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
       {p.phone && <a className="btn btn-quiet btn-sm !px-2" href={`tel:${p.phone}`} aria-label={`Call ${p.company}`}><Phone size={14} /></a>}
       {(p.whatsapp || p.phone) && <a className="btn btn-quiet btn-sm !px-2" href={wa(p.whatsapp || p.phone)} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${p.company}`}><WhatsAppIcon size={15} brand /></a>}
+      {money && !p.ownFirm && <button className="btn btn-quiet btn-sm whitespace-nowrap" onClick={() => setPay(p)}><HandCoins size={13} />{kind === "customer" ? "Receipt" : "Pay"}</button>}
     </div>
   ) };
 
@@ -84,7 +113,7 @@ export default function Parties({ ctx, kind }: { ctx: Ctx; kind: PartyKind }) {
     { key: "g", label: "GSTIN", render: (p) => { if (p.intl) return <span className="text-ink-3">{p.pan ? `Tax no. ${p.pan}` : "Outside India"}</span>; if (!p.gstin) return <span className="text-ink-3">{kind === "transporter" ? "—" : "Unregistered"}</span>; const g = checkGstin(p.gstin); return <div><div className="num">{p.gstin}</div>{!g.ok && <Badge tone="neg">Check digit wrong</Badge>}</div>; } },
     ...(kind === "customer" ? [
       { key: "cr", label: "Credit", align: "right" as const, render: (p: Party) => <div><div>{p.creditDays} days</div><div className="text-[0.8rem] text-ink-3">{p.creditLimit ? `limit ${lakh(p.creditLimit)}` : ""}</div></div> },
-      { key: "d", label: "To collect", align: "right" as const, render: (p: Party) => { const d = due(p); return d ? <span className={late(p) ? "text-neg" : ""}>{lakh(d)}</span> : <span className="text-ink-3">—</span>; }, sort: (p: Party) => due(p) },
+      { key: "d", label: "To collect", align: "right" as const, render: (p: Party) => { const d = due(p); return d ? <span className={`whitespace-nowrap ${late(p) ? "text-neg" : ""}`}>{lakh(d)}</span> : <span className="text-ink-3">—</span>; }, sort: (p: Party) => due(p) },
     ] : kind === "supplier" ? [
       { key: "m", label: "Mines", render: (p: Party) => (p.intl ? <span className="text-ink-3">—</span> : p.mines?.length ? <span>{p.mines.join(", ")}</span> : <span className="text-ink-3">Not set</span>) },
       { key: "b", label: "Blocks bought", align: "right" as const, render: (p: Party) => String(bought(p)), sort: (p: Party) => bought(p) },
@@ -102,9 +131,10 @@ export default function Parties({ ctx, kind }: { ctx: Ctx; kind: PartyKind }) {
       <p className="-mt-3 mb-5 text-ink-2">{HINT[kind]}</p>
       <div className="flex flex-wrap items-center gap-3">
         {twoWay && <Filter label="Show" value={where} onChange={setWhere} options={[{ key: "all", label: "All", count: ofKind.length }, { key: "india", label: indiaWord, count: ofKind.filter((p) => !p.intl).length }, { key: "intl", label: intlWord, count: ofKind.filter((p) => p.intl).length }]} />}
-        {can && <div className="ml-auto"><button className="btn btn-primary btn-sm" onClick={() => setForm({ ...emptyParty(kind), ...(where === "intl" && twoWay ? { intl: true, state: "96", country: "" } : {}), ...(kind === "quality" ? { stoneType: "marble" as const } : {}) })}><Plus size={15} />Add {where === "intl" && twoWay ? `${intlWord.toLowerCase()} ${ONE[kind]}` : ONE[kind]}</button></div>}
+        {can && <div className="ml-auto flex flex-wrap gap-2"><ImportMaster ctx={ctx} kind={kind} label={LABEL[kind]} /><button className="btn btn-primary btn-sm" onClick={() => setForm({ ...emptyParty(kind), ...(where === "intl" && twoWay ? { intl: true, state: "96", country: "" } : {}), ...(kind === "quality" ? { stoneType: "marble" as const } : {}) })}><Plus size={15} />Add {where === "intl" && twoWay ? `${intlWord.toLowerCase()} ${ONE[kind]}` : ONE[kind]}</button></div>}
       </div>
-      <div className="mt-4"><Table rows={rows} cols={cols} onRow={setForm} search={(p) => `${p.company} ${p.name} ${p.city} ${p.country ?? ""} ${p.gstin} ${p.phone} ${(p.mines ?? []).join(" ")}`} empty={`No ${LABEL[kind].toLowerCase()} yet.`} /></div>
+      <div className="mt-4"><Table rows={rows} cols={cols} onRow={setForm} find={`Search name, city, GSTIN or block no.`} search={(p) => `${p.company} ${p.name} ${p.city} ${p.country ?? ""} ${p.gstin} ${p.phone} ${(p.mines ?? []).join(" ")} ${noOf(p)}`} empty={`No ${LABEL[kind].toLowerCase()} yet.`} /></div>
+      {pay && lk && <PaymentForm ctx={ctx} party={pay} kind={lk} entry="payment" onClose={() => setPay(null)} />}
       {form && <PartyForm initial={form} can={can} onClose={() => setForm(null)}
         onSave={(p) => { update((d) => { const i = d.parties.findIndex((x) => x.id === p.id); if (i >= 0) d.parties[i] = p; else d.parties.push(p); }); setForm(null); }}
         onDelete={(id) => { update((d) => { d.parties = d.parties.filter((x) => x.id !== id); }); setForm(null); }}

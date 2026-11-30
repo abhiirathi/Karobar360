@@ -2,7 +2,7 @@ import { json } from "@/lib/server/auth";
 import { adminLogin, adminLogout, adminUser } from "@/lib/server/adminAuth";
 import { config } from "@/lib/server/config";
 import { rpc } from "@/lib/server/db";
-import { infoOf, makeCodes, signInfo, type InstallRow } from "@/lib/server/license";
+import { infoWithPack, makeCodes, signInfo, type InstallRow } from "@/lib/server/license";
 import { exeDownloadUrl, latestExe } from "@/lib/server/exe";
 
 export const dynamic = "force-dynamic";
@@ -55,7 +55,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
     }
     case "codes": {
       const n = Math.max(1, Math.min(500, Number(b.count) || 1));
-      const codes = makeCodes(n);
+      const pack = b.pack === "silver" || b.pack === "gold" || b.pack === "platinum" ? b.pack : null;
+      const codes = makeCodes(n, pack);
       await rpc("k_admin_codes_add", { p_codes: codes, p_days: Number(b.days) || 365, p_batch: s("batch") ?? "", p_note: s("note") ?? "", p_by: u.me.login });
       return json({ codes });
     }
@@ -81,7 +82,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
       const rows = await rpc<InstallRow[]>("k_admin_installs", {});
       const row = rows.find((r) => r.id === s("id"));
       if (!row?.serial) return json({ error: "Only pen drive installs take a licence file." }, 400);
-      return json({ token: await signInfo(infoOf(row)) });
+      return json({ token: await signInfo(await infoWithPack(row)) });
     }
   }
   return json({ error: "unknown" }, 404);

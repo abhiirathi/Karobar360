@@ -94,7 +94,7 @@ function Figures({ ctx, T, setCfg, editable }: { ctx: Ctx; T: TallySettings; set
       <TallyPanel t={t} show={TALLY_METRICS.map((m) => m.key)} />
       {editable && (
         <Section title="Show on the dashboard">
-          <p className="-mt-1 mb-3 text-[0.9rem] text-ink-2">Pick the Tally figures that appear on the Overview. Only people with access to Tally see them.</p>
+          <p className="-mt-1 mb-3 text-[0.9rem] text-ink-2">Pick the Tally figures that appear on the Dashboard. Only people with access to Tally see them.</p>
           <div className="flex flex-wrap gap-1.5">
             {TALLY_METRICS.map((m) => <button key={m.key} className="chip" data-on={T.show.includes(m.key)} onClick={() => toggle(m.key)}>{m.label}</button>)}
           </div>

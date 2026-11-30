@@ -2,11 +2,12 @@
 import { useRef, useState } from "react";
 import { AlertTriangle, Download, FileSpreadsheet, Upload } from "lucide-react";
 import type { ImportPlan } from "@/lib/stone/importer";
+import type { PartyKind } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
 import { Drawer, Note } from "./ui";
 
 /** Download the Excel template, or upload a filled copy and preview what it will add before saving. */
-export function useImport(ctx: Ctx) {
+export function useImport(ctx: Ctx, only?: { kind: PartyKind; label: string }) {
   const [plan, setPlan] = useState<ImportPlan | null>(null);
   const [fileName, setFileName] = useState("");
   const [busy, setBusy] = useState<"" | "template" | "read">("");
@@ -16,10 +17,10 @@ export function useImport(ctx: Ctx) {
     setBusy("template");
     try {
       const { buildTemplate } = await import("@/lib/stone/importer");
-      const blob = await buildTemplate(ctx.root.settings.company);
+      const blob = await buildTemplate(ctx.root.settings.company, only?.kind);
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = "Karobar360 data template.xlsx";
+      a.download = only ? `Karobar360 ${only.label} template.xlsx` : "Karobar360 data template.xlsx";
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     } catch {
@@ -35,7 +36,7 @@ export function useImport(ctx: Ctx) {
     try {
       const { planImport } = await import("@/lib/stone/importer");
       setFileName(f.name);
-      setPlan(await planImport(f, ctx.root));
+      setPlan(await planImport(f, ctx.root, only?.kind));
     } catch {
       ctx.say("That file could not be read. Upload the Karobar360 template saved as .xlsx.", "neg");
     } finally {
@@ -46,7 +47,7 @@ export function useImport(ctx: Ctx) {
 
   const pick = () => input.current?.click();
   const fileInput = <input ref={input} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" onChange={(e) => read(e.target.files?.[0])} />;
-  const preview = plan && <Preview plan={plan} fileName={fileName} ctx={ctx} onClose={() => setPlan(null)} />;
+  const preview = plan && <Preview plan={plan} fileName={fileName} ctx={ctx} stay={!!only} onClose={() => setPlan(null)} />;
   return { template, pick, busy, fileInput, preview };
 }
 
@@ -81,7 +82,20 @@ export function ImportButtons({ ctx }: { ctx: Ctx }) {
   );
 }
 
-function Preview({ plan, fileName, ctx, onClose }: { plan: ImportPlan; fileName: string; ctx: Ctx; onClose: () => void }) {
+/** On a master screen: Import from Excel, with that master's own template beside it. */
+export function ImportMaster({ ctx, kind, label }: { ctx: Ctx; kind: PartyKind; label: string }) {
+  const im = useImport(ctx, { kind, label });
+  return (
+    <>
+      <button className="btn btn-quiet btn-sm" onClick={im.template} disabled={!!im.busy} title={`Excel template for ${label.toLowerCase()}`}><Download size={14} />{im.busy === "template" ? "Preparing…" : "Excel template"}</button>
+      <button className="btn btn-quiet btn-sm" onClick={im.pick} disabled={!!im.busy}><Upload size={14} />{im.busy === "read" ? "Reading…" : "Import from Excel"}</button>
+      {im.fileInput}
+      {im.preview}
+    </>
+  );
+}
+
+function Preview({ plan, fileName, ctx, onClose, stay }: { plan: ImportPlan; fileName: string; ctx: Ctx; onClose: () => void; stay?: boolean }) {
   const [all, setAll] = useState(false);
   const shown = all ? plan.issues : plan.issues.slice(0, 12);
   const go = () => {
@@ -90,7 +104,7 @@ function Preview({ plan, fileName, ctx, onClose }: { plan: ImportPlan; fileName:
     const updated = plan.sheets.reduce((a, s) => a + s.updated, 0);
     ctx.say(`Imported: ${added} added${updated ? `, ${updated} updated` : ""}`, "good");
     onClose();
-    ctx.go("overview");
+    if (!stay) ctx.go("overview");
   };
   return (
     <Drawer open title="Check before importing" sub={fileName} onClose={onClose}

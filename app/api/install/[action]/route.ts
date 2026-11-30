@@ -1,4 +1,4 @@
-import { CODE_ERRORS, CORS, TOO_MANY, allowAttempt, clearAttempts, clientIp, cors, infoOf, redeem, signInfo, touch } from "@/lib/server/license";
+import { CODE_ERRORS, CORS, TOO_MANY, allowAttempt, clearAttempts, clientIp, cors, infoWithPack, redeem, signInfo, touch } from "@/lib/server/license";
 import { rpc } from "@/lib/server/db";
 
 export const dynamic = "force-dynamic";
@@ -41,7 +41,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
         if (notes !== row.notes) await rpc("k_admin_install_save", { p_id: row.id, p_trial_ends: row.trial_ends, p_license_until: row.license_until, p_status: row.status, p_notes: notes, p_company: row.company, p_email: row.email, p_phone: row.phone });
         adminSaved = true;
       }
-      return cors({ token: await signInfo(infoOf(row)), info: infoOf(row), adminSaved });
+      const info = await infoWithPack(row);
+      return cors({ token: await signInfo(info), info, adminSaved });
     }
     if (action === "activate") {
       const keys = [`act:drive:${serial}`, `act:ip:${clientIp(req)}`];
@@ -50,7 +51,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
       const out = await redeem(row.id, clean(b.code, 40));
       if (out.error) return cors({ error: CODE_ERRORS[out.error] ?? "Could not activate. Try again." }, 400);
       await clearAttempts([keys[0]]);
-      return cors({ token: await signInfo(infoOf(out)), info: infoOf(out) });
+      const info = await infoWithPack(out);
+      return cors({ token: await signInfo(info), info });
     }
     return cors({ error: "Unknown request." }, 404);
   } catch (e) {

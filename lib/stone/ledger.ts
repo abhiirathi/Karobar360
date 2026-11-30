@@ -4,14 +4,22 @@
 // Suppliers (payable): block purchases (stone value, royalty, DMFT and GST on the bill), slabs bought, stores bought, less payments.
 // Transporters (payable): freight on blocks they carried and on sales they delivered, less payments.
 // Job workers (payable): cutting charges on blocks sent out for job work, less payments.
+// Vendors (payable): stores bought from them and quarry costs billed by them (diesel, machine hire, wire), less payments.
 // Invoices marked "received" before ledgers existed count as fully paid on that date, so old balances are not inflated.
+//
+// Bill by bill (Settings → Ledgers, per kind): a receipt or payment names the bill it settles, or is marked an advance.
+// Either way, money not set against a bill settles the oldest open bill first (by date); an advance settles only
+// bills dated on or after it.
 
 import { daysSince, isInternal, purchaseValue, saleTotals } from "./calc";
 import { billTotals, jobsOf } from "./jobwork";
 import { cuttingCharge } from "./jobout";
-import type { Party, PayDoc, Payment, StoneDB } from "./types";
+import type { Party, PayDoc, Payment, StoneDB, StoneSettings } from "./types";
 
-export type LedgerKind = "customer" | "supplier" | "transporter" | "jobworker";
+export type LedgerKind = "customer" | "supplier" | "vendor" | "transporter" | "jobworker";
+
+/** Settings → Ledgers: is this kind of ledger kept bill by bill? Off unless switched on. */
+export const billWise = (s: StoneSettings | undefined, k: LedgerKind) => !!s?.billWise?.[k];
 
 /** One line of a party's statement. `debit` raises what they owe us (or lowers what we owe them); `credit` the reverse. */
 export interface Entry {
@@ -76,10 +84,18 @@ function bills(db: StoneDB, p: Party, kind: LedgerKind): Entry[] {
       if (l.supplierId !== p.id || l.source !== "purchase") continue;
       out.push({ date: l.createdAt, doc: l.invoiceNo || l.lotNo, title: `Slab bill ${l.invoiceNo || ""}`.trim(), detail: `Lot ${l.lotNo} · ${l.variety}`, bill: r0(gstOn(l.buyValue ?? 0, l.gstRate ?? 18)), paid: 0, ref: { kind: "slabbuy", id: l.id }, due: addDays(l.createdAt, p.creditDays || 0) });
     }
+  }
+  if (kind === "supplier" || kind === "vendor") {
     for (const m of db.stores?.moves ?? []) {
       if (m.kind !== "in" || m.supplierId !== p.id) continue;
       const item = db.stores?.items.find((x) => x.id === m.itemId);
       out.push({ date: m.date, doc: m.billNo || item?.name || "Stores", title: `Stores bill ${m.billNo || ""}`.trim(), detail: `${item?.name ?? "Item"} · ${m.qty} ${item?.unit ?? ""}`, bill: r0(gstOn(m.qty * m.rate, m.gstRate ?? 18)), paid: 0, ref: { kind: "stores", id: m.id }, due: addDays(m.date, p.creditDays || 0) });
+    }
+  }
+  if (kind === "vendor") {
+    for (const c of db.mineCosts) {
+      if (c.vendorId !== p.id || !c.amount) continue;
+      out.push({ date: c.date, doc: c.billNo || c.cat, title: `Quarry bill ${c.billNo || ""}`.trim(), detail: [c.machine, c.mine, c.note].filter(Boolean).join(" · "), bill: r0(c.amount), paid: 0, ref: { kind: "minecost", id: c.id }, due: addDays(c.date, p.creditDays || 0) });
     }
   }
   if (kind === "transporter") {
@@ -117,12 +133,13 @@ export function ledgerOf(db: StoneDB, p: Party, kind: LedgerKind): Ledger {
   const bs = [...bills(db, p, kind), ...typed].sort((a, b) => a.date.localeCompare(b.date));
   const pays = mine.filter((x) => !isCharge(x)).sort((a, b) => a.date.localeCompare(b.date));
   // Payments named against a bill settle it first; the rest go to the oldest open bills.
+  // An advance (bill by bill) waits for bills dated on or after it; earlier bills stay open until paid.
   const left = new Map(bs.map((b, i) => [i, b.bill]));
   for (const x of pays) {
     let amt = x.amount;
     const i = bs.findIndex((b) => sameDoc(b.ref, x.doc));
     if (i >= 0) { const take = Math.min(amt, left.get(i)!); left.set(i, left.get(i)! - take); amt -= take; }
-    for (let j = 0; j < bs.length && amt > 0; j++) { const take = Math.min(amt, left.get(j)!); left.set(j, left.get(j)! - take); amt -= take; }
+    for (let j = 0; j < bs.length && amt > 0; j++) { if (x.advance && bs[j].date < x.date) continue; const take = Math.min(amt, left.get(j)!); left.set(j, left.get(j)! - take); amt -= take; }
   }
   // Invoices ticked "received" before payments were recorded count as paid then.
   const legacy: Entry[] = [];
@@ -139,7 +156,7 @@ export function ledgerOf(db: StoneDB, p: Party, kind: LedgerKind): Ledger {
   const entries: Entry[] = [
     ...bs,
     ...legacy,
-    ...pays.map((x) => ({ date: x.date, doc: x.ref || x.mode.toUpperCase(), title: x.entry === "credit" ? `${ENTRY_LABEL.credit[kind === "customer" ? 0 : 1]}${x.title ? ` · ${x.title}` : ""}` : `${kind === "customer" ? "Received" : "Paid"} · ${MODE_LABEL[x.mode]}`, detail: [x.doc ? `against ${bs.find((b) => sameDoc(b.ref, x.doc))?.doc ?? "a bill"}` : "on account", x.by, x.note].filter(Boolean).join(" · "), bill: 0, paid: x.amount, payId: x.id })),
+    ...pays.map((x) => ({ date: x.date, doc: x.ref || x.mode.toUpperCase(), title: x.entry === "credit" ? `${ENTRY_LABEL.credit[kind === "customer" ? 0 : 1]}${x.title ? ` · ${x.title}` : ""}` : `${kind === "customer" ? "Received" : "Paid"} · ${MODE_LABEL[x.mode]}`, detail: [x.doc ? `against ${bs.find((b) => sameDoc(b.ref, x.doc))?.doc ?? "a bill"}` : x.advance ? "advance" : "on account", x.by, x.note].filter(Boolean).join(" · "), bill: 0, paid: x.amount, payId: x.id })),
   ].sort((a, b) => a.date.localeCompare(b.date) || b.bill - a.bill);
   const billed = bs.reduce((a, b) => a + b.bill, 0);
   const paid = entries.reduce((a, e) => a + e.paid, 0);
@@ -164,7 +181,9 @@ export const isCharge = (x: Payment) => x.entry === "opening" || x.entry === "bi
 
 export const MODE_LABEL: Record<Payment["mode"], string> = { cash: "Cash", bank: "Bank transfer", upi: "UPI", cheque: "Cheque", other: "Other" };
 
-export const KIND_OF: Record<LedgerKind, Party["kind"]> = { customer: "customer", supplier: "supplier", transporter: "transporter", jobworker: "jobworker" };
+export const KIND_OF: Record<LedgerKind, Party["kind"]> = { customer: "customer", supplier: "supplier", vendor: "vendor", transporter: "transporter", jobworker: "jobworker" };
+/** The ledger a master record keeps, if any (quality, godown and mine keep none). */
+export const ledgerKindOf = (k: Party["kind"]): LedgerKind | null => (k === "customer" || k === "supplier" || k === "vendor" || k === "transporter" || k === "jobworker" ? k : null);
 
 /** Ledgers for every party of a kind, with balances. Parties with nothing on them are left out. */
 export function ledgers(db: StoneDB, kind: LedgerKind): Ledger[] {

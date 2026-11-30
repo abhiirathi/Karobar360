@@ -134,7 +134,7 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
         ] as { key: BStatus; label: string; count: number }[])} />}
         {tab === "blocks" && status === "stock" && gds.length > 1 && (ctx.mods.processing || ctx.mods.buyBlocks || ctx.mods.imports) && <Filter label="Godown" value={gd} onChange={setGd} options={[{ key: "", label: "All", count: stock.length }, ...gds.map((g) => ({ key: g, label: g, count: stock.filter((b) => b.status === "godown" && b.godown === g).length }))]} />}
         <div className="ml-auto flex flex-wrap gap-2">
-          {tab === "blocks" && <button className="btn btn-quiet btn-sm" onClick={() => setLabels(true)}><QrCode size={15} />QR labels</button>}
+          {tab === "blocks" && ctx.mode !== "offline" && <button className="btn btn-quiet btn-sm" onClick={() => setLabels(true)}><QrCode size={15} />QR labels</button>}
           {tab === "blocks" && canProcess && <button className="btn btn-primary btn-sm" onClick={() => setLotsFor("")}><Layers size={15} />Create lots</button>}
           {tab === "blocks" && quarryOn && ctx.edit("quarry") && <button className="btn btn-primary btn-sm" onClick={() => setForm({ b: null, mode: "own" })}><Plus size={15} />Block extracted</button>}
           {tab !== "blocks" && ctx.edit("quarry") && <button className="btn btn-primary btn-sm" onClick={() => setCost("new")}><Plus size={15} />Extraction cost</button>}

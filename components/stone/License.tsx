@@ -101,7 +101,7 @@ function ActivateBox({ lic, onDone }: { lic: Lic; onDone?: () => void }) {
   return (
     <div>
       <div className="flex flex-wrap gap-2">
-        <div className="min-w-[220px] flex-1"><input className="field num uppercase tracking-wider" value={code} onChange={(e) => setCode(e.target.value)} onBlur={() => setCode((c) => (c.length <= 30 ? prettyCode(c) || c : c.trim()))} placeholder="K360-XXXX-XXXX-XXXX" aria-label="Activation code or licence file" autoComplete="off" /></div>
+        <div className="min-w-[220px] flex-1"><input className="field num uppercase tracking-wider" value={code} onChange={(e) => setCode(e.target.value)} onBlur={() => setCode((c) => (c.length <= 30 ? prettyCode(c) || c : c.trim()))} placeholder="K360-XXXX-XXXX-XXXX-XXXX" aria-label="Activation code or licence file" autoComplete="off" /></div>
         <button className="btn btn-primary" disabled={busy} onClick={go}><KeyRound size={15} />{busy ? "Checking…" : "Activate"}</button>
       </div>
       {err && <p className="mt-2 text-sm text-neg" role="alert">{err}</p>}

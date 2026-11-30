@@ -2,27 +2,37 @@
 import { useState } from "react";
 import { PURGE_DEFAULT, STATES, STATE_LIST, checkGstin, purgePlan } from "@/lib/stone/calc";
 import type { StoneDB, StoneSettings } from "@/lib/stone/types";
-import type { Ctx } from "./StoneApp";
+import { navFor, type Ctx } from "./StoneApp";
+import type { LedgerKind } from "@/lib/stone/ledger";
 import { MODULE_INFO, hasBlocks, modOn, modulesOf } from "@/lib/stone/modules";
 import { F, Grid, Note, NumIn, Section, Sel, TextIn } from "./ui";
 import FirmsSettings from "./Firms";
-import MenuSettings from "./MenuSettings";
+import MenuSettings, { Switch } from "./MenuSettings";
 import { jobSettings } from "@/lib/stone/jobwork";
 import type { JobSettings } from "@/lib/stone/types";
 import { WeighbridgeSettings } from "./Weigh";
 import { ImportButtons } from "./ImportData";
 import { nextBlockFromFirst, nextInvoiceNo } from "@/lib/stone/numbering";
 import { offlineAuth } from "@/lib/offline-auth";
+import { PACKS } from "@/lib/license";
+import { TYPE_LABEL, TYPE_MODULES, activeChoice, changeFits, overPack, typesOf, usage, type BizType } from "@/lib/stone/pack";
 
 export default function SettingsView({ ctx }: { ctx: Ctx }) {
   const { db, update, reset, replace } = ctx;
   const [s, setS] = useState<StoneSettings>({ ...db.settings });
   const [msg, setMsg] = useState("");
   const [confirm, setConfirm] = useState<false | true | "sample">(false);
-  const set = <K extends keyof StoneSettings>(k: K, v: StoneSettings[K]) => setS((x) => ({ ...x, [k]: v }));
+  const set = <K extends keyof StoneSettings>(k: K, v: StoneSettings[K]) => { setMsg(""); setS((x) => ({ ...x, [k]: v })); };
   const g = checkGstin(s.gstin);
   const firm = ctx.firm;
   const save = () => {
+    // Pen drive: switching on another type of business must stay inside the package.
+    if (ctx.pack) {
+      const R = ctx.root.settings;
+      const next = firm ? { ...R, firms: (R.firms ?? []).map((x) => (x.id === firm.id ? { ...x, modules: modulesOf(s) } : x)) } : { ...R, ...s, firms: R.firms };
+      const e = changeFits(ctx.pack, next);
+      if (e) { setMsg(e); return; }
+    }
     update((d) => {
       if (firm) {
         // Company details and sections belong to the selected firm; rates and clean-up are shared by the group.
@@ -36,6 +46,9 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
     setMsg("Saved.");
   };
   const M = modulesOf(s);
+  // Ledgers this business keeps (as in the menu), each with its own bill-by-bill switch.
+  const LEDGER_LABEL: Record<string, [LedgerKind, string]> = { customer: ["customer", "Customers"], supplier: ["supplier", "Suppliers"], vendor: ["vendor", "Vendors"], transporter: ["transporter", "Transporters"], jobwork: ["jobworker", "Job workers"] };
+  const ledgerKinds = (navFor(ctx.mods, ctx.can, ctx.perms).find((n) => n.key === "ledgers")?.children ?? []).filter((c) => c.show && LEDGER_LABEL[c.sub]).map((c) => ({ k: LEDGER_LABEL[c.sub][0], label: LEDGER_LABEL[c.sub][1] }));
   const canEdit = ctx.edit("settings");
   const owner = ctx.mode !== "cloud" || !!ctx.me?.isOwner;
   const backup = () => {
@@ -58,7 +71,15 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
   };
   return (
     <div className="max-w-3xl">
-      {!canEdit && <div className="mb-4"><Note>You can view these settings. Only the owner or a manager can change them.</Note></div>}
+      {/* Save stays in view while scrolling: top right on a computer, bottom right on a phone (the menu is on top there). */}
+      {canEdit && (
+        <div className="no-print fixed bottom-5 right-4 z-40 flex items-center gap-2 lg:bottom-auto lg:right-10 lg:top-6">
+          {msg && <span className="rounded-full bg-surface px-3 py-1.5 text-sm text-ink-2 shadow">{msg}</span>}
+          <button className="btn btn-primary shadow-lg" onClick={save}>Save settings</button>
+        </div>
+      )}
+      {!canEdit && !ctx.lock?.readOnly && <div className="mb-4"><Note>You can view these settings. Only the owner or a manager can change them.</Note></div>}
+      {ctx.pack && <PackSection ctx={ctx} />}
       {firm && <div className="mb-4"><Note>Settings for <b>{firm.name}</b>. Company details and sections are this firm’s own; rates and clean-up apply to every firm.</Note></div>}
       {!firm && ctx.firms.length > 1 && <div className="mb-4"><Note>You are looking at all firms. Company details below are the group’s; pick a firm in the sidebar to change its own details.</Note></div>}
       <MenuSettings ctx={ctx} />
@@ -95,6 +116,17 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
           {hasBlocks(M) && <F label="First block no." hint={s.firstBlockNo?.trim() ? `Next block: ${nextBlockFromFirst({ ...db, settings: { ...db.settings, ...s } })}` : "Blank: each quality numbers its own blocks (e.g. MA-001)"}><TextIn value={s.firstBlockNo ?? ""} onChange={(v) => set("firstBlockNo", v.trim() ? v : undefined)} upper placeholder="e.g. BL-001" /></F>}
         </Grid>
       </Section>
+      {ctx.costs && ledgerKinds.length > 0 && <Section title="Ledgers">
+        <p className="-mt-1 mb-3 text-[0.9rem] text-ink-2">Maintain balances bill by bill: each receipt or payment names the bill no. it settles, or is marked an advance. Left without a bill, it settles the earliest bill by date. Off: money simply settles the oldest bills first.</p>
+        <ul className="divide-y divide-surface-2 overflow-hidden rounded-2xl bg-surface">
+          {ledgerKinds.map(({ k, label }) => (
+            <li key={k} className="flex items-center gap-3 px-4 py-3">
+              <span className="min-w-0 flex-1"><span className="block font-medium">{label}</span><span className="block text-[0.8rem] text-ink-3">Maintain balances bill by bill</span></span>
+              <Switch on={!!s.billWise?.[k]} disabled={!canEdit} label={`${label}: maintain balances bill by bill`} onChange={(on) => set("billWise", { ...(s.billWise ?? {}), [k]: on })} />
+            </li>
+          ))}
+        </ul>
+      </Section>}
       {(M.quarry || M.processing) && <Section title="Quarries and machines">
         <Grid>
           <F label="Own quarries" hint="Separate with commas" span={2}><TextIn value={s.ownMines.join(", ")} onChange={(v) => set("ownMines", v.split(",").map((x) => x.trim()).filter(Boolean))} /></F>
@@ -122,10 +154,6 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
       {M.jobwork && <JobDefaults s={s} onChange={(j) => set("jobwork", j)} />}
       {canEdit && hasBlocks(M) && <WeighbridgeSettings ctx={ctx} />}
       {owner && <Cleanup s={s} db={db} onChange={(p) => set("purge", p)} />}
-      <div className="mt-6 flex flex-wrap items-center gap-2">
-        <button className="btn btn-primary" disabled={!canEdit} onClick={save}>Save settings</button>
-        {msg && <span className="text-sm text-ink-2">{msg}</span>}
-      </div>
 
       <Section title="Your data">
         <Note>{ctx.mode === "offline" ? "This pen drive edition keeps your data only on the pen drive. Karobar360 does not store it anywhere else, so download a backup to another place regularly." : ctx.mode === "demo" ? "This demo is saved only in this browser. Create a company account to share it with your team." : "Your company’s data is stored online and shared with your team, each person seeing only what you allow. Download a backup whenever you want a copy."}</Note>
@@ -214,7 +242,7 @@ function PasswordSection() {
   };
   return (
     <Section title="Password">
-      <p className="-mt-1 mb-3 text-[0.9rem] text-ink-2">Asked every time Karobar360 opens on this pen drive. If you forget it, the provider can open it with this drive&apos;s admin password.</p>
+      <p className="-mt-1 mb-3 text-[0.9rem] text-ink-2">Asked every time Karobar360 opens on this pen drive. If password is forgotten, contact provider!</p>
       <Grid>
         <F label="Current password"><input className="field" type="password" value={f.cur} onChange={(e) => setF({ ...f, cur: e.target.value })} autoComplete="current-password" /></F>
         <span className="hidden sm:block" />
@@ -225,6 +253,76 @@ function PasswordSection() {
         <button className="btn btn-primary btn-sm" disabled={busy || !f.cur || !f.p1} onClick={save}>{busy ? "Saving…" : "Change password"}</button>
         {msg && <span className={`text-sm ${msg.ok ? "text-accent" : "text-neg"}`}>{msg.t}</span>}
       </div>
+    </Section>
+  );
+}
+
+/** Pen drive: the package of this drive's licence, what the drive uses of it, and (when over it) what stays in use. */
+function PackSection({ ctx }: { ctx: Ctx }) {
+  const pack = ctx.pack!;
+  const P = PACKS[pack];
+  const S = ctx.root.settings;
+  const u = usage(S);
+  const over = overPack(pack, u);
+  const firms = S.firms ?? [];
+  const kept = activeChoice(pack, S);
+  const [pick, setPick] = useState<string[]>(() => (kept.length ? kept : []));
+  const [types, setTypes] = useState<BizType[]>(() => u.types.slice(0, P.types));
+  const [err, setErr] = useState("");
+  const pickOver = firms.length ? overPack(pack, usage({ ...S, firms: firms.filter((f) => pick.includes(f.id)) })) : types.length > P.types ? `Keep at most ${P.types} type${P.types > 1 ? "s" : ""}.` : null;
+  const keepFirms = () => {
+    if (!pick.length) return setErr("Tick the firms to keep in use.");
+    if (pickOver) return setErr(pickOver);
+    ctx.update((d) => { d.settings.activeFirms = pick; });
+    setErr("");
+    ctx.say(`${firms.filter((f) => pick.includes(f.id)).map((f) => f.name).join(" and ")} kept in use. Pick it in the sidebar to work.`, "good");
+  };
+  const keepTypes = () => {
+    if (!types.length) return setErr("Tick the type of business to keep.");
+    if (pickOver) return setErr(pickOver);
+    ctx.update((d) => {
+      const m = { ...modulesOf(d.settings) };
+      for (const t of u.types) if (!types.includes(t)) for (const k of TYPE_MODULES[t]) m[k] = false;
+      d.settings.modules = m;
+    });
+    setErr("");
+    ctx.say("Sections of the other types are switched off. Their records stay and come back with a bigger package.", "good");
+  };
+  return (
+    <Section title="Package">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl bg-surface px-4 py-3">
+        <div className="min-w-[180px] flex-1">
+          <div className="text-[1.05rem] font-semibold">{P.label}</div>
+          <div className="text-[0.84rem] text-ink-2">{P.about}</div>
+        </div>
+        <div className="text-[0.86rem] text-ink-2">This drive: <b className="text-ink">{u.firms} firm{u.firms > 1 ? "s" : ""}</b> · {u.types.length ? u.types.map((t) => TYPE_LABEL[t]).join(", ") : "no type picked yet"}</div>
+      </div>
+      {over && (
+        <div className="mt-3 rounded-2xl bg-neg-soft p-4">
+          <p className="text-[0.9rem] text-neg"><b>View only.</b> {over} {firms.length ? `Choose the firms to keep in use under ${P.label}. The others stay view only (nothing is deleted) until a renewal that covers them.` : `Choose the type of business to keep. Sections of the other types are switched off; their records stay and come back with a bigger package.`}</p>
+          <ul className="mt-3 divide-y divide-black/5 overflow-hidden rounded-xl bg-surface">
+            {firms.length
+              ? firms.map((f) => (
+                <li key={f.id}><label className="flex items-center gap-3 px-3 py-2.5 text-[0.9rem]">
+                  <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={pick.includes(f.id)} onChange={(e) => { setErr(""); setPick((p) => (e.target.checked ? [...p, f.id] : p.filter((x) => x !== f.id))); }} />
+                  <span className="flex-1 font-medium">{f.name}</span>
+                  <span className="text-[0.8rem] text-ink-3">{typesOf(f.modules).map((t) => TYPE_LABEL[t]).join(", ") || "—"}{kept.includes(f.id) ? " · in use" : ""}</span>
+                </label></li>
+              ))
+              : u.types.map((t) => (
+                <li key={t}><label className="flex items-center gap-3 px-3 py-2.5 text-[0.9rem]">
+                  <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={types.includes(t)} onChange={(e) => { setErr(""); setTypes((p) => (e.target.checked ? [...p, t] : p.filter((x) => x !== t))); }} />
+                  <span className="flex-1 font-medium capitalize">{TYPE_LABEL[t]}</span>
+                </label></li>
+              ))}
+          </ul>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button className="btn btn-primary btn-sm" onClick={firms.length ? keepFirms : keepTypes}>{firms.length ? "Keep these firms in use" : "Keep this type"}</button>
+            {(err || (pickOver && (pick.length || !firms.length))) && <span className="text-sm text-neg">{err || pickOver}</span>}
+          </div>
+        </div>
+      )}
+      <p className="mt-2 text-[0.8rem] text-ink-3">Silver: 1 firm, one type. Gold: up to 2 firms, at most 2 types. Platinum: up to 5 firms of mine, manufacturing and distribution. The free trial and codes made before packages count as Platinum.</p>
     </Section>
   );
 }

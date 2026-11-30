@@ -59,7 +59,7 @@ export default function OfflineSetup({ onDone }: { onDone: (s: StoneSettings) =>
             <label className="block"><span className={label}>Mobile *</span><input className="field num" type="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} autoComplete="tel" placeholder="98290 12345" /></label>
             <label className="block"><span className={label}>Password *</span><input className="field" type="password" value={f.pass} onChange={(e) => set("pass", e.target.value)} autoComplete="new-password" placeholder="At least 6 characters" /></label>
             <label className="block"><span className={label}>Password again *</span><input className="field" type="password" value={f.pass2} onChange={(e) => set("pass2", e.target.value)} autoComplete="new-password" /></label>
-            <p className="text-[0.8rem] text-ink-3 sm:col-span-2">Asked every time Karobar360 opens. If you forget it, Karobar360 can let you in with this drive's admin password and you set a new one.</p>
+            <p className="text-[0.8rem] text-ink-3 sm:col-span-2">Asked every time Karobar360 opens. If password is forgotten, contact provider!</p>
           </div>
           <div className="mt-5"><span className={label}>Your businesses *</span>
             <div className="grid gap-2 sm:grid-cols-3">

@@ -1,9 +1,9 @@
-// Figures for the Overview dashboard: one time range, the same range before it for comparison,
+// Figures for the dashboard: one time range, the same range before it for comparison,
 // and the key number of each part of the business (blocks at the mine, slabs produced, sq ft to sell).
-import { blockCost, isInternal, saleCost, saleTaxable } from "./calc";
+import { blockCost, isInternal, purchaseValue, saleCost, saleTaxable } from "./calc";
 import { lotCost, lotUnit } from "./costing";
 import { inTransit, readyToProcess } from "./godowns";
-import { owed } from "./ledger";
+import { isMoney, ledgers, owed, paymentsOf, receivedOn } from "./ledger";
 import { freeSqft } from "./reserve";
 import { lotInDistribution, lotSellable } from "./flow";
 import type { Block, StoneDB } from "./types";
@@ -118,6 +118,15 @@ export function dashFigures(db: StoneDB, root: StoneDB, quarry: StoneDB, range: 
   };
 
   const dues = owed(db, "customer");
+
+  // Money in and out: what we owe (each party on its own, as in Ledgers), bought and collected in the range.
+  const own = new Set(root.parties.filter((p) => p.ownFirm).map((p) => p.id));
+  const payable = (["supplier", "vendor", "transporter", "jobworker"] as const).reduce((a, k) => a + ledgers(db, k).reduce((x, l) => x + (l.balance >= 1 ? l.balance : 0), 0), 0);
+  const bought = db.blocks.filter((b) => b.source !== "own_mine" && !own.has(b.supplierId) && inside(b.date, sp.from, sp.to)).reduce((a, b) => a + (b.source === "import" ? b.importCost || purchaseValue(b) : purchaseValue(b)), 0)
+    + db.lots.filter((l) => l.source === "purchase" && !own.has(l.supplierId ?? "") && inside(l.createdAt, sp.from, sp.to)).reduce((a, l) => a + (l.buyValue ?? 0), 0)
+    + (db.stores?.moves ?? []).filter((m) => m.kind === "in" && inside(m.date, sp.from, sp.to)).reduce((a, m) => a + m.qty * m.rate, 0);
+  const collected = paymentsOf(db).filter((x) => x.dir === "in" && isMoney(x) && inside(x.date, sp.from, sp.to)).reduce((a, x) => a + x.amount, 0)
+    + sales.filter((s) => s.paid && inside(s.paidOn, sp.from, sp.to) && !receivedOn(db, s.id)).reduce((a, s) => a + saleTaxable(s), 0);
   const liveRecords = db.blocks.filter((b) => b.status === "at_mine" || b.status === "godown" || b.status === "processing").length + live.length + sales.filter((s) => !s.paid).length;
   const change = (a: number, b: number) => (b > 0 ? (a - b) / b : undefined);
 
@@ -129,6 +138,7 @@ export function dashFigures(db: StoneDB, root: StoneDB, quarry: StoneDB, range: 
     unit: { slabs, slabSqft, slabsChange: change(slabs, slabsBefore), yieldSqT: sawnT ? slabSqft / sawnT : 0, blocksAtUnit: flight.atUnit + flight.onSaw, blocksAtUnitT: db.blocks.filter((b) => readyToProcess(b) || b.status === "processing").reduce((a, b) => a + w(b), 0), slabCostSqft },
     dist: { sqft: sellSqft, lots: forSale.length, listValue: sellList },
     flight, dues, liveRecords, hasSales: sales.length > 0,
+    cash: { payable: payable < 1 ? 0 : payable, bought, collected },
   };
 }
 export type DashFigures = ReturnType<typeof dashFigures>;

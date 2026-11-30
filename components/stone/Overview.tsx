@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Check, Palette } from "lucide-react";
+import { Check, Palette, ReceiptText, ShoppingCart } from "lucide-react";
 import { blockCost, checkGstin, daysSince, freeDaysLeft, lakh, mipCheck, n0, n2, rs, rs2, weightCheck } from "@/lib/stone/calc";
 import { billTotals, jobsOf, leftOf, rentDays, unbilled } from "@/lib/stone/jobwork";
 import { lotUnit } from "@/lib/stone/costing";
@@ -10,7 +10,8 @@ import { MAX_BLOCK_T } from "@/lib/stone/required";
 import { saleTotals, cbm, isInternal } from "@/lib/stone/calc";
 import { THEMES, applyTheme, isTheme, myTheme, setMyTheme, type ThemeKey, DEFAULT_THEME } from "@/lib/stone/themes";
 import { ImportBanner } from "./ImportData";
-import { navFor, type Ctx, type View } from "./StoneApp";
+import { navFor, withMenu, type Ctx, type View } from "./StoneApp";
+import { jobOnly, jwOutOn } from "@/lib/stone/modules";
 import { Drawer } from "./ui";
 import Dashboard from "./Dashboard";
 
@@ -96,12 +97,31 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
 
   const nav = navFor(ctx.mods, ctx.can, ctx.perms).filter((n) => n.show).map((n) => n.key);
   const myAlerts = alerts.filter((a) => nav.includes(a.go[0]));
+  // Shortcuts to the two forms used most: a new purchase and a new sale.
+  const menu = withMenu(navFor(ctx.mods, ctx.can, ctx.perms), S.hiddenNav).filter((n) => n.show).map((n) => n.key);
+  const M = ctx.mods;
+  const buyBlocks = ctx.edit("blocks") && !jobOnly(M) && (M.buyBlocks || M.imports || M.processing || jwOutOn(M));
+  const buySlabs = ctx.edit("stock") && !jobOnly(M) && (M.trading || M.depot);
+  const shortcuts = (
+    <>
+      {menu.includes("purchases") && (buyBlocks || buySlabs) && <button className="btn btn-quiet btn-sm" onClick={() => go("purchases", buyBlocks ? "domestic:new" : "slabs:new")}><ShoppingCart size={14} />New purchase</button>}
+      {menu.includes("sales") && ctx.edit("sales") && <button className="btn btn-primary btn-sm" onClick={() => go("sales", "new")}><ReceiptText size={14} />New sale</button>}
+    </>
+  );
   const owner = ctx.mode !== "cloud" || !!ctx.me?.isOwner;
   const fewRecords = ctx.root.blocks.length + ctx.root.sales.length + ctx.root.lots.length < 3;
   const anyRecords = ctx.root.blocks.length + ctx.root.sales.length + ctx.root.parties.length > 0;
+  // "Bring in your existing data" sits on the dashboard for the first 30 days, then only in Settings → Your data.
+  const started = ctx.root.settings.startedOn;
+  useEffect(() => {
+    if (started || ctx.mode === "demo" || !ctx.edit("settings")) return;
+    const day = (ctx.mode === "cloud" && ctx.me?.isOwner && ctx.me.createdAt ? ctx.me.createdAt : new Date().toISOString()).slice(0, 10);
+    ctx.update((d) => { d.settings.startedOn ??= day; });
+  }, [started]); // eslint-disable-line react-hooks/exhaustive-deps
+  const importBanner = ctx.edit("settings") && (ctx.mode === "demo" ? fewRecords : !started || daysSince(started) <= 30);
   return (
     <div className="space-y-4">
-      {ctx.edit("settings") && fewRecords && <ImportBanner ctx={ctx} />}
+      {importBanner && <ImportBanner ctx={ctx} />}
       {owner && fewRecords && ctx.mode !== "offline" && (
         <div className="no-print flex flex-wrap items-center gap-4 rounded-[22px] bg-accent-soft p-5">
           <div className="min-w-[240px] flex-1">
@@ -114,7 +134,7 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
           </div>
         </div>
       )}
-      <Dashboard ctx={ctx} alerts={myAlerts} extra={<ThemePick ctx={ctx} />} />
+      <Dashboard ctx={ctx} alerts={myAlerts} actions={shortcuts} extra={<ThemePick ctx={ctx} />} />
     </div>
   );
 }

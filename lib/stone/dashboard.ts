@@ -132,7 +132,7 @@ export function moreKpis(db: StoneDB, root: StoneDB, qdb: StoneDB = db) {
   const collected = pays.filter((p) => p.dir === "in" && last(p.date)).reduce((a, p) => a + p.amount, 0)
     + sales.filter((s) => s.paid && s.paidOn && last(s.paidOn) && !receivedOn(db, s.id)).reduce((a, s) => a + saleTaxable(s), 0);
   // Balances under ₹1 are rounding on GST bills, not money owed.
-  const payable = (["supplier", "transporter", "jobworker"] as const).reduce((a, k) => a + ledgers(db, k).reduce((x, l) => x + (l.balance >= 1 ? l.balance : 0), 0), 0);
+  const payable = (["supplier", "vendor", "transporter", "jobworker"] as const).reduce((a, k) => a + ledgers(db, k).reduce((x, l) => x + (l.balance >= 1 ? l.balance : 0), 0), 0);
   const overdue = ledgers(db, "customer").reduce((a, l) => a + l.overdue, 0);
   const slabLines = sales.filter((s) => last(s.date)).flatMap((s) => s.lines.filter((l) => !l.blockId));
   const sq = slabLines.reduce((a, l) => a + l.sqft, 0);
