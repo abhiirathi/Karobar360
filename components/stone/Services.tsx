@@ -1,7 +1,9 @@
 "use client";
 import { useState } from "react";
-import { Camera, Globe, GraduationCap, MapPin, MessageCircle, Sparkles, Table2 } from "lucide-react";
+import { Camera, Globe, GraduationCap, MapPin, MessageCircle, Phone, Sparkles, Table2 } from "lucide-react";
 import RequestForm from "@/components/RequestForm";
+import { PEN_DRIVE, PEN_DRIVE_PHONES, waLink } from "@/lib/contact";
+import { driveSerial } from "@/lib/license-offline";
 import type { Ctx } from "./StoneApp";
 import { Drawer } from "./ui";
 
@@ -21,6 +23,9 @@ export default function Services({ ctx }: { ctx: Ctx }) {
   const prefill = { name: ctx.me?.name ?? "", company: S.company, phone: S.phone || (/^\d[\d\s]{8,}$/.test(ctx.me?.login ?? "") ? ctx.me!.login : "") };
   const [open, setOpen] = useState<Service | "contact" | null>(ctx.sub === "contact" ? "contact" : null);
   const lots = ctx.root.lots.filter((l) => l.available > 0).length;
+  // Pen drive: requests go to Karobar360 over the internet, marked with this drive; without internet, WhatsApp.
+  const offline = ctx.mode === "offline";
+  const pen = offline ? { source: `Pen drive · ${S.company || "no company name"} · ${driveSerial()}` } : undefined;
 
   return (
     <div className="max-w-[1080px]">
@@ -32,7 +37,7 @@ export default function Services({ ctx }: { ctx: Ctx }) {
           <ul className="mt-5 space-y-2.5 text-[0.92rem]">
             {[
               "Your stones, with photos and sizes",
-              lots ? `Your live slab stock (${lots} lots today), straight from Karobar360` : "Your live slab stock, straight from Karobar360",
+              ...(offline ? [] : [lots ? `Your live slab stock (${lots} lots today), straight from Karobar360` : "Your live slab stock, straight from Karobar360"]),
               "A WhatsApp button on every stone for enquiries",
               "Your own domain, like yourcompany.in",
               "English, Hindi, or both",
@@ -41,7 +46,7 @@ export default function Services({ ctx }: { ctx: Ctx }) {
           <p className="mt-5 text-[0.84rem] text-ink-3">Send the form and we will call you to understand what you need, then share the price before starting.</p>
         </div>
         <div>
-          <RequestForm kind="website" prefill={prefill} submit="Request my website"
+          <RequestForm kind="website" prefill={prefill} submit="Request my website" pen={pen} title="a website"
             extras={[
               { key: "domain", label: "Do you have a domain name?", kind: "select", options: ["Yes, I have one", "No, please buy one for me", "Not sure"] },
               { key: "lang", label: "Language", kind: "select", options: ["English", "Hindi", "English and Hindi"] },
@@ -69,13 +74,22 @@ export default function Services({ ctx }: { ctx: Ctx }) {
       </ul>
 
       <div className="mt-10 flex flex-wrap items-center gap-4 rounded-2xl bg-surface px-5 py-4">
-        <div className="min-w-[220px] flex-1"><div className="font-semibold">Need help or have a question?</div><div className="text-[0.88rem] text-ink-2">Write to us and we will call or WhatsApp you back.</div></div>
+        <div className="min-w-[220px] flex-1"><div className="font-semibold">Need help or have a question?</div><div className="text-[0.88rem] text-ink-2">{offline ? "Call or WhatsApp the provider, or write to us and we will call you back." : "Write to us and we will call or WhatsApp you back."}</div></div>
+        {offline && <a className="btn btn-quiet btn-sm" href={waLink(`Hi, I need help with Karobar360${S.company ? ` (${S.company})` : ""}.`, PEN_DRIVE.whatsapp)} target="_blank" rel="noreferrer"><MessageCircle size={14} />WhatsApp</a>}
+        {offline && PEN_DRIVE_PHONES.map((p) => <a key={p.whatsapp} className="btn btn-quiet btn-sm" href={`tel:+${p.whatsapp}`}><Phone size={14} /><span className="num">{p.phoneLabel}</span></a>)}
         <button className="btn btn-primary btn-sm" onClick={() => setOpen("contact")}>Contact us</button>
       </div>
 
       {open && (
         <Drawer open title={open === "contact" ? "Contact us" : open.title} sub={open === "contact" ? "We will call or WhatsApp you back." : open.text} onClose={() => setOpen(null)}>
-          <RequestForm key={open === "contact" ? "contact" : open.kind} kind={open === "contact" ? "contact" : open.kind} prefill={prefill}
+          {offline && open === "contact" && (
+            <div className="mb-5 flex flex-wrap items-center gap-2 rounded-2xl bg-surface p-4">
+              <span className="w-full text-[0.86rem] text-ink-2">Quickest: call or WhatsApp the provider.</span>
+              <a className="btn btn-primary btn-sm" href={waLink(`Hi, I need help with Karobar360${S.company ? ` (${S.company})` : ""}.`, PEN_DRIVE.whatsapp)} target="_blank" rel="noreferrer"><MessageCircle size={14} />WhatsApp</a>
+              {PEN_DRIVE_PHONES.map((p) => <a key={p.whatsapp} className="btn btn-quiet btn-sm" href={`tel:+${p.whatsapp}`}><Phone size={14} /><span className="num">{p.phoneLabel}</span></a>)}
+            </div>
+          )}
+          <RequestForm key={open === "contact" ? "contact" : open.kind} kind={open === "contact" ? "contact" : open.kind} prefill={prefill} pen={pen} title={open === "contact" ? "help" : open.title}
             messageLabel={open === "contact" ? "Message" : "Details"} messagePlaceholder={open === "contact" ? "How can we help?" : open.ask}
             submit={open === "contact" ? "Send message" : "Send request"} done="Thank you. We have your request and will get back to you soon." />
         </Drawer>

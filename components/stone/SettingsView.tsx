@@ -152,7 +152,7 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
         </Grid>
       </Section>}
       {M.jobwork && <JobDefaults s={s} onChange={(j) => set("jobwork", j)} />}
-      {canEdit && hasBlocks(M) && <WeighbridgeSettings ctx={ctx} />}
+      {canEdit && hasBlocks(M) && ctx.mode !== "offline" && <WeighbridgeSettings ctx={ctx} />}
       {owner && <Cleanup s={s} db={db} onChange={(p) => set("purge", p)} />}
 
       <Section title="Your data">

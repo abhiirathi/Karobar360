@@ -22,6 +22,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ action:
     const [installs, codes, referrals, c] = await Promise.all([rpc("k_admin_installs", {}), rpc("k_admin_codes", {}), rpc("k_admin_referrals", {}), config()]);
     return json({ installs, codes, referrals, rules: { refereePct: c.refRefereePct, referrerPct: c.refReferrerPct, cashback: c.refCashback, cashbackAfter: c.refCashbackAfter }, me: u.me.login });
   }
+  // Contact and service requests (website, accounts, pen drives). Needs k_admin_requests (db/2026-11-30-admin-requests.sql).
+  if (action === "requests") {
+    try { return json({ requests: (await rpc("k_admin_requests", {})) ?? [] }); } catch { return json({ error: "setup" }, 501); }
+  }
   // The pen drive EXE: the latest build, and a one-time link to download it from GitHub.
   if (action === "exe") {
     try { return json({ exe: await latestExe() }); } catch { return json({ error: "Could not reach GitHub. Try again in a minute." }, 502); }

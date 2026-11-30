@@ -214,7 +214,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
     const l = mode === "offline" && a === "tally" ? "none" : level(perms, a);
     return lock?.readOnly && l === "edit" ? "view" : l;
   };
-  const nav = withMenu(navFor(mods, can, perms), db?.settings.hiddenNav).filter((n) => n.show && !(mode === "offline" && n.key === "team"));
+  const nav = withMenu(navFor(mods, can, perms), db?.settings.hiddenNav).filter((n) => n.show && !(mode === "offline" && (n.key === "team" || n.key === "pricing")));
   const canFirms = (mode !== "cloud" || !!me?.isOwner) && can("settings") === "edit";
   // What the search box may open: only sections this person can see.
   const searchScope = {
@@ -277,7 +277,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
     <div className="min-h-screen lg:grid lg:grid-cols-[272px_minmax(0,1fr)]">
       <aside className="side no-print sticky top-0 z-30 border-b border-surface-2 bg-ground/95 backdrop-blur lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r lg:bg-surface/60">
         <div className="flex items-center gap-3 px-4 py-3 lg:px-5 lg:pt-5">
-          <Logo />
+          <Logo href={mode === "offline" ? "/stone/offline" : "/"} />
           <div className="ml-auto flex items-center gap-2 lg:hidden">
             <InstallApp variant="icon" />
             <ThemeToggle />
@@ -348,7 +348,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
           )}
           {mode !== "demo" && lic.state && <button onClick={() => setPlan(true)} className="block text-ink-2 hover:text-ink">{lic.state.phase === "trial" ? `Free trial · ${daysText(lic.state.daysLeft)} left` : "Plan and referrals"}</button>}
           <InstallApp variant="link" className="text-ink-2" />
-          <div className="flex items-center gap-3"><ThemeToggle />{nav.some((n) => n.key === "services") ? <button onClick={() => go("services", "contact")} className="hover:text-ink">Contact us</button> : <Link href="/contact" className="hover:text-ink">Contact us</Link>}<Link href="/" className="hover:text-ink">All industries</Link></div>
+          <div className="flex items-center gap-3"><ThemeToggle />{nav.some((n) => n.key === "services") ? <button onClick={() => go("services", "contact")} className="hover:text-ink">Contact us</button> : <Link href="/contact" className="hover:text-ink">Contact us</Link>}{mode !== "offline" && <Link href="/" className="hover:text-ink">All industries</Link>}</div>
         </div>
       </aside>
 
@@ -384,7 +384,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
         {shown === "team" && <Team ctx={ctx} />}
         {shown === "settings" && <SettingsView ctx={ctx} />}
         {shown === "help" && <Help ctx={ctx} />}
-        {shown === "services" && <Services ctx={ctx} />}
+        {shown === "services" && <Services ctx={ctx} key={navN} />}
         {shown === "pricing" && <Pricing prefill={{ name: me?.name, company: db.settings.company, phone: db.settings.phone }} />}
         {shown === "scan" && <Scan ctx={ctx} blockId={sub} />}
       </main>

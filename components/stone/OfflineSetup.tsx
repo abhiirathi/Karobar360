@@ -47,7 +47,7 @@ export default function OfflineSetup({ onDone }: { onDone: (s: StoneSettings) =>
   return (
     <div className="grid min-h-screen place-items-center px-5 py-10">
       <div className="w-full max-w-xl">
-        <Logo />
+        <Logo href="/stone/offline" />
         <div className="mt-6 rounded-[28px] bg-surface p-7 sm:p-9">
           <div className="flex items-center gap-2 text-[0.84rem] font-medium text-accent"><HardDrive size={16} />{isDesktop() ? "Pen drive edition" : "Offline edition"}</div>
           <h1 className="mt-2 text-[1.8rem] font-semibold leading-tight tracking-tight">Set up Karobar360</h1>

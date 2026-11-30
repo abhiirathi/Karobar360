@@ -47,7 +47,7 @@ export default function OfflineLogin({ company, onDone }: { company: string; onD
   return (
     <div className="grid min-h-screen place-items-center px-5 py-10">
       <div className="w-full max-w-md">
-        <Logo />
+        <Logo href="/stone/offline" />
         <div className="mt-6 rounded-[28px] bg-surface p-7 sm:p-9">
           <div className="grid h-11 w-11 place-items-center rounded-full bg-accent-soft text-accent">{step === "in" ? <Lock size={20} /> : <KeyRound size={20} />}</div>
           <div className="mt-4 text-[0.84rem] font-medium text-ink-3">{company || "Karobar360"}</div>

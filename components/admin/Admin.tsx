@@ -57,7 +57,7 @@ async function post(action: string, body: unknown) {
 export default function Admin({ me }: { me: string }) {
   const [data, setData] = useState<Data | null>(null);
   const [err, setErr] = useState("");
-  const [tab, setTab] = useState<"installs" | "codes" | "referrals">("installs");
+  const [tab, setTab] = useState<"installs" | "codes" | "referrals" | "requests">("installs");
   const load = useCallback(async () => {
     const r = await fetch("/api/admin/all", { cache: "no-store" }).catch(() => null);
     if (!r?.ok) { setErr("Could not load. Refresh the page."); return; }
@@ -79,11 +79,12 @@ export default function Admin({ me }: { me: string }) {
         <>
           <Summary data={data} />
           <ExeCard />
-          <div className="mt-8"><Seg value={tab} onChange={setTab} tabs={[{ key: "installs", label: "Master sheet", count: data.installs.length }, { key: "codes", label: "Activation codes", count: data.codes.filter((c) => c.status === "new").length }, { key: "referrals", label: "Referrals", count: data.referrals.length }]} /></div>
+          <div className="mt-8"><Seg value={tab} onChange={setTab} tabs={[{ key: "installs", label: "Master sheet", count: data.installs.length }, { key: "codes", label: "Activation codes", count: data.codes.filter((c) => c.status === "new").length }, { key: "referrals", label: "Referrals", count: data.referrals.length }, { key: "requests", label: "Requests" }]} /></div>
           <div className="mt-4">
             {tab === "installs" && <Installs data={data} reload={load} />}
             {tab === "codes" && <Codes data={data} reload={load} />}
             {tab === "referrals" && <Referrals data={data} reload={load} />}
+            {tab === "requests" && <Requests />}
           </div>
         </>
       )}
@@ -342,4 +343,44 @@ function RefForm({ x, rules, onClose, onSaved }: { x: Ref; rules: Rules; onClose
 function packName(code: string) {
   const p = packOfCode(code);
   return p ? PACKS[p].label : "Platinum (old code)";
+}
+
+type Req = { id: string; kind: string; name: string; company: string; phone: string; email: string; message: string; details?: Record<string, string> | null; created_at: string; emailed?: boolean };
+const REQ_KIND: Record<string, string> = { contact: "Contact", quote: "Quote / demo", website: "Website", gbp: "Google Business Profile", photos: "Slab photo shoot", whatsapp: "WhatsApp Business", setup: "Data setup", training: "Training", custom: "Custom feature" };
+
+/** Contact and service requests from the website, company accounts and pen drives (they are also emailed). */
+function Requests() {
+  const [rows, setRows] = useState<Req[] | null>(null);
+  const [err, setErr] = useState("");
+  const [show, setShow] = useState<"all" | "pen">("all");
+  useEffect(() => {
+    fetch("/api/admin/requests", { cache: "no-store" }).then(async (r) => {
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) setRows(j.requests ?? []); else setErr(j.error === "setup" ? "setup" : "Could not load the requests. Refresh the page.");
+    }).catch(() => setErr("Could not load the requests. Refresh the page."));
+  }, []);
+  if (err === "setup") return <Note>To list requests here, run <b>db/2026-11-30-admin-requests.sql</b> once in the Supabase SQL editor. Until then every request still reaches the team email.</Note>;
+  if (err) return <Note tone="neg">{err}</Note>;
+  if (!rows) return <p className="text-ink-3">Loading…</p>;
+  const from = (r: Req) => r.details?.["Sent from"] ?? "";
+  const pen = (r: Req) => from(r).startsWith("Pen drive");
+  const shown = rows.filter((r) => show === "all" || pen(r));
+  const extra = (r: Req) => Object.entries(r.details ?? {}).filter(([k]) => k !== "Sent from");
+  const cols: Col<Req>[] = [
+    { key: "t", label: "When", render: (r) => <When at={r.created_at} />, sort: (r) => r.created_at },
+    { key: "k", label: "Request", render: (r) => <div><div className="font-medium">{REQ_KIND[r.kind] ?? r.kind}</div>{pen(r) ? <Badge tone="warn">Pen drive</Badge> : <span className="text-[0.76rem] text-ink-3">Website</span>}</div>, sort: (r) => r.kind },
+    { key: "w", label: "From", render: (r) => <div><div>{r.name}{r.company ? ` · ${r.company}` : ""}</div><div className="num text-[0.78rem] text-ink-3">{[r.phone, r.email].filter(Boolean).join(" · ")}</div>{pen(r) && <div className="text-[0.76rem] text-ink-3">{from(r).replace(/^Pen drive · /, "")}</div>}</div> },
+    { key: "m", label: "Message", render: (r) => <div className="max-w-md text-[0.84rem]"><div className="whitespace-pre-wrap">{r.message || "—"}</div>{extra(r).map(([k, v]) => <div key={k} className="text-ink-3">{k}: {v}</div>)}</div> },
+    { key: "e", label: "Emailed", render: (r) => (r.emailed === false ? <Badge tone="neg">Not yet</Badge> : <Badge tone="good">Yes</Badge>) },
+  ];
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <Seg value={show} onChange={setShow} tabs={[{ key: "all", label: "All", count: rows.length }, { key: "pen", label: "From pen drives", count: rows.filter(pen).length }]} />
+        <button className="btn btn-quiet btn-sm ml-auto" onClick={() => csv(`karobar360-requests-${new Date().toISOString().slice(0, 10)}.csv`, [["When", "Request", "Name", "Company", "Mobile", "Email", "Sent from", "Message", "Details", "Emailed"], ...rows.map((r) => [stamp(r.created_at), REQ_KIND[r.kind] ?? r.kind, r.name, r.company, r.phone, r.email, from(r) || "Website", r.message, extra(r).map(([k, v]) => `${k}: ${v}`).join("; "), r.emailed === false ? "No" : "Yes"])])}><Download size={14} />Download</button>
+      </div>
+      <Note>Contact us and every Request button, from the website, company accounts and pen drives. Pen drive requests name the company and the drive&apos;s serial; a drive with no internet sends the same on WhatsApp to +91 7728070898 instead, so those don&apos;t appear here.</Note>
+      <div className="mt-3"><Table rows={shown} cols={cols} search={(r) => `${r.name} ${r.company} ${r.phone} ${r.email} ${r.message} ${from(r)}`} empty="No requests yet." initialSort={{ key: "t", dir: -1 }} /></div>
+    </div>
+  );
 }

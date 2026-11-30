@@ -5,6 +5,9 @@ export const SALES = {
   email: "iamabhirathi@gmail.com",
 };
 
+/** The Karobar360 website, which the pen drive edition calls for its licence and for requests (it has no server of its own). */
+export const K360_API = process.env.NEXT_PUBLIC_K360_API || "https://karobar360-ecru.vercel.app";
+
 /** The pen drive edition's provider: shown on its trial, lock and activation screens. */
 export const PEN_DRIVE = {
   whatsapp: "917728070898",
