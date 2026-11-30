@@ -2,7 +2,7 @@
 import { createPrivateKey, randomInt, sign } from "node:crypto";
 import { rpc } from "./db";
 import { config } from "./config";
-import { CODE_ALPHABET, prettyCode, stateOf, tokenBody, usable, type Edition, type LicenseInfo, type LicenseState } from "@/lib/license";
+import { CODE_ALPHABET, PACK_OF_LETTER, packOfCode, prettyCode, stateOf, tokenBody, usable, type Edition, type LicenseInfo, type LicenseState, type Pack } from "@/lib/license";
 import type { Me } from "@/lib/stone/perm";
 
 /** An install row as the database returns it. */
@@ -13,7 +13,17 @@ export type InstallRow = {
   code?: string | null; referrer?: { id: string; company: string; ref_code: string } | null; org_name?: string | null; referrals?: number; error?: string;
 };
 
-export const infoOf = (r: InstallRow): LicenseInfo => ({ id: r.id, kind: r.kind, serial: r.serial, company: r.company || r.org_name || "", trialEnds: r.trial_ends, until: r.license_until, status: r.status, refCode: r.ref_code });
+export const infoOf = (r: InstallRow): LicenseInfo => ({ id: r.id, kind: r.kind, serial: r.serial, company: r.company || r.org_name || "", trialEnds: r.trial_ends, until: r.license_until, status: r.status, refCode: r.ref_code, pack: packOfCode(r.code) });
+
+/** infoOf, with the package of the code in use looked up when the row carries only the code's id. */
+export async function infoWithPack(r: InstallRow): Promise<LicenseInfo> {
+  const info = infoOf(r);
+  if (info.pack || !r.code_id || r.code) return info;
+  try {
+    const codes = await rpc<{ id: string; code: string }[]>("k_admin_codes", {});
+    return { ...info, pack: packOfCode(codes?.find((c) => c.id === r.code_id)?.code) };
+  } catch { return info; }
+}
 
 export async function touch(a: { kind: Edition; org?: string | null; serial?: string | null; company?: string; email?: string; phone?: string; version?: string; machine?: string; ref?: string }) {
   return rpc<InstallRow>("k_install_touch", {
@@ -109,9 +119,14 @@ export async function signInfo(info: LicenseInfo) {
   return `${body}.${sig}`;
 }
 
-export function makeCodes(n: number) {
+/** Activation codes. With a package: its letter first and 16 characters (K360-SXXX-XXXX-XXXX-XXXX); without: 12, as before. */
+export function makeCodes(n: number, pack?: Pack | null) {
   const out = new Set<string>();
-  while (out.size < n) { let s = ""; for (let i = 0; i < 12; i++) s += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]; out.add(prettyCode(s)); }
+  while (out.size < n) {
+    let s = pack ? PACK_OF_LETTER(pack) : "";
+    while (s.length < (pack ? 16 : 12)) s += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];
+    out.add(prettyCode(s));
+  }
   return [...out];
 }
 

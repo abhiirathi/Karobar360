@@ -5,6 +5,7 @@ import { ArrowRight, ChevronDown } from "lucide-react";
 import { lakh, n0, n2, rs } from "@/lib/stone/calc";
 import { RANGES, dashFigures, isRange, type DashFigures, type Range } from "@/lib/stone/dash";
 import { firmStage, quarryDb } from "@/lib/stone/flow";
+import { jobOnly } from "@/lib/stone/modules";
 import { axisTick } from "@/lib/format";
 import type { AreaKey } from "@/lib/stone/perm";
 import type { Ctx, View } from "./StoneApp";
@@ -22,7 +23,7 @@ const pct = (d?: number) => (d === undefined || !isFinite(d) ? null : `${d >= 0 
  * (blocks at the mine, slabs produced, sq ft to sell), revenue and profit against the range before,
  * top customers, and the stone in flight from the quarry to the depot.
  */
-export default function Dashboard({ ctx, alerts, extra }: { ctx: Ctx; alerts: DashAlert[]; extra?: ReactNode }) {
+export default function Dashboard({ ctx, alerts, extra, actions }: { ctx: Ctx; alerts: DashAlert[]; extra?: ReactNode; actions?: ReactNode }) {
   const { db, go } = ctx;
   const [range, setRange] = useState<Range>("30d");
   useEffect(() => { try { const r = localStorage.getItem(RANGE_KEY); if (isRange(r)) setRange(r); } catch {} }, []);
@@ -69,6 +70,14 @@ export default function Dashboard({ ctx, alerts, extra }: { ctx: Ctx; alerts: Da
   else cards = [...(sales ? [revenueCard] : []), ...segs.map((s) => segCard[s]), ...(sales ? [duesCard] : [])];
   cards = cards.slice(0, 4);
 
+  // Money in and out, beside the headline numbers: what we owe, what came in, what we bought.
+  const ledgerOn = ctx.perms.costs && (see("sales") || see("blocks") || see("jobwork"));
+  const cash: Card[] = [
+    ...(ledgerOn && (see("blocks") || see("stores") || see("jobwork")) ? [{ key: "pay", label: "To pay", value: lakh(f.cash.payable), sub: <>suppliers, vendors, transporters, job workers</>, go: ["ledgers", "supplier"] } as Card] : []),
+    ...(ledgerOn && sales ? [{ key: "got", label: `Received, ${r.short}`, value: lakh(f.cash.collected), sub: <>receipts from customers</>, go: ["ledgers", "customer"] } as Card] : []),
+    ...(!jobOnly(M) && (see("blocks") || see("stock") || see("stores")) ? [{ key: "buy", label: `Purchases, ${r.short}`, value: lakh(f.cash.bought), sub: <>blocks, slabs and stores, before GST</>, go: ["purchases"] } as Card] : []),
+  ];
+
   const top = alerts[0];
   const [allAlerts, setAllAlerts] = useState(false);
   const h = new Date().getHours();
@@ -103,6 +112,7 @@ export default function Dashboard({ ctx, alerts, extra }: { ctx: Ctx; alerts: Da
           <p className="mt-1 text-ink-2">{n0(f.liveRecords)} live records{alerts.length ? `, ${alerts.length} thing${alerts.length === 1 ? "" : "s"} need${alerts.length === 1 ? "s" : ""} you` : ", nothing needs you"}{ctx.firm ? ` · ${ctx.firm.name}` : ctx.firms.length > 1 ? " · all firms" : ""}</p>
         </div>
         <div className="no-print flex flex-wrap items-center gap-2">
+          {actions}
           <Filter label="Range" value={range} onChange={pick} options={RANGES.map((x) => ({ key: x.key, label: x.label }))} />
           {extra}
         </div>
@@ -111,6 +121,20 @@ export default function Dashboard({ ctx, alerts, extra }: { ctx: Ctx; alerts: Da
       {cards.length > 0 && (
         <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${cards.length >= 4 ? "xl:grid-cols-4" : cards.length === 3 ? "xl:grid-cols-3" : ""}`}>
           {cards.map((c, i) => <KeyCard key={c.key} c={c} lead={i === 0} onOpen={c.go ? () => go(...c.go!) : undefined} />)}
+        </div>
+      )}
+
+      {C && cash.length > 0 && (
+        <div className={`grid grid-cols-1 gap-3 ${cash.length >= 3 ? "sm:grid-cols-3" : cash.length === 2 ? "sm:grid-cols-2" : ""}`}>
+          {cash.map((c) => (
+            <button key={c.key} type="button" onClick={() => go(...c.go!)} className="focusable flex items-center gap-4 rounded-2xl bg-surface px-5 py-3.5 text-left transition-colors hover:bg-surface-2">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[0.74rem] font-medium uppercase tracking-[0.08em] text-ink-3">{c.label}</span>
+                {c.sub && <span className="mt-0.5 block truncate text-[0.82rem] text-ink-2">{c.sub}</span>}
+              </span>
+              <span className="num text-[1.35rem] font-semibold tracking-tight">{c.value}</span>
+            </button>
+          ))}
         </div>
       )}
 

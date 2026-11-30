@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Copy, Download, KeyRound, LogOut, Plus, RefreshCw } from "lucide-react";
 import Logo from "@/components/Logo";
 import ThemeToggle from "@/components/ThemeToggle";
-import { stateOf, type LicenseInfo } from "@/lib/license";
+import { PACKS, packOfCode, stateOf, type LicenseInfo, type Pack } from "@/lib/license";
 import { Badge, Drawer, F, Filter, Grid, Note, NumIn, Seg, Stat, Table, TextIn, type Col } from "@/components/stone/ui";
 
 type Install = {
@@ -155,13 +155,13 @@ function Installs({ data, reload }: { data: Data; reload: () => void }) {
     { key: "s", label: "Pen drive serial / account", render: (i) => <div><span className="num text-[0.82rem]">{i.serial ?? (i.org_name ? `Account: ${i.org_name}` : "—")}</span>{adminPassOf(i) && <div className="num text-[0.78rem] text-ink-3">Admin password <b className="text-ink">{adminPassOf(i)}</b></div>}</div> },
     { key: "f", label: "Installed", render: (i) => <When at={i.first_seen} />, sort: (i) => i.first_seen },
     { key: "st", label: "Status", render: (i) => { const p = phase(i); return <div><Badge tone={PHASE[p.phase].t}>{PHASE[p.phase].l}</Badge><div className="mt-0.5 text-[0.76rem] text-ink-3">{p.phase === "expired" || p.phase === "revoked" ? `since ${d(p.ends)}` : `${p.daysLeft} d · ${d(p.ends)}`}</div></div>; }, sort: (i) => phase(i).ends },
-    { key: "code", label: "Code", render: (i) => <span className="num text-[0.8rem]">{i.code ?? "—"}</span> },
+    { key: "code", label: "Code", render: (i) => <div><span className="num text-[0.8rem]">{i.code ?? "—"}</span>{i.code && <div className="text-[0.76rem] text-ink-3">{packName(i.code)}</div>}</div> },
     { key: "ref", label: "Referral", render: (i) => <div className="text-[0.82rem]"><div className="num">{i.ref_code}</div>{i.referrer && <div className="text-ink-3">by {i.referrer.company || i.referrer.ref_code}</div>}{i.referrals > 0 && <div className="text-accent">{i.referrals} referred</div>}</div> },
     { key: "l", label: "Last seen", render: (i) => <When at={i.last_seen} muted />, sort: (i) => i.last_seen },
   ];
   const exportCsv = () => csv(`karobar360-installs-${new Date().toISOString().slice(0, 10)}.csv`, [
-    ["Edition", "Company", "Email", "Phone", "City", "Pen drive serial", "Admin password", "Account", "Installed", "Trial ends", "Paid until", "Status", "Code", "Own referral code", "Referred by", "Referred", "Version", "Computer", "Last seen", "Notes"],
-    ...data.installs.map((i) => [editionOf(i), i.company, i.email, i.phone, i.city, i.serial, adminPassOf(i), i.org_name, stamp(i.first_seen), stamp(i.trial_ends), stamp(i.license_until), PHASE[phase(i).phase].l, i.code, i.ref_code, i.referrer?.company ?? "", i.referrals, i.version, i.machine, stamp(i.last_seen), i.notes]),
+    ["Edition", "Company", "Email", "Phone", "City", "Pen drive serial", "Admin password", "Account", "Installed", "Trial ends", "Paid until", "Status", "Code", "Package", "Own referral code", "Referred by", "Referred", "Version", "Computer", "Last seen", "Notes"],
+    ...data.installs.map((i) => [editionOf(i), i.company, i.email, i.phone, i.city, i.serial, adminPassOf(i), i.org_name, stamp(i.first_seen), stamp(i.trial_ends), stamp(i.license_until), PHASE[phase(i).phase].l, i.code, i.code ? packName(i.code) : "", i.ref_code, i.referrer?.company ?? "", i.referrals, i.version, i.machine, stamp(i.last_seen), i.notes]),
   ]);
   return (
     <div>
@@ -205,7 +205,7 @@ function InstallForm({ i, onClose, onSaved }: { i: Install; onClose: () => void;
         {i.license_until && <div><span className="text-ink-3">Paid until:</span> <span className="num">{stamp(i.license_until)}</span></div>}
         <div><span className="text-ink-3">Pen drive serial:</span> <span className="num">{i.serial ?? "—"}</span></div>
         <div><span className="text-ink-3">Account:</span> {i.org_name ?? "—"}</div>
-        <div><span className="text-ink-3">Code used:</span> <span className="num">{i.code ?? "—"}</span></div>
+        <div><span className="text-ink-3">Code used:</span> <span className="num">{i.code ?? "—"}</span>{i.code && <span className="text-ink-3"> · {packName(i.code)} package</span>}</div>
         <div><span className="text-ink-3">Own referral code:</span> <span className="num">{i.ref_code}</span></div>
         <div><span className="text-ink-3">Referred by:</span> {i.referrer?.company ?? "—"}</div>
         <div><span className="text-ink-3">Version · computer:</span> {[i.version, i.machine].filter(Boolean).join(" · ") || "—"}</div>
@@ -229,6 +229,7 @@ function Codes({ data, reload }: { data: Data; reload: () => void }) {
   const rows = data.codes.filter((c) => show === "all" || c.status === show || (show === "used" && c.status === "revoked"));
   const cols: Col<Code>[] = [
     { key: "c", label: "Code", render: (c) => <span className="num font-medium tracking-wide">{c.code}</span>, sort: (c) => c.code },
+    { key: "p", label: "Package", render: (c) => packName(c.code), sort: (c) => packName(c.code) },
     { key: "d", label: "Opens for", align: "right", render: (c) => `${c.days} days` },
     { key: "b", label: "Batch", render: (c) => <div><div>{c.batch || "—"}</div>{c.note && <div className="text-[0.78rem] text-ink-3">{c.note}</div>}</div>, sort: (c) => c.batch },
     { key: "m", label: "Made", render: (c) => <When at={c.created_at} />, sort: (c) => c.created_at },
@@ -240,16 +241,16 @@ function Codes({ data, reload }: { data: Data; reload: () => void }) {
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <Seg value={show} onChange={setShow} tabs={[{ key: "new", label: "Not used", count: data.codes.filter((c) => c.status === "new").length }, { key: "used", label: "Used or cancelled" }, { key: "all", label: "All", count: data.codes.length }]} />
-        <button className="btn btn-quiet btn-sm ml-auto" onClick={() => csv(`karobar360-codes-${new Date().toISOString().slice(0, 10)}.csv`, [["Code", "Days", "Batch", "Note", "Status", "Used by", "Used on", "Made"], ...data.codes.map((c) => [c.code, c.days, c.batch, c.note, c.status, c.used_company, stamp(c.used_at), stamp(c.created_at)])])}><Download size={14} />Download</button>
+        <button className="btn btn-quiet btn-sm ml-auto" onClick={() => csv(`karobar360-codes-${new Date().toISOString().slice(0, 10)}.csv`, [["Code", "Package", "Days", "Batch", "Note", "Status", "Used by", "Used on", "Made"], ...data.codes.map((c) => [c.code, packName(c.code), c.days, c.batch, c.note, c.status, c.used_company, stamp(c.used_at), stamp(c.created_at)])])}><Download size={14} />Download</button>
         <button className="btn btn-primary btn-sm" onClick={() => setMake(true)}><Plus size={14} />Make codes</button>
       </div>
-      <Note>Each code works once, on one account or pen drive, and opens Karobar360 for its days. Entered during the free trial, the year starts when the trial ends; entered later, from the day it is entered, or from the end of the current paid year if that is later. Print them on the card inside each pen drive box, or send one on WhatsApp after payment.</Note>
-      <div className="mt-3"><Table rows={rows} cols={cols} search={(c) => `${c.code} ${c.batch} ${c.note} ${c.used_company ?? ""}`} empty="No codes here." /></div>
+      <Note>Each code works once, on one account or pen drive, and opens Karobar360 for its days. Entered during the free trial, the year starts when the trial ends; entered later, from the day it is entered, or from the end of the current paid year if that is later. Print them on the card inside each pen drive box, or send one on WhatsApp after payment. Pen drive packages: Silver (1 firm, one type), Gold (up to 2 firms, at most 2 types), Platinum (up to 5 firms, any of mine, manufacturing and distribution). The letter after K360- is the package; codes of three groups were made before packages and open Platinum.</Note>
+      <div className="mt-3"><Table rows={rows} cols={cols} search={(c) => `${c.code} ${packName(c.code)} ${c.batch} ${c.note} ${c.used_company ?? ""}`} empty="No codes here." /></div>
       {make && <MakeCodes onClose={() => setMake(false)} onMade={(c) => { setMake(false); setMade(c); reload(); }} />}
       {made && (
         <Drawer open title={`${made.length} new code${made.length > 1 ? "s" : ""}`} sub="Copy them now or download the list for printing." onClose={() => setMade(null)}
           footer={<><button className="btn btn-primary" onClick={() => navigator.clipboard?.writeText(made.join("\n"))}><Copy size={15} />Copy all</button><button className="btn btn-quiet" onClick={() => csv("karobar360-new-codes.csv", [["Code"], ...made.map((c) => [c])])}><Download size={15} />Download</button><button className="btn btn-quiet" onClick={() => setMade(null)}>Done</button></>}>
-          <ul className="num grid gap-1.5 sm:grid-cols-2">{made.map((c) => <li key={c} className="rounded-xl bg-surface px-3 py-2 font-medium tracking-wide">{c}</li>)}</ul>
+          <ul className="num grid gap-1.5 sm:grid-cols-2">{made.map((c) => <li key={c} className="whitespace-nowrap rounded-xl bg-surface px-3 py-2 text-[0.86rem] font-medium tracking-wide">{c}</li>)}</ul>
         </Drawer>
       )}
     </div>
@@ -257,7 +258,7 @@ function Codes({ data, reload }: { data: Data; reload: () => void }) {
 }
 
 function MakeCodes({ onClose, onMade }: { onClose: () => void; onMade: (codes: string[]) => void }) {
-  const [f, setF] = useState({ count: 10, days: 365, batch: "", note: "" });
+  const [f, setF] = useState<{ count: number; days: number; batch: string; note: string; pack: Pack }>({ count: 10, days: 365, batch: "", note: "", pack: "silver" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const go = async () => {
@@ -268,6 +269,9 @@ function MakeCodes({ onClose, onMade }: { onClose: () => void; onMade: (codes: s
   return (
     <Drawer open title="Make activation codes" onClose={onClose} footer={<><button className="btn btn-primary" disabled={busy} onClick={go}>{busy ? "Making…" : `Make ${f.count}`}</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}</>}>
       <Grid>
+        <F label="Package" span={2} hint={PACKS[f.pack].about}>
+          <div className="flex flex-wrap gap-1.5">{(Object.keys(PACKS) as Pack[]).map((p) => <button key={p} type="button" className="chip" data-on={f.pack === p} onClick={() => setF({ ...f, pack: p })}>{PACKS[p].label}</button>)}</div>
+        </F>
         <F label="How many"><NumIn value={f.count} onChange={(v) => setF({ ...f, count: Math.round(v) })} /></F>
         <F label="Opens Karobar360 for" hint="365 = one year"><NumIn value={f.days} onChange={(v) => setF({ ...f, days: Math.round(v) })} suffix="days" /></F>
         <F label="Batch" span={2} hint="To find them later, e.g. the pen drive lot"><TextIn value={f.batch} onChange={(v) => setF({ ...f, batch: v })} placeholder="Pen drives · Kishangarh · Dec 2026" /></F>
@@ -332,4 +336,10 @@ function RefForm({ x, rules, onClose, onSaved }: { x: Ref; rules: Rules; onClose
       </Grid>
     </Drawer>
   );
+}
+
+/** Package a code opens: from its first letter; codes made before packages open everything (Platinum). */
+function packName(code: string) {
+  const p = packOfCode(code);
+  return p ? PACKS[p].label : "Platinum (old code)";
 }

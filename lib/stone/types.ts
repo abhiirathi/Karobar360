@@ -535,6 +535,12 @@ export interface StoneSettings {
   catalogue?: { enabled: boolean; showRates: boolean; whatsapp: string; note: string };
   /** Settings → Menu: sections switched off for the whole company, e.g. "stores" or "inventory:gallery". */
   hiddenNav?: string[];
+  /** The day this company started using Karobar360 (yyyy-mm-dd). The "bring in your data" banner shows for 30 days from it. */
+  startedOn?: string;
+  /** Pen drive over its package: the firms the owner keeps in use (ids). The others are view only until renewal. */
+  activeFirms?: string[];
+  /** Settings → Ledgers: keep balances bill by bill, per kind of ledger. Off unless switched on. */
+  billWise?: { customer?: boolean; supplier?: boolean; vendor?: boolean; transporter?: boolean; jobworker?: boolean };
   jobwork?: JobSettings;
   /** Optional clean-up of settled data. Off unless the owner switches it on. */
   purge?: {
@@ -569,7 +575,7 @@ export interface Worker {
 
 export type PayMode = "cash" | "bank" | "upi" | "cheque" | "other";
 /** What a payment settles. Empty = on account, against the oldest bills. */
-export type PayDoc = { kind: "sale" | "jobbill" | "purchase" | "slabbuy" | "jobout" | "freight" | "stores" | "manual"; id: string };
+export type PayDoc = { kind: "sale" | "jobbill" | "purchase" | "slabbuy" | "jobout" | "freight" | "stores" | "minecost" | "manual"; id: string };
 /** A ledger entry typed by hand: money moved, an opening balance, a bill not in Karobar360, or a credit / debit note. */
 export type LedgerEntry = "payment" | "opening" | "bill" | "credit";
 
@@ -588,6 +594,7 @@ export interface Payment {
   firmId?: string;
   entry?: LedgerEntry; // unset = payment. opening and bill raise the balance; payment and credit lower it
   title?: string; // what a hand-typed bill or note is for
+  advance?: boolean; // bill by bill: paid ahead of bills; settles only bills dated on or after it
 }
 
 export interface StoneDB {

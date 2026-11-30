@@ -103,9 +103,9 @@ export default function JobWork({ ctx }: { ctx: Ctx }) {
         </div>
       </div>
       <div className="mt-4">
-        {(tab === "open" || tab === "all") && <Table rows={[...(tab === "open" ? open : orders)].reverse()} cols={orderCols} onRow={(o) => setPage({ kind: "order", id: o.id })} search={(o) => `${o.no} ${cust(o.customerId)?.company ?? ""} ${o.blocks.map((b) => `${b.no} ${b.variety} ${b.vehicleNo}`).join(" ")}`} empty={tab === "open" ? "No open job orders. When a customer sends a block to cut, make a job order for it." : "No job orders yet."} />}
-        {tab === "ready" && <Table rows={ready} cols={readyCols} onRow={(x) => setPage({ kind: "order", id: x.o.id })} search={(x) => `${x.b.no} ${x.o.no} ${cust(x.o.customerId)?.company ?? ""}`} empty="Nothing waiting. Slabs show here once they come off the saw." />}
-        {tab === "bills" && <Table rows={[...bills].reverse()} cols={billCols} search={(x) => `${x.b.invoiceNo} ${x.o.no} ${cust(x.o.customerId)?.company ?? ""}`} empty="No job work bills yet." />}
+        {(tab === "open" || tab === "all") && <Table rows={[...(tab === "open" ? open : orders)].reverse()} cols={orderCols} onRow={(o) => setPage({ kind: "order", id: o.id })} find="Search block no., order no., customer…" search={(o) => `${o.no} ${cust(o.customerId)?.company ?? ""} ${o.blocks.map((b) => `${b.no} ${b.variety} ${b.vehicleNo}`).join(" ")}`} empty={tab === "open" ? "No open job orders. When a customer sends a block to cut, make a job order for it." : "No job orders yet."} />}
+        {tab === "ready" && <Table rows={ready} cols={readyCols} onRow={(x) => setPage({ kind: "order", id: x.o.id })} find="Search block no., order no., customer…" search={(x) => `${x.b.no} ${x.b.variety} ${x.o.no} ${cust(x.o.customerId)?.company ?? ""}`} empty="Nothing waiting. Slabs show here once they come off the saw." />}
+        {tab === "bills" && <Table rows={[...bills].reverse()} cols={billCols} find="Search block no., bill no., customer…" search={(x) => `${x.b.invoiceNo} ${x.o.no} ${cust(x.o.customerId)?.company ?? ""} ${x.o.blocks.filter((b) => x.b.blockIds.includes(b.id)).map((b) => b.no).join(" ")}`} empty="No job work bills yet." />}
       </div>
       {printBill && <BillPrint ctx={ctx} order={orders.find((o) => o.id === printBill.o)!} bill={orders.find((o) => o.id === printBill.o)!.bills.find((b) => b.id === printBill.b)!} onClose={() => setPrintBill(null)} />}
     </div>
@@ -176,7 +176,7 @@ function OrderPage({ ctx, order: o, onClose, onEdit, onDispatch, onBill, onPrint
       </div>
 
       <Section title="Blocks">
-        <Table rows={o.blocks} cols={blockCols} empty="No blocks on this order." />
+        <Table rows={o.blocks} cols={blockCols} find="Search block no." search={(b) => `${b.no} ${b.variety} ${b.vehicleNo}`} empty="No blocks on this order." />
         {o.blocks.some((b) => b.condition) && <ul className="mt-3 space-y-1 text-[0.84rem] text-ink-2">{o.blocks.filter((b) => b.condition).map((b) => <li key={b.id}><b>{b.no}</b> on arrival: {b.condition}</li>)}</ul>}
       </Section>
 

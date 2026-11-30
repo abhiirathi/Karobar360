@@ -14,7 +14,7 @@ type SheetDef = { name: string; about: string; cols: ColDef[] };
 const STONES: [string, string][] = [["Marble", "marble"], ["Granite", "granite"], ["Sandstone", "sandstone"], ["Quartzite", "quartzite"], ["Onyx", "onyx"], ["Other", "other"]];
 const GRADES: [string, string][] = [["A", "A"], ["B", "B"], ["C", "C"], ["Commercial", "Commercial"]];
 const YESNO: [string, string][] = [["Yes", "yes"], ["No", "no"]];
-const PARTY_KINDS: [string, PartyKind][] = [["Customer", "customer"], ["Supplier", "supplier"], ["Vendor", "vendor"], ["Transporter", "transporter"], ["Quality", "quality"], ["Godown", "godown"], ["Mine", "mine"]];
+const PARTY_KINDS: [string, PartyKind][] = [["Customer", "customer"], ["Supplier", "supplier"], ["Vendor", "vendor"], ["Transporter", "transporter"], ["Job worker", "jobworker"], ["Quality", "quality"], ["Godown", "godown"], ["Mine", "mine"]];
 const BLOCK_STATUS: [string, BlockStatus][] = [["In godown", "godown"], ["At mine", "at_mine"], ["On saw / processing", "processing"], ["Processed", "processed"], ["Sold", "sold"], ["Written off", "written_off"]];
 const SOURCES: [string, string][] = [["Purchase", "purchase"], ["Own mine", "own_mine"], ["Import", "import"]];
 const MINE_CATS: [string, MineCostCat][] = [["Diesel", "diesel"], ["Power", "power"], ["Wire saw", "wire"], ["Machine hire", "machine"], ["Consumables", "consumables"], ["Labour", "labour"], ["Tools", "tools"], ["Maintenance", "maintenance"], ["Loading", "loading"], ["Royalty", "royalty"], ["Rent", "rent"], ["Other", "other"]];
@@ -38,6 +38,8 @@ export const SHEETS: SheetDef[] = [
       { h: "Pincode", key: "pincode", eg: "305801", w: 10 },
       { h: "Credit days", key: "creditDays", kind: "num", eg: "30", w: 11 },
       { h: "Credit limit ₹", key: "creditLimit", kind: "num", eg: "500000", w: 14 },
+      { h: "Stone type", key: "stoneType", kind: "list", opts: STONES, eg: "", w: 12, note: "Only for qualities." },
+      { h: "Lease no", key: "leaseNo", eg: "", w: 14, note: "Only for your own mines." },
       { h: "Notes", key: "notes", eg: "", w: 24 },
     ],
   },
@@ -154,8 +156,32 @@ export const SHEETS: SheetDef[] = [
 const EG = "e.g. ";
 const HEAD = "FF1C1917";
 
-/** Builds the empty template workbook. */
-export async function buildTemplate(company: string): Promise<Blob> {
+/** One master screen (Customers, Qualities…): the columns its template keeps, its sheet name and an example. */
+const MASTER_ONE: Record<PartyKind, { name: string; keys: string[] | null; eg: string }> = {
+  customer: { name: "Customers", keys: null, eg: "Shree Shyam Marbles" },
+  supplier: { name: "Suppliers", keys: null, eg: "Rajasthan Minerals" },
+  vendor: { name: "Vendors", keys: null, eg: "HP Pump Makrana" },
+  transporter: { name: "Transporters", keys: null, eg: "Marudhar Roadlines" },
+  jobworker: { name: "Job workers", keys: null, eg: "Sharma Cutting Works" },
+  quality: { name: "Qualities", keys: ["company", "stoneType", "notes"], eg: "Makrana Albeta" },
+  godown: { name: "Godowns", keys: ["company", "billing", "city", "notes"], eg: "Main yard" },
+  mine: { name: "Mines", keys: ["company", "leaseNo", "city", "notes"], eg: "Morwad quarry" },
+};
+const PARTY_ONLY = ["stoneType", "leaseNo"]; // columns that belong to one kind of master only
+const ONE_EG: Record<string, string> = { stoneType: "Marble", leaseNo: "ML 41/2009" };
+
+/** The Masters sheet cut down to one kind of master: no Type column, only the columns that kind uses. */
+function masterSheet(kind: PartyKind): SheetDef {
+  const one = MASTER_ONE[kind];
+  const cols = SHEETS[0].cols
+    .filter((c) => c.key !== "kind" && (one.keys ? one.keys.includes(c.key) : !PARTY_ONLY.includes(c.key)))
+    .map((c) => (c.key === "company" ? { ...c, eg: one.eg } : ONE_EG[c.key] ? { ...c, eg: ONE_EG[c.key] } : c));
+  return { name: one.name, about: `Your ${one.name.toLowerCase()}, one row each.`, cols };
+}
+
+/** Builds the empty template workbook: every sheet, or just one kind of master (from that master screen). */
+export async function buildTemplate(company: string, only?: PartyKind): Promise<Blob> {
+  const sheets = only ? [masterSheet(only)] : SHEETS;
   const { Workbook } = (await import("exceljs")).default ?? (await import("exceljs"));
   const wb: ExcelJS.Workbook = new Workbook();
   wb.creator = "Karobar360";
@@ -169,12 +195,12 @@ export async function buildTemplate(company: string): Promise<Blob> {
     ["", "2. Start on row 3. Row 2 is an example in grey and is never imported."],
     ["", "3. Columns marked * are needed. Use the drop-down lists where a column has one."],
     ["", "4. Dates as dd/mm/yyyy. Amounts as plain numbers, no ₹ sign needed."],
-    ["", "5. In Karobar360 open Settings → Your data (or the Overview banner) → Upload filled template."],
+    ["", only ? `5. In Karobar360 open Masters → ${MASTER_ONE[only].name} → Import from Excel.` : "5. In Karobar360 open Settings → Your data (or the Dashboard banner) → Upload filled template."],
     ["", "6. You see a preview of what will be added or updated before anything is saved."],
     ["", "Uploading the same file again updates the same records; it does not create copies."],
     ["", ""],
     ["Sheets", ""],
-    ...SHEETS.map((s) => [s.name, s.about] as [string, string]),
+    ...sheets.map((s) => [s.name, s.about] as [string, string]),
   ];
   lines.forEach(([a, b], i) => {
     const r = intro.getRow(i + 1);
@@ -184,7 +210,7 @@ export async function buildTemplate(company: string): Promise<Blob> {
     else r.getCell(1).font = { bold: true };
   });
 
-  for (const s of SHEETS) {
+  for (const s of sheets) {
     const ws = wb.addWorksheet(s.name, { views: [{ state: "frozen", ySplit: 2 }] });
     ws.columns = s.cols.map((c) => ({ width: c.w ?? 14 }));
     const head = ws.getRow(1);
@@ -328,7 +354,7 @@ function blankLot(lotNo: string): SlabLot {
 }
 
 /** Reads a filled template and works out what it would add or change, without changing anything yet. */
-export async function planImport(file: File, current: StoneDB): Promise<ImportPlan> {
+export async function planImport(file: File, current: StoneDB, only?: PartyKind): Promise<ImportPlan> {
   const mod = await import("exceljs");
   const { Workbook } = mod.default ?? mod;
   const wb: ExcelJS.Workbook = new Workbook();
@@ -336,6 +362,14 @@ export async function planImport(file: File, current: StoneDB): Promise<ImportPl
   const issues: Issue[] = [];
   const data: Record<string, Row[]> = {};
   for (const def of SHEETS) {
+    if (only && def.name !== "Masters") { data[def.name] = []; continue; }
+    if (only) {
+      // From one master screen: its own template (no Type column), or the Masters sheet of the full template.
+      const ws = wb.worksheets.find((w) => norm(w.name) === norm(MASTER_ONE[only].name)) ?? wb.worksheets.find((w) => norm(w.name) === "masters") ?? wb.worksheets.find((w) => norm(w.name) !== "read me");
+      const loose: SheetDef = { ...def, cols: def.cols.map((c) => (c.key === "kind" ? { ...c, req: false } : c)) };
+      data[def.name] = ws ? readSheet(ws, loose, issues).map((r) => (has(r, "kind") ? r : { ...r, kind: only })) : [];
+      continue;
+    }
     const ws = wb.worksheets.find((w) => norm(w.name) === norm(def.name));
     data[def.name] = ws ? readSheet(ws, def, issues) : [];
   }
@@ -393,6 +427,8 @@ export async function planImport(file: File, current: StoneDB): Promise<ImportPl
       for (const k of ["name", "phone", "whatsapp", "email", "gstin", "pan", "billing", "city", "state", "pincode", "notes"] as const) if (has(r, k)) (p as unknown as Record<string, string>)[k] = k === "gstin" || k === "pan" ? S(r, k).toUpperCase() : S(r, k);
       if (has(r, "creditDays")) p.creditDays = N(r, "creditDays");
       if (has(r, "creditLimit")) p.creditLimit = N(r, "creditLimit");
+      if (kind === "quality" && has(r, "stoneType")) p.stoneType = S(r, "stoneType") as StoneType;
+      if (kind === "mine" && has(r, "leaseNo")) p.leaseNo = S(r, "leaseNo");
       if (kind === "quality" && !p.stoneType) p.stoneType = "marble";
     }
 

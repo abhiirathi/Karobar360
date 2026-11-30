@@ -4,22 +4,23 @@ import { Download, HandCoins, Plus, Printer, Trash2 } from "lucide-react";
 import { downloadCsv, downloadXlsx, type Sheet } from "@/lib/stone/sheetExport";
 import { daysSince, dmy, lakh, rs, today, uid } from "@/lib/stone/calc";
 import { jobsOf } from "@/lib/stone/jobwork";
-import { ENTRY_LABEL, KIND_OF, MODE_LABEL, isCharge, isMoney, ledgerOf, ledgers, openBills, paymentsOf, syncPaid, type Ledger, type LedgerKind } from "@/lib/stone/ledger";
+import { ENTRY_LABEL, KIND_OF, MODE_LABEL, billWise, isCharge, isMoney, ledgerOf, ledgers, openBills, paymentsOf, syncPaid, type Ledger, type LedgerKind } from "@/lib/stone/ledger";
 import type { LedgerEntry, Party, PayDoc, PayMode, Payment } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
 import { Badge, Drawer, F, Grid, Note, NumIn, Pick, Sel, Seg, Stat, Table, TextIn, type Col, Filter } from "./ui";
 
-export type LedgerTab = "customer" | "supplier" | "transporter" | "jobwork";
+export type LedgerTab = "customer" | "supplier" | "vendor" | "transporter" | "jobwork";
 
-const TITLE: Record<LedgerKind, { who: string; owes: string; pay: string; bal: string }> = {
+export const TITLE: Record<LedgerKind, { who: string; owes: string; pay: string; bal: string }> = {
   customer: { who: "Customer", owes: "Owes you", pay: "Record receipt", bal: "Receivable" },
   supplier: { who: "Supplier", owes: "You owe", pay: "Record payment", bal: "Payable" },
+  vendor: { who: "Vendor", owes: "You owe", pay: "Record payment", bal: "Payable" },
   transporter: { who: "Transporter", owes: "You owe", pay: "Record payment", bal: "Payable" },
   jobworker: { who: "Job worker", owes: "You owe", pay: "Record payment", bal: "Payable" },
 };
 
-/** Who may record money for a kind of party. */
-export const canPay = (ctx: Ctx, k: LedgerKind) => (k === "customer" ? ctx.edit("sales") || ctx.edit("jobwork") : k === "jobworker" ? ctx.edit("blocks") || ctx.edit("jobwork") : ctx.edit("blocks"));
+/** Who may record money for a kind of party. Needs cost rights too: ledgers show money. */
+export const canPay = (ctx: Ctx, k: LedgerKind) => ctx.costs && (k === "customer" ? ctx.edit("sales") || ctx.edit("jobwork") : k === "jobworker" ? ctx.edit("blocks") || ctx.edit("jobwork") : k === "vendor" ? ctx.edit("blocks") || ctx.edit("stores") || ctx.edit("quarry") : ctx.edit("blocks"));
 
 /** Ledgers: receivables from customers, payables to suppliers, transporters and job workers. */
 export default function Ledgers({ ctx, tab }: { ctx: Ctx; tab: LedgerTab }) {
@@ -75,19 +76,20 @@ export default function Ledgers({ ctx, tab }: { ctx: Ctx; tab: LedgerTab }) {
         {tab === "jobwork" && <Seg value={side} onChange={setSide} tabs={[{ key: "out", label: "Job workers you owe" }, { key: "in", label: "Job work customers who owe you" }]} />}
         <Filter label="Show" value={show} onChange={setShow} options={[{ key: "open", label: "Dues", count: all.filter((l) => Math.abs(l.balance) >= 1).length }, { key: "all", label: "Everyone", count: everyone.length }]} />
         <div className="ml-auto flex flex-wrap gap-2">
-          <ExportMenu label="Export" items={[
+          <ExportMenu label="Export to Excel" items={[
             { label: "Excel: balances and every entry", run: () => downloadXlsx(fileName(ctx, kind), [balancesSheet(rows, kind), entriesSheet(ctx, rows, kind)]) },
             { label: "CSV: balances", run: () => downloadCsv(`${fileName(ctx, kind)}-balances`, balancesSheet(rows, kind)) },
             { label: "CSV: every entry", run: () => downloadCsv(`${fileName(ctx, kind)}-entries`, entriesSheet(ctx, rows, kind)) },
           ]} />
-          {can && <button className="btn btn-primary btn-sm" onClick={() => setPay({ p: null, k: kind, entry: "payment" })}><Plus size={14} />Add entry</button>}
+          {can && <button className="btn btn-quiet btn-sm" onClick={() => setPay({ p: null, k: kind, entry: "bill" })}><Plus size={14} />Other entry</button>}
+          {can && <button className="btn btn-primary btn-sm" onClick={() => setPay({ p: null, k: kind, entry: "payment" })}><HandCoins size={14} />{T.pay}</button>}
         </div>
       </div>
 
       <div className="mt-4">
         <Table rows={rows.map((l) => ({ ...l, id: l.party.id }))} cols={cols} onRow={(l) => setOpen({ p: l.party, k: kind })} search={(l) => `${l.party.company} ${l.party.name} ${l.party.city} ${l.party.phone}`}
-          empty={kind === "customer" ? "No customer has a bill yet. Sales invoices and job work bills show up here." : kind === "supplier" ? "No supplier bills yet. Block purchases, slabs bought and stores bought show up here." : kind === "transporter" ? "No freight yet. Pick the transporter on a purchase or sale and the freight shows up here." : "No job work charges yet. Blocks sent out for job work show up here."} />
-        <p className="mt-2 text-[0.8rem] text-ink-3">Click a {T.who.toLowerCase()} for the full statement. {kind === "customer" ? "Invoices ticked “received” before ledgers count as paid on that date." : "Bills come from your purchases; payments you record here settle them, oldest first unless you pick a bill."}</p>
+          empty={kind === "customer" ? "No customer has a bill yet. Sales invoices and job work bills show up here." : kind === "supplier" ? "No supplier bills yet. Block purchases, slabs bought and stores bought show up here." : kind === "vendor" ? "No vendor bills yet. Stores bought and quarry costs with a vendor picked show up here." : kind === "transporter" ? "No freight yet. Pick the transporter on a purchase or sale and the freight shows up here." : "No job work charges yet. Blocks sent out for job work show up here."} />
+        <p className="mt-2 text-[0.8rem] text-ink-3">Click a {T.who.toLowerCase()} for the full statement. {kind === "customer" ? "Invoices ticked “received” before ledgers count as paid on that date. " : "Bills come from your purchases. "}{billWise(db.settings, kind) ? "Kept bill by bill: each entry names its bill or is an advance; the rest settles the oldest bill first." : "Money recorded here settles the oldest bill first. To set it against named bills, switch on bill by bill in Settings → Ledgers."}</p>
       </div>
 
       {open && <Statement ctx={ctx} party={db.parties.find((p) => p.id === open.p.id) ?? open.p} kind={open.k} onClose={() => setOpen(null)} onPay={(x, entry) => setPay({ p: open.p, k: open.k, x, entry })} />}
@@ -105,7 +107,7 @@ export function Statement({ ctx, party, kind, onClose, onPay }: { ctx: Ctx; part
   const S = ctx.db.settings;
   return (
     <Drawer open wide title={party.company || party.name} sub={`${T.bal} ${rs(L.balance)}${L.overdue >= 1 ? ` · ${rs(L.overdue)} past due` : ""}${party.creditDays ? ` · ${party.creditDays} days credit` : ""}`} onClose={onClose}
-      footer={<>{can && <button className="btn btn-primary" onClick={() => onPay(undefined, "payment")}><Plus size={15} />{T.pay}</button>}<ExportMenu label="Export" up items={[
+      footer={<>{can && <button className="btn btn-primary" onClick={() => onPay(undefined, "payment")}><Plus size={15} />{T.pay}</button>}<ExportMenu label="Export to Excel" up items={[
         { label: "Excel", run: () => downloadXlsx(`${fileName(ctx, kind)}-${slug(party.company || party.name)}`, [statementSheet(ctx, L, kind)]) },
         { label: "CSV", run: () => downloadCsv(`${fileName(ctx, kind)}-${slug(party.company || party.name)}`, statementSheet(ctx, L, kind)) },
       ]} />{can && <button className="btn btn-quiet" onClick={() => onPay(undefined, "bill")}><Plus size={15} />Other entry</button>}<button className="btn btn-quiet" onClick={() => window.print()}><Printer size={15} />Print statement</button><button className="btn btn-quiet" onClick={onClose}>Close</button></>}>
@@ -158,6 +160,7 @@ export function PaymentForm({ ctx, party: given, kind, initial, doc, amount, ent
   const [x, setX] = useState<Payment>(() => initial ? { ...initial, entry: initial.entry ?? "payment" } : { id: "", date: today(), partyId: given?.id ?? "", dir, amount: amount ?? 0, mode: "bank", ref: "", note: "", doc, by: ctx.me?.name ?? "", entry: startAs ?? "payment", title: "" });
   const [err, setErr] = useState("");
   const isPay = (x.entry ?? "payment") === "payment";
+  const bw = billWise(ctx.db.settings, kind);
   const bills = party ? openBills(ctx.db, party, kind) : [];
   const docKey = x.doc ? `${x.doc.kind}:${x.doc.id}` : "";
   const picked = bills.find((b) => b.ref && `${b.ref.kind}:${b.ref.id}` === docKey);
@@ -170,7 +173,7 @@ export function PaymentForm({ ctx, party: given, kind, initial, doc, amount, ent
   const cashToday = party && isPay && x.mode === "cash" ? paymentsOf(ctx.db).filter((y) => y.partyId === party.id && y.dir === dir && y.mode === "cash" && isMoney(y) && y.date === x.date && y.id !== x.id).reduce((a, y) => a + y.amount, 0) : 0;
   const mineBefore = initial && isMoney(initial) ? initial.amount : 0; // editing: this entry is already counted
   const owedNow = picked ? (picked.open ?? 0) + (initial?.doc && x.doc && initial.doc.id === x.doc.id ? mineBefore : 0) : Math.max(0, (L?.balance ?? 0) + mineBefore);
-  const extra = isPay && party ? Math.round(x.amount - owedNow) : 0;
+  const extra = isPay && party && !x.advance ? Math.round(x.amount - owedNow) : 0;
   const cashOver = isPay && dir === "in" && x.mode === "cash" && x.amount + cashToday >= 200000;
   const warnings = [
     cashOver && `${rs(x.amount + cashToday)} in cash from ${party?.company ?? "one person"} on one day is ₹2 lakh or more: not allowed under section 269ST, and the penalty equals the amount. Take it by bank or cheque.`,
@@ -185,6 +188,7 @@ export function PaymentForm({ ctx, party: given, kind, initial, doc, amount, ent
     if (!isPay && x.entry !== "opening" && !(x.title ?? "").trim()) return setErr("Write what it is for.");
     const out: Payment = { ...x, id: x.id || uid(), partyId: party.id, dir, ref: x.ref.trim().toUpperCase(), note: x.note.trim(), title: (x.title ?? "").trim() };
     if (!out.doc || raises) delete out.doc;
+    if (!out.advance || out.doc || !isPay) delete out.advance;
     if (out.entry === "payment") delete out.entry;
     if (!out.title) delete out.title;
     ctx.update((d) => {
@@ -215,8 +219,8 @@ export function PaymentForm({ ctx, party: given, kind, initial, doc, amount, ent
         {isPay && <F label="Mode *" span={2} box><div className="flex flex-wrap gap-1.5">{MODES.map((m) => <button key={m} type="button" className="chip" data-on={x.mode === m} onClick={() => edit({ mode: m, ref: m === "cash" && !x.ref.trim() ? nextVoucher(ctx.db, dir) : x.ref })}>{MODE_LABEL[m]}</button>)}</div></F>}
         {isPay && <F label={x.mode === "cheque" ? "Cheque no." : x.mode === "upi" ? "UPI reference" : x.mode === "cash" ? "Receipt / voucher no." : "UTR / reference no."} req><TextIn value={x.ref} onChange={(v) => edit({ ref: v })} upper /></F>}
         <F label={isPay ? (dir === "in" ? "Received by" : "Paid by") : "Entered by"}><TextIn value={x.by ?? ""} onChange={(v) => setX({ ...x, by: v })} /></F>
-        {isPay && party && <F label="Against bill" span={2} hint={bills.length ? "Leave on account to settle the oldest bills first" : "No open bills"}>
-          <Sel value={docKey} onChange={(v) => { const b = bills.find((y) => y.ref && `${y.ref.kind}:${y.ref.id}` === v); edit({ doc: b?.ref, amount: x.amount || (b?.open ?? 0) }); }} placeholder="On account" options={bills.map((b) => ({ v: `${b.ref!.kind}:${b.ref!.id}`, l: `${b.title} · ${dmy(b.date)} · ${rs(b.open ?? 0)} open` }))} />
+        {isPay && party && (bw || !!initial?.doc || !!initial?.advance || !!doc) && <F label={bw ? "Bill no. reference" : "Against bill"} span={2} hint={bw ? (bills.length ? "Pick the bill it settles, or Advance if no bill is made yet. Left on “oldest bill first”, it settles the earliest bill by date." : "No open bills: mark it Advance, or leave it to settle the next bills.") : bills.length ? "Leave on “oldest bill first” to settle the earliest bills" : "No open bills"}>
+          <Sel value={x.advance ? "advance" : docKey} onChange={(v) => { if (v === "advance") { edit({ doc: undefined, advance: true }); return; } const b = bills.find((y) => y.ref && `${y.ref.kind}:${y.ref.id}` === v); edit({ doc: b?.ref, advance: undefined, amount: x.amount || (b?.open ?? 0) }); }} placeholder="Oldest bill first (auto)" options={[...bills.map((b) => ({ v: `${b.ref!.kind}:${b.ref!.id}`, l: `${b.doc || b.title} · ${dmy(b.date)} · ${rs(b.open ?? 0)} open` })), { v: "advance", l: "Advance (no bill yet)" }]} />
         </F>}
         <F label="Note" span={2}><TextIn value={x.note} onChange={(v) => setX({ ...x, note: v })} placeholder={isPay ? (dir === "in" ? "Part payment, balance next week" : "Paid at the yard") : ""} /></F>
       </Grid>

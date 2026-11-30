@@ -92,13 +92,15 @@ export function Badge({ children, tone = "plain" }: { children: ReactNode; tone?
 
 export type Col<T> = { key: string; label: string; render: (r: T) => ReactNode; sort?: (r: T) => number | string; align?: "right"; className?: string };
 
-export function Table<T extends { id: string }>({ rows, cols, empty, onRow, search, initialSort }: {
+export function Table<T extends { id: string }>({ rows, cols, empty, onRow, search, initialSort, find }: {
   rows: T[];
   cols: Col<T>[];
   empty: ReactNode;
   onRow?: (r: T) => void;
   search?: (r: T) => string;
   initialSort?: { key: string; dir: 1 | -1 };
+  /** Always show the search box, with this hint (e.g. "Search block no., customer…"). Otherwise it shows past 6 rows. */
+  find?: string;
 }) {
   const [q, setQ] = useState("");
   const [sort, setSort] = useState(initialSort ?? null);
@@ -116,10 +118,10 @@ export function Table<T extends { id: string }>({ rows, cols, empty, onRow, sear
   }, [rows, q, sort, cols, search]);
   return (
     <div>
-      {search && rows.length > 6 && (
-        <label className="mb-3 flex max-w-xs items-center gap-2 rounded-xl bg-surface px-3 py-2 text-sm">
+      {search && (rows.length > 6 || (!!find && rows.length > 0)) && (
+        <label className="mb-3 flex max-w-sm items-center gap-2 rounded-xl bg-surface px-3 py-2 text-sm">
           <Search size={15} className="text-ink-3" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="w-full bg-transparent outline-none placeholder:text-ink-3" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={find ?? "Search"} aria-label={find ?? "Search"} className="w-full bg-transparent outline-none placeholder:text-ink-3" />
         </label>
       )}
       <div className="scroll-thin overflow-x-auto rounded-2xl bg-surface">

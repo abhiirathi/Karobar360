@@ -139,7 +139,7 @@ export default function Unit({ ctx }: { ctx: Ctx }) {
         { key: "weight", label: "Weight flags", count: flagged.length, warn: true },
         { key: "damage", label: "Damage & loss", count: db.damages.length, warn: true },
       ]} actions={<>
-        {tab === "yard" && <button className="btn btn-quiet btn-sm" onClick={() => setLabels(true)}><QrCode size={15} />QR labels</button>}
+        {tab === "yard" && ctx.mode !== "offline" && <button className="btn btn-quiet btn-sm" onClick={() => setLabels(true)}><QrCode size={15} />QR labels</button>}
         {(tab === "yard" || tab === "sawing") && !only && ctx.edit("processing") && <button className="btn btn-primary btn-sm" onClick={() => setLotsFor("")}><Layers size={15} />Create lots</button>}
         {tab === "yard" && ctx.edit("blocks") && !only && <button className="btn btn-quiet btn-sm" onClick={() => ctx.go("purchases")}><Plus size={15} />New purchase</button>}
         {tab === "yard" && ctx.mods.jobwork && ctx.edit("jobwork") && <button className="btn btn-quiet btn-sm" onClick={() => ctx.go("unit", "jobwork:new")}><Plus size={15} />New job order</button>}

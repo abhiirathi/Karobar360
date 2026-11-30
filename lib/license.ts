@@ -26,8 +26,30 @@ export interface LicenseInfo {
   until?: string | null; // paid subscription end, ISO
   status: "active" | "revoked";
   refCode?: string | null;
+  pack?: Pack | null; // package of the code in use (pen drive edition); none = Platinum
   iat?: number; // token issued at, ms
 }
+
+/**
+ * Pen drive packages, by how many firms and which types of business (mine, manufacturing, distribution).
+ * The package travels inside the activation code: K360-S… Silver, K360-G… Gold, K360-P… Platinum (four groups).
+ * Codes of three groups were made before packages and, like the free trial, count as Platinum.
+ */
+export type Pack = "silver" | "gold" | "platinum";
+export const PACKS: Record<Pack, { label: string; firms: number; types: number; about: string }> = {
+  silver: { label: "Silver", firms: 1, types: 1, about: "1 firm, one type of business" },
+  gold: { label: "Gold", firms: 2, types: 2, about: "Up to 2 firms, at most 2 types of business" },
+  platinum: { label: "Platinum", firms: 5, types: 3, about: "Up to 5 firms, any mix of mine, manufacturing and distribution" },
+};
+const PACK_LETTER: Record<string, Pack> = { S: "silver", G: "gold", P: "platinum" };
+export const PACK_OF_LETTER = (p: Pack) => (p === "silver" ? "S" : p === "gold" ? "G" : "P");
+/** The package a code opens, from its first letter; null for a code made before packages. */
+export function packOfCode(code?: string | null): Pack | null {
+  const n = normCode(code ?? "");
+  return n.length === 16 ? PACK_LETTER[n[0]] ?? null : null;
+}
+/** The package in force: the code's, else Platinum (trial, or a code made before packages). */
+export const packOf = (info?: LicenseInfo | null): Pack => info?.pack ?? "platinum";
 
 export type LicenseState = { phase: "trial" | "paid" | "expired" | "revoked"; daysLeft: number; ends: string; info: LicenseInfo };
 
