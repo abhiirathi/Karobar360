@@ -4,6 +4,10 @@ import { config } from "@/lib/server/config";
 import { rpc } from "@/lib/server/db";
 import { infoWithPack, makeCodes, signInfo, type InstallRow } from "@/lib/server/license";
 import { exeDownloadUrl, latestExe } from "@/lib/server/exe";
+import { publish, published, updateBuilds } from "@/lib/server/updates";
+
+// Publishing an update fetches the build from GitHub and stores it: allow it time.
+export const maxDuration = 300;
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +29,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ action:
   // Contact and service requests (website, accounts, pen drives). Needs k_admin_requests (db/2026-11-30-admin-requests.sql).
   if (action === "requests") {
     try { return json({ requests: (await rpc("k_admin_requests", {})) ?? [] }); } catch { return json({ error: "setup" }, 501); }
+  }
+  // Pen drive updates: what is published now, and the builds that can be published.
+  if (action === "updates") {
+    const [current, builds] = await Promise.all([published().catch(() => null), updateBuilds().catch(() => null)]);
+    return json({ current: current ? { version: current.version, notes: current.notes, publishedAt: current.publishedAt, url: current.url, size: current.size } : null, builds, storage: !!process.env.BLOB_READ_WRITE_TOKEN, token: !!(await config()).githubToken });
   }
   // The pen drive EXE: the latest build, and a one-time link to download it from GitHub.
   if (action === "exe") {
@@ -63,6 +72,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
       const codes = makeCodes(n, pack);
       await rpc("k_admin_codes_add", { p_codes: codes, p_days: Number(b.days) || 365, p_batch: s("batch") ?? "", p_note: s("note") ?? "", p_by: u.me.login });
       return json({ codes });
+    }
+    case "publish-update": {
+      try {
+        const p = await publish(Number(b.runId), String(b.notes ?? ""));
+        return json({ ok: true, version: p.version });
+      } catch (e) { return json({ error: (e as Error).message }, 400); }
     }
     case "revoke-code":
       return json(await rpc("k_admin_code_revoke", { p_id: s("id") }));

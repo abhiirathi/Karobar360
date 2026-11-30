@@ -18,6 +18,7 @@ import { PACKS } from "@/lib/license";
 import { LicenseBanner, LockScreen, PlanDrawer, daysText, useLicense } from "./License";
 import OfflineSetup from "./OfflineSetup";
 import OfflineLogin from "./OfflineLogin";
+import { UpdateBanner, useUpdates, type Updates } from "./Updates";
 import { offlineAuth } from "@/lib/offline-auth";
 import Overview from "./Overview";
 import Inventory from "./Inventory";
@@ -68,6 +69,8 @@ export type Ctx = {
   pack?: Pack | null;
   /** Pen drive past its package: what is view only and which firms are kept in use. Null when it fits. */
   lock?: PackLock | null;
+  /** Pen drive EXE: updates (check, install, restart). Off elsewhere. */
+  updates?: Updates;
 };
 
 export type NavChild = { sub: string; label: string; show: boolean };
@@ -149,6 +152,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   const licOk = !!lic.state && usable(lic.state);
   useEffect(() => { if (status === "locked" && licOk) reload(); }, [status, licOk, reload]);
   const [plan, setPlan] = useState(false);
+  const up = useUpdates();
   // Pen drive edition: the password is asked once each time Karobar360 opens.
   const [signedIn, setSignedIn] = useState(false);
   useEffect(() => { if (mode === "offline") setSignedIn(offlineAuth.signedIn()); }, [mode]);
@@ -264,7 +268,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
     fn(d);
     tagNew(before, d, firm.id);
   });
-  const ctx: Ctx = { db: vdb!, update: fUpdate, go, sub, reset, replace, mode, me, perms, can, edit: (a) => can(a) === "edit", costs: perms.costs, mods, say, root: db, firms, firm, setFirm, pack, lock };
+  const ctx: Ctx = { db: vdb!, update: fUpdate, go, sub, reset, replace, mode, me, perms, can, edit: (a) => can(a) === "edit", costs: perms.costs, mods, say, root: db, firms, firm, setFirm, pack, lock, updates: up };
   const allowed = view === "scan" || nav.some((n) => n.key === view);
   const shown: View = allowed ? view : "overview";
   const current = nav.find((n) => n.key === shown);
@@ -354,6 +358,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
 
       <main className="min-w-0 px-4 pb-24 pt-5 sm:px-6 lg:px-10 lg:pt-8">
         {mode !== "demo" && <LicenseBanner lic={lic} onOpen={() => setPlan(true)} />}
+        {mode === "offline" && shown !== "settings" && <UpdateBanner up={up} onOpen={() => go("settings")} />}
         {lock && pack && <PackBanner lock={lock} pack={pack} firms={firms} firm={firm} onWork={(id) => { setFirm(id); go("overview"); }} onSettings={() => go("settings")} />}
         {plan && <PlanDrawer lic={lic} company={db.settings.company} onClose={() => setPlan(false)} />}
         {mode === "demo" && (
