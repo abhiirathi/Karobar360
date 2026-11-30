@@ -537,6 +537,8 @@ export interface StoneSettings {
   hiddenNav?: string[];
   /** The day this company started using Karobar360 (yyyy-mm-dd). The "bring in your data" banner shows for 30 days from it. */
   startedOn?: string;
+  /** Pen drive over its package: the firms the owner keeps in use (ids). The others are view only until renewal. */
+  activeFirms?: string[];
   /** Settings → Ledgers: keep balances bill by bill, per kind of ledger. Off unless switched on. */
   billWise?: { customer?: boolean; supplier?: boolean; vendor?: boolean; transporter?: boolean; jobworker?: boolean };
   jobwork?: JobSettings;

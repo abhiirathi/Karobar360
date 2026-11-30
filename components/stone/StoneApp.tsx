@@ -12,7 +12,9 @@ import type { Firm, Modules, PartyKind, StoneDB } from "@/lib/stone/types";
 import { kindLabel, orderedFirms, scope, tagNew } from "@/lib/stone/firms";
 import { applyTheme, clearTheme, isTheme, myTheme } from "@/lib/stone/themes";
 import { packOf, usable, type Pack } from "@/lib/license";
-import { codeFits } from "@/lib/stone/pack";
+import type { PackLock } from "@/lib/stone/pack";
+import { codeFits, onlyPackChanges, packLock } from "@/lib/stone/pack";
+import { PACKS } from "@/lib/license";
 import { LicenseBanner, LockScreen, PlanDrawer, daysText, useLicense } from "./License";
 import OfflineSetup from "./OfflineSetup";
 import OfflineLogin from "./OfflineLogin";
@@ -64,6 +66,8 @@ export type Ctx = {
   setFirm: (id: string | null) => void;
   /** Pen drive edition: the package of its licence (Silver, Gold, Platinum). Null elsewhere: no firm limits. */
   pack?: Pack | null;
+  /** Pen drive past its package: what is view only and which firms are kept in use. Null when it fits. */
+  lock?: PackLock | null;
 };
 
 export type NavChild = { sub: string; label: string; show: boolean };
@@ -203,7 +207,13 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   const vdb = useMemo(() => (db ? scope(db, firm?.id ?? null) : db), [db, firm?.id]);
   const mods = useMemo(() => modulesOf(vdb?.settings), [vdb?.settings]);
   // Pen drive edition: no Tally (it has no internet link to a Tally PC).
-  const can = (a: AreaKey) => (mode === "offline" && a === "tally" ? "none" : level(perms, a));
+  // Pen drive past its package: view only, except inside the firms the owner kept in use (Settings → Package).
+  const pack = mode === "offline" ? packOf(lic.state?.info) : null;
+  const lock = db ? packLock(pack, db.settings, firm?.id ?? null) : null;
+  const can = (a: AreaKey) => {
+    const l = mode === "offline" && a === "tally" ? "none" : level(perms, a);
+    return lock?.readOnly && l === "edit" ? "view" : l;
+  };
   const nav = withMenu(navFor(mods, can, perms), db?.settings.hiddenNav).filter((n) => n.show && !(mode === "offline" && n.key === "team"));
   const canFirms = (mode !== "cloud" || !!me?.isOwner) && can("settings") === "edit";
   // What the search box may open: only sections this person can see.
@@ -239,13 +249,22 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   if (mode !== "demo" && !lic.state) return <div className="grid min-h-screen place-items-center text-ink-3">Loading your stone workspace…</div>;
   if (mode !== "demo" && lic.state && !usable(lic.state)) return <LockScreen lic={lic} company={db.settings.company} onBackup={() => download(db)} />;
 
-  const fUpdate = (fn: (d: StoneDB) => void) => update((d) => {
+  const fUpdate = (fn: (d: StoneDB) => void) => {
+    // View only: a change is tried on a copy first and refused unless it only picks firms or switches sections off.
+    if (lock?.readOnly) {
+      const probe = structuredClone(db);
+      fn(probe);
+      if (!onlyPackChanges(db, probe)) { say(`View only under the ${PACKS[pack!].label} package. Renew, or work in a firm kept in use (Settings → Package).`, "neg"); return; }
+    }
+    upd(fn);
+  };
+  const upd = (fn: (d: StoneDB) => void) => update((d) => {
     if (!firm) { fn(d); return; }
     const before = { ...d, blocks: [...d.blocks], lots: [...d.lots], sales: [...d.sales], mineCosts: [...d.mineCosts], jobs: [...d.jobs], shipments: [...d.shipments], damages: [...d.damages], jobwork: [...(d.jobwork ?? [])], labour: [...(d.labour ?? [])], payments: [...(d.payments ?? [])], counts: [...(d.counts ?? [])] };
     fn(d);
     tagNew(before, d, firm.id);
   });
-  const ctx: Ctx = { db: vdb!, update: fUpdate, go, sub, reset, replace, mode, me, perms, can, edit: (a) => can(a) === "edit", costs: perms.costs, mods, say, root: db, firms, firm, setFirm, pack: mode === "offline" ? packOf(lic.state?.info) : null };
+  const ctx: Ctx = { db: vdb!, update: fUpdate, go, sub, reset, replace, mode, me, perms, can, edit: (a) => can(a) === "edit", costs: perms.costs, mods, say, root: db, firms, firm, setFirm, pack, lock };
   const allowed = view === "scan" || nav.some((n) => n.key === view);
   const shown: View = allowed ? view : "overview";
   const current = nav.find((n) => n.key === shown);
@@ -267,7 +286,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
         </div>
         {firms.length > 1 ? (
           <div className="px-3 pb-2 pt-1 lg:px-3 lg:pt-3">
-            <FirmSwitcher firms={myFirms} firm={firm} allowAll={!lockedFirm} onPick={(id) => { setFirm(id); go("overview"); }} />
+            <FirmSwitcher firms={myFirms} firm={firm} allowAll={!lockedFirm} viewOnly={lock ? (id) => !lock.active.includes(id ?? "") : undefined} onPick={(id) => { setFirm(id); go("overview"); }} />
           </div>
         ) : (
           <div className="hidden px-5 pb-2 pt-3 lg:block">
@@ -335,6 +354,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
 
       <main className="min-w-0 px-4 pb-24 pt-5 sm:px-6 lg:px-10 lg:pt-8">
         {mode !== "demo" && <LicenseBanner lic={lic} onOpen={() => setPlan(true)} />}
+        {lock && pack && <PackBanner lock={lock} pack={pack} firms={firms} firm={firm} onWork={(id) => { setFirm(id); go("overview"); }} onSettings={() => go("settings")} />}
         {plan && <PlanDrawer lic={lic} company={db.settings.company} onClose={() => setPlan(false)} />}
         {mode === "demo" && (
           <div className="no-print mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-accent-soft px-4 py-3 text-[0.9rem]">
@@ -385,7 +405,7 @@ function readFirm(key: string): string | null {
 }
 
 /** One control for the firm: shows where you are working, opens a short list to switch. */
-function FirmSwitcher({ firms, firm, onPick, allowAll = true }: { firms: Firm[]; firm: Firm | null; onPick: (id: string | null) => void; allowAll?: boolean }) {
+function FirmSwitcher({ firms, firm, onPick, allowAll = true, viewOnly }: { firms: Firm[]; firm: Firm | null; onPick: (id: string | null) => void; allowAll?: boolean; viewOnly?: (id: string | null) => boolean }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -396,7 +416,8 @@ function FirmSwitcher({ firms, firm, onPick, allowAll = true }: { firms: Firm[];
     document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", esc); };
   }, [open]);
-  const items: { id: string | null; name: string; sub: string }[] = [...(allowAll ? [{ id: null, name: "All firms", sub: `Group view · ${firms.length} firms` }] : []), ...firms.map((f) => ({ id: f.id, name: f.name, sub: kindLabel(f.kind) }))];
+  const items: { id: string | null; name: string; sub: string }[] = [...(allowAll ? [{ id: null, name: "All firms", sub: `Group view · ${firms.length} firms` }] : []), ...firms.map((f) => ({ id: f.id, name: f.name, sub: kindLabel(f.kind) }))]
+    .map((x) => (viewOnly?.(x.id) ? { ...x, sub: `${x.sub} · view only` } : x));
   const cur = items.find((x) => x.id === (firm?.id ?? null)) ?? items[0];
   return (
     <div ref={box} className="relative">
@@ -429,6 +450,26 @@ function FirmSwitcher({ firms, firm, onPick, allowAll = true }: { firms: Firm[];
           })}
         </ul>
       )}
+    </div>
+  );
+}
+
+/** Pen drive past its package: says what is view only and opens a firm kept in use, or Settings to choose them. */
+function PackBanner({ lock, pack, firms, firm, onWork, onSettings }: { lock: PackLock; pack: Pack; firms: Firm[]; firm: Firm | null; onWork: (id: string) => void; onSettings: () => void }) {
+  const P = PACKS[pack];
+  const kept = firms.filter((f) => lock.active.includes(f.id));
+  if (!lock.readOnly) return (
+    <div className="no-print mb-5 rounded-2xl bg-warn-soft px-4 py-3 text-[0.9rem] text-warn">
+      {P.label} package: working in <b>{firm?.name}</b>. The other firms are view only until a renewal that covers them.
+    </div>
+  );
+  return (
+    <div className="no-print mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-neg-soft px-4 py-3 text-[0.9rem]">
+      <span className="min-w-[240px] flex-1 text-neg">
+        <b>View only{firm ? `: ${firm.name}` : ""}.</b> {lock.over} {kept.length ? `In use under ${P.label}: ${kept.map((f) => f.name).join(", ")}. Pick one of them in the sidebar to work; the rest stay view only until a renewal that covers them.` : lock.firmsMode ? "Choose the firms to keep in use." : "Choose the types of business to keep."}
+      </span>
+      {kept.length <= 2 && kept.filter((f) => f.id !== firm?.id).map((f) => <button key={f.id} className="btn btn-primary btn-sm" onClick={() => onWork(f.id)}>Work in {f.name}</button>)}
+      {!kept.length && <button className="btn btn-primary btn-sm" onClick={onSettings}>Choose in Settings → Package</button>}
     </div>
   );
 }

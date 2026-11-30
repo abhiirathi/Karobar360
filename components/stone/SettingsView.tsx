@@ -15,7 +15,7 @@ import { ImportButtons } from "./ImportData";
 import { nextBlockFromFirst, nextInvoiceNo } from "@/lib/stone/numbering";
 import { offlineAuth } from "@/lib/offline-auth";
 import { PACKS } from "@/lib/license";
-import { TYPE_LABEL, changeFits, overPack, usage } from "@/lib/stone/pack";
+import { TYPE_LABEL, TYPE_MODULES, activeChoice, changeFits, overPack, typesOf, usage, type BizType } from "@/lib/stone/pack";
 
 export default function SettingsView({ ctx }: { ctx: Ctx }) {
   const { db, update, reset, replace } = ctx;
@@ -78,7 +78,7 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
           <button className="btn btn-primary shadow-lg" onClick={save}>Save settings</button>
         </div>
       )}
-      {!canEdit && <div className="mb-4"><Note>You can view these settings. Only the owner or a manager can change them.</Note></div>}
+      {!canEdit && !ctx.lock?.readOnly && <div className="mb-4"><Note>You can view these settings. Only the owner or a manager can change them.</Note></div>}
       {ctx.pack && <PackSection ctx={ctx} />}
       {firm && <div className="mb-4"><Note>Settings for <b>{firm.name}</b>. Company details and sections are this firm’s own; rates and clean-up apply to every firm.</Note></div>}
       {!firm && ctx.firms.length > 1 && <div className="mb-4"><Note>You are looking at all firms. Company details below are the group’s; pick a firm in the sidebar to change its own details.</Note></div>}
@@ -257,11 +257,37 @@ function PasswordSection() {
   );
 }
 
-/** Pen drive: the package of this drive's licence, and what the drive uses of it. */
+/** Pen drive: the package of this drive's licence, what the drive uses of it, and (when over it) what stays in use. */
 function PackSection({ ctx }: { ctx: Ctx }) {
-  const P = PACKS[ctx.pack!];
-  const u = usage(ctx.root.settings);
-  const over = overPack(ctx.pack!, u);
+  const pack = ctx.pack!;
+  const P = PACKS[pack];
+  const S = ctx.root.settings;
+  const u = usage(S);
+  const over = overPack(pack, u);
+  const firms = S.firms ?? [];
+  const kept = activeChoice(pack, S);
+  const [pick, setPick] = useState<string[]>(() => (kept.length ? kept : []));
+  const [types, setTypes] = useState<BizType[]>(() => u.types.slice(0, P.types));
+  const [err, setErr] = useState("");
+  const pickOver = firms.length ? overPack(pack, usage({ ...S, firms: firms.filter((f) => pick.includes(f.id)) })) : types.length > P.types ? `Keep at most ${P.types} type${P.types > 1 ? "s" : ""}.` : null;
+  const keepFirms = () => {
+    if (!pick.length) return setErr("Tick the firms to keep in use.");
+    if (pickOver) return setErr(pickOver);
+    ctx.update((d) => { d.settings.activeFirms = pick; });
+    setErr("");
+    ctx.say(`${firms.filter((f) => pick.includes(f.id)).map((f) => f.name).join(" and ")} kept in use. Pick it in the sidebar to work.`, "good");
+  };
+  const keepTypes = () => {
+    if (!types.length) return setErr("Tick the type of business to keep.");
+    if (pickOver) return setErr(pickOver);
+    ctx.update((d) => {
+      const m = { ...modulesOf(d.settings) };
+      for (const t of u.types) if (!types.includes(t)) for (const k of TYPE_MODULES[t]) m[k] = false;
+      d.settings.modules = m;
+    });
+    setErr("");
+    ctx.say("Sections of the other types are switched off. Their records stay and come back with a bigger package.", "good");
+  };
   return (
     <Section title="Package">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl bg-surface px-4 py-3">
@@ -271,7 +297,31 @@ function PackSection({ ctx }: { ctx: Ctx }) {
         </div>
         <div className="text-[0.86rem] text-ink-2">This drive: <b className="text-ink">{u.firms} firm{u.firms > 1 ? "s" : ""}</b> · {u.types.length ? u.types.map((t) => TYPE_LABEL[t]).join(", ") : "no type picked yet"}</div>
       </div>
-      {over && <div className="mt-3"><Note tone="warn">{over} New firms and types can&apos;t be added. Ask the provider for a bigger package.</Note></div>}
+      {over && (
+        <div className="mt-3 rounded-2xl bg-neg-soft p-4">
+          <p className="text-[0.9rem] text-neg"><b>View only.</b> {over} {firms.length ? `Choose the firms to keep in use under ${P.label}. The others stay view only (nothing is deleted) until a renewal that covers them.` : `Choose the type of business to keep. Sections of the other types are switched off; their records stay and come back with a bigger package.`}</p>
+          <ul className="mt-3 divide-y divide-black/5 overflow-hidden rounded-xl bg-surface">
+            {firms.length
+              ? firms.map((f) => (
+                <li key={f.id}><label className="flex items-center gap-3 px-3 py-2.5 text-[0.9rem]">
+                  <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={pick.includes(f.id)} onChange={(e) => { setErr(""); setPick((p) => (e.target.checked ? [...p, f.id] : p.filter((x) => x !== f.id))); }} />
+                  <span className="flex-1 font-medium">{f.name}</span>
+                  <span className="text-[0.8rem] text-ink-3">{typesOf(f.modules).map((t) => TYPE_LABEL[t]).join(", ") || "—"}{kept.includes(f.id) ? " · in use" : ""}</span>
+                </label></li>
+              ))
+              : u.types.map((t) => (
+                <li key={t}><label className="flex items-center gap-3 px-3 py-2.5 text-[0.9rem]">
+                  <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={types.includes(t)} onChange={(e) => { setErr(""); setTypes((p) => (e.target.checked ? [...p, t] : p.filter((x) => x !== t))); }} />
+                  <span className="flex-1 font-medium capitalize">{TYPE_LABEL[t]}</span>
+                </label></li>
+              ))}
+          </ul>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button className="btn btn-primary btn-sm" onClick={firms.length ? keepFirms : keepTypes}>{firms.length ? "Keep these firms in use" : "Keep this type"}</button>
+            {(err || (pickOver && (pick.length || !firms.length))) && <span className="text-sm text-neg">{err || pickOver}</span>}
+          </div>
+        </div>
+      )}
       <p className="mt-2 text-[0.8rem] text-ink-3">Silver: 1 firm, one type. Gold: up to 2 firms, at most 2 types. Platinum: up to 5 firms of mine, manufacturing and distribution. The free trial and codes made before packages count as Platinum.</p>
     </Section>
   );
