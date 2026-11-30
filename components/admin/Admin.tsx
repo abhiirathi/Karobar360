@@ -160,8 +160,8 @@ function Installs({ data, reload }: { data: Data; reload: () => void }) {
     { key: "l", label: "Last seen", render: (i) => <When at={i.last_seen} muted />, sort: (i) => i.last_seen },
   ];
   const exportCsv = () => csv(`karobar360-installs-${new Date().toISOString().slice(0, 10)}.csv`, [
-    ["Edition", "Company", "Email", "Phone", "City", "Pen drive serial", "Admin password", "Account", "Installed", "Trial ends", "Paid until", "Status", "Code", "Own referral code", "Referred by", "Referred", "Version", "Computer", "Last seen", "Notes"],
-    ...data.installs.map((i) => [editionOf(i), i.company, i.email, i.phone, i.city, i.serial, adminPassOf(i), i.org_name, stamp(i.first_seen), stamp(i.trial_ends), stamp(i.license_until), PHASE[phase(i).phase].l, i.code, i.ref_code, i.referrer?.company ?? "", i.referrals, i.version, i.machine, stamp(i.last_seen), i.notes]),
+    ["Edition", "Company", "Email", "Phone", "City", "Pen drive serial", "Admin password", "Account", "Installed", "Trial ends", "Paid until", "Status", "Code", "Package", "Own referral code", "Referred by", "Referred", "Version", "Computer", "Last seen", "Notes"],
+    ...data.installs.map((i) => [editionOf(i), i.company, i.email, i.phone, i.city, i.serial, adminPassOf(i), i.org_name, stamp(i.first_seen), stamp(i.trial_ends), stamp(i.license_until), PHASE[phase(i).phase].l, i.code, i.code ? packName(i.code) : "", i.ref_code, i.referrer?.company ?? "", i.referrals, i.version, i.machine, stamp(i.last_seen), i.notes]),
   ]);
   return (
     <div>
@@ -205,7 +205,7 @@ function InstallForm({ i, onClose, onSaved }: { i: Install; onClose: () => void;
         {i.license_until && <div><span className="text-ink-3">Paid until:</span> <span className="num">{stamp(i.license_until)}</span></div>}
         <div><span className="text-ink-3">Pen drive serial:</span> <span className="num">{i.serial ?? "—"}</span></div>
         <div><span className="text-ink-3">Account:</span> {i.org_name ?? "—"}</div>
-        <div><span className="text-ink-3">Code used:</span> <span className="num">{i.code ?? "—"}</span></div>
+        <div><span className="text-ink-3">Code used:</span> <span className="num">{i.code ?? "—"}</span>{i.code && <span className="text-ink-3"> · {packName(i.code)} package</span>}</div>
         <div><span className="text-ink-3">Own referral code:</span> <span className="num">{i.ref_code}</span></div>
         <div><span className="text-ink-3">Referred by:</span> {i.referrer?.company ?? "—"}</div>
         <div><span className="text-ink-3">Version · computer:</span> {[i.version, i.machine].filter(Boolean).join(" · ") || "—"}</div>
@@ -244,13 +244,13 @@ function Codes({ data, reload }: { data: Data; reload: () => void }) {
         <button className="btn btn-quiet btn-sm ml-auto" onClick={() => csv(`karobar360-codes-${new Date().toISOString().slice(0, 10)}.csv`, [["Code", "Package", "Days", "Batch", "Note", "Status", "Used by", "Used on", "Made"], ...data.codes.map((c) => [c.code, packName(c.code), c.days, c.batch, c.note, c.status, c.used_company, stamp(c.used_at), stamp(c.created_at)])])}><Download size={14} />Download</button>
         <button className="btn btn-primary btn-sm" onClick={() => setMake(true)}><Plus size={14} />Make codes</button>
       </div>
-      <Note>Each code works once, on one account or pen drive, and opens Karobar360 for its days. Entered during the free trial, the year starts when the trial ends; entered later, from the day it is entered, or from the end of the current paid year if that is later. Print them on the card inside each pen drive box, or send one on WhatsApp after payment.</Note>
-      <div className="mt-3"><Table rows={rows} cols={cols} search={(c) => `${c.code} ${c.batch} ${c.note} ${c.used_company ?? ""}`} empty="No codes here." /></div>
+      <Note>Each code works once, on one account or pen drive, and opens Karobar360 for its days. Entered during the free trial, the year starts when the trial ends; entered later, from the day it is entered, or from the end of the current paid year if that is later. Print them on the card inside each pen drive box, or send one on WhatsApp after payment. Pen drive packages: Silver (1 firm, one type), Gold (up to 2 firms, at most 2 types), Platinum (up to 5 firms, any of mine, manufacturing and distribution). The letter after K360- is the package; codes of three groups were made before packages and open Platinum.</Note>
+      <div className="mt-3"><Table rows={rows} cols={cols} search={(c) => `${c.code} ${packName(c.code)} ${c.batch} ${c.note} ${c.used_company ?? ""}`} empty="No codes here." /></div>
       {make && <MakeCodes onClose={() => setMake(false)} onMade={(c) => { setMake(false); setMade(c); reload(); }} />}
       {made && (
         <Drawer open title={`${made.length} new code${made.length > 1 ? "s" : ""}`} sub="Copy them now or download the list for printing." onClose={() => setMade(null)}
           footer={<><button className="btn btn-primary" onClick={() => navigator.clipboard?.writeText(made.join("\n"))}><Copy size={15} />Copy all</button><button className="btn btn-quiet" onClick={() => csv("karobar360-new-codes.csv", [["Code"], ...made.map((c) => [c])])}><Download size={15} />Download</button><button className="btn btn-quiet" onClick={() => setMade(null)}>Done</button></>}>
-          <ul className="num grid gap-1.5 sm:grid-cols-2">{made.map((c) => <li key={c} className="rounded-xl bg-surface px-3 py-2 font-medium tracking-wide">{c}</li>)}</ul>
+          <ul className="num grid gap-1.5 sm:grid-cols-2">{made.map((c) => <li key={c} className="whitespace-nowrap rounded-xl bg-surface px-3 py-2 text-[0.86rem] font-medium tracking-wide">{c}</li>)}</ul>
         </Drawer>
       )}
     </div>
