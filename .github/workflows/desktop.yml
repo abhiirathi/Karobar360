@@ -26,6 +26,10 @@ jobs:
       - run: npm ci
       - run: npm ci
         working-directory: desktop
+      # Every build gets its own version (1.1.<run number>): drives compare it to update themselves.
+      - name: Set the version
+        working-directory: desktop
+        run: npm version 1.1.${{ github.run_number }} --no-git-tag-version --allow-same-version
       - name: Build and protect the app code
         run: node desktop/pack.mjs
       - name: Package Karobar360.exe
@@ -37,6 +41,14 @@ jobs:
           # WIN_CSC_LINK and WIN_CSC_KEY_PASSWORD, and the EXE is signed, so Windows stops showing "Run anyway".
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+      - name: Make the update package (for drives that already have Karobar360)
+        run: node desktop/make-update.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Karobar360-update
+          path: desktop/dist/update/*.zip
+          if-no-files-found: error
+          retention-days: 90
       - uses: actions/upload-artifact@v4
         with:
           name: Karobar360-pen-drive

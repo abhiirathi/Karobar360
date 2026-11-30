@@ -79,6 +79,7 @@ export default function Admin({ me }: { me: string }) {
         <>
           <Summary data={data} />
           <ExeCard />
+          <UpdatesCard />
           <div className="mt-8"><Seg value={tab} onChange={setTab} tabs={[{ key: "installs", label: "Master sheet", count: data.installs.length }, { key: "codes", label: "Activation codes", count: data.codes.filter((c) => c.status === "new").length }, { key: "referrals", label: "Referrals", count: data.referrals.length }, { key: "requests", label: "Requests" }]} /></div>
           <div className="mt-4">
             {tab === "installs" && <Installs data={data} reload={load} />}
@@ -116,7 +117,7 @@ function ExeCard() {
         {exe && (
           <div className="text-[0.9rem] text-ink-2">
             Built {d(exe.builtAt)} at {tm(exe.builtAt)} from version <span className="num">{exe.commit}</span> · {exe.sizeMB} MB · available till {d(exe.expiresAt)}
-            <span className="block text-[0.82rem] text-ink-3">Inside: Karobar360-1.0.0-x64.zip. Unzip it onto the client&apos;s pen drive; they open Karobar360.exe.</span>
+            <span className="block text-[0.82rem] text-ink-3">Inside: Karobar360-<span className="block text-[0.82rem] text-ink-3">Inside: Karobar360-1.0.0-x64.zip. Unzip it onto the client&apos;s pen drive; they open Karobar360.exe.</span>lt;version<span className="block text-[0.82rem] text-ink-3">Inside: Karobar360-1.0.0-x64.zip. Unzip it onto the client&apos;s pen drive; they open Karobar360.exe.</span>gt;-x64.zip. Unzip it onto a new client&apos;s pen drive; they open Karobar360.exe. Drives that already have it update themselves (below).</span>
           </div>
         )}
       </div>
@@ -158,6 +159,7 @@ function Installs({ data, reload }: { data: Data; reload: () => void }) {
     { key: "st", label: "Status", render: (i) => { const p = phase(i); return <div><Badge tone={PHASE[p.phase].t}>{PHASE[p.phase].l}</Badge><div className="mt-0.5 text-[0.76rem] text-ink-3">{p.phase === "expired" || p.phase === "revoked" ? `since ${d(p.ends)}` : `${p.daysLeft} d · ${d(p.ends)}`}</div></div>; }, sort: (i) => phase(i).ends },
     { key: "code", label: "Code", render: (i) => <div><span className="num text-[0.8rem]">{i.code ?? "—"}</span>{i.code && <div className="text-[0.76rem] text-ink-3">{packName(i.code)}</div>}</div> },
     { key: "ref", label: "Referral", render: (i) => <div className="text-[0.82rem]"><div className="num">{i.ref_code}</div>{i.referrer && <div className="text-ink-3">by {i.referrer.company || i.referrer.ref_code}</div>}{i.referrals > 0 && <div className="text-accent">{i.referrals} referred</div>}</div> },
+    { key: "v", label: "Version", render: (i) => (i.kind === "pendrive" || i.kind === "desktop" ? <span className="num text-[0.82rem]">{i.version || "—"}</span> : <span className="text-ink-3">—</span>), sort: (i) => i.version ?? "" },
     { key: "l", label: "Last seen", render: (i) => <When at={i.last_seen} muted />, sort: (i) => i.last_seen },
   ];
   const exportCsv = () => csv(`karobar360-installs-${new Date().toISOString().slice(0, 10)}.csv`, [
@@ -381,6 +383,72 @@ function Requests() {
       </div>
       <Note>Contact us and every Request button, from the website, company accounts and pen drives. Pen drive requests name the company and the drive&apos;s serial; a drive with no internet sends the same on WhatsApp to +91 7728070898 instead, so those don&apos;t appear here.</Note>
       <div className="mt-3"><Table rows={shown} cols={cols} search={(r) => `${r.name} ${r.company} ${r.phone} ${r.email} ${r.message} ${from(r)}`} empty="No requests yet." initialSort={{ key: "t", dir: -1 }} /></div>
+    </div>
+  );
+}
+
+type UpdBuild = { runId: number; version: string; builtAt: string; commit: string; title: string; runUrl: string; sizeMB: number; expiresAt: string };
+type UpdInfo = { current: { version: string; notes: string; publishedAt: string; url: string; size: number } | null; builds: UpdBuild[] | null; storage: boolean; token: boolean };
+
+/**
+ * Pen drive updates: publish a build, and the drives offer it ("Update now" when online, or the update file
+ * given to them). Drives on an older version show in the master sheet's Version column.
+ */
+function UpdatesCard() {
+  const [info, setInfo] = useState<UpdInfo | null>(null);
+  const [err, setErr] = useState("");
+  const [pick, setPick] = useState<number | null>(null);
+  const [notes, setNotes] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const load = useCallback(() => {
+    fetch("/api/admin/updates", { cache: "no-store" }).then(async (r) => {
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { setErr("Could not load the updates."); return; }
+      setInfo(j as UpdInfo);
+      setPick((p) => p ?? (j as UpdInfo).builds?.[0]?.runId ?? null);
+    }).catch(() => setErr("Could not load the updates."));
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  const b = info?.builds?.find((x) => x.runId === pick);
+  const go = async () => {
+    if (!b) return;
+    setBusy(true); setMsg("");
+    try { const j = await post("publish-update", { runId: b.runId, notes }); setMsg(`Version ${j.version} is published. Pen drives offer it the next time they are online.`); setNotes(""); load(); }
+    catch (e) { setMsg((e as Error).message); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="mt-3 rounded-[22px] bg-surface p-5">
+      <div className="flex flex-wrap items-start gap-4">
+        <div className="min-w-[240px] flex-1">
+          <div className="font-semibold">Pen drive updates</div>
+          {err && <div className="text-[0.9rem] text-neg">{err}</div>}
+          {!info && !err && <div className="text-[0.9rem] text-ink-3">Loading…</div>}
+          {info && (info.current
+            ? <div className="text-[0.9rem] text-ink-2">Published now: <b className="num text-ink">{info.current.version}</b> on {d(info.current.publishedAt)}{info.current.notes ? ` · ${info.current.notes}` : ""}</div>
+            : <div className="text-[0.9rem] text-ink-2">Nothing published yet. Drives keep the version they have.</div>)}
+        </div>
+        {info?.current && <a className="btn btn-quiet btn-sm" href={info.current.url}><Download size={14} />Update file for offline drives ({Math.round(info.current.size / 1e6)} MB)</a>}
+      </div>
+      {info && !info.storage && <div className="mt-3"><Note tone="warn">Vercel storage is not connected to this project yet, so updates can&apos;t be published.</Note></div>}
+      {info && info.storage && !info.token && <div className="mt-3"><Note tone="warn">Add K360_GITHUB_TOKEN (GitHub token, Actions: read) on Vercel: publishing fetches the build from GitHub.</Note></div>}
+      {info?.builds && info.builds.length > 0 && (
+        <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] sm:items-end">
+          <label className="block text-sm"><span className="mb-1 block font-medium">Build</span>
+            <select className="field" value={pick ?? ""} onChange={(e) => setPick(Number(e.target.value))}>
+              {info.builds.map((x) => <option key={x.runId} value={x.runId}>{x.version} · {d(x.builtAt)} · {x.commit}</option>)}
+            </select>
+          </label>
+          <label className="block text-sm"><span className="mb-1 block font-medium">What&apos;s new (shown to clients)</span>
+            <input className="field" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Faster start, GST invoice fix" maxLength={500} />
+          </label>
+          <button className="btn btn-primary" disabled={busy || !b || !info.storage || !info.token || info.current?.version === b?.version} onClick={go}>{busy ? "Publishing… (about a minute)" : info.current?.version === b?.version ? "Already published" : `Publish ${b?.version ?? ""}`}</button>
+        </div>
+      )}
+      {info?.builds?.length === 0 && <p className="mt-3 text-[0.86rem] text-ink-3">No build with an update package yet. On GitHub, run Actions → Pen drive EXE.</p>}
+      {msg && <p className="mt-3 text-[0.88rem] text-ink-2">{msg}</p>}
+      <p className="mt-3 text-[0.8rem] text-ink-3">Updates replace only the program. Each drive backs up its data before installing, keeps its records and licence, and goes back to its previous version by itself if the new one does not open. Drives with the first versions (1.0.0) need Version 3 copied on once; after that they update themselves.</p>
     </div>
   );
 }

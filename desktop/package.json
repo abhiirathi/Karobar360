@@ -21,7 +21,7 @@
     "productName": "Karobar360",
     "copyright": "© Karobar360",
     "directories": { "output": "dist", "buildResources": "assets" },
-    "files": ["main.js", "preload.js", "package.json"],
+    "files": ["main.js", "core.js", "preload.js", "package.json"],
     "extraResources": [{ "from": "build/server", "to": "server", "filter": ["**/*"] }],
     "afterPack": "./afterPack.js",
     "asar": true,

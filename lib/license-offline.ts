@@ -14,8 +14,18 @@ import type { Rules } from "@/components/stone/License";
 import { offlineAuth } from "./offline-auth";
 import { K360_API } from "./contact";
 
+/** The pen drive EXE's updater (desktop/preload.js), as the page sees it. */
+export type UpdateProgress = { step: "check" | "download" | "backup" | "unpack" | "done" | "error"; text: string; got?: number; total?: number; version?: string };
+export type DesktopUpdate = {
+  info: () => Promise<{ ok: boolean; error?: string; current?: string; installed?: string | null; newer?: boolean; latest?: { version: string; notes: string; size: number; publishedAt: string } | null }>;
+  online: () => Promise<{ ok: boolean; error?: string; version?: string }>;
+  fromFile: () => Promise<{ ok: boolean; error?: string; canceled?: boolean; version?: string }>;
+  restart: () => Promise<void>;
+  onProgress: (fn: (p: UpdateProgress) => void) => () => void;
+};
+
 declare global {
-  interface Window { k360Desktop?: { serial: string; machine?: string; version?: string; drive?: string; trialStart?: (ms: number) => Promise<number>; flush?: () => Promise<unknown>; records?: { read: () => string | null; save: (json: string) => Promise<boolean> } } }
+  interface Window { k360Desktop?: { serial: string; machine?: string; version?: string; drive?: string; trialStart?: (ms: number) => Promise<number>; flush?: () => Promise<unknown>; records?: { read: () => string | null; save: (json: string) => Promise<boolean> }; update?: DesktopUpdate } }
 }
 
 export const LICENSE_API = K360_API;

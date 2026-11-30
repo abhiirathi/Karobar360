@@ -13,4 +13,13 @@ contextBridge.exposeInMainWorld("k360Desktop", Object.freeze({
     read: () => ipcRenderer.sendSync("k360-records-read"),
     save: (json) => ipcRenderer.invoke("k360-records-save", String(json)),
   }),
+  /** Updates: what the website offers, install it (online or from a file), restart into it. */
+  update: Object.freeze({
+    info: () => ipcRenderer.invoke("k360-update-info"),
+    online: () => ipcRenderer.invoke("k360-update-online"),
+    fromFile: () => ipcRenderer.invoke("k360-update-file"),
+    restart: () => ipcRenderer.invoke("k360-update-restart"),
+    /** Progress of an update: { step, text, got?, total?, version? }. Returns a function that stops listening. */
+    onProgress: (fn) => { const h = (_e, p) => fn(p); ipcRenderer.on("k360-update-progress", h); return () => ipcRenderer.removeListener("k360-update-progress", h); },
+  }),
 }));

@@ -8,10 +8,12 @@
 // The internet is cut for the app (proxy to a dead port), so nothing is registered on the live website;
 // online registration and activation codes are therefore not exercised here.
 import { spawn, execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash, generateKeyPairSync, sign as edSign } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join, parse } from "node:path";
+import { dirname, join, parse } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const SRC = process.argv[2];
 if (!SRC || !existsSync(join(SRC, "Karobar360.exe"))) { console.error("Give the folder that holds Karobar360.exe"); process.exit(1); }
@@ -45,7 +47,8 @@ function trialFiles(dir, serial) {
 
 /** One pen drive: its own copy of the app folder. */
 class Drive {
-  constructor(serial = `PD-ROBOT${String(serials.length + 1).padStart(4, "0")}`) {
+  constructor(serial = `PD-ROBOT${String(serials.length + 1).padStart(4, "0")}`, env = {}) {
+    this.env = env;
     this.dir = mkdtempSync(join(tmpdir(), "k360exe-"));
     cpSync(SRC, this.dir, { recursive: true });
     this.serial = serial;
@@ -54,7 +57,7 @@ class Drive {
   async start() {
     this.port = dbgPort++;
     this.proc = spawn(join(this.dir, "Karobar360.exe"), [`--remote-debugging-port=${this.port}`, "--remote-allow-origins=*", "--proxy-server=127.0.0.1:9"], {
-      env: { ...process.env, K360_SERIAL: this.serial }, stdio: "ignore",
+      env: { ...process.env, K360_SERIAL: this.serial, ...this.env }, stdio: "ignore",
     });
     this.exited = false;
     this.proc.on("exit", () => { this.exited = true; });
@@ -62,7 +65,7 @@ class Drive {
     for (let i = 0; i < 480 && !target; i++) {
       await sleep(500);
       try { target = (await (await fetch(`http://127.0.0.1:${this.port}/json`)).json()).find((x) => x.type === "page" && x.url.startsWith("k360://")); } catch {}
-      if (this.exited) throw new Error("Karobar360.exe exited at start");
+      if (this.exited && !this.relaunches) throw new Error("Karobar360.exe exited at start");
     }
     if (!target) throw new Error("window did not open");
     for (let a = 1; ; a++) {
@@ -120,7 +123,9 @@ class Drive {
   }
   async kill() { try { execFileSync("taskkill", ["/PID", String(this.proc.pid), "/T", "/F"], { stdio: "ignore" }); } catch {} for (let i = 0; i < 40 && !this.exited; i++) await sleep(250); await sleep(800); }
   async restart() { await this.stop(); return this.start(); }
-  async done() { await this.stop(); try { rmSync(this.dir, { recursive: true, force: true }); } catch {} }
+  /** Ends every Karobar360.exe started from this drive's folder (also one the app restarted by itself). */
+  killAll() { try { execFileSync("powershell.exe", ["-NoProfile", "-Command", `Get-CimInstance Win32_Process -Filter "Name='Karobar360.exe'" | Where-Object { $_.ExecutablePath -like '${this.dir.replace(/'/g, "''")}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`], { stdio: "ignore", timeout: 20000 }); } catch {} }
+  async done() { await this.stop(); this.killAll(); await sleep(1000); try { rmSync(this.dir, { recursive: true, force: true }); } catch {} }
   /** First-run setup through the form, as a depot owner fills it (Distribution is ticked by default). */
   async setup(pass = PASS, also = []) {
     await this.waitText(/Set up Karobar360/);
@@ -524,6 +529,124 @@ await robot("Storage", "A save cut short (half-written file) opens from the last
   const names = ((await d.db())?.parties ?? []).map((p) => p.company);
   check(names.includes("First Customer"), `opens from the copy before (customers: ${names.join(", ")})`);
   await d.done();
+});
+
+// ════════════════ Updates ════════════════
+// Update files are made here like /admin makes them, from this EXE's own app server and the repository's
+// desktop/core.js and preload.js, signed with a test key the drive is told to trust (K360_UPDATE_TEST_KEY).
+const DESKTOP = join(dirname(fileURLToPath(import.meta.url)), "..", "desktop");
+const testKeys = generateKeyPairSync("ed25519");
+const TEST_PUB = Buffer.from(testKeys.publicKey.export({ format: "jwk" }).x, "base64url").toString("base64");
+const otherKeys = generateKeyPairSync("ed25519");
+const bundledVersion = JSON.parse(readFileSync(join(DESKTOP, "package.json"), "utf8")).version;
+
+function makeUpdate(version, { key = testKeys.privateKey, broken = false, damage = false } = {}) {
+  const work = mkdtempSync(join(tmpdir(), "k360upd-"));
+  const stage = join(work, "stage");
+  mkdirSync(stage);
+  for (const f of ["core.js", "preload.js"]) cpSync(join(DESKTOP, f), join(stage, f));
+  writeFileSync(join(stage, "version.json"), JSON.stringify({ version }));
+  cpSync(join(SRC, "resources", "server"), join(stage, "server"), { recursive: true });
+  if (broken) writeFileSync(join(stage, "server", "server.js"), "process.exit(3)\n"); // a version whose server does not start
+  const zip = join(work, "pkg.zip");
+  execFileSync("tar", ["-a", "-c", "-f", zip, "-C", stage, "."], { stdio: "ignore" });
+  rmSync(stage, { recursive: true, force: true });
+  let pkg = readFileSync(zip);
+  const m = JSON.stringify({ product: "karobar360-pendrive", version, sha256: createHash("sha256").update(pkg).digest("hex"), size: pkg.length, notes: `Robot test ${version}`, publishedAt: new Date().toISOString() });
+  const s = edSign(null, Buffer.from(m), key).toString("base64");
+  if (damage) { pkg = Buffer.from(pkg); pkg[Math.floor(pkg.length / 2)] ^= 0xff; }
+  const note = Buffer.from(JSON.stringify({ m, s }));
+  const file = join(work, `karobar360-${version}.k360`);
+  writeFileSync(file, Buffer.concat([pkg, note, Buffer.from(String(note.length).padStart(10, "0")), Buffer.from("K360UPD1")]));
+  return { file, m, s, work };
+}
+const addCustomer = (d, name) => d.ev(`const R = window.k360Desktop.records; const db = JSON.parse(R.read()); db.parties.push({ id: ${JSON.stringify(name)}, kind: "customer", name: "", company: ${JSON.stringify(name)}, gstin: "", pan: "", phone: "", whatsapp: "", email: "", billing: "", city: "", state: "08", pincode: "", shipping: "", contact: "", creditDays: 0, creditLimit: 0, bank: "", notes: "", createdAt: "2026-11-01" }); await R.save(JSON.stringify(db)); await window.k360Desktop.flush(); return 1`);
+const versionOf = (d) => d.ev(`return window.k360Desktop.version`);
+
+await robot("Updates", "Update from a file: data backed up, new version installed, records and licence unchanged", async () => {
+  const u = makeUpdate("9.9.1");
+  const d = await new Drive(undefined, { LOCALAPPDATA: mkdtempSync(join(tmpdir(), "k360la-")), K360_UPDATE_TEST_KEY: TEST_PUB, K360_UPDATE_TEST_FILE: u.file }).start();
+  await d.setup();
+  await addCustomer(d, "Before Update Customer");
+  const before = await d.db();
+  const lic = await d.ls("k360-pd-first");
+  eq(await versionOf(d), bundledVersion, `starts on the built-in version ${bundledVersion}`);
+  await d.click("Settings"); await sleep(1200);
+  check(/Updates/.test(await d.text()) && /Update from file/.test(await d.text()), "Settings → Updates with Update from file");
+  await d.click("Update from file");
+  const t = await d.waitText(/Version 9\.9\.1 is installed|not signed|damaged|could not|incomplete/i, 240000);
+  check(/Version 9\.9\.1 is installed/.test(t), "update installed, asks to restart");
+  check(existsSync(join(d.dir, "versions", "9.9.1", ".ok")), "new version unpacked next to the program (versions\\9.9.1)");
+  const backups = existsSync(join(d.dir, "backups")) ? readdirSync(join(d.dir, "backups")) : [];
+  check(backups.length === 1 && existsSync(join(d.dir, "backups", backups[0], "karobar360-records.json")), `data backed up on the drive before installing (${backups.join(", ") || "none"})`);
+  await d.restart(); await d.login();
+  eq(await versionOf(d), "9.9.1", "after a restart the drive runs version 9.9.1");
+  const after = await d.db();
+  eq(JSON.stringify(after?.parties), JSON.stringify(before?.parties), "records exactly as before the update");
+  eq(await d.ls("k360-pd-first"), lic, "trial and licence unchanged");
+  check(!existsSync(join(d.dir, "versions", "9.9.1", ".trying")), "new version confirmed (it opened)");
+  await d.done(); rmSync(u.work, { recursive: true, force: true });
+});
+
+await robot("Updates", "An update not signed by Karobar360 is refused", async () => {
+  const u = makeUpdate("9.9.2", { key: otherKeys.privateKey });
+  const d = await new Drive(undefined, { LOCALAPPDATA: mkdtempSync(join(tmpdir(), "k360la-")), K360_UPDATE_TEST_KEY: TEST_PUB, K360_UPDATE_TEST_FILE: u.file }).start();
+  await d.setup();
+  await d.click("Settings"); await sleep(1200);
+  await d.click("Update from file");
+  check(/not signed by Karobar360/.test(await d.waitText(/not signed|installed/i, 60000)), "says the update is not signed by Karobar360");
+  check(!existsSync(join(d.dir, "versions", "9.9.2")), "nothing installed");
+  await d.done(); rmSync(u.work, { recursive: true, force: true });
+});
+
+await robot("Updates", "A damaged update file is refused", async () => {
+  const u = makeUpdate("9.9.3", { damage: true });
+  const d = await new Drive(undefined, { LOCALAPPDATA: mkdtempSync(join(tmpdir(), "k360la-")), K360_UPDATE_TEST_KEY: TEST_PUB, K360_UPDATE_TEST_FILE: u.file }).start();
+  await d.setup();
+  await d.click("Settings"); await sleep(1200);
+  await d.click("Update from file");
+  check(/damaged or incomplete/.test(await d.waitText(/damaged|installed|not signed/i, 120000)), "says the file is damaged");
+  check(!existsSync(join(d.dir, "versions", "9.9.3")), "nothing installed");
+  await d.done(); rmSync(u.work, { recursive: true, force: true });
+});
+
+await robot("Updates", "A new version that does not open: the drive goes back to the one before by itself", async () => {
+  const u = makeUpdate("9.9.4", { broken: true });
+  const d = await new Drive(undefined, { LOCALAPPDATA: mkdtempSync(join(tmpdir(), "k360la-")), K360_UPDATE_TEST_KEY: TEST_PUB, K360_UPDATE_TEST_FILE: u.file }).start();
+  await d.setup();
+  await addCustomer(d, "Kept Customer");
+  await d.click("Settings"); await sleep(1200);
+  await d.click("Update from file");
+  check(/Version 9\.9\.4 is installed/.test(await d.waitText(/installed|damaged|not signed/i, 240000)), "broken version installs (its fault shows only when it runs)");
+  await d.stop();
+  d.relaunches = true; // the app restarts itself once, without the broken version
+  await d.start(); await d.login();
+  eq(await versionOf(d), bundledVersion, `back on version ${bundledVersion}`);
+  const bad = existsSync(join(d.dir, "versions", "bad.json")) ? JSON.parse(readFileSync(join(d.dir, "versions", "bad.json"), "utf8")) : [];
+  check(bad.includes("9.9.4"), "9.9.4 marked as not opening, so it is not tried again");
+  check(((await d.db())?.parties ?? []).some((p) => p.company === "Kept Customer"), "records kept");
+  await d.done(); rmSync(u.work, { recursive: true, force: true });
+});
+
+await robot("Updates", "Online: the drive sees a new version on the website and updates with one click", async () => {
+  const u = makeUpdate("9.9.5");
+  const bytes = readFileSync(u.file);
+  const site = createServer((req, res) => {
+    if (req.url.startsWith("/api/updates/latest")) { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify({ m: u.m, s: u.s, url: `http://127.0.0.1:${site.address().port}/file.k360`, version: "9.9.5" })); return; }
+    if (req.url === "/file.k360") { res.setHeader("Content-Length", bytes.length); res.end(bytes); return; }
+    res.statusCode = 404; res.end();
+  });
+  await new Promise((r) => site.listen(0, "127.0.0.1", r));
+  const d = await new Drive(undefined, { LOCALAPPDATA: mkdtempSync(join(tmpdir(), "k360la-")), K360_UPDATE_TEST_KEY: TEST_PUB, K360_API: `http://127.0.0.1:${site.address().port}` }).start();
+  await d.setup();
+  const dash = await d.waitText(/Version 9\.9\.5 is available/, 30000).catch(() => d.text());
+  check(/Version 9\.9\.5 is available/.test(dash), "every page shows: Version 9.9.5 is available");
+  await d.click("Update"); await sleep(1200);
+  await d.click("Update to 9.9.5");
+  check(/Version 9\.9\.5 is installed/.test(await d.waitText(/9\.9\.5 is installed|could not|damaged|not signed/i, 240000)), "downloaded and installed");
+  await d.restart(); await d.login();
+  eq(await versionOf(d), "9.9.5", "runs 9.9.5 after a restart");
+  await d.done(); site.close(); rmSync(u.work, { recursive: true, force: true });
 });
 
 // ─── Clean up the trial markers the robots made, then report ───

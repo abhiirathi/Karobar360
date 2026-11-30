@@ -1,0 +1,413 @@
+// Karobar360 pen drive edition: the app (one version of it). The starter (main.js) picks which version runs.
+// - Runs the bundled, obfuscated Next server on 127.0.0.1 and shows it in a window. No internet is needed to work.
+// - Keeps all data in a "data" folder next to Karobar360.exe, so the business data lives on the pen drive.
+// - Reads the pen drive's hardware serial and hands it to the page as window.k360Desktop.serial. The licence
+//   (14-day trial, then an activation code) is signed by the server for that serial, so a copy on another drive
+//   or laptop does not open.
+// - Updates: finds a newer version online (or in a file from the provider), checks Karobar360's signature,
+//   backs up the data, unpacks it into versions\<version>\ and restarts into it. The data folder is never changed.
+const { app, BrowserWindow, dialog, ipcMain, net, protocol, session, shell } = require("electron");
+const { execFile, execFileSync, spawn } = require("node:child_process");
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const http = require("node:http");
+const os = require("node:os");
+const path = require("node:path");
+
+const START = "/stone/offline";
+/** The Karobar360 website: licence, requests and updates. */
+const SITE = process.env.K360_API || "https://karobar360-ecru.vercel.app";
+/** Karobar360's signing key, public half (the same key signs licences). Robots may swap in a test key. */
+const UPDATE_KEY = process.env.K360_UPDATE_TEST_KEY || "tbKVAAWLsc8NtXObGlZ/o6V/6yJie3gbjjksXx8OB9g=";
+
+let ctx = null; // from the starter: version, appDir, serverDir, exeDir, versionsDir, confirm(), fail(), newer()
+const exeDir = () => ctx.exeDir;
+
+const clean = (s) => String(s || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+const ps = (cmd) => {
+  try { return execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", cmd], { timeout: 8000, windowsHide: true, encoding: "utf8" }).trim(); } catch { return ""; }
+};
+const hash = (s) => crypto.createHash("sha256").update(s).digest("hex").slice(0, 16).toUpperCase();
+
+/** The pen drive's own serial number (stays the same after formatting), else the volume serial, else this computer. */
+function driveSerial() {
+  if (process.env.K360_SERIAL) return process.env.K360_SERIAL; // testing only
+  if (process.platform === "win32") {
+    const letter = path.parse(exeDir()).root.replace(/[:\\/]/g, "");
+    if (/^[A-Za-z]$/.test(letter)) {
+      const disk = clean(ps(`(Get-Partition -DriveLetter ${letter} -ErrorAction SilentlyContinue | Get-Disk -ErrorAction SilentlyContinue).SerialNumber`));
+      if (disk.length >= 6) return `PD-${disk}`.slice(0, 100);
+      const vol = clean(ps(`(Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='${letter}:'").VolumeSerialNumber`));
+      if (vol.length >= 6) return `VOL-${vol}`;
+    }
+  }
+  return `PC-${hash(`${os.hostname()}|${os.userInfo().username}|${os.cpus()[0]?.model ?? ""}`)}`;
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const s = require("node:net").createServer();
+    s.unref();
+    s.on("error", reject);
+    s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => resolve(port)); });
+  });
+}
+
+// The first start on a computer can be slow (a new pen drive, the antivirus reading every file once), so the
+// window shows "Starting Karobar360…" and waits up to 4 minutes; it gives up at once if the server stops.
+function waitFor(port, ms = 240000) {
+  const end = Date.now() + ms;
+  return new Promise((resolve, reject) => {
+    const tryOnce = () => {
+      if (server && server.exitCode !== null) return reject(new Error("The app stopped while starting. Please open it again."));
+      const req = http.get({ host: "127.0.0.1", port, path: "/robots.txt", timeout: 10000 }, (r) => { r.resume(); resolve(); });
+      req.on("error", () => (Date.now() > end ? reject(new Error("The app did not start in 4 minutes. Please open it again.")) : setTimeout(tryOnce, 500)));
+      req.on("timeout", () => req.destroy());
+    };
+    tryOnce();
+  });
+}
+
+/**
+ * The start screen, shown at once while the app server starts: the whole window in the app's indigo, a large logo
+ * and name, a moving bar, how long it has been (so a slow first start doesn't look stuck) and short tips.
+ */
+const SPLASH_BG = "#1b2350";
+const splash = (version) => `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;height:100%;font-family:"Segoe UI",system-ui,sans-serif;color:#fff;overflow:hidden;user-select:none;
+  background:radial-gradient(1200px 760px at 18% 8%,#2e3a8f 0%,#1b2350 52%,#111735 100%)}
+.wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px;text-align:center;padding:24px;box-sizing:border-box}
+.logo{display:flex;align-items:flex-end;gap:14px;height:120px}
+.bar{display:block;width:38px;border-radius:10px;background:#fff;transform-origin:bottom;animation:rise 1.8s ease-in-out infinite}
+.b1{height:62px;opacity:.95}.b2{height:92px;opacity:.75;animation-delay:.18s}.b3{height:120px;background:#818cf8;animation-delay:.36s}
+@keyframes rise{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.78)}}
+h1{font-size:clamp(48px,6.4vw,88px);line-height:1;margin:0;letter-spacing:-.025em;font-weight:700}
+.tag{margin-top:14px;font-size:clamp(19px,2.1vw,28px);color:#c9cdf6}
+.track{width:min(620px,82vw);height:12px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}
+.fill{height:100%;width:34%;border-radius:99px;background:linear-gradient(90deg,#818cf8,#ffffff);animation:slide 1.5s ease-in-out infinite}
+@keyframes slide{0%{transform:translateX(-110%)}100%{transform:translateX(310%)}}
+.status{font-size:clamp(22px,2.4vw,32px);font-weight:600}
+.sub{margin-top:10px;font-size:clamp(16px,1.6vw,20px);color:#c9cdf6;min-height:28px;max-width:760px}
+.tip{position:fixed;left:0;right:0;bottom:44px;padding:0 24px;text-align:center;font-size:clamp(16px,1.6vw,21px);color:#aab1ec;transition:opacity .5s}
+.ver{position:fixed;top:18px;right:26px;font-size:15px;color:#8f97d8}
+</style></head><body>
+<div class="ver">Version ${version}</div>
+<div class="wrap">
+  <div class="logo" aria-hidden="true"><span class="bar b1"></span><span class="bar b2"></span><span class="bar b3"></span></div>
+  <div><h1>Karobar360</h1><div class="tag">Your stone business, on this pen drive</div></div>
+  <div class="track"><div class="fill"></div></div>
+  <div><div class="status">Starting Karobar360&#8230;</div><div class="sub" id="sub">&nbsp;</div></div>
+</div>
+<div class="tip" id="tip"></div>
+<script>
+var tips = ["Your records stay on this pen drive. Keep it safe, and take a backup from Settings now and then.",
+  "New sale and New purchase are one click away on the Dashboard.",
+  "Search any block, lot, invoice or party from the box at the top left.",
+  "Ledgers: Record receipt or Record payment straight from any party.",
+  "Masters: bring in customers, suppliers and more with Import from Excel.",
+  "Updates never touch your data: it is backed up before anything is installed.",
+  "Forgot the password? Contact the provider."];
+var i = Math.floor(Math.random() * tips.length), tip = document.getElementById("tip"), sub = document.getElementById("sub"), t0 = Date.now();
+function next() { tip.style.opacity = 0; setTimeout(function () { tip.textContent = "Tip: " + tips[i++ % tips.length]; tip.style.opacity = 1; }, 500); }
+next(); setInterval(next, 5000);
+setInterval(function () {
+  var s = Math.round((Date.now() - t0) / 1000);
+  sub.textContent = s < 6 ? "" : s < 25 ? "Opening your records… " + s + " s" : "The first start on a computer can take a minute or two (" + s + " s). Please keep the pen drive plugged in.";
+}, 1000);
+</script></body></html>`)}`;
+
+let server = null;
+async function startServer() {
+  const dir = ctx.serverDir;
+  const port = await freePort();
+  server = spawn(process.execPath, [path.join(dir, "server.js")], {
+    cwd: dir,
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", NODE_ENV: "production", PORT: String(port), HOSTNAME: "127.0.0.1", NEXT_TELEMETRY_DISABLED: "1" },
+    windowsHide: true,
+    stdio: "ignore",
+  });
+  server.on("exit", (code) => { if (code && !app.isQuitting) dialog.showErrorBox("Karobar360", "Karobar360 stopped unexpectedly. Please open it again."); });
+  await waitFor(port);
+  return port;
+}
+
+/**
+ * The 14-day trial runs once per pen drive serial. Its start is kept outside the data folder too: in a hidden
+ * folder at the root of the pen drive and in this computer's app data. Deleting or replacing the data folder,
+ * or restoring a backup into a fresh setup, therefore does not start a new trial. (Once the drive has been
+ * online, the server's record for the serial decides anyway.)
+ */
+function trialFiles(serial) {
+  const h = crypto.createHash("sha256").update(`k360-trial|${serial}`).digest("hex").slice(0, 16);
+  const root = path.parse(exeDir()).root;
+  const local = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
+  return [path.join(root, ".karobar360", `t-${h}`), path.join(local, "Karobar360", `t-${h}`)];
+}
+function trialStart(serial, ms) {
+  const files = trialFiles(serial);
+  const seen = files.map((f) => { try { return Number(fs.readFileSync(f, "utf8").trim()) || 0; } catch { return 0; } }).filter((x) => x > 1.5e12);
+  const first = Math.min(...seen, ms > 1.5e12 ? ms : Infinity);
+  if (!Number.isFinite(first)) return 0;
+  for (const f of files) {
+    try {
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, String(first));
+      if (f.startsWith(path.parse(exeDir()).root + ".karobar360")) execFileSync("attrib", ["+h", path.dirname(f)], { windowsHide: true, timeout: 5000 });
+    } catch { /* read-only drive or no rights: the other copy still holds it */ }
+  }
+  return first;
+}
+
+/**
+ * The business records: one file in the data folder on the pen drive, so the drive's size is the only limit (the
+ * window's own storage holds about 10 MB, photos included). Every save writes a new copy, makes it safe on the
+ * drive, then swaps it in; the copy before is kept. A save cut short (drive pulled, power cut) leaves the last good
+ * copy to open from. Saves are queued: only the newest waits, and closing the app finishes it first.
+ */
+const REC = () => path.join(app.getPath("userData"), "karobar360-records.json");
+const REC_TMP = () => `${REC()}.new`;
+const REC_PREV = () => `${REC()}.prev`;
+const goodJson = (t) => { try { const d = JSON.parse(t); return d && d.v === 1 ? t : null; } catch { return null; } };
+function readRecords() {
+  for (const f of [REC(), REC_TMP(), REC_PREV()]) {
+    try { const t = goodJson(fs.readFileSync(f, "utf8")); if (t) return t; } catch {}
+  }
+  return null;
+}
+async function writeRecords(json) {
+  const fh = await fs.promises.open(REC_TMP(), "w");
+  try { await fh.writeFile(json, "utf8"); await fh.sync(); } finally { await fh.close(); }
+  if (fs.existsSync(REC())) await fs.promises.rename(REC(), REC_PREV());
+  await fs.promises.rename(REC_TMP(), REC());
+}
+let recNext = null, recBusy = null, recFailed = false;
+function saveRecords(json) {
+  recNext = json;
+  if (!recBusy) recBusy = (async () => {
+    while (recNext !== null) {
+      const j = recNext; recNext = null;
+      try { await writeRecords(j); recFailed = false; } catch { recFailed = true; }
+    }
+    recBusy = null;
+  })();
+  return recBusy.then(() => !recFailed);
+}
+const recordsDone = () => (recBusy ? recBusy.then(() => !recFailed) : Promise.resolve(!recFailed));
+
+// ─── Updates ────────────────────────────────────────────────────────────────────────────────────────────────
+//
+// An update file (.k360) is the new version's zip with Karobar360's signed note at the end:
+//   [zip bytes][note JSON][note length: 10 digits]["K360UPD1"]
+// The note {m, s}: m is the manifest as text {product, version, sha256 (of the zip), size, notes, publishedAt},
+// s its Ed25519 signature. Online updates are the same file, downloaded from the website.
+
+const TAIL = "K360UPD1";
+const updatesDir = () => ctx.versionsDir;
+const pub = () => crypto.createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: Buffer.from(UPDATE_KEY, "base64").toString("base64url") }, format: "jwk" });
+
+/** Checks a signed manifest; returns it, or throws with a reason a person can read. */
+function checkManifest(m, s) {
+  let ok = false;
+  try { ok = crypto.verify(null, Buffer.from(m), pub(), Buffer.from(s, "base64")); } catch {}
+  if (!ok) throw new Error("This update is not signed by Karobar360. It was not installed.");
+  const man = JSON.parse(m);
+  if (man.product !== "karobar360-pendrive" || !/^\d+(\.\d+){1,3}$/.test(man.version)) throw new Error("This is not a Karobar360 pen drive update.");
+  return man;
+}
+
+/** Reads the note at the end of an update file. */
+async function readNote(file) {
+  const fh = await fs.promises.open(file, "r");
+  try {
+    const { size } = await fh.stat();
+    const tail = Buffer.alloc(18);
+    await fh.read(tail, 0, 18, size - 18);
+    if (tail.subarray(10).toString() !== TAIL) throw new Error("This is not a Karobar360 update file.");
+    const len = Number(tail.subarray(0, 10).toString());
+    const note = Buffer.alloc(len);
+    await fh.read(note, 0, len, size - 18 - len);
+    const { m, s } = JSON.parse(note.toString());
+    return { man: checkManifest(m, s), zipSize: size - 18 - len };
+  } finally { await fh.close(); }
+}
+
+async function sha256Of(file, bytes) {
+  const h = crypto.createHash("sha256");
+  await new Promise((res, rej) => fs.createReadStream(file, { start: 0, end: bytes - 1 }).on("data", (d) => h.update(d)).on("end", res).on("error", rej));
+  return h.digest("hex");
+}
+
+/**
+ * Before any update: a copy of the data folder's records and window storage, on the drive (backups\) and on this
+ * computer, so an update can never cost the business its data. The last 3 on each are kept.
+ */
+async function backupData(tag) {
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+  const data = app.getPath("userData");
+  const places = [path.join(exeDir(), "backups"), path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "Karobar360", "backups")];
+  let done = 0;
+  for (const root of places) {
+    try {
+      const to = path.join(root, `${stamp} before ${tag}`);
+      await fs.promises.mkdir(to, { recursive: true });
+      for (const f of fs.readdirSync(data)) {
+        if (/^karobar360-records\.json/.test(f) || f === "Local Storage") await fs.promises.cp(path.join(data, f), path.join(to, f), { recursive: true });
+      }
+      done++;
+      const old = fs.readdirSync(root).sort().reverse().slice(3);
+      for (const o of old) await fs.promises.rm(path.join(root, o), { recursive: true, force: true }).catch(() => {});
+    } catch { /* one copy is enough to go on */ }
+  }
+  if (!done) throw new Error("Could not back up the data first, so the update was not installed. Check the pen drive has free space.");
+}
+
+const unzip = (zip, to) => new Promise((resolve, reject) => {
+  // Windows 10 and 11 come with tar, which unpacks zip files.
+  execFile("tar", ["-xf", zip, "-C", to], { windowsHide: true, timeout: 15 * 60000 }, (err) => (err ? reject(new Error("The update could not be unpacked.")) : resolve()));
+});
+
+let progress = () => {};
+let installed = null; // version installed this session, waiting for a restart
+
+/** Installs an update file: check, back up, unpack into versions\<version>\, mark ready. */
+async function installFile(file) {
+  progress({ step: "check", text: "Checking the update…" });
+  const { man, zipSize } = await readNote(file);
+  if (!ctx.newer(man.version, ctx.version)) throw new Error(`This drive already has version ${ctx.version}; the update is ${man.version}.`);
+  if (man.size !== zipSize || (await sha256Of(file, zipSize)) !== man.sha256) throw new Error("The update file is damaged or incomplete. Download it again.");
+  progress({ step: "backup", text: "Backing up your data…" });
+  await backupData(man.version);
+  progress({ step: "unpack", text: `Installing version ${man.version}…` });
+  const dir = path.join(updatesDir(), man.version);
+  const part = `${dir}.part`;
+  await fs.promises.rm(part, { recursive: true, force: true });
+  await fs.promises.mkdir(part, { recursive: true });
+  const zip = `${part}.zip`;
+  await new Promise((res, rej) => fs.createReadStream(file, { start: 0, end: zipSize - 1 }).pipe(fs.createWriteStream(zip)).on("finish", res).on("error", rej));
+  try { await unzip(zip, part); } finally { await fs.promises.rm(zip, { force: true }).catch(() => {}); }
+  const v = (() => { try { return JSON.parse(fs.readFileSync(path.join(part, "version.json"), "utf8")).version; } catch { return null; } })();
+  if (v !== man.version || !fs.existsSync(path.join(part, "core.js")) || !fs.existsSync(path.join(part, "server", "server.js"))) {
+    await fs.promises.rm(part, { recursive: true, force: true });
+    throw new Error("The update is incomplete. It was not installed.");
+  }
+  await fs.promises.rm(dir, { recursive: true, force: true });
+  await fs.promises.rename(part, dir);
+  fs.writeFileSync(path.join(dir, ".ok"), man.sha256);
+  // Keep only this version and the one running now; older copies just take space on the drive.
+  for (const d of fs.readdirSync(updatesDir())) {
+    if (/^\d/.test(d) && d !== man.version && d !== ctx.version) await fs.promises.rm(path.join(updatesDir(), d), { recursive: true, force: true }).catch(() => {});
+  }
+  installed = man.version;
+  progress({ step: "done", text: `Version ${man.version} is installed. Restart Karobar360 to use it.`, version: man.version });
+  return { ok: true, version: man.version };
+}
+
+/** What the website offers: the newest version and its note, or none. */
+async function latest() {
+  const r = await net.fetch(`${SITE}/api/updates/latest`, { cache: "no-store" });
+  if (!r.ok) throw new Error("Could not reach Karobar360 to look for updates.");
+  const j = await r.json();
+  if (!j?.m || !j?.s || !j?.url) return null;
+  const man = checkManifest(j.m, j.s);
+  return { ...man, url: j.url };
+}
+
+/** Downloads the newest version from the website (in steps, so a slow line shows progress), then installs it. */
+async function installOnline() {
+  const l = await latest();
+  if (!l || !ctx.newer(l.version, ctx.version)) throw new Error("This drive already has the newest version.");
+  await fs.promises.mkdir(updatesDir(), { recursive: true });
+  const file = path.join(updatesDir(), `download-${l.version}.k360`);
+  const r = await net.fetch(l.url);
+  if (!r.ok || !r.body) throw new Error("The download did not start. Try again, or ask the provider for the update file.");
+  const total = Number(r.headers.get("content-length")) || 0;
+  const out = fs.createWriteStream(file);
+  let got = 0, shown = 0;
+  try {
+    for await (const chunk of r.body) {
+      got += chunk.length;
+      if (!out.write(chunk)) await new Promise((res) => out.once("drain", res));
+      if (Date.now() - shown > 400) { shown = Date.now(); progress({ step: "download", text: `Downloading version ${l.version}…`, got, total }); }
+    }
+  } finally { await new Promise((res) => out.end(res)); }
+  try { return await installFile(file); } finally { await fs.promises.rm(file, { force: true }).catch(() => {}); }
+}
+
+function updates(win) {
+  progress = (p) => { try { win.webContents.send("k360-update-progress", p); } catch {} };
+  const safe = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { const error = String(e?.message || e); progress({ step: "error", text: error }); return { ok: false, error }; } };
+  ipcMain.handle("k360-update-info", safe(async () => {
+    const l = await latest();
+    return { ok: true, current: ctx.version, installed, latest: l ? { version: l.version, notes: l.notes ?? "", size: l.size, publishedAt: l.publishedAt } : null, newer: !!l && ctx.newer(l.version, installed || ctx.version) };
+  }));
+  ipcMain.handle("k360-update-online", safe(() => installOnline()));
+  ipcMain.handle("k360-update-file", safe(async () => {
+    // Robots pass a file directly; a person picks it.
+    const given = process.env.K360_UPDATE_TEST_FILE;
+    const pick = given ? { canceled: false, filePaths: [given] } : await dialog.showOpenDialog(win, { title: "Choose the Karobar360 update file", filters: [{ name: "Karobar360 update", extensions: ["k360"] }], properties: ["openFile"] });
+    if (pick.canceled || !pick.filePaths[0]) return { ok: false, canceled: true };
+    return installFile(pick.filePaths[0]);
+  }));
+  ipcMain.handle("k360-update-restart", async () => { await recordsDone(); app.relaunch(); app.exit(0); });
+}
+
+// ─── The window ─────────────────────────────────────────────────────────────────────────────────────────────
+
+async function main() {
+  const serial = driveSerial();
+  ipcMain.handle("k360-trial-start", (_e, ms) => trialStart(serial, Number(ms) || 0));
+  ipcMain.on("k360-records-read", (e) => { e.returnValue = readRecords(); });
+  ipcMain.handle("k360-records-save", (_e, json) => (typeof json === "string" && goodJson(json) ? saveRecords(json) : false));
+  // The rest of the window's storage (licence, passwords) is small; Chromium writes it lazily, so write it out after
+  // every save and every 2 seconds, so a pen drive pulled out or a power cut loses as little as possible.
+  const flush = () => { try { session.defaultSession.flushStorageData(); } catch {} };
+  ipcMain.handle("k360-flush", async () => { flush(); return recordsDone(); });
+  setInterval(flush, 2000).unref?.();
+  // Closing: finish the last save of the records first.
+  let closing = false;
+  app.on("before-quit", (e) => {
+    flush();
+    if (closing || (!recBusy && recNext === null)) return;
+    e.preventDefault(); closing = true;
+    recordsDone().finally(() => app.quit());
+  });
+
+  const win = new BrowserWindow({
+    width: 1360, height: 860, minWidth: 380, show: false, backgroundColor: SPLASH_BG, title: "Karobar360",
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(ctx.appDir, "preload.js"),
+      contextIsolation: true, sandbox: true, nodeIntegration: false, devTools: !app.isPackaged,
+      additionalArguments: [`--k360-serial=${serial}`, `--k360-machine=${os.hostname()}`, `--k360-version=${ctx.version}`, `--k360-drive=${path.parse(exeDir()).root}`],
+    },
+  });
+  win.removeMenu();
+  win.once("ready-to-show", () => win.show());
+  // Links to WhatsApp, phone calls and the website open outside the app.
+  const outside = (url) => !url.startsWith(`${ctx.scheme}://`);
+  win.webContents.setWindowOpenHandler(({ url }) => { if (outside(url)) shell.openExternal(url); return { action: "deny" }; });
+  win.webContents.on("will-navigate", (e, url) => { if (outside(url)) { e.preventDefault(); shell.openExternal(url); } });
+  updates(win);
+  // Something on screen at once, while the app server starts.
+  await win.loadURL(splash(ctx.version));
+  win.show();
+
+  let port;
+  try { port = await startServer(); } catch (e) { if (ctx.fail()) return; throw e; } // a new version that won't start: back to the one before
+  protocol.handle(ctx.scheme, (req) => {
+    const u = new URL(req.url);
+    const init = { method: req.method, headers: req.headers, redirect: "manual" };
+    if (!["GET", "HEAD"].includes(req.method)) { init.body = req.body; init.duplex = "half"; }
+    return net.fetch(`http://127.0.0.1:${port}${u.pathname}${u.search}`, init);
+  });
+  await win.loadURL(`${ctx.scheme}://app${START}`);
+  ctx.confirm(); // this version opens: keep it
+}
+
+exports.start = (c) => {
+  ctx = c;
+  app.on("second-instance", () => { const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
+  app.on("before-quit", () => { app.isQuitting = true; server?.kill(); });
+  app.on("window-all-closed", () => app.quit());
+  app.whenReady().then(main).catch((e) => { dialog.showErrorBox("Karobar360", `Karobar360 could not start.\n\n${e.message}`); app.quit(); });
+};
