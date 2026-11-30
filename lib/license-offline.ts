@@ -15,7 +15,7 @@ import { offlineAuth } from "./offline-auth";
 import { K360_API } from "./contact";
 
 declare global {
-  interface Window { k360Desktop?: { serial: string; machine?: string; version?: string; drive?: string; trialStart?: (ms: number) => Promise<number>; flush?: () => Promise<unknown> } }
+  interface Window { k360Desktop?: { serial: string; machine?: string; version?: string; drive?: string; trialStart?: (ms: number) => Promise<number>; flush?: () => Promise<unknown>; records?: { read: () => string | null; save: (json: string) => Promise<boolean> } } }
 }
 
 export const LICENSE_API = K360_API;

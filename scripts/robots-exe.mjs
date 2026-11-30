@@ -108,7 +108,7 @@ class Drive {
   }
   ls(k) { return this.ev(`return localStorage.getItem(${JSON.stringify(k)})`); }
   setLs(k, v) { return this.ev(`localStorage.setItem(${JSON.stringify(k)}, ${JSON.stringify(v)}); return 1`); }
-  db() { return this.ev(`return JSON.parse(localStorage.getItem("karobar360.offline.v1") || "null")`); }
+  db() { return this.ev(`return JSON.parse(window.k360Desktop.records.read() || "null")`); }
   setTrialStart(ms) { for (const f of trialFiles(this.dir, this.serial)) { try { writeFileSync(f, String(ms)); } catch {} } return this.setLs("k360-pd-first", String(ms)); }
   async stop() {
     if (!this.proc || this.exited) return;
@@ -249,7 +249,7 @@ await robot("Records", "Records kept after closing; invoice numbering on a new d
   const d = await new Drive().start();
   await d.setup();
   const cust = { id: "cus1", kind: "customer", name: "Jain Tiles", company: "Jain Tiles Ajmer", gstin: "08ABCDE1234F1Z5", pan: "", phone: "", whatsapp: "", email: "", billing: "Station Road", city: "Ajmer", state: "08", pincode: "305001", shipping: "", contact: "", creditDays: 0, creditLimit: 0, bank: "", notes: "", createdAt: "2026-11-01" };
-  await d.ev(`const k = "karobar360.offline.v1"; const db = JSON.parse(localStorage.getItem(k)); db.parties = [${JSON.stringify(cust)}]; localStorage.setItem(k, JSON.stringify(db)); return 1`);
+  await d.ev(`const R = window.k360Desktop.records; const db = JSON.parse(R.read()); db.parties = [${JSON.stringify(cust)}]; await R.save(JSON.stringify(db)); await window.k360Desktop.flush(); return 1`);
   await d.restart();
   await d.login();
   eq((await d.db())?.parties?.length, 1, "customer still there after a restart");
@@ -295,8 +295,8 @@ await robot("Licence", "Trial once per serial: data wiped and set up again stays
 await robot("Licence", "Trial once per serial: backup restored into a fresh setup stays locked", async () => {
   const d = await new Drive().start();
   await d.setup();
-  await d.ev(`const k = "karobar360.offline.v1"; const db = JSON.parse(localStorage.getItem(k)); db.lots = [{ id: "l1", lotNo: "L-101", blockId: "", shipmentId: "", variety: "Rajnagar White", stoneType: "marble", thicknessMm: 18, finish: "Polished", grade: "A", pieces: 10, sqft: 500, available: 500, cost: 50000, listRate: 140, site: "depot", location: "A-1", createdAt: "2026-11-20", photos: [] }]; localStorage.setItem(k, JSON.stringify(db)); return 1`);
-  const backup = await d.ls("karobar360.offline.v1");
+  await d.ev(`const R = window.k360Desktop.records; const db = JSON.parse(R.read()); db.lots = [{ id: "l1", lotNo: "L-101", blockId: "", shipmentId: "", variety: "Rajnagar White", stoneType: "marble", thicknessMm: 18, finish: "Polished", grade: "A", pieces: 10, sqft: 500, available: 500, cost: 50000, listRate: 140, site: "depot", location: "A-1", createdAt: "2026-11-20", photos: [] }]; await R.save(JSON.stringify(db)); await window.k360Desktop.flush(); return 1`);
+  const backup = await d.ev(`return window.k360Desktop.records.read()`);
   await d.setTrialStart(Date.now() - 15 * DAY);
   await d.stop();
   rmSync(join(d.dir, "data"), { recursive: true, force: true });
@@ -347,7 +347,7 @@ await robot("Accidents", "Program killed (pen drive pulled) right after saving",
   let broken = 0, lost = 0, setupLost = 0;
   for (let i = 0; i < runs; i++) {
     // Saved the way the app saves (storage, then written to the drive), then the program is killed at once.
-    await d.ev(`const k = "karobar360.offline.v1"; const db = JSON.parse(localStorage.getItem(k)); db.marker = ${i}; localStorage.setItem(k, JSON.stringify(db)); await window.k360Desktop?.flush?.(); return 1`);
+    await d.ev(`const R = window.k360Desktop.records; const db = JSON.parse(R.read()); db.marker = ${i}; await R.save(JSON.stringify(db)); await window.k360Desktop.flush(); await window.k360Desktop?.flush?.(); return 1`);
     await d.kill();
     await d.start();
     const first = await d.text();
@@ -447,7 +447,7 @@ await robot("Packages", "Over the package: view only until firms are chosen; a c
   const d = await new Drive().start();
   await d.setup(PASS, ["Mine / quarry", "Manufacturing unit"]);
   // Six firms: more than even Platinum allows, as after a renewal with a smaller package.
-  await d.ev(`const k = "karobar360.offline.v1"; const db = JSON.parse(localStorage.getItem(k)); const f = db.settings.firms; const base = f[f.length - 1]; for (let i = 1; i <= 3; i++) f.push({ ...base, id: "extra" + i, name: "Depot " + i }); localStorage.setItem(k, JSON.stringify(db)); await window.k360Desktop?.flush?.(); return 1`);
+  await d.ev(`const R = window.k360Desktop.records; const db = JSON.parse(R.read()); const f = db.settings.firms; const base = f[f.length - 1]; for (let i = 1; i <= 3; i++) f.push({ ...base, id: "extra" + i, name: "Depot " + i }); await R.save(JSON.stringify(db)); await window.k360Desktop.flush(); await window.k360Desktop?.flush?.(); return 1`);
   await d.restart(); await d.login();
   const t = await d.waitText(/View only/);
   check(/allows 5 firms, not 6/.test(t), "banner: View only, allows 5 firms, not 6");
@@ -467,6 +467,62 @@ await robot("Packages", "Over the package: view only until firms are chosen; a c
   await d.setLs("k360-firm-offline", "extra3"); await d.reload();
   await d.click("Masters"); await sleep(1000);
   check(!/Add customer/.test(await d.text()), "inside the firm left out, still view only");
+  await d.done();
+});
+
+// ════════════════ Storage: the records file on the drive ════════════════
+const recFile = (d, x = "") => join(d.dir, "data", `karobar360-records.json${x}`);
+
+await robot("Storage", "Records saved in a file on the drive; a drive from the old version moves over", async () => {
+  const d = await new Drive().start();
+  await d.setup();
+  check(existsSync(recFile(d)), "records file in the data folder on the drive");
+  eq(await d.ls("karobar360.offline.v1"), null, "nothing left in the small window storage");
+  // An old drive: its records in the window storage, no records file yet.
+  await d.ev(`const R = window.k360Desktop.records; const db = JSON.parse(R.read()); db.parties = [{ id: "old1", kind: "customer", name: "", company: "Old Drive Customer", gstin: "", pan: "", phone: "", whatsapp: "", email: "", billing: "", city: "", state: "08", pincode: "", shipping: "", contact: "", creditDays: 0, creditLimit: 0, bank: "", notes: "", createdAt: "2026-11-01" }]; localStorage.setItem("karobar360.offline.v1", JSON.stringify(db)); await window.k360Desktop.flush(); return 1`);
+  await d.stop();
+  for (const x of ["", ".prev", ".new"]) rmSync(recFile(d, x), { force: true });
+  await d.start(); await d.login();
+  eq((await d.db())?.parties?.[0]?.company, "Old Drive Customer", "old drive opens with its records, now read from the file");
+  check(existsSync(recFile(d)), "records copied into the file");
+  check(!!(await d.ls("karobar360.offline.v1")), "old copy kept until the file is confirmed");
+  await d.restart(); await d.login();
+  eq(await d.ls("karobar360.offline.v1"), null, "next start: old copy freed");
+  eq((await d.db())?.parties?.[0]?.company, "Old Drive Customer", "records still there");
+  await d.done();
+});
+
+await robot("Storage", "25 MB of records with photos: saves, opens again, and still takes changes", async () => {
+  const d = await new Drive().start();
+  await d.setup();
+  await d.ev(`const R = window.k360Desktop.records; const db = JSON.parse(R.read()); const photo = "data:image/jpeg;base64," + "A".repeat(500000); db.lots = Array.from({ length: 50 }, (_, i) => ({ id: "big" + i, lotNo: "L-" + (1000 + i), blockId: "", shipmentId: "", variety: "Rajnagar White", stoneType: "marble", thicknessMm: 18, finish: "Polished", grade: "A", pieces: 10, sqft: 500, available: 500, cost: 50000, listRate: 140, site: "depot", location: "A-1", createdAt: "2026-11-20", photos: [photo] })); const ok = await R.save(JSON.stringify(db)); await window.k360Desktop.flush(); return ok`);
+  const mb = statSync(recFile(d)).size / 1048576;
+  note(`records file: ${mb.toFixed(1)} MB`);
+  check(mb > 20, "more than 20 MB saved (the old storage held about 10 MB)");
+  await d.restart(); await d.login();
+  eq((await d.db())?.lots?.length, 50, "all 50 lots back after a restart");
+  await d.click("Settings"); await sleep(1200);
+  await d.fill("City", "Makrana"); await d.click("Save settings"); await sleep(3000);
+  check(!/Could not save to the pen drive|storage is full/i.test(await d.text()), "no save error with 25 MB of records");
+  await d.restart(); await d.login();
+  const db = await d.db();
+  eq([db?.settings?.city, db?.lots?.length], ["Makrana", 50], "change saved through the app with 25 MB of records");
+  await d.done();
+});
+
+await robot("Storage", "A save cut short (half-written file) opens from the last good copy", async () => {
+  const d = await new Drive().start();
+  await d.setup();
+  for (const name of ["First Customer", "Second Customer"]) {
+    await d.ev(`const R = window.k360Desktop.records; const db = JSON.parse(R.read()); db.parties.push({ id: ${JSON.stringify(name)}, kind: "customer", name: "", company: ${JSON.stringify(name)}, gstin: "", pan: "", phone: "", whatsapp: "", email: "", billing: "", city: "", state: "08", pincode: "", shipping: "", contact: "", creditDays: 0, creditLimit: 0, bank: "", notes: "", createdAt: "2026-11-01" }); await R.save(JSON.stringify(db)); await window.k360Desktop.flush(); return 1`);
+  }
+  await d.stop();
+  writeFileSync(recFile(d), '{"v":1,"settings":{"comp'); // the drive was pulled in the middle of a save
+  await d.start();
+  check(!/Set up Karobar360/.test(await d.text()), "does not fall back to a fresh setup");
+  await d.login();
+  const names = ((await d.db())?.parties ?? []).map((p) => p.company);
+  check(names.includes("First Customer"), `opens from the copy before (customers: ${names.join(", ")})`);
   await d.done();
 });
 

@@ -116,15 +116,60 @@ function trialStart(serial, ms) {
   return first;
 }
 
+/**
+ * The business records: one file in the data folder on the pen drive, so the drive's size is the only limit (the
+ * window's own storage holds about 10 MB, photos included). Every save writes a new copy, makes it safe on the
+ * drive, then swaps it in; the copy before is kept. A save cut short (drive pulled, power cut) leaves the last good
+ * copy to open from. Saves are queued: only the newest waits, and closing the app finishes it first.
+ */
+const REC = () => path.join(app.getPath("userData"), "karobar360-records.json");
+const REC_TMP = () => `${REC()}.new`;
+const REC_PREV = () => `${REC()}.prev`;
+const goodJson = (t) => { try { const d = JSON.parse(t); return d && d.v === 1 ? t : null; } catch { return null; } };
+function readRecords() {
+  for (const f of [REC(), REC_TMP(), REC_PREV()]) {
+    try { const t = goodJson(fs.readFileSync(f, "utf8")); if (t) return t; } catch {}
+  }
+  return null;
+}
+async function writeRecords(json) {
+  const fh = await fs.promises.open(REC_TMP(), "w");
+  try { await fh.writeFile(json, "utf8"); await fh.sync(); } finally { await fh.close(); }
+  if (fs.existsSync(REC())) await fs.promises.rename(REC(), REC_PREV());
+  await fs.promises.rename(REC_TMP(), REC());
+}
+let recNext = null, recBusy = null, recFailed = false;
+function saveRecords(json) {
+  recNext = json;
+  if (!recBusy) recBusy = (async () => {
+    while (recNext !== null) {
+      const j = recNext; recNext = null;
+      try { await writeRecords(j); recFailed = false; } catch { recFailed = true; }
+    }
+    recBusy = null;
+  })();
+  return recBusy.then(() => !recFailed);
+}
+const recordsDone = () => (recBusy ? recBusy.then(() => !recFailed) : Promise.resolve(!recFailed));
+
 async function main() {
   const serial = driveSerial();
   ipcMain.handle("k360-trial-start", (_e, ms) => trialStart(serial, Number(ms) || 0));
-  // The records live in the window's storage, which Chromium writes to the drive lazily. Write it out after
+  ipcMain.on("k360-records-read", (e) => { e.returnValue = readRecords(); });
+  ipcMain.handle("k360-records-save", (_e, json) => (typeof json === "string" && goodJson(json) ? saveRecords(json) : false));
+  // The rest of the window's storage (licence, passwords) is small; Chromium writes it lazily, so write it out after
   // every save and every 2 seconds, so a pen drive pulled out or a power cut loses as little as possible.
   const flush = () => { try { session.defaultSession.flushStorageData(); } catch {} };
-  ipcMain.handle("k360-flush", () => { flush(); return true; });
+  ipcMain.handle("k360-flush", async () => { flush(); return recordsDone(); });
   setInterval(flush, 2000).unref?.();
-  app.on("before-quit", flush);
+  // Closing: finish the last save of the records first.
+  let closing = false;
+  app.on("before-quit", (e) => {
+    flush();
+    if (closing || (!recBusy && recNext === null)) return;
+    e.preventDefault(); closing = true;
+    recordsDone().finally(() => app.quit());
+  });
 
   const win = new BrowserWindow({
     width: 1360, height: 860, minWidth: 380, show: false, backgroundColor: "#d3d9d1", title: "Karobar360",
