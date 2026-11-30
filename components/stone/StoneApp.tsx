@@ -91,7 +91,7 @@ export function navFor(mods: Modules, can: (a: AreaKey) => Level, perms: Perms):
   // A unit that also does job work opens into its floor and its job orders
   const unitKids = mods.jobwork ? [{ sub: "floor", label: "Production floor", show: floorOn }, { sub: "jobwork", label: "Job work", show: jobOn }] : undefined;
   return [
-    { key: "overview", label: "Overview", icon: LayoutDashboard, show: true },
+    { key: "overview", label: "Dashboard", icon: LayoutDashboard, show: true },
     { key: "inventory", label: "Inventory", icon: Boxes, show: (blocksOn || slabsOn) && !jobOnly(mods), children: [{ sub: "blocks", label: "Blocks", show: blocksOn }, { sub: "slabs", label: "Slabs", show: slabsOn }, { sub: "gallery", label: "Gallery", show: blocksOn || slabsOn }] },
     { key: "unit", label: "Manufacturing unit", icon: Factory, show: mods.processing && (floorOn || jobOn), children: unitKids },
     { key: "jobout", label: "Job work", icon: Scissors, show: jwOutOn(mods) && v("blocks") && !jobOnly(mods) },
@@ -102,6 +102,7 @@ export function navFor(mods: Modules, can: (a: AreaKey) => Level, perms: Perms):
     { key: "ledgers", label: "Ledgers", icon: Wallet, show: perms.costs && (v("sales") || v("blocks") || v("jobwork")), children: [
       { sub: "customer", label: "Customers (receivable)", show: v("sales") || v("jobwork") },
       { sub: "supplier", label: "Suppliers (payable)", show: v("blocks") && !jobOnly(mods) },
+      { sub: "vendor", label: "Vendors (payable)", show: (v("blocks") || v("stores") || v("quarry")) && !jobOnly(mods) },
       { sub: "transporter", label: "Transporters", show: v("blocks") || v("sales") },
       { sub: "jobwork", label: "Job work", show: (jwOutOn(mods) && v("blocks")) || (!!mods.jobwork && v("jobwork")) },
     ] },

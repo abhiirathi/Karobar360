@@ -19,7 +19,7 @@ const JOURNEY = [
 
 const GUIDES: Guide[] = [
   {
-    key: "overview", view: "overview", title: "Overview (dashboard)",
+    key: "overview", view: "overview", title: "Dashboard",
     what: "One screen with today’s position: blocks in godowns and in processing, slab stock, sales, money to collect and anything that needs attention.",
     steps: ["Read the alerts at the top. Each one says what is wrong and takes you to the record when you click it.", "Click any figure to open the section behind it.", "Use Customise dashboard to hide panels you don’t need or reorder them."],
   },
@@ -99,6 +99,9 @@ const GUIDES: Guide[] = [
       "Transporters cover trucks coming in and going out.",
       "Quality is the list purchases pick from. Mines are your own quarries.",
       "For Indian parties, type the GSTIN; the state and PAN fill in for you. Call or WhatsApp a party from the list.",
+      "Receipt (customers) or Pay (everyone else) on a row records money straight into that party's ledger.",
+      "Import from Excel: download the Excel template beside it, fill one row per record, upload it and check the preview. Uploading again updates the same names.",
+      "Search any list by name, city, GSTIN or a block no. the party is linked to.",
     ],
   },
   {
@@ -206,7 +209,7 @@ export default function Help({ ctx }: { ctx: Ctx }) {
                       </li>
                     ))}
                   </ol>
-                  {g.tip && <p className="mt-3 rounded-xl bg-surface-2 px-3.5 py-2.5 text-[0.86rem] text-ink-2">{g.tip}</p>}
+                  {g.tip && !(ctx.mode === "offline" && /QR/.test(g.tip)) && <p className="mt-3 rounded-xl bg-surface-2 px-3.5 py-2.5 text-[0.86rem] text-ink-2">{g.tip}</p>}
                   <button className="btn btn-quiet btn-sm mt-4" onClick={() => ctx.go(g.view, g.sub)}>Open {g.title.split(" (")[0]} <ArrowRight size={14} /></button>
                 </div>
               )}

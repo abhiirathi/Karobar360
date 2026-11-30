@@ -98,13 +98,13 @@ export default function JobOut({ ctx }: { ctx: Ctx }) {
 
       <div className="mt-4">
         {tab === "send" && <>
-          <Table rows={ready} cols={readyCols} search={(b) => `${b.no} ${b.variety} ${b.godown ?? ""}`} onRow={can ? (b) => setPick((s) => { const n = new Set(s); if (n.has(b.id)) n.delete(b.id); else n.add(b.id); return n; }) : undefined}
+          <Table rows={ready} cols={readyCols} find="Search block no., quality, godown…" search={(b) => `${b.no} ${b.variety} ${b.godown ?? ""}`} onRow={can ? (b) => setPick((s) => { const n = new Set(s); if (n.has(b.id)) n.delete(b.id); else n.add(b.id); return n; }) : undefined}
             empty={<Empty title="No blocks in the godown">Blocks bought under Purchases land here, ready to send to a job worker.</Empty>} />
           {can && ready.length > 0 && <p className="mt-2 text-[0.82rem] text-ink-3">Tick the blocks going on one truck, then Send.</p>}
         </>}
-        {tab === "out" && <Table rows={out} cols={outCols} onRow={(b) => setOpenId(b.id)} search={(b) => `${b.no} ${b.variety} ${nameOf(b.jw!.workerId)}`} initialSort={{ key: "s", dir: 1 }}
+        {tab === "out" && <Table rows={out} cols={outCols} onRow={(b) => setOpenId(b.id)} find="Search block no., job worker…" search={(b) => `${b.no} ${b.variety} ${nameOf(b.jw!.workerId)}`} initialSort={{ key: "s", dir: 1 }}
           empty={<Empty title="No blocks at job workers">Send blocks from Ready to send. They show here until all their slabs are back.</Empty>} />}
-        {tab === "done" && <Table rows={done} cols={doneCols} onRow={(b) => setOpenId(b.id)} search={(b) => `${b.no} ${b.variety} ${nameOf(b.jw!.workerId)}`} initialSort={{ key: "d", dir: -1 }}
+        {tab === "done" && <Table rows={done} cols={doneCols} onRow={(b) => setOpenId(b.id)} find="Search block no., job worker…" search={(b) => `${b.no} ${b.variety} ${nameOf(b.jw!.workerId)}`} initialSort={{ key: "d", dir: -1 }}
           empty={<Empty title="Nothing finished yet">Blocks whose slabs are all back show here with yield and cost per sq ft.</Empty>} />}
       </div>
 

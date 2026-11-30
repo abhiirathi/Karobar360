@@ -2,11 +2,12 @@
 import { useState } from "react";
 import { PURGE_DEFAULT, STATES, STATE_LIST, checkGstin, purgePlan } from "@/lib/stone/calc";
 import type { StoneDB, StoneSettings } from "@/lib/stone/types";
-import type { Ctx } from "./StoneApp";
+import { navFor, type Ctx } from "./StoneApp";
+import type { LedgerKind } from "@/lib/stone/ledger";
 import { MODULE_INFO, hasBlocks, modOn, modulesOf } from "@/lib/stone/modules";
 import { F, Grid, Note, NumIn, Section, Sel, TextIn } from "./ui";
 import FirmsSettings from "./Firms";
-import MenuSettings from "./MenuSettings";
+import MenuSettings, { Switch } from "./MenuSettings";
 import { jobSettings } from "@/lib/stone/jobwork";
 import type { JobSettings } from "@/lib/stone/types";
 import { WeighbridgeSettings } from "./Weigh";
@@ -36,6 +37,9 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
     setMsg("Saved.");
   };
   const M = modulesOf(s);
+  // Ledgers this business keeps (as in the menu), each with its own bill-by-bill switch.
+  const LEDGER_LABEL: Record<string, [LedgerKind, string]> = { customer: ["customer", "Customers"], supplier: ["supplier", "Suppliers"], vendor: ["vendor", "Vendors"], transporter: ["transporter", "Transporters"], jobwork: ["jobworker", "Job workers"] };
+  const ledgerKinds = (navFor(ctx.mods, ctx.can, ctx.perms).find((n) => n.key === "ledgers")?.children ?? []).filter((c) => c.show && LEDGER_LABEL[c.sub]).map((c) => ({ k: LEDGER_LABEL[c.sub][0], label: LEDGER_LABEL[c.sub][1] }));
   const canEdit = ctx.edit("settings");
   const owner = ctx.mode !== "cloud" || !!ctx.me?.isOwner;
   const backup = () => {
@@ -95,6 +99,17 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
           {hasBlocks(M) && <F label="First block no." hint={s.firstBlockNo?.trim() ? `Next block: ${nextBlockFromFirst({ ...db, settings: { ...db.settings, ...s } })}` : "Blank: each quality numbers its own blocks (e.g. MA-001)"}><TextIn value={s.firstBlockNo ?? ""} onChange={(v) => set("firstBlockNo", v.trim() ? v : undefined)} upper placeholder="e.g. BL-001" /></F>}
         </Grid>
       </Section>
+      {ctx.costs && ledgerKinds.length > 0 && <Section title="Ledgers">
+        <p className="-mt-1 mb-3 text-[0.9rem] text-ink-2">Maintain balances bill by bill: each receipt or payment names the bill no. it settles, or is marked an advance. Left without a bill, it settles the earliest bill by date. Off: money simply settles the oldest bills first.</p>
+        <ul className="divide-y divide-surface-2 overflow-hidden rounded-2xl bg-surface">
+          {ledgerKinds.map(({ k, label }) => (
+            <li key={k} className="flex items-center gap-3 px-4 py-3">
+              <span className="min-w-0 flex-1"><span className="block font-medium">{label}</span><span className="block text-[0.8rem] text-ink-3">Maintain balances bill by bill</span></span>
+              <Switch on={!!s.billWise?.[k]} disabled={!canEdit} label={`${label}: maintain balances bill by bill`} onChange={(on) => set("billWise", { ...(s.billWise ?? {}), [k]: on })} />
+            </li>
+          ))}
+        </ul>
+      </Section>}
       {(M.quarry || M.processing) && <Section title="Quarries and machines">
         <Grid>
           <F label="Own quarries" hint="Separate with commas" span={2}><TextIn value={s.ownMines.join(", ")} onChange={(v) => set("ownMines", v.split(",").map((x) => x.trim()).filter(Boolean))} /></F>
