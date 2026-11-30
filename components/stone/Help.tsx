@@ -227,7 +227,7 @@ export default function Help({ ctx }: { ctx: Ctx }) {
 
       <div className="mt-10 flex flex-wrap items-center gap-4 rounded-2xl bg-surface px-5 py-4">
         <div className="min-w-[220px] flex-1"><div className="font-semibold">Still stuck?</div><div className="text-[0.88rem] text-ink-2">Send us a message and we will call or WhatsApp you back.</div></div>
-        <a className="btn btn-primary btn-sm" href="/contact">Contact us</a>
+        {ctx.mode === "offline" ? <button className="btn btn-primary btn-sm" onClick={() => ctx.go("services", "contact")}>Contact us</button> : <a className="btn btn-primary btn-sm" href="/contact">Contact us</a>}
       </div>
     </div>
   );

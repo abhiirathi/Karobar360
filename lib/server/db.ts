@@ -163,6 +163,10 @@ function local(fn: string, a: Record<string, unknown>): unknown {
       out = { ok: true, id: r.id };
       break;
     }
+    case "k_admin_requests": {
+      out = [...((d as unknown as { requests?: unknown[] }).requests ?? [])].reverse();
+      break;
+    }
     case "k_request_mark": {
       const r = ((d as unknown as { requests?: { id: string; emailed: boolean }[] }).requests ?? []).find((x) => x.id === a.p_id);
       if (r) r.emailed = true;

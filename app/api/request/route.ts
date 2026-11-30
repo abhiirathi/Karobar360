@@ -21,7 +21,20 @@ const KINDS: Record<string, string> = {
 
 const clean = (v: unknown, n: number) => String(v ?? "").replace(/[\u0000-\u0008\u000b-\u001f]/g, "").trim().slice(0, n);
 
+// The pen drive edition sends its requests from the drive (its own origin), so this answers across origins too.
+// Only plain JSON in and out; no cookies are read for those calls.
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type" };
+export function OPTIONS() {
+  return new Response(null, { status: 204, headers: CORS });
+}
+
 export async function POST(req: Request) {
+  const res = await handle(req);
+  for (const [k, v] of Object.entries(CORS)) res.headers.set(k, v);
+  return res;
+}
+
+async function handle(req: Request) {
   const b = await req.json().catch(() => null);
   if (!b) return json({ error: "Send the form again." }, 400);
   if (b.website_url) return json({ ok: true }); // honeypot: bots fill hidden fields

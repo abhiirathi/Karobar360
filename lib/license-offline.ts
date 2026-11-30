@@ -12,12 +12,13 @@
 import { TRIAL_DAYS, verifyToken, type LicenseInfo } from "./license";
 import type { Rules } from "@/components/stone/License";
 import { offlineAuth } from "./offline-auth";
+import { K360_API } from "./contact";
 
 declare global {
   interface Window { k360Desktop?: { serial: string; machine?: string; version?: string; drive?: string; trialStart?: (ms: number) => Promise<number>; flush?: () => Promise<unknown> } }
 }
 
-export const LICENSE_API = process.env.NEXT_PUBLIC_K360_API || "https://karobar360-ecru.vercel.app";
+export const LICENSE_API = K360_API;
 const K = { token: "k360-pd-token", first: "k360-pd-first", seen: "k360-pd-seen", reg: "k360-pd-reg", id: "k360-pd-id" };
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const put = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };
