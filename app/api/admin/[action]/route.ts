@@ -3,6 +3,7 @@ import { adminLogin, adminLogout, adminUser } from "@/lib/server/adminAuth";
 import { config } from "@/lib/server/config";
 import { rpc } from "@/lib/server/db";
 import { infoOf, makeCodes, signInfo, type InstallRow } from "@/lib/server/license";
+import { exeDownloadUrl, latestExe } from "@/lib/server/exe";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,16 @@ export async function GET(_req: Request, { params }: { params: Promise<{ action:
   if (action === "all") {
     const [installs, codes, referrals, c] = await Promise.all([rpc("k_admin_installs", {}), rpc("k_admin_codes", {}), rpc("k_admin_referrals", {}), config()]);
     return json({ installs, codes, referrals, rules: { refereePct: c.refRefereePct, referrerPct: c.refReferrerPct, cashback: c.refCashback, cashbackAfter: c.refCashbackAfter }, me: u.me.login });
+  }
+  // The pen drive EXE: the latest build, and a one-time link to download it from GitHub.
+  if (action === "exe") {
+    try { return json({ exe: await latestExe() }); } catch { return json({ error: "Could not reach GitHub. Try again in a minute." }, 502); }
+  }
+  if (action === "exe-download") {
+    const exe = await latestExe().catch(() => null);
+    const url = exe ? await exeDownloadUrl(exe.artifactId).catch(() => null) : null;
+    if (!url) return json({ error: exe ? "Downloading needs a GitHub token (K360_GITHUB_TOKEN)." : "No pen drive EXE build found." }, 404);
+    return new Response(null, { status: 302, headers: { Location: url, "Cache-Control": "no-store" } });
   }
   return json({ error: "unknown" }, 404);
 }
