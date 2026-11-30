@@ -18,6 +18,7 @@ export type Cfg = {
   refReferrerPct: number; // renewal discount for the referrer
   refCashback: number; // ₹ cashback for a referrer who has used Karobar360 long enough
   refCashbackAfter: number; // days of use before cashback instead of a discount
+  githubToken: string; // read-only GitHub token (Actions: read) so /admin can download the pen drive EXE
 };
 
 let cache: { at: number; cfg: Cfg } | null = null;
@@ -44,6 +45,7 @@ export async function config(): Promise<Cfg> {
     refReferrerPct: Number(db.ref_referrer_pct ?? 10) || 0,
     refCashback: Number(db.ref_cashback ?? 5000) || 0,
     refCashbackAfter: Number(db.ref_cashback_after_days ?? 60) || 60,
+    githubToken: e.K360_GITHUB_TOKEN || db.github_token || "",
   };
   cache = { at: Date.now(), cfg };
   return cfg;

@@ -78,6 +78,7 @@ export default function Admin({ me }: { me: string }) {
       {data && (
         <>
           <Summary data={data} />
+          <ExeCard />
           <div className="mt-8"><Seg value={tab} onChange={setTab} tabs={[{ key: "installs", label: "Master sheet", count: data.installs.length }, { key: "codes", label: "Activation codes", count: data.codes.filter((c) => c.status === "new").length }, { key: "referrals", label: "Referrals", count: data.referrals.length }]} /></div>
           <div className="mt-4">
             {tab === "installs" && <Installs data={data} reload={load} />}
@@ -87,6 +88,40 @@ export default function Admin({ me }: { me: string }) {
         </>
       )}
       {!data && !err && <p className="mt-10 text-ink-3">Loading…</p>}
+    </div>
+  );
+}
+
+type Exe = { runUrl: string; builtAt: string; commit: string; title: string; sizeMB: number; expiresAt: string; canDownload: boolean };
+
+/** The latest pen drive EXE built on GitHub, to download and put on clients' pen drives. */
+function ExeCard() {
+  const [exe, setExe] = useState<Exe | null | undefined>(undefined);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    fetch("/api/admin/exe", { cache: "no-store" }).then(async (r) => {
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) setErr((j as { error?: string }).error ?? "Could not check the latest build.");
+      else setExe((j as { exe: Exe | null }).exe);
+    }).catch(() => setErr("Could not check the latest build."));
+  }, []);
+  return (
+    <div className="mt-6 flex flex-wrap items-center gap-4 rounded-[22px] bg-surface p-5">
+      <div className="min-w-[240px] flex-1">
+        <div className="font-semibold">Pen drive EXE</div>
+        {exe === undefined && !err && <div className="text-[0.9rem] text-ink-3">Checking the latest build…</div>}
+        {err && <div className="text-[0.9rem] text-neg">{err}</div>}
+        {exe === null && <div className="text-[0.9rem] text-ink-2">No build to download. On GitHub, run Actions → Pen drive EXE.</div>}
+        {exe && (
+          <div className="text-[0.9rem] text-ink-2">
+            Built {d(exe.builtAt)} at {tm(exe.builtAt)} from version <span className="num">{exe.commit}</span> · {exe.sizeMB} MB · available till {d(exe.expiresAt)}
+            <span className="block text-[0.82rem] text-ink-3">Inside: Karobar360-1.0.0-x64.zip. Unzip it onto the client&apos;s pen drive; they open Karobar360.exe.</span>
+          </div>
+        )}
+      </div>
+      {exe && (exe.canDownload
+        ? <a className="btn btn-primary" href="/api/admin/exe-download"><Download size={15} />Download</a>
+        : <a className="btn btn-quiet" href={exe.runUrl} target="_blank" rel="noreferrer"><Download size={15} />Download on GitHub</a>)}
     </div>
   );
 }
