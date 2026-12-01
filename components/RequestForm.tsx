@@ -7,7 +7,7 @@ export type Extra = { key: string; label: string; kind?: "text" | "select" | "ar
 
 /**
  * One form for the contact page, the website request and the other services. Saves, then emails the team.
- * Pen drive edition (`pen`): the drive has no server of its own for this, so the form goes to the Karobar360 website
+ * Pen drive edition (`pen`): the drive has no server of its own for this, so the form goes to the SankhyaOS website
  * over the internet; without internet it offers the same request on WhatsApp, or a call, to the provider.
  */
 export default function RequestForm({ kind, prefill, extras = [], messageLabel = "Message", messagePlaceholder, submit = "Send", done = "Thank you. We have your message and will get back to you soon.", pen, title }: {
@@ -43,7 +43,7 @@ export default function RequestForm({ kind, prefill, extras = [], messageLabel =
     else { setState("idle"); setErr((j as { error?: string }).error ?? (r ? "Something went wrong on our side. Please try again, or WhatsApp us." : "Could not send. Check the internet connection and try again.")); }
   };
   // The same request as a WhatsApp message to the provider, for a drive with no internet.
-  const waText = () => [`Hi, ${title ?? "a request"} for Karobar360${f.company ? ` (${f.company})` : ""}.`, f.name && `Name: ${f.name}`, f.phone && `Mobile: ${f.phone}`, f.email && `Email: ${f.email}`, ...extras.map((d) => x[d.key] && `${d.label}: ${x[d.key]}`), f.message && `${messageLabel}: ${f.message}`, pen && `(${pen.source})`].filter(Boolean).join("\n");
+  const waText = () => [`Hi, ${title ?? "a request"} for SankhyaOS${f.company ? ` (${f.company})` : ""}.`, f.name && `Name: ${f.name}`, f.phone && `Mobile: ${f.phone}`, f.email && `Email: ${f.email}`, ...extras.map((d) => x[d.key] && `${d.label}: ${x[d.key]}`), f.message && `${messageLabel}: ${f.message}`, pen && `(${pen.source})`].filter(Boolean).join("\n");
 
   if (state === "done") {
     return (

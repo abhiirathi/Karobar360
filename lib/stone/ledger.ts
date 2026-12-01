@@ -1,4 +1,4 @@
-// Ledgers: what each party owes us and what we owe them, from the bills already in Karobar360 and the payments recorded.
+// Ledgers: what each party owes us and what we owe them, from the bills already in SankhyaOS and the payments recorded.
 //
 // Customers (receivable): sales invoices and job work bills, less receipts.
 // Suppliers (payable): block purchases (stone value, royalty, DMFT and GST on the bill), slabs bought, stores bought, less payments.

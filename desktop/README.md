@@ -1,19 +1,19 @@
-# Karobar360 pen drive edition
+# SankhyaOS pen drive edition
 
-A Windows app that runs the offline edition (`/stone/offline`) from a pen drive. It works without internet. The business data is saved in a `data` folder next to `Karobar360.exe`, which means it stays on the drive.
+A Windows app that runs the offline edition (`/stone/offline`) from a pen drive. It works without internet. The business data is saved in a `data` folder next to `SankhyaOS.exe`, which means it stays on the drive.
 
 ## Making the EXE
 
 On GitHub, open **Actions**, choose **Pen drive EXE**, then **Run workflow**. When the run finishes, download **Karobar360-pen-drive** from its Artifacts. It contains:
 
-- `Karobar360-<version>-x64.zip`: unzip this onto the pen drive. It starts quickly and is the recommended way.
-- `Karobar360-<version>-portable.exe`: a single file. It unpacks itself every time it opens, so it starts more slowly.
+- `SankhyaOS-<version>-x64.zip`: unzip this onto the pen drive. It starts quickly and is the recommended way.
+- `SankhyaOS-<version>-portable.exe`: a single file. It unpacks itself every time it opens, so it starts more slowly.
 
 To build on a Windows machine yourself: `npm ci && (cd desktop && npm ci) && node desktop/pack.mjs && (cd desktop && npx electron-builder --win)`.
 
 ## Preparing each pen drive
 
-1. Unzip the build onto the drive. The drive should then hold `Karobar360.exe`, `resources/` and the other files.
+1. Unzip the build onto the drive. The drive should then hold `SankhyaOS.exe`, `resources/` and the other files.
 2. Put an activation-code card in the box. Codes are made in `/admin` → *Activation codes* and can be downloaded for printing.
 3. On first run, the customer fills in their company, email and mobile, and the 14-day trial starts.
    - If the laptop is online, the drive registers with its serial and appears in the `/admin` master sheet.

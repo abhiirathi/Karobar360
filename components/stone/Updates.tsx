@@ -51,7 +51,7 @@ export function UpdateBanner({ up, onOpen }: { up: Updates; onOpen: () => void }
   if (i.installed && up.prog?.step === "done") {
     return (
       <div className="no-print mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-accent-soft px-4 py-3 text-[0.9rem]">
-        <span className="min-w-[220px] flex-1"><b>Version {i.installed} is installed.</b> Restart Karobar360 to use it. Your data stays as it is.</span>
+        <span className="min-w-[220px] flex-1"><b>Version {i.installed} is installed.</b> Restart SankhyaOS to use it. Your data stays as it is.</span>
         <button className="btn btn-primary btn-sm" onClick={up.restart}><RotateCcw size={14} />Restart now</button>
       </div>
     );
@@ -59,7 +59,7 @@ export function UpdateBanner({ up, onOpen }: { up: Updates; onOpen: () => void }
   if (!i.newer || !i.latest || later === i.latest.version) return null;
   return (
     <div className="no-print mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-accent-soft px-4 py-3 text-[0.9rem]">
-      <span className="min-w-[220px] flex-1"><b>Version {i.latest.version} is available.</b> {i.latest.notes || "A newer Karobar360."} Your data stays as it is.</span>
+      <span className="min-w-[220px] flex-1"><b>Version {i.latest.version} is available.</b> {i.latest.notes || "A newer SankhyaOS."} Your data stays as it is.</span>
       <button className="btn btn-primary btn-sm" onClick={onOpen}><Download size={14} />Update</button>
       <button className="btn btn-quiet btn-sm" onClick={() => { try { localStorage.setItem(SKIP, i.latest!.version); } catch {} setLater(i.latest!.version); }}>Later</button>
     </div>

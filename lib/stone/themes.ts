@@ -1,5 +1,5 @@
 // Colour themes for the stone workspace. Each one is named after a stone the trade knows, has a light and a dark
-// version, and only changes colours: layout, type and spacing stay one system. Forest (the original Karobar360
+// version, and only changes colours: layout, type and spacing stay one system. Forest (the original SankhyaOS
 // green) is the default, on the web and the pen drive alike.
 // A person's own pick (kept on their device) wins over the company's default, which the owner sets in Customise.
 

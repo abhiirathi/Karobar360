@@ -1,7 +1,7 @@
 // Licence rules shared by every edition: the 14-day free trial, one-time activation codes and the yearly subscription.
 //
 // Web and the installed app: the server holds the licence of each company account and the app asks it on opening.
-// Pen drive edition: the server signs a licence token for that pen drive's serial with Karobar360's private key.
+// Pen drive edition: the server signs a licence token for that pen drive's serial with SankhyaOS's private key.
 // The app keeps the token on the drive and checks it with the public key below, so it works offline and a token
 // cannot be edited or copied to another pen drive. Only the server can make one.
 
@@ -10,7 +10,7 @@ import { sha512 } from "@noble/hashes/sha512";
 
 ed.etc.sha512Sync = (...m) => sha512(ed.etc.concatBytes(...m));
 
-/** Karobar360 licence signing key, public half. The private half is server-only (k_config.license_key). */
+/** SankhyaOS licence signing key, public half. The private half is server-only (k_config.license_key). */
 export const LICENSE_PUBLIC_KEY = "tbKVAAWLsc8NtXObGlZ/o6V/6yJie3gbjjksXx8OB9g=";
 export const TRIAL_DAYS = 14;
 

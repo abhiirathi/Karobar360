@@ -1,4 +1,4 @@
-# Karobar360
+# SankhyaOS
 
 Operations software for Indian MSMEs. The first vertical is natural stone: quarries, gang-saw units, depots and stone traders.
 

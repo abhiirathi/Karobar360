@@ -21,7 +21,7 @@ export default function AdminLogin() {
       <form onSubmit={go} className="w-full max-w-sm rounded-[28px] bg-surface p-7 sm:p-9">
         <Logo />
         <div className="mt-6 grid h-10 w-10 place-items-center rounded-full bg-surface-2 text-ink-2"><Lock size={18} /></div>
-        <h1 className="mt-4 text-xl font-semibold tracking-tight">Karobar360 admin</h1>
+        <h1 className="mt-4 text-xl font-semibold tracking-tight">SankhyaOS admin</h1>
         <p className="mt-1 text-[0.92rem] text-ink-2">Installs, activation codes and referrals.</p>
         <label className="mt-6 block"><span className="mb-1.5 block text-[0.84rem] font-medium">Username</span>
           <input className="field" autoComplete="username" autoCapitalize="none" value={f.user} onChange={(e) => setF({ ...f, user: e.target.value })} autoFocus /></label>

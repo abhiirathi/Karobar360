@@ -94,7 +94,7 @@ export default function Proposal() {
             <div className="text-sm text-ink-3">Accepted for {bp.intake.companyName}</div>
             <div className="mt-10 w-56 border-t border-ink-3/40 pt-2 text-sm text-ink-3">Signature & date</div>
           </div>
-          <div className="text-right text-sm text-ink-3">Prepared by Karobar360</div>
+          <div className="text-right text-sm text-ink-3">Prepared by SankhyaOS</div>
         </footer>
       </article>
     </div>

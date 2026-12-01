@@ -118,7 +118,7 @@ function ExeCard() {
         {exe && (
           <div className="text-[0.9rem] text-ink-2">
             Built {d(exe.builtAt)} at {tm(exe.builtAt)} from version <span className="num">{exe.commit}</span> · {exe.sizeMB} MB · available till {d(exe.expiresAt)}
-            <span className="block text-[0.82rem] text-ink-3">Inside: Karobar360-<span className="block text-[0.82rem] text-ink-3">Inside: Karobar360-1.0.0-x64.zip. Unzip it onto the client&apos;s pen drive; they open Karobar360.exe.</span>lt;version<span className="block text-[0.82rem] text-ink-3">Inside: Karobar360-1.0.0-x64.zip. Unzip it onto the client&apos;s pen drive; they open Karobar360.exe.</span>gt;-x64.zip. Unzip it onto a new client&apos;s pen drive; they open Karobar360.exe. Drives that already have it update themselves (below).</span>
+            <span className="block text-[0.82rem] text-ink-3">Inside: SankhyaOS-<span className="block text-[0.82rem] text-ink-3">Inside: SankhyaOS-1.0.0-x64.zip. Unzip it onto the client&apos;s pen drive; they open SankhyaOS.exe.</span>lt;version<span className="block text-[0.82rem] text-ink-3">Inside: SankhyaOS-1.0.0-x64.zip. Unzip it onto the client&apos;s pen drive; they open SankhyaOS.exe.</span>gt;-x64.zip. Unzip it onto a new client&apos;s pen drive; they open SankhyaOS.exe. Drives that already have it update themselves (below).</span>
           </div>
         )}
       </div>
@@ -163,7 +163,7 @@ function Installs({ data, reload }: { data: Data; reload: () => void }) {
     { key: "v", label: "Version", render: (i) => (i.kind === "pendrive" || i.kind === "desktop" ? <span className="num text-[0.82rem]">{i.version || "—"}</span> : <span className="text-ink-3">—</span>), sort: (i) => i.version ?? "" },
     { key: "l", label: "Last seen", render: (i) => <When at={i.last_seen} muted />, sort: (i) => i.last_seen },
   ];
-  const exportCsv = () => csv(`karobar360-installs-${new Date().toISOString().slice(0, 10)}.csv`, [
+  const exportCsv = () => csv(`sankhyaos-installs-${new Date().toISOString().slice(0, 10)}.csv`, [
     ["Edition", "Company", "Email", "Phone", "City", "Pen drive serial", "Admin password", "Account", "Installed", "Trial ends", "Paid until", "Status", "Code", "Package", "Own referral code", "Referred by", "Referred", "Version", "Computer", "Last seen", "Notes"],
     ...data.installs.map((i) => [editionOf(i), i.company, i.email, i.phone, i.city, i.serial, adminPassOf(i), i.org_name, stamp(i.first_seen), stamp(i.trial_ends), stamp(i.license_until), PHASE[phase(i).phase].l, i.code, i.code ? packName(i.code) : "", i.ref_code, i.referrer?.company ?? "", i.referrals, i.version, i.machine, stamp(i.last_seen), i.notes]),
   ]);
@@ -174,7 +174,7 @@ function Installs({ data, reload }: { data: Data; reload: () => void }) {
         <Filter label="Status" value={ph} onChange={setPh} options={[{ key: "all", label: "Any" }, { key: "trial", label: "Trial" }, { key: "paid", label: "Paid" }, { key: "expired", label: "Expired" }]} />
         <button className="btn btn-quiet btn-sm ml-auto" onClick={exportCsv}><Download size={14} />Download master sheet</button>
       </div>
-      <Table rows={rows} cols={cols} onRow={setOpen} search={(i) => `${i.company} ${i.org_name} ${i.email} ${i.phone} ${i.serial} ${i.code} ${i.ref_code} ${i.city}`} empty="No installs yet. They appear when a company account opens Karobar360 or a pen drive registers." initialSort={{ key: "l", dir: -1 }} />
+      <Table rows={rows} cols={cols} onRow={setOpen} search={(i) => `${i.company} ${i.org_name} ${i.email} ${i.phone} ${i.serial} ${i.code} ${i.ref_code} ${i.city}`} empty="No installs yet. They appear when a company account opens SankhyaOS or a pen drive registers." initialSort={{ key: "l", dir: -1 }} />
       {open && <InstallForm i={open} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); reload(); }} />}
     </div>
   );
@@ -245,15 +245,15 @@ function Codes({ data, reload }: { data: Data; reload: () => void }) {
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <Seg value={show} onChange={setShow} tabs={[{ key: "new", label: "Not used", count: data.codes.filter((c) => c.status === "new").length }, { key: "used", label: "Used or cancelled" }, { key: "all", label: "All", count: data.codes.length }]} />
-        <button className="btn btn-quiet btn-sm ml-auto" onClick={() => csv(`karobar360-codes-${new Date().toISOString().slice(0, 10)}.csv`, [["Code", "Package", "Days", "Batch", "Note", "Status", "Used by", "Used on", "Made"], ...data.codes.map((c) => [c.code, packName(c.code), c.days, c.batch, c.note, c.status, c.used_company, stamp(c.used_at), stamp(c.created_at)])])}><Download size={14} />Download</button>
+        <button className="btn btn-quiet btn-sm ml-auto" onClick={() => csv(`sankhyaos-codes-${new Date().toISOString().slice(0, 10)}.csv`, [["Code", "Package", "Days", "Batch", "Note", "Status", "Used by", "Used on", "Made"], ...data.codes.map((c) => [c.code, packName(c.code), c.days, c.batch, c.note, c.status, c.used_company, stamp(c.used_at), stamp(c.created_at)])])}><Download size={14} />Download</button>
         <button className="btn btn-primary btn-sm" onClick={() => setMake(true)}><Plus size={14} />Make codes</button>
       </div>
-      <Note>Each code works once, on one account or pen drive, and opens Karobar360 for its days. Entered during the free trial, the year starts when the trial ends; entered later, from the day it is entered, or from the end of the current paid year if that is later. Print them on the card inside each pen drive box, or send one on WhatsApp after payment. Pen drive packages: Silver (1 firm, one type), Gold (up to 2 firms, at most 2 types), Platinum (up to 5 firms, any of mine, manufacturing and distribution). The letter after K360- is the package; codes of three groups were made before packages and open Platinum.</Note>
+      <Note>Each code works once, on one account or pen drive, and opens SankhyaOS for its days. Entered during the free trial, the year starts when the trial ends; entered later, from the day it is entered, or from the end of the current paid year if that is later. Print them on the card inside each pen drive box, or send one on WhatsApp after payment. Pen drive packages: Silver (1 firm, one type), Gold (up to 2 firms, at most 2 types), Platinum (up to 5 firms, any of mine, manufacturing and distribution). The letter after K360- is the package; codes of three groups were made before packages and open Platinum.</Note>
       <div className="mt-3"><Table rows={rows} cols={cols} search={(c) => `${c.code} ${packName(c.code)} ${c.batch} ${c.note} ${c.used_company ?? ""}`} empty="No codes here." /></div>
       {make && <MakeCodes onClose={() => setMake(false)} onMade={(c) => { setMake(false); setMade(c); reload(); }} />}
       {made && (
         <Drawer open title={`${made.length} new code${made.length > 1 ? "s" : ""}`} sub="Copy them now or download the list for printing." onClose={() => setMade(null)}
-          footer={<><button className="btn btn-primary" onClick={() => navigator.clipboard?.writeText(made.join("\n"))}><Copy size={15} />Copy all</button><button className="btn btn-quiet" onClick={() => csv("karobar360-new-codes.csv", [["Code"], ...made.map((c) => [c])])}><Download size={15} />Download</button><button className="btn btn-quiet" onClick={() => setMade(null)}>Done</button></>}>
+          footer={<><button className="btn btn-primary" onClick={() => navigator.clipboard?.writeText(made.join("\n"))}><Copy size={15} />Copy all</button><button className="btn btn-quiet" onClick={() => csv("sankhyaos-new-codes.csv", [["Code"], ...made.map((c) => [c])])}><Download size={15} />Download</button><button className="btn btn-quiet" onClick={() => setMade(null)}>Done</button></>}>
           <ul className="num grid gap-1.5 sm:grid-cols-2">{made.map((c) => <li key={c} className="whitespace-nowrap rounded-xl bg-surface px-3 py-2 text-[0.86rem] font-medium tracking-wide">{c}</li>)}</ul>
         </Drawer>
       )}
@@ -277,7 +277,7 @@ function MakeCodes({ onClose, onMade }: { onClose: () => void; onMade: (codes: s
           <div className="flex flex-wrap gap-1.5">{(Object.keys(PACKS) as Pack[]).map((p) => <button key={p} type="button" className="chip" data-on={f.pack === p} onClick={() => setF({ ...f, pack: p })}>{PACKS[p].label}</button>)}</div>
         </F>
         <F label="How many"><NumIn value={f.count} onChange={(v) => setF({ ...f, count: Math.round(v) })} /></F>
-        <F label="Opens Karobar360 for" hint="365 = one year"><NumIn value={f.days} onChange={(v) => setF({ ...f, days: Math.round(v) })} suffix="days" /></F>
+        <F label="Opens SankhyaOS for" hint="365 = one year"><NumIn value={f.days} onChange={(v) => setF({ ...f, days: Math.round(v) })} suffix="days" /></F>
         <F label="Batch" span={2} hint="To find them later, e.g. the pen drive lot"><TextIn value={f.batch} onChange={(v) => setF({ ...f, batch: v })} placeholder="Pen drives · Kishangarh · Dec 2026" /></F>
         <F label="Note" span={2}><TextIn value={f.note} onChange={(v) => setF({ ...f, note: v })} placeholder="₹60,000 a year plan" /></F>
       </Grid>
@@ -308,7 +308,7 @@ function Referrals({ data, reload }: { data: Data; reload: () => void }) {
     <div>
       <div className="rounded-2xl bg-surface p-5">
         <div className="font-semibold">Referral rules</div>
-        <p className="mt-1 text-[0.86rem] text-ink-2">Every account and pen drive gets its own code (Plan and referrals in the app). When a new customer joins with it and buys, the referrer earns cashback if they have used Karobar360 for long enough, otherwise a discount on their renewal.</p>
+        <p className="mt-1 text-[0.86rem] text-ink-2">Every account and pen drive gets its own code (Plan and referrals in the app). When a new customer joins with it and buys, the referrer earns cashback if they have used SankhyaOS for long enough, otherwise a discount on their renewal.</p>
         <div className="mt-4 grid gap-3 sm:grid-cols-4">
           <F label="New customer's discount"><NumIn value={r.refereePct} onChange={(v) => setR({ ...r, refereePct: v })} suffix="%" /></F>
           <F label="Referrer's renewal discount"><NumIn value={r.referrerPct} onChange={(v) => setR({ ...r, referrerPct: v })} suffix="%" /></F>
@@ -319,7 +319,7 @@ function Referrals({ data, reload }: { data: Data; reload: () => void }) {
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <span className="text-[0.9rem] text-ink-2">Cashback still to pay: <b className="num text-ink">₹{totals.due.toLocaleString("en-IN")}</b></span>
-        <button className="btn btn-quiet btn-sm ml-auto" onClick={() => csv("karobar360-referrals.csv", [["Referrer", "Referrer phone", "Referrer email", "Referrer since", "New customer", "Phone", "Email", "Code", "Joined", "Status", "Bought", "Reward", "Amount", "Given on", "Note"], ...data.referrals.map((x) => [x.referrer_company, x.referrer_phone, x.referrer_email, stamp(x.referrer_since), x.referee_company, x.referee_phone, x.referee_email, x.code, stamp(x.created_at), x.status, stamp(x.bought_at), x.reward, x.amount, stamp(x.paid_at), x.note])])}><Download size={14} />Download</button>
+        <button className="btn btn-quiet btn-sm ml-auto" onClick={() => csv("sankhyaos-referrals.csv", [["Referrer", "Referrer phone", "Referrer email", "Referrer since", "New customer", "Phone", "Email", "Code", "Joined", "Status", "Bought", "Reward", "Amount", "Given on", "Note"], ...data.referrals.map((x) => [x.referrer_company, x.referrer_phone, x.referrer_email, stamp(x.referrer_since), x.referee_company, x.referee_phone, x.referee_email, x.code, stamp(x.created_at), x.status, stamp(x.bought_at), x.reward, x.amount, stamp(x.paid_at), x.note])])}><Download size={14} />Download</button>
       </div>
       <div className="mt-3"><Table rows={data.referrals} cols={cols} onRow={setOpen} empty="No referrals yet." /></div>
       {open && <RefForm x={open} rules={data.rules} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); reload(); }} />}
@@ -380,7 +380,7 @@ function Requests() {
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Seg value={show} onChange={setShow} tabs={[{ key: "all", label: "All", count: rows.length }, { key: "pen", label: "From pen drives", count: rows.filter(pen).length }]} />
-        <button className="btn btn-quiet btn-sm ml-auto" onClick={() => csv(`karobar360-requests-${new Date().toISOString().slice(0, 10)}.csv`, [["When", "Request", "Name", "Company", "Mobile", "Email", "Sent from", "Message", "Details", "Emailed"], ...rows.map((r) => [stamp(r.created_at), REQ_KIND[r.kind] ?? r.kind, r.name, r.company, r.phone, r.email, from(r) || "Website", r.message, extra(r).map(([k, v]) => `${k}: ${v}`).join("; "), r.emailed === false ? "No" : "Yes"])])}><Download size={14} />Download</button>
+        <button className="btn btn-quiet btn-sm ml-auto" onClick={() => csv(`sankhyaos-requests-${new Date().toISOString().slice(0, 10)}.csv`, [["When", "Request", "Name", "Company", "Mobile", "Email", "Sent from", "Message", "Details", "Emailed"], ...rows.map((r) => [stamp(r.created_at), REQ_KIND[r.kind] ?? r.kind, r.name, r.company, r.phone, r.email, from(r) || "Website", r.message, extra(r).map(([k, v]) => `${k}: ${v}`).join("; "), r.emailed === false ? "No" : "Yes"])])}><Download size={14} />Download</button>
       </div>
       <Note>Contact us and every Request button, from the website, company accounts and pen drives. Pen drive requests name the company and the drive&apos;s serial; a drive with no internet sends the same on WhatsApp to +91 7728070898 instead, so those don&apos;t appear here.</Note>
       <div className="mt-3"><Table rows={shown} cols={cols} search={(r) => `${r.name} ${r.company} ${r.phone} ${r.email} ${r.message} ${from(r)}`} empty="No requests yet." initialSort={{ key: "t", dir: -1 }} /></div>
@@ -500,7 +500,7 @@ function Ledgers({ data }: { data: Data }) {
     { key: "d", label: "Due", align: "right", render: (r) => <span className={`font-semibold ${r.balance < 0 ? "text-accent" : ""}`}>{r.balance < 0 ? `${rupees(-r.balance)} advance` : rupees(r.balance)}</span>, sort: (r) => r.balance },
     { key: "s", label: "", render: (r) => (r.unbilled ? <Badge tone="warn">Bill not raised</Badge> : r.balance >= 1 ? <Badge tone="neg">Due</Badge> : <Badge tone="good">Settled</Badge>) },
   ];
-  const exportAll = () => csv(`karobar360-customer-ledgers-${new Date().toISOString().slice(0, 10)}.csv`, [
+  const exportAll = () => csv(`sankhyaos-customer-ledgers-${new Date().toISOString().slice(0, 10)}.csv`, [
     ["Customer", "Edition", "Phone", "Email", "Date", "Entry", "Package", "Period from", "Period to", "MRP", "Discount %", "Debit", "Credit", "Balance", "Mode", "Ref", "Note"],
     ...rows.flatMap((r) => { let run = 0; return r.entries.map((e) => { run += e.kind === "bill" ? Number(e.amount) : -Number(e.amount); return [r.i.company, EDITION[r.i.kind], r.i.phone, r.i.email, e.date, KIND_LABEL[e.kind], e.pack ? PACKS[e.pack].label : "", e.period_from ?? "", e.period_to ?? "", e.kind === "bill" ? e.mrp : "", e.kind === "bill" ? e.discount_pct : "", e.kind === "bill" ? e.amount : "", e.kind === "bill" ? "" : e.amount, run, e.mode, e.ref, e.note]; }); }),
   ]);

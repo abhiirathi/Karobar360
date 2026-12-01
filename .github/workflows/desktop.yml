@@ -1,4 +1,4 @@
-# Builds the Windows pen drive edition (Karobar360.exe).
+# Builds the Windows pen drive edition (SankhyaOS.exe).
 # Run it from GitHub: Actions → "Pen drive EXE" → Run workflow. The EXE and the zip appear under the run's
 # Artifacts. Pushing a tag such as desktop-v1.0.0 also builds it, and so does any pull request that changes desktop/.
 name: Pen drive EXE
@@ -32,7 +32,7 @@ jobs:
         run: npm version 1.1.${{ github.run_number }} --no-git-tag-version --allow-same-version
       - name: Build and protect the app code
         run: node desktop/pack.mjs
-      - name: Package Karobar360.exe
+      - name: Package SankhyaOS.exe
         working-directory: desktop
         run: npx electron-builder --win --x64 --publish never
         env:
@@ -41,7 +41,7 @@ jobs:
           # WIN_CSC_LINK and WIN_CSC_KEY_PASSWORD, and the EXE is signed, so Windows stops showing "Run anyway".
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-      - name: Make the update package (for drives that already have Karobar360)
+      - name: Make the update package (for drives that already have SankhyaOS)
         run: node desktop/make-update.mjs
       - uses: actions/upload-artifact@v4
         with:

@@ -4,7 +4,7 @@ import Logo from "@/components/Logo";
 import ThemeToggle from "@/components/ThemeToggle";
 import Pricing from "@/components/Pricing";
 
-export const metadata: Metadata = { title: "Pricing · Karobar360", description: "Custom pricing for stone mines, manufacturing units and distributors. Contact us for details." };
+export const metadata: Metadata = { title: "Pricing · SankhyaOS", description: "Custom pricing for stone mines, manufacturing units and distributors. Contact us for details." };
 
 export default function PricingPage() {
   return (

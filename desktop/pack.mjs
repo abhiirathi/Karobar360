@@ -54,7 +54,7 @@ const BIG = 150_000; // characters
  * light setting is enough. The loaders (turbopack-*.js, webpack-*.js) must stay light: flow flattening breaks
  * their property definitions and the app never loads.
  */
-const framework = (f, src) => /^(turbopack|webpack)[-.]/.test(path.basename(f)) || (!/Karobar360|k360|lotNo|invoiceNo|stone/i.test(src) && /Minified React error|__REACT_DEVTOOLS_GLOBAL_HOOK__|__NEXT_|next\/dist/.test(src));
+const framework = (f, src) => /^(turbopack|webpack)[-.]/.test(path.basename(f)) || (!/SankhyaOS|k360|lotNo|invoiceNo|stone/i.test(src) && /Minified React error|__REACT_DEVTOOLS_GLOBAL_HOOK__|__NEXT_|next\/dist/.test(src));
 const light = (target) => ({
   target, compact: true, simplify: true, identifierNamesGenerator: "hexadecimal", renameGlobals: false,
   stringArray: true, stringArrayThreshold: 0.75, stringArrayEncoding: ["base64"], stringArrayRotate: true, stringArrayShuffle: true,

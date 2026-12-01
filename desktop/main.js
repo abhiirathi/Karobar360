@@ -1,9 +1,9 @@
-// Karobar360 pen drive edition: the starter. It stays the same from version to version; everything else updates.
+// SankhyaOS pen drive edition: the starter. It stays the same from version to version; everything else updates.
 //
-// The app itself (core.js, preload.js and the app server) comes in versions. The one built into Karobar360.exe is
+// The app itself (core.js, preload.js and the app server) comes in versions. The one built into SankhyaOS.exe is
 // always there; updates add newer ones under "versions\<version>\" on the pen drive (desktop/core.js installs them).
 // This starter opens the newest version that is complete and has not failed, and falls back to the one before:
-//   - a version gets ".ok" only once it was downloaded, checked against Karobar360's signature and unpacked;
+//   - a version gets ".ok" only once it was downloaded, checked against SankhyaOS's signature and unpacked;
 //   - before a version runs, the starter leaves a ".trying" mark; the version removes it once its window has
 //     opened. A mark still there at the next start means that version did not open: it is marked bad and skipped.
 // The business data (the "data" folder) is never touched by any of this.
@@ -76,6 +76,6 @@ try {
   run(chosen);
 } catch (e) {
   // A version that does not even load: mark it and open the built-in one instead.
-  if (chosen.bundled) { app.whenReady().then(() => { dialog.showErrorBox("Karobar360", `Karobar360 could not start.\n\n${e.message}`); app.quit(); }); }
+  if (chosen.bundled) { app.whenReady().then(() => { dialog.showErrorBox("SankhyaOS", `SankhyaOS could not start.\n\n${e.message}`); app.quit(); }); }
   else { markBad(chosen.version); run(BUNDLED); }
 }

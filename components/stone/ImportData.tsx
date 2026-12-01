@@ -20,7 +20,7 @@ export function useImport(ctx: Ctx, only?: { kind: PartyKind; label: string }) {
       const blob = await buildTemplate(ctx.root.settings.company, only?.kind);
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = only ? `Karobar360 ${only.label} template.xlsx` : "Karobar360 data template.xlsx";
+      a.download = only ? `SankhyaOS ${only.label} template.xlsx` : "SankhyaOS data template.xlsx";
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     } catch {
@@ -38,7 +38,7 @@ export function useImport(ctx: Ctx, only?: { kind: PartyKind; label: string }) {
       setFileName(f.name);
       setPlan(await planImport(f, ctx.root, only?.kind));
     } catch {
-      ctx.say("That file could not be read. Upload the Karobar360 template saved as .xlsx.", "neg");
+      ctx.say("That file could not be read. Upload the SankhyaOS template saved as .xlsx.", "neg");
     } finally {
       setBusy("");
       if (input.current) input.current.value = "";

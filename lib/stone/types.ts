@@ -537,7 +537,7 @@ export interface StoneSettings {
   catalogue?: { enabled: boolean; showRates: boolean; whatsapp: string; note: string };
   /** Settings → Menu: sections switched off for the whole company, e.g. "stores" or "inventory:gallery". */
   hiddenNav?: string[];
-  /** The day this company started using Karobar360 (yyyy-mm-dd). The "bring in your data" banner shows for 30 days from it. */
+  /** The day this company started using SankhyaOS (yyyy-mm-dd). The "bring in your data" banner shows for 30 days from it. */
   startedOn?: string;
   /** Pen drive over its package: the firms the owner keeps in use (ids). The others are view only until renewal. */
   activeFirms?: string[];
@@ -578,7 +578,7 @@ export interface Worker {
 export type PayMode = "cash" | "bank" | "upi" | "cheque" | "other";
 /** What a payment settles. Empty = on account, against the oldest bills. */
 export type PayDoc = { kind: "sale" | "jobbill" | "purchase" | "slabbuy" | "jobout" | "freight" | "stores" | "minecost" | "manual"; id: string };
-/** A ledger entry typed by hand: money moved, an opening balance, a bill not in Karobar360, or a credit / debit note. */
+/** A ledger entry typed by hand: money moved, an opening balance, a bill not in SankhyaOS, or a credit / debit note. */
 export type LedgerEntry = "payment" | "opening" | "bill" | "credit";
 
 /** Money received from a customer (in) or paid to a supplier, transporter or job worker (out). */

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import StoneApp from "@/components/stone/StoneApp";
 
 export const metadata: Metadata = {
-  title: "Natural stones · Karobar360",
+  title: "Natural stones · SankhyaOS",
   description: "Mines, manufacturing unit, depot and imports for natural stone businesses in Rajasthan.",
 };
 

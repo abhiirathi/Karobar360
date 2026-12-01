@@ -45,7 +45,7 @@ export default function AddModule({ bp, open, onClose, onAdd }: { bp: Blueprint;
         <div className="flex items-start gap-4">
           <div>
             <h2 className="text-xl font-semibold tracking-tight">Describe what you want to track</h2>
-            <p className="mt-1 text-sm text-ink-2">Write it the way you would explain it to your manager. Karobar360 designs the fields, KPIs and chart.</p>
+            <p className="mt-1 text-sm text-ink-2">Write it the way you would explain it to your manager. SankhyaOS designs the fields, KPIs and chart.</p>
           </div>
           <button onClick={onClose} className="btn btn-quiet btn-sm ml-auto !px-2.5" aria-label="Close"><X size={16} /></button>
         </div>

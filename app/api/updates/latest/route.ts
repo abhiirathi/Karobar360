@@ -2,7 +2,7 @@ import { published } from "@/lib/server/updates";
 
 export const dynamic = "force-dynamic";
 
-// Pen drives ask here for the newest version. The answer is signed (m, s): the drive checks it with Karobar360's
+// Pen drives ask here for the newest version. The answer is signed (m, s): the drive checks it with SankhyaOS's
 // public key, so nobody can point drives at a different file. Public; no data about any customer.
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, OPTIONS", "Cache-Control": "public, max-age=60" };
 

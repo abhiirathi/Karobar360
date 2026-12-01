@@ -49,7 +49,7 @@ export default function Home() {
           <div>
             <h1 className="display reveal text-[3.1rem] font-semibold sm:text-[4.6rem]" style={d(0)}>Software that runs your way.</h1>
             <p className="reveal mt-7 max-w-[34rem] text-lg leading-relaxed text-ink-2 sm:text-xl" style={d(80)}>
-              Tell us how your factory, godown or trading firm works. Karobar360 builds a dashboard for your sales, cash, stock, staff, payroll and GST in minutes, in English or Hindi.
+              Tell us how your factory, godown or trading firm works. SankhyaOS builds a dashboard for your sales, cash, stock, staff, payroll and GST in minutes, in English or Hindi.
             </p>
             <div className="reveal mt-10 flex flex-wrap items-center gap-3" style={d(160)}>
               <Link href="/build" className="btn btn-primary !px-6 !py-3.5 text-base">Build my dashboard <ArrowRight size={18} /></Link>
@@ -159,7 +159,7 @@ export default function Home() {
             </div>
           </div>
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-6 px-5 pb-10 text-sm opacity-80 sm:px-8">
-            <span className="font-semibold">Karobar360</span>
+            <span className="font-semibold">SankhyaOS</span>
             <span>Operations software for Indian MSMEs</span>
             <span>Photographs: Unsplash</span>
             <Link href="/contact" className="ml-auto hover:underline">Contact us</Link>

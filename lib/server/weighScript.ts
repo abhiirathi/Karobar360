@@ -3,8 +3,8 @@
 // /api/weighbridge/push so the gate screen shows the live weight. Windows PowerShell 5.1; ASCII only.
 export const WEIGH_PS1 = String.raw`#K360-SCRIPT
 param([switch]$Test)
-# Karobar360 - weighbridge connector for __COMPANY__
-# Reads the live weight from the weighbridge indicator and shows it on the Karobar360 gate screen.
+# SankhyaOS - weighbridge connector for __COMPANY__
+# Reads the live weight from the weighbridge indicator and shows it on the SankhyaOS gate screen.
 # Run a 20-second test:  powershell -NoProfile -ExecutionPolicy Bypass -File "<this file>" -Test
 
 $Key = "__KEY__"
@@ -105,7 +105,7 @@ function Push($kg, $stable, $device, $raw) {
   try { Invoke-RestMethod -Uri $Api -Method Post -Headers @{ "x-karobar-key" = $Key } -ContentType "application/json" -Body $body -TimeoutSec 10 | Out-Null; return $true }
   catch {
     $code = 0; try { $code = [int]$_.Exception.Response.StatusCode } catch {}
-    if ($code -eq 401) { Say "Karobar360 did not accept this connector's key. Download the weighbridge setup again from Settings."; exit 1 }
+    if ($code -eq 401) { Say "SankhyaOS did not accept this connector's key. Download the weighbridge setup again from Settings."; exit 1 }
     return $false
   }
 }
@@ -158,11 +158,11 @@ if ($Test) { Say "Test finished. If you saw the weight above, it is working." }
 export function weighSetupCmd(ps1: string) {
   const head = [
     "@echo off",
-    "title Karobar360 - weighbridge setup",
+    "title SankhyaOS - weighbridge setup",
     'set "K360=%LOCALAPPDATA%\\Karobar360"',
     'set "K360SELF=%~f0"',
     'if not exist "%K360%" mkdir "%K360%"',
-    "echo Installing the Karobar360 weighbridge connector in %K360% ...",
+    "echo Installing the SankhyaOS weighbridge connector in %K360% ...",
     `powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=[IO.File]::ReadAllText($env:K360SELF); $i=$t.IndexOf('#'+'K360-SCRIPT'); [IO.File]::WriteAllText((Join-Path $env:K360 'karobar360-weighbridge.ps1'), $t.Substring($i), (New-Object Text.UTF8Encoding $false))"`,
     '> "%K360%\\karobar360-weighbridge.vbs" echo CreateObject("WScript.Shell").Run "powershell -NoProfile -ExecutionPolicy Bypass -File ""%K360%\\karobar360-weighbridge.ps1""", 0, False',
     "echo.",
@@ -171,7 +171,7 @@ export function weighSetupCmd(ps1: string) {
     'copy /y "%K360%\\karobar360-weighbridge.vbs" "%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\" >nul',
     'wscript.exe "%K360%\\karobar360-weighbridge.vbs"',
     "echo.",
-    "echo Done. The weighbridge now shows live on the Karobar360 gate screen, and starts by itself when this computer is switched on.",
+    "echo Done. The weighbridge now shows live on the SankhyaOS gate screen, and starts by itself when this computer is switched on.",
     "echo.",
     "pause",
     "exit /b",

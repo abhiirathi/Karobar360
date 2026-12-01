@@ -137,7 +137,7 @@ export default function Team({ ctx }: { ctx: Ctx }) {
 
       {shared && (
         <Drawer open title={`${shared.name} is added`} sub="No password needed. They sign in with their email." onClose={() => setShared(null)}
-          footer={<><a className="btn btn-primary" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(`You now have a Karobar360 login for ${ctx.db.settings.company}.\nOpen ${appUrl} and sign in with Google or "Email me a sign-in link" using ${shared.login}\nYou can install the app from the same page.`)}`}><WhatsAppIcon size={15} />Tell them on WhatsApp</a><button className="btn btn-quiet" onClick={() => setShared(null)}>Done</button></>}>
+          footer={<><a className="btn btn-primary" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(`You now have a SankhyaOS login for ${ctx.db.settings.company}.\nOpen ${appUrl} and sign in with Google or "Email me a sign-in link" using ${shared.login}\nYou can install the app from the same page.`)}`}><WhatsAppIcon size={15} />Tell them on WhatsApp</a><button className="btn btn-quiet" onClick={() => setShared(null)}>Done</button></>}>
           <div className="rounded-2xl bg-surface p-4 text-[0.95rem]">
             <div className="text-ink-3">Open</div><div className="font-medium">{appUrl}</div>
             <div className="mt-3 text-ink-3">Sign in with</div><div className="font-medium">{shared.login}</div>
