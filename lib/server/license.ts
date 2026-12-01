@@ -134,9 +134,9 @@ export const CODE_ERRORS: Record<string, string> = {
   bad_code: "That code is not valid. Check the letters and try again.",
   used: "That code has already been used on another account or pen drive.",
   already_yours: "That code is already active on this account.",
-  revoked_code: "That code has been cancelled. Contact Karobar360.",
-  revoked: "This licence has been stopped. Contact Karobar360.",
-  no_install: "We could not find this install. Close and open Karobar360 again.",
+  revoked_code: "That code has been cancelled. Contact SankhyaOS.",
+  revoked: "This licence has been stopped. Contact SankhyaOS.",
+  no_install: "We could not find this install. Close and open SankhyaOS again.",
 };
 
 /** Admins are the emails in k_config.admins (comma-separated), or K360_ADMINS. */

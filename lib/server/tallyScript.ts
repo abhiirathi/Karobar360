@@ -2,8 +2,8 @@
 // asks Tally's built-in XML server for group and ledger totals, and posts them to /api/tally/push.
 // Works in Windows PowerShell 5.1 (built into Windows 10/11) and PowerShell 7. Keep it ASCII-only.
 export const TALLY_PS1 = String.raw`#K360-SCRIPT
-# Karobar360 - Tally connector for __COMPANY__
-# Sends monthly sales, purchases, expenses, debtors, creditors, cash and bank from Tally to Karobar360.
+# SankhyaOS - Tally connector for __COMPANY__
+# Sends monthly sales, purchases, expenses, debtors, creditors, cash and bank from Tally to SankhyaOS.
 # Tally must be open with: F1 Help > Settings > Connectivity > Client/Server configuration
 #   "TallyPrime acts as" = Both (or Server), Port = 9000.   (Tally.ERP 9: F12 > Advanced Configuration)
 # Run by hand:  powershell -NoProfile -ExecutionPolicy Bypass -File "<this file>"
@@ -107,11 +107,11 @@ $body = '{"gz":"' + [Convert]::ToBase64String($ms.ToArray()) + '"}'
 for ($try = 1; $try -le 3; $try++) {
   try {
     $r = Invoke-RestMethod -Uri $Api -Method Post -Headers @{ "x-karobar-key" = $Key } -ContentType "application/json" -Body $body -TimeoutSec 60
-    Say ("Karobar360: " + $r.message); exit 0
+    Say ("SankhyaOS: " + $r.message); exit 0
   } catch {
     $code = 0; try { $code = [int]$_.Exception.Response.StatusCode } catch {}
-    if ($code -eq 401) { Say "Karobar360 did not accept this connector's key. Download the connector again from the Tally page."; exit 1 }
-    if ($try -eq 3) { Say ("Could not reach Karobar360: " + $_.Exception.Message); exit 1 }
+    if ($code -eq 401) { Say "SankhyaOS did not accept this connector's key. Download the connector again from the Tally page."; exit 1 }
+    if ($try -eq 3) { Say ("Could not reach SankhyaOS: " + $_.Exception.Message); exit 1 }
     Start-Sleep -Seconds (10 * $try)
   }
 }
@@ -121,11 +121,11 @@ for ($try = 1; $try -le 3; $try++) {
 export function setupCmd(ps1: string) {
   const head = [
     "@echo off",
-    "title Karobar360 - Tally connector setup",
+    "title SankhyaOS - Tally connector setup",
     'set "K360=%LOCALAPPDATA%\\Karobar360"',
     'set "K360SELF=%~f0"',
     'if not exist "%K360%" mkdir "%K360%"',
-    "echo Installing the Karobar360 Tally connector in %K360% ...",
+    "echo Installing the SankhyaOS Tally connector in %K360% ...",
     `powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=[IO.File]::ReadAllText($env:K360SELF); $i=$t.IndexOf('#'+'K360-SCRIPT'); [IO.File]::WriteAllText((Join-Path $env:K360 'karobar360-tally.ps1'), $t.Substring($i), (New-Object Text.UTF8Encoding $false))"`,
     '> "%K360%\\karobar360-tally.vbs" echo CreateObject("WScript.Shell").Run "powershell -NoProfile -ExecutionPolicy Bypass -File ""%K360%\\karobar360-tally.ps1""", 0, False',
     "echo.",

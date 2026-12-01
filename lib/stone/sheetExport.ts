@@ -24,7 +24,7 @@ export async function downloadXlsx(file: string, sheets: Sheet[]) {
   const mod = await import("exceljs");
   const Workbook = (mod as unknown as { default?: typeof ExcelJS }).default?.Workbook ?? (mod as unknown as typeof ExcelJS).Workbook;
   const wb = new Workbook();
-  wb.creator = "Karobar360";
+  wb.creator = "SankhyaOS";
   for (const s of sheets) {
     const ws = wb.addWorksheet(s.name.slice(0, 31).replace(/[\\/?*[\]:]/g, " "), { views: [{ state: "frozen", ySplit: 1 }] });
     ws.addRow(s.head);

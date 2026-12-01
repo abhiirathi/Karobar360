@@ -6,7 +6,7 @@ import { stateOf, usable } from "@/lib/license";
 export const dynamic = "force-dynamic";
 
 // Licence of the signed-in company account (web and installed app). The trial starts the first time the account
-// opens Karobar360 after licensing went live, so companies already using it get their full 14 days.
+// opens SankhyaOS after licensing went live, so companies already using it get their full 14 days.
 // The server decides: `locked` and `now` come from the server's clock, and /api/stone/data refuses
 // reads and saves once the trial or the year has ended, whatever the browser shows.
 export async function POST(req: Request) {

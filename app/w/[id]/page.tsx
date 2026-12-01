@@ -123,7 +123,7 @@ export default function Workspace() {
         <NavItem k="settings" label={t(lang, "Settings")} icon="Settings" />
       </div>
       <div className="mt-auto space-y-2 px-1">
-        <button onClick={() => setCopilot(true)} className="btn btn-primary w-full justify-center"><Bot size={16} />{t(lang, "Ask Karobar360")}</button>
+        <button onClick={() => setCopilot(true)} className="btn btn-primary w-full justify-center"><Bot size={16} />{t(lang, "Ask SankhyaOS")}</button>
         <Link href={`/w/${encodeURIComponent(bp.id)}/proposal`} className="btn btn-quiet w-full justify-center"><FileText size={16} />{t(lang, "Proposal")}</Link>
       </div>
     </nav>
@@ -201,7 +201,7 @@ function Overview({ bp, site, lang, go, visible }: { bp: Blueprint; site: number
           <p className="mt-3 max-w-[65ch] text-ink-2">{bp.summary}</p>
           <div className="mt-4 flex items-center gap-2 text-xs text-ink-3">
             <span className={`h-1.5 w-1.5 rounded-full ${bp.source === "gemini" ? "bg-accent" : "bg-ink-3"}`} />
-            {bp.source === "gemini" ? "Designed by Gemini from your intake form" : "Designed by the Karobar360 rules engine"} · sample data until your books are connected
+            {bp.source === "gemini" ? "Designed by Gemini from your intake form" : "Designed by the SankhyaOS rules engine"} · sample data until your books are connected
           </div>
         </Panel>
         <Panel className="enter" style={{ ["--d" as string]: "80ms" }}>

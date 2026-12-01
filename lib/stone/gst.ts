@@ -1,4 +1,4 @@
-// e-Invoice (IRP schema 1.1) and e-way bill JSON built from a Karobar360 invoice.
+// e-Invoice (IRP schema 1.1) and e-way bill JSON built from a SankhyaOS invoice.
 import { checkGstin, lineValue, saleTotals } from "./calc";
 import type { Party, Sale, StoneDB } from "./types";
 

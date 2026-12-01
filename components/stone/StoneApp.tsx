@@ -153,7 +153,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   useEffect(() => { if (status === "locked" && licOk) reload(); }, [status, licOk, reload]);
   const [plan, setPlan] = useState(false);
   const up = useUpdates();
-  // Pen drive edition: the password is asked once each time Karobar360 opens.
+  // Pen drive edition: the password is asked once each time SankhyaOS opens.
   const [signedIn, setSignedIn] = useState(false);
   useEffect(() => { if (mode === "offline") setSignedIn(offlineAuth.signedIn()); }, [mode]);
   const [view, setView] = useState<View>(MOVED[initialView ?? ""]?.[0] ?? initialView ?? "overview");
@@ -238,7 +238,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   const download = (d: StoneDB) => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(d)], { type: "application/json" }));
-    a.download = `karobar360-stone-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `sankhyaos-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
   };
   // The server refused the data: the trial or the paid year has ended. Only a backup can still be taken.

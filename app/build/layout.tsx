@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Build your dashboard · Karobar360",
+  title: "Build your dashboard · SankhyaOS",
   description: "Answer a few questions about your business and get a dashboard for sales, cash, stock, staff and GST in about five minutes.",
 };
 

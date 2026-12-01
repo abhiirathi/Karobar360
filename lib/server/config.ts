@@ -16,7 +16,7 @@ export type Cfg = {
   adminPassHash: string; // /admin password, as scrypt "salt:hash" (hex); never stored in plain text
   refRefereePct: number; // discount for a customer who joins with a referral code
   refReferrerPct: number; // renewal discount for the referrer
-  refCashback: number; // ₹ cashback for a referrer who has used Karobar360 long enough
+  refCashback: number; // ₹ cashback for a referrer who has used SankhyaOS long enough
   refCashbackAfter: number; // days of use before cashback instead of a discount
   githubToken: string; // read-only GitHub token (Actions: read) so /admin can download the pen drive EXE
   prices: { silver: number; gold: number; platinum: number }; // ₹ MRP for one year of each package, for the /admin ledgers

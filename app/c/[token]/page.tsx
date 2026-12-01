@@ -78,7 +78,7 @@ export default async function Catalogue({ params, searchParams }: P) {
           <WhatsAppIcon size={17} />Chat with {c.company}
         </a>
       )}
-      <footer className="mx-auto mt-12 max-w-[1200px] px-4 text-[0.78rem] text-ink-3 sm:px-6">Catalogue by Karobar360. Stock and rates can change; confirm before you book.</footer>
+      <footer className="mx-auto mt-12 max-w-[1200px] px-4 text-[0.78rem] text-ink-3 sm:px-6">Catalogue by SankhyaOS. Stock and rates can change; confirm before you book.</footer>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-// The update package for pen drives that already have Karobar360: the app (core.js, preload.js) and its server,
+// The update package for pen drives that already have SankhyaOS: the app (core.js, preload.js) and its server,
 // without the Windows runtime. Run after pack.mjs and electron-builder; it writes desktop/dist/update/karobar360-update-<version>.zip.
 // /admin → Pen drive updates signs it and publishes it; drives install it themselves (core.js).
 import { execFileSync } from "node:child_process";

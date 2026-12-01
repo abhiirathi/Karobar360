@@ -1,12 +1,12 @@
 import type { MetadataRoute } from "next";
 
-// Makes Karobar360 installable as an app on PCs (Chrome, Edge), Android and iPhone.
+// Makes SankhyaOS installable as an app on PCs (Chrome, Edge), Android and iPhone.
 // The installed app opens straight to sign-in, or the dashboard when already signed in.
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/stone",
-    name: "Karobar360",
-    short_name: "Karobar360",
+    name: "SankhyaOS",
+    short_name: "SankhyaOS",
     description: "Stock, sales, purchases and payments for your stone business, on PC and phone.",
     start_url: "/stone",
     scope: "/",

@@ -1,4 +1,4 @@
-# Instructions for Claude working on Karobar360
+# Instructions for Claude working on SankhyaOS
 
 ## Every change goes to GitHub, without being asked
 

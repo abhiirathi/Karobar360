@@ -130,7 +130,7 @@ function Start({ info, kind, toOther, onDone }: { info: AuthInfo; kind: "login" 
         {signup ? (
           <>Already have an account? <button type="button" onClick={toOther} className="font-medium text-accent underline-offset-4 hover:underline">Sign in</button></>
         ) : (
-          <>New to Karobar360? <button type="button" onClick={toOther} className="font-medium text-accent underline-offset-4 hover:underline">Create your company account</button></>
+          <>New to SankhyaOS? <button type="button" onClick={toOther} className="font-medium text-accent underline-offset-4 hover:underline">Create your company account</button></>
         )}
       </div>
     </div>

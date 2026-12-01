@@ -1,4 +1,4 @@
-// The Karobar360 app icon (three bars on dark), drawn for next/og at any size.
+// The SankhyaOS app icon (three bars on dark), drawn for next/og at any size.
 // `pad` shrinks the bars for maskable icons, whose edges Android may crop into a circle.
 export function AppIconArt({ size, pad = 0.18, round = true }: { size: number; pad?: number; round?: boolean }) {
   const inner = size * (1 - pad * 2);

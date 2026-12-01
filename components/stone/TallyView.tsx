@@ -134,9 +134,9 @@ function Export({ ctx, T, setCfg }: { ctx: Ctx; T: TallySettings; setCfg: (p: Pa
           <F label="To"><TextIn type="date" value={to} onChange={setTo} /></F>
         </Grid>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          <button className="btn btn-quiet justify-center" onClick={() => download(`karobar360_ledgers_${tag}.xml`, mastersXml(db, r).xml)}><Download size={15} />1. Ledgers</button>
-          <button className="btn btn-primary justify-center" disabled={!nSales} onClick={() => download(`karobar360_sales_${tag}.xml`, salesXml(db, r).xml)}><Download size={15} />2. Sales · {nSales}</button>
-          <button className="btn btn-primary justify-center" disabled={!nPurch} onClick={() => download(`karobar360_purchases_${tag}.xml`, purchasesXml(db, r).xml)}><Download size={15} />3. Purchases · {nPurch}</button>
+          <button className="btn btn-quiet justify-center" onClick={() => download(`sankhyaos_ledgers_${tag}.xml`, mastersXml(db, r).xml)}><Download size={15} />1. Ledgers</button>
+          <button className="btn btn-primary justify-center" disabled={!nSales} onClick={() => download(`sankhyaos_sales_${tag}.xml`, salesXml(db, r).xml)}><Download size={15} />2. Sales · {nSales}</button>
+          <button className="btn btn-primary justify-center" disabled={!nPurch} onClick={() => download(`sankhyaos_purchases_${tag}.xml`, purchasesXml(db, r).xml)}><Download size={15} />3. Purchases · {nPurch}</button>
         </div>
         <ol className="mt-4 list-decimal space-y-1 pl-5 text-[0.9rem] text-ink-2">
           <li>In TallyPrime open the company, then Gateway of Tally → Import → Masters, and pick the ledgers file. Choose “Ignore duplicates” so existing ledgers are kept.</li>
@@ -253,7 +253,7 @@ function Connect({ ctx }: { ctx: Ctx }) {
           <div className="mt-3 space-y-3 text-[0.9rem] text-ink-2">
             <p><b className="text-ink">Tally.ERP 9:</b> the setting is under F12 → Advanced Configuration. Set “Tally.ERP 9 is acting as” to Both and the port to 9000.</p>
             <p><b className="text-ink">Nothing arrives:</b> open <code className="rounded bg-surface-2 px-1">%LOCALAPPDATA%\Karobar360\karobar360-tally.log</code> on the Tally computer. Each run writes a line saying what happened.</p>
-            <p><b className="text-ink">Stop sending:</b> run <code className="rounded bg-surface-2 px-1">schtasks /delete /tn &quot;Karobar360 Tally&quot; /f</code> in Command Prompt, or reset the key below.</p>
+            <p><b className="text-ink">Stop sending:</b> run <code className="rounded bg-surface-2 px-1">schtasks /delete /tn &quot;SankhyaOS Tally&quot; /f</code> in Command Prompt, or reset the key below.</p>
             <p><b className="text-ink">IT team prefers a script:</b> <a className="text-accent underline" href="/api/tally/script?file=ps1">download the PowerShell connector</a> and schedule it yourself.</p>
             <div className="pt-1"><Note>The setup file carries a private key for your company. If the computer is lost or someone leaves, reset the key and run the new setup.</Note></div>
             <button className="btn btn-quiet btn-sm" onClick={rotate}>{rotated ? <RefreshCw size={14} /> : <KeyRound size={14} />}{rotated ? "Key reset" : "Reset connector key"}</button>
