@@ -1,6 +1,6 @@
 import { json } from "@/lib/server/auth";
 import { adminLogin, adminLogout, adminUser } from "@/lib/server/adminAuth";
-import { config } from "@/lib/server/config";
+import { config, freshConfig } from "@/lib/server/config";
 import { rpc } from "@/lib/server/db";
 import { infoWithPack, makeCodes, signInfo, type InstallRow } from "@/lib/server/license";
 import { exeDownloadUrl, latestExe } from "@/lib/server/exe";
@@ -29,6 +29,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ action:
   // Contact and service requests (website, accounts, pen drives). Needs k_admin_requests (db/2026-11-30-admin-requests.sql).
   if (action === "requests") {
     try { return json({ requests: (await rpc("k_admin_requests", {})) ?? [] }); } catch { return json({ error: "setup" }, 501); }
+  }
+  // Ledgers of paying customers: bills, receipts and credit notes, with the package MRPs. Needs db/2026-12-01-admin-ledgers.sql.
+  if (action === "ledger") {
+    const prices = (await config()).prices;
+    try { return json({ entries: (await rpc("k_admin_ledger", {})) ?? [], prices }); } catch { return json({ error: "setup", prices }, 501); }
   }
   // Pen drive updates: what is published now, and the builds that can be published.
   if (action === "updates") {
@@ -79,6 +84,27 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
         return json({ ok: true, version: p.version });
       } catch (e) { return json({ error: (e as Error).message }, 400); }
     }
+    case "ledger-save": {
+      const kind = b.kind === "bill" || b.kind === "receipt" || b.kind === "credit" ? b.kind : null;
+      const amount = Number(b.amount);
+      if (!kind || !s("install")) return json({ error: "Pick the customer and the kind of entry." }, 400);
+      if (!Number.isFinite(amount) || amount <= 0) return json({ error: "Enter the amount." }, 400);
+      const disc = Number(b.discount) || 0;
+      if (disc < 0 || disc > 100) return json({ error: "Discount must be between 0 and 100%." }, 400);
+      const pack = b.pack === "silver" || b.pack === "gold" || b.pack === "platinum" ? b.pack : null;
+      const day = (k: string) => (s(k) && /^\d{4}-\d{2}-\d{2}$/.test(s(k)!) ? s(k) : null);
+      const row = await rpc("k_admin_ledger_save", { p_id: s("id") || null, p_install: s("install"), p_kind: kind, p_date: day("date"), p_pack: kind === "bill" ? pack : null, p_from: kind === "bill" ? day("from") : null, p_to: kind === "bill" ? day("to") : null, p_mrp: kind === "bill" ? Number(b.mrp) || 0 : 0, p_discount: kind === "bill" ? disc : 0, p_amount: Math.round(amount * 100) / 100, p_mode: s("mode") ?? "", p_ref: s("ref") ?? "", p_note: s("note") ?? "", p_by: u.me.login });
+      return json({ entry: row });
+    }
+    case "ledger-delete":
+      return json(await rpc("k_admin_ledger_delete", { p_id: s("id") }));
+    case "prices": {
+      const vals: [string, number][] = [["price_silver", Number(b.silver)], ["price_gold", Number(b.gold)], ["price_platinum", Number(b.platinum)]];
+      for (const [, v] of vals) if (!Number.isFinite(v) || v < 0 || v > 1e8) return json({ error: "Each MRP must be ₹0 or more." }, 400);
+      for (const [k, v] of vals) await rpc("k_admin_config_set", { p_key: k, p_value: String(Math.round(v)) });
+      freshConfig();
+      return json({ ok: true });
+    }
     case "revoke-code":
       return json(await rpc("k_admin_code_revoke", { p_id: s("id") }));
     case "referral":
@@ -94,6 +120,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
       ];
       for (const [, v, lo, hi, msg] of checks) if (v != null && (!Number.isFinite(v) || v < lo || v > hi)) return json({ error: msg }, 400);
       for (const [k, v] of checks) if (v != null) await rpc("k_admin_config_set", { p_key: k, p_value: String(Math.round(v * 100) / 100) });
+      freshConfig();
       return json({ ok: true });
     }
     case "token": {

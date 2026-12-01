@@ -57,7 +57,7 @@ async function post(action: string, body: unknown) {
 export default function Admin({ me }: { me: string }) {
   const [data, setData] = useState<Data | null>(null);
   const [err, setErr] = useState("");
-  const [tab, setTab] = useState<"installs" | "codes" | "referrals" | "requests">("installs");
+  const [tab, setTab] = useState<"installs" | "ledgers" | "codes" | "referrals" | "requests">("installs");
   const load = useCallback(async () => {
     const r = await fetch("/api/admin/all", { cache: "no-store" }).catch(() => null);
     if (!r?.ok) { setErr("Could not load. Refresh the page."); return; }
@@ -80,9 +80,10 @@ export default function Admin({ me }: { me: string }) {
           <Summary data={data} />
           <ExeCard />
           <UpdatesCard />
-          <div className="mt-8"><Seg value={tab} onChange={setTab} tabs={[{ key: "installs", label: "Master sheet", count: data.installs.length }, { key: "codes", label: "Activation codes", count: data.codes.filter((c) => c.status === "new").length }, { key: "referrals", label: "Referrals", count: data.referrals.length }, { key: "requests", label: "Requests" }]} /></div>
+          <div className="mt-8"><Seg value={tab} onChange={setTab} tabs={[{ key: "installs", label: "Master sheet", count: data.installs.length }, { key: "ledgers", label: "Ledgers" }, { key: "codes", label: "Activation codes", count: data.codes.filter((c) => c.status === "new").length }, { key: "referrals", label: "Referrals", count: data.referrals.length }, { key: "requests", label: "Requests" }]} /></div>
           <div className="mt-4">
             {tab === "installs" && <Installs data={data} reload={load} />}
+            {tab === "ledgers" && <Ledgers data={data} />}
             {tab === "codes" && <Codes data={data} reload={load} />}
             {tab === "referrals" && <Referrals data={data} reload={load} />}
             {tab === "requests" && <Requests />}
@@ -435,11 +436,7 @@ function UpdatesCard() {
       {info && info.storage && !info.token && <div className="mt-3"><Note tone="warn">Add K360_GITHUB_TOKEN (GitHub token, Actions: read) on Vercel: publishing fetches the build from GitHub.</Note></div>}
       {info?.builds && info.builds.length > 0 && (
         <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] sm:items-end">
-          <label className="block text-sm"><span className="mb-1 block font-medium">Build</span>
-            <select className="field" value={pick ?? ""} onChange={(e) => setPick(Number(e.target.value))}>
-              {info.builds.map((x) => <option key={x.runId} value={x.runId}>{x.version} · {d(x.builtAt)} · {x.commit}</option>)}
-            </select>
-          </label>
+          <div className="text-sm"><span className="mb-1 block font-medium">Latest build</span><div className="field num">{info.builds[0].version} · {d(info.builds[0].builtAt)} · {info.builds[0].commit}</div></div>
           <label className="block text-sm"><span className="mb-1 block font-medium">What&apos;s new (shown to clients)</span>
             <input className="field" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Faster start, GST invoice fix" maxLength={500} />
           </label>
@@ -450,5 +447,167 @@ function UpdatesCard() {
       {msg && <p className="mt-3 text-[0.88rem] text-ink-2">{msg}</p>}
       <p className="mt-3 text-[0.8rem] text-ink-3">Updates replace only the program. Each drive backs up its data before installing, keeps its records and licence, and goes back to its previous version by itself if the new one does not open. Drives with the first versions (1.0.0) need Version 3 copied on once; after that they update themselves.</p>
     </div>
+  );
+}
+
+// ─── Ledgers: what each paying customer was billed, what they paid, what is due ───
+
+type LEntry = { id: string; install_id: string; kind: "bill" | "receipt" | "credit"; date: string; pack: Pack | null; period_from: string | null; period_to: string | null; mrp: number; discount_pct: number; amount: number; mode: string; ref: string; note: string; created_by: string; created_at: string };
+type Prices = Record<Pack, number>;
+const rupees = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
+const KIND_LABEL: Record<LEntry["kind"], string> = { bill: "Bill", receipt: "Receipt", credit: "Credit note" };
+const MODES = ["Bank transfer", "UPI", "Cheque", "Cash"];
+const packOf = (i: Install): Pack => packOfCode(i.code) ?? "platinum";
+const addYear = (iso0: string, days: number) => new Date(Date.parse(iso0) + days * 864e5).toISOString().slice(0, 10);
+
+type LRow = { i: Install; entries: LEntry[]; billed: number; received: number; balance: number; unbilled: boolean };
+
+/** Every customer who has bought (an activation code used) or has an entry, with their bills, receipts and balance. */
+function Ledgers({ data }: { data: Data }) {
+  const [entries, setEntries] = useState<LEntry[] | null>(null);
+  const [prices, setPrices] = useState<Prices | null>(null);
+  const [setup, setSetup] = useState(false);
+  const [err, setErr] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    const r = await fetch("/api/admin/ledger", { cache: "no-store" }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {};
+    if (j.prices) setPrices((p) => p ?? j.prices);
+    if (r?.status === 501) { setSetup(true); setEntries([]); return; }
+    if (!r?.ok) { setErr("Could not load the ledgers. Refresh the page."); return; }
+    setSetup(false); setErr(""); setEntries(j.entries ?? []);
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  const rows = useMemo<LRow[]>(() => {
+    if (!entries) return [];
+    const by = new Map<string, LEntry[]>();
+    for (const e of entries) by.set(e.install_id, [...(by.get(e.install_id) ?? []), e]);
+    return data.installs.filter((i) => !isPreview(i) && (i.code || by.has(i.id))).map((i) => {
+      const es = by.get(i.id) ?? [];
+      const billed = es.filter((e) => e.kind === "bill").reduce((a, e) => a + Number(e.amount), 0);
+      const received = es.filter((e) => e.kind !== "bill").reduce((a, e) => a + Number(e.amount), 0);
+      // The current paid period has no bill yet.
+      const unbilled = !!i.license_until && !es.some((e) => e.kind === "bill" && e.period_to && e.period_to >= iso(i.license_until).slice(0, 10) && e.period_from && e.period_from <= iso(i.license_until).slice(0, 10));
+      return { i, entries: es, billed, received, balance: billed - received, unbilled };
+    }).sort((a, b) => b.balance - a.balance);
+  }, [entries, data.installs]);
+  const tot = rows.reduce((a, r) => ({ billed: a.billed + r.billed, received: a.received + r.received, due: a.due + Math.max(0, r.balance), unbilled: a.unbilled + (r.unbilled ? 1 : 0) }), { billed: 0, received: 0, due: 0, unbilled: 0 });
+  const cols: Col<LRow & { id: string }>[] = [
+    { key: "c", label: "Customer", render: (r) => <div><div className="font-medium">{r.i.company || "—"}</div><div className="text-[0.78rem] text-ink-3">{[EDITION[r.i.kind], r.i.phone || r.i.email].filter(Boolean).join(" · ")}</div></div>, sort: (r) => r.i.company },
+    { key: "p", label: "Package", render: (r) => <div><div>{PACKS[packOf(r.i)].label}</div><div className="text-[0.78rem] text-ink-3">{r.i.license_until ? `paid until ${d(r.i.license_until)}` : "—"}</div></div> },
+    { key: "b", label: "Billed", align: "right", render: (r) => rupees(r.billed), sort: (r) => r.billed },
+    { key: "r", label: "Received", align: "right", render: (r) => rupees(r.received), sort: (r) => r.received },
+    { key: "d", label: "Due", align: "right", render: (r) => <span className={`font-semibold ${r.balance < 0 ? "text-accent" : ""}`}>{r.balance < 0 ? `${rupees(-r.balance)} advance` : rupees(r.balance)}</span>, sort: (r) => r.balance },
+    { key: "s", label: "", render: (r) => (r.unbilled ? <Badge tone="warn">Bill not raised</Badge> : r.balance >= 1 ? <Badge tone="neg">Due</Badge> : <Badge tone="good">Settled</Badge>) },
+  ];
+  const exportAll = () => csv(`karobar360-customer-ledgers-${new Date().toISOString().slice(0, 10)}.csv`, [
+    ["Customer", "Edition", "Phone", "Email", "Date", "Entry", "Package", "Period from", "Period to", "MRP", "Discount %", "Debit", "Credit", "Balance", "Mode", "Ref", "Note"],
+    ...rows.flatMap((r) => { let run = 0; return r.entries.map((e) => { run += e.kind === "bill" ? Number(e.amount) : -Number(e.amount); return [r.i.company, EDITION[r.i.kind], r.i.phone, r.i.email, e.date, KIND_LABEL[e.kind], e.pack ? PACKS[e.pack].label : "", e.period_from ?? "", e.period_to ?? "", e.kind === "bill" ? e.mrp : "", e.kind === "bill" ? e.discount_pct : "", e.kind === "bill" ? e.amount : "", e.kind === "bill" ? "" : e.amount, run, e.mode, e.ref, e.note]; }); }),
+  ]);
+  const cur = rows.find((r) => r.i.id === open);
+  return (
+    <div>
+      {prices && <PricesCard prices={prices} onSaved={setPrices} />}
+      {setup && <div className="mt-4"><Note tone="warn">Run <b>db/2026-12-01-admin-ledgers.sql</b> once in the Supabase SQL editor to start keeping ledgers. MRPs can be saved already.</Note></div>}
+      {err && <div className="mt-4"><Note tone="neg">{err}</Note></div>}
+      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Billed" value={rupees(tot.billed)} sub={`${rows.length} paying customer${rows.length === 1 ? "" : "s"}`} />
+        <Stat label="Received" value={rupees(tot.received)} />
+        <Stat label="Due" value={rupees(tot.due)} tone={tot.due >= 1 ? "warn" : "good"} />
+        <Stat label="Bills not raised" value={`${tot.unbilled}`} sub="Paid period with no bill" tone={tot.unbilled ? "warn" : undefined} />
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <span className="text-[0.86rem] text-ink-3">Click a customer for the statement, to raise a bill or record a receipt.</span>
+        <button className="btn btn-quiet btn-sm ml-auto" onClick={exportAll} disabled={!rows.length}><Download size={14} />Download</button>
+      </div>
+      <div className="mt-3"><Table rows={rows.map((r) => ({ ...r, id: r.i.id }))} cols={cols} onRow={(r) => setOpen(r.i.id)} empty={entries ? "No paying customer yet. Customers show here once they activate with a code." : "Loading…"} /></div>
+      {cur && prices && <Statement row={cur} prices={prices} canWrite={!setup} onClose={() => setOpen(null)} onChanged={load} />}
+    </div>
+  );
+}
+
+/** The yearly MRP of each package; a bill starts from it and the admin gives a discount in %. */
+function PricesCard({ prices, onSaved }: { prices: Prices; onSaved: (p: Prices) => void }) {
+  const [p, setP] = useState<Prices>(prices);
+  const [msg, setMsg] = useState("");
+  const save = async () => { try { await post("prices", p); onSaved(p); setMsg("Saved"); setTimeout(() => setMsg(""), 1500); } catch (e) { setMsg((e as Error).message); } };
+  return (
+    <div className="rounded-2xl bg-surface p-5">
+      <div className="font-semibold">Package MRP, one year</div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-4">
+        {(["silver", "gold", "platinum"] as Pack[]).map((k) => <F key={k} label={PACKS[k].label}><NumIn value={p[k]} onChange={(v) => setP({ ...p, [k]: v })} suffix="₹" /></F>)}
+        <div className="flex items-end gap-3"><button className="btn btn-primary btn-sm" onClick={save}>Save MRP</button>{msg && <span className="text-sm text-ink-2">{msg}</span>}</div>
+      </div>
+      <p className="mt-2 text-[0.8rem] text-ink-3">New bills start at these. Bills already raised keep their own amount.</p>
+    </div>
+  );
+}
+
+/** One customer's statement with running balance, and the forms for a bill, a receipt or a credit note. */
+function Statement({ row, prices, canWrite, onClose, onChanged }: { row: LRow; prices: Prices; canWrite: boolean; onClose: () => void; onChanged: () => void }) {
+  const [form, setForm] = useState<Partial<LEntry> | null>(null);
+  const i = row.i;
+  let run = 0;
+  const newBill = (): Partial<LEntry> => {
+    const pack = packOf(i);
+    const to = i.license_until ? iso(i.license_until).slice(0, 10) : addYear(new Date().toISOString(), 365);
+    return { kind: "bill", date: new Date().toISOString().slice(0, 10), pack, mrp: prices[pack], discount_pct: 0, amount: prices[pack], period_to: to, period_from: addYear(to, -365), note: "" };
+  };
+  return (
+    <Drawer open wide title={i.company || "Customer"} sub={`${PACKS[packOf(i)].label} · ${row.balance < 0 ? `${rupees(-row.balance)} advance` : `${rupees(row.balance)} due`}${i.license_until ? ` · paid until ${d(i.license_until)}` : ""}`} onClose={onClose}
+      footer={<>{canWrite && <><button className="btn btn-primary" onClick={() => setForm(newBill())}><Plus size={15} />Raise bill</button><button className="btn btn-quiet" onClick={() => setForm({ kind: "receipt", date: new Date().toISOString().slice(0, 10), amount: Math.max(0, row.balance), mode: "Bank transfer", ref: "", note: "" })}>Record receipt</button><button className="btn btn-quiet" onClick={() => setForm({ kind: "credit", date: new Date().toISOString().slice(0, 10), amount: 0, note: "" })}>Credit note</button></>}<button className="btn btn-quiet" onClick={onClose}>Close</button></>}>
+      {row.unbilled && <div className="mb-4"><Note tone="warn">The paid period up to {d(i.license_until)} has no bill yet. Press Raise bill: it starts at the {PACKS[packOf(i)].label} MRP of {rupees(prices[packOf(i)])}.</Note></div>}
+      <div className="scroll-thin overflow-x-auto rounded-2xl bg-surface">
+        <table className="w-full min-w-[560px] text-[0.88rem]">
+          <thead><tr className="border-b border-surface-2 text-left text-[0.76rem] uppercase tracking-wide text-ink-3"><th className="px-3 py-2">Date</th><th>Particulars</th><th className="text-right">Debit</th><th className="text-right">Credit</th><th className="px-3 text-right">Balance</th></tr></thead>
+          <tbody>
+            {row.entries.map((e) => {
+              run += e.kind === "bill" ? Number(e.amount) : -Number(e.amount);
+              return (
+                <tr key={e.id} className={`border-b border-surface-2 align-top ${canWrite ? "cursor-pointer hover:bg-surface-2/60" : ""}`} onClick={() => canWrite && setForm(e)}>
+                  <td className="whitespace-nowrap px-3 py-2">{d(e.date)}</td>
+                  <td className="pr-2"><div className="font-medium">{e.kind === "bill" ? `Bill · ${e.pack ? PACKS[e.pack].label : ""} ${e.period_from ? `${d(e.period_from)} – ${d(e.period_to)}` : ""}` : e.kind === "receipt" ? `Receipt · ${e.mode}` : "Credit note"}</div><div className="text-[0.78rem] text-ink-3">{[e.kind === "bill" && e.discount_pct ? `MRP ${rupees(e.mrp)} less ${e.discount_pct}%` : "", e.ref, e.note].filter(Boolean).join(" · ")}</div></td>
+                  <td className="num whitespace-nowrap text-right">{e.kind === "bill" ? rupees(e.amount) : ""}</td>
+                  <td className="num whitespace-nowrap text-right">{e.kind !== "bill" ? rupees(e.amount) : ""}</td>
+                  <td className="num whitespace-nowrap px-3 text-right font-medium">{rupees(run)}</td>
+                </tr>
+              );
+            })}
+            {!row.entries.length && <tr><td colSpan={5} className="px-3 py-6 text-center text-ink-3">Nothing yet.</td></tr>}
+          </tbody>
+          <tfoot><tr className="font-semibold"><td className="px-3 py-2" colSpan={2}>Total</td><td className="num text-right">{rupees(row.billed)}</td><td className="num text-right">{rupees(row.received)}</td><td className="num px-3 text-right">{rupees(row.balance)}</td></tr></tfoot>
+        </table>
+      </div>
+      {form && <EntryForm i={i} x={form} prices={prices} onClose={() => setForm(null)} onSaved={() => { setForm(null); onChanged(); }} />}
+    </Drawer>
+  );
+}
+
+function EntryForm({ i, x, prices, onClose, onSaved }: { i: Install; x: Partial<LEntry>; prices: Prices; onClose: () => void; onSaved: () => void }) {
+  const [f, setF] = useState<Partial<LEntry>>(x);
+  const [err, setErr] = useState("");
+  const bill = f.kind === "bill";
+  const set = (p: Partial<LEntry>) => { setErr(""); setF((v) => { const n = { ...v, ...p }; if (n.kind === "bill" && ("mrp" in p || "discount_pct" in p || "pack" in p)) n.amount = Math.round(Number(n.mrp || 0) * (1 - Number(n.discount_pct || 0) / 100)); return n; }); };
+  const save = async () => {
+    try { await post("ledger-save", { id: f.id, install: i.id, kind: f.kind, date: f.date, pack: f.pack, from: f.period_from, to: f.period_to, mrp: f.mrp, discount: f.discount_pct, amount: f.amount, mode: f.mode, ref: f.ref, note: f.note }); onSaved(); }
+    catch (e) { setErr((e as Error).message); }
+  };
+  const del = async () => { try { await post("ledger-delete", { id: f.id }); onSaved(); } catch (e) { setErr((e as Error).message); } };
+  return (
+    <Drawer open title={`${f.id ? "Edit" : "New"} ${KIND_LABEL[f.kind!].toLowerCase()} · ${i.company}`} sub={bill ? "Starts at the package MRP; give a discount in %." : f.kind === "receipt" ? "Money received from the customer." : "Lowers what the customer owes."} onClose={onClose}
+      footer={<><button className="btn btn-primary" onClick={save}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}{f.id && <button className="btn btn-quiet btn-sm ml-auto !text-neg" onClick={del}>Delete</button>}</>}>
+      <Grid>
+        <F label="Date"><TextIn type="date" value={f.date ?? ""} onChange={(v) => set({ date: v })} /></F>
+        {bill && <F label="Package"><select className="field" value={f.pack ?? "platinum"} onChange={(e) => { const pk = e.target.value as Pack; set({ pack: pk, mrp: prices[pk] }); }}>{(["silver", "gold", "platinum"] as Pack[]).map((k) => <option key={k} value={k}>{PACKS[k].label}</option>)}</select></F>}
+        {bill && <F label="Period from"><TextIn type="date" value={f.period_from ?? ""} onChange={(v) => set({ period_from: v })} /></F>}
+        {bill && <F label="Period to"><TextIn type="date" value={f.period_to ?? ""} onChange={(v) => set({ period_to: v })} /></F>}
+        {bill && <F label="MRP"><NumIn value={Number(f.mrp ?? 0)} onChange={(v) => set({ mrp: v })} suffix="₹" /></F>}
+        {bill && <F label="Discount"><NumIn value={Number(f.discount_pct ?? 0)} onChange={(v) => set({ discount_pct: v })} suffix="%" /></F>}
+        <F label={bill ? "Bill amount" : "Amount"} hint={bill && f.discount_pct ? `${rupees(Number(f.mrp ?? 0))} less ${f.discount_pct}%` : undefined}><NumIn value={Number(f.amount ?? 0)} onChange={(v) => set({ amount: v })} suffix="₹" /></F>
+        {f.kind === "receipt" && <F label="Mode"><select className="field" value={f.mode ?? MODES[0]} onChange={(e) => set({ mode: e.target.value })}>{MODES.map((m) => <option key={m}>{m}</option>)}</select></F>}
+        {f.kind === "receipt" && <F label="UTR / cheque / ref no."><TextIn value={f.ref ?? ""} onChange={(v) => set({ ref: v })} upper /></F>}
+        <F label="Note" span={2}><TextIn value={f.note ?? ""} onChange={(v) => set({ note: v })} placeholder={bill ? "Referral discount, renewal…" : ""} /></F>
+      </Grid>
+    </Drawer>
   );
 }
