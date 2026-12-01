@@ -73,15 +73,16 @@ export function useLicense(mode: StoneMode, owner: boolean, ready: boolean, seed
 }
 
 /** Thin strip at the top during the trial, and in the last 15 days of a subscription. */
-export function LicenseBanner({ lic, onOpen }: { lic: Lic; onOpen: () => void }) {
+export function LicenseBanner({ lic, onOpen, onContact }: { lic: Lic; onOpen: () => void; onContact?: () => void }) {
   const s = lic.state;
   if (!s || !usable(s)) return null;
   if (s.phase === "paid" && s.daysLeft > 15) return null;
   const soon = s.daysLeft <= 3;
   return (
     <div className={`no-print mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl px-4 py-3 text-[0.9rem] ${soon ? "bg-warn-soft" : "bg-surface"}`}>
-      <span><b>{s.phase === "trial" ? "Free trial" : "Subscription"}:</b> {daysText(s.daysLeft)} left · ends {dmy(s.ends)}.{s.info.kind === "pendrive" && <> To continue after that, contact the provider at <b className="num">{penDrivePhones()}</b>.</>}</span>
+      <span><b>{s.phase === "trial" ? "Free trial" : "Subscription"}:</b> {daysText(s.daysLeft)} left · ends {dmy(s.ends)}</span>
       <button className="font-medium text-accent underline-offset-4 hover:underline" onClick={onOpen}>{lic.owner ? (s.phase === "trial" ? "Activate the full version" : "Renew") : "See plan"}</button>
+      {onContact && <button className="font-medium text-accent underline-offset-4 hover:underline" onClick={onContact}>Contact us</button>}
       {lic.rules && s.info.refCode && <button className="ml-auto inline-flex items-center gap-1.5 text-ink-2 underline-offset-4 hover:underline" onClick={onOpen}><Gift size={14} />Refer and earn</button>}
     </div>
   );
