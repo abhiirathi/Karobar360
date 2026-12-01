@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRightLeft, Camera, ChevronDown, Download, HandCoins, Plus, Printer, Trash2 } from "lucide-react";
-import { STATES, isInternal, lineValue, slabTonnes, blockCost, checkGstin, daysSince, dmy, inWords, lakh, n0, n2, rs, rs2, saleCost, saleTaxable, saleTotals, today, uid, purgePlan } from "@/lib/stone/calc";
+import { STATES, cashPart, lineCash, isInternal, lineValue, slabTonnes, blockCost, checkGstin, daysSince, dmy, inWords, lakh, n0, n2, rs, rs2, saleCost, saleTaxable, saleTotals, today, uid, purgePlan } from "@/lib/stone/calc";
 import { lotUnit, qualities } from "@/lib/stone/costing";
 import { godowns, inStock } from "@/lib/stone/godowns";
 import { firmOf, firmStage, firmsOf, scope, transfer } from "@/lib/stone/firms";
@@ -442,14 +442,15 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
             const unitCost = b ? blockCost(b) / Math.max(0.01, ln.sqft) : lot ? lotUnit(ctx.root, lot) : 0;
             const below = C && ln.rate > 0 && (ln.tonnes != null && ln.sqft ? lineValue(ln) / ln.sqft : ln.rate) < unitCost;
             return (
-              <div key={ln.lotId || ln.blockId} className="grid items-end gap-2 rounded-xl bg-surface p-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+              <div key={ln.lotId || ln.blockId} className={`grid items-end gap-2 rounded-xl bg-surface p-3 ${s.toFirm ? "sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto]" : "sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"}`}>
                 {b ? <div><div className="font-medium">Block {b.no} · {b.variety}</div><div className="text-[0.8rem] text-ink-3">{b.l}×{b.w}×{b.h} cm{C ? ` · cost ${rs(unitCost)}/t` : ""}</div></div>
                   : <div><div className="font-medium">{lot?.lotNo} · {lot?.variety}</div><div className="text-[0.8rem] text-ink-3">{lot?.thicknessMm} mm {lot?.finish} · {n0(lot?.slabs?.length ? sellableSqft(lot, s.customerId) : avail(ln.lotId))} sq ft available{C && lot ? ` · cost ${rs2(lotUnit(ctx.root, lot))}` : ""}</div></div>}
                 {lot?.slabs?.length ? <F label="Sq ft"><div className="field num">{n2(ln.sqft)}</div></F> : <F label={b ? "Tonnes *" : "Sq ft *"} err={!b && ln.sqft > avail(ln.lotId) ? "Exceeds stock" : undefined}><NumIn value={ln.sqft} onChange={(v) => setS({ ...s, lines: s.lines.map((x, j) => j === i ? { ...x, sqft: v, ...(x.tonnes != null && lot ? { tonnes: slabTonnes(v, lot.thicknessMm, db.settings.density) } : {}) } : x) })} /></F>}
                 <F label={self ? "Value rate *" : ln.tonnes != null ? "Rate per tonne *" : "Rate *"} hint={self && b ? "Usually the block's cost per tonne" : undefined} err={below && !self ? "Below cost" : undefined}><NumIn value={ln.rate} onChange={(v) => setS({ ...s, lines: s.lines.map((x, j) => j === i ? { ...x, rate: v } : x) })} suffix={b || ln.tonnes != null ? "₹/t" : "₹/sq ft"} /></F>
+                {!s.toFirm && <F label="Actual rate" hint={lineCash(ln) ? <>Cash part {rs(lineCash(ln))}</> : "If more than billed"} err={ln.actualRate && ln.actualRate < ln.rate ? "Below the billed rate" : undefined}><NumIn value={ln.actualRate ?? 0} onChange={(v) => setS({ ...s, lines: s.lines.map((x, j) => { if (j !== i) return x; const { actualRate: _a, ...rest } = x; void _a; return v > 0 ? { ...rest, actualRate: v } : rest; }) })} suffix={b || ln.tonnes != null ? "₹/t" : "₹/sq ft"} /></F>}
                 <button className="btn btn-quiet btn-sm !px-2" aria-label="Remove line" onClick={() => setS({ ...s, lines: s.lines.filter((_, j) => j !== i) })}><Trash2 size={14} /></button>
                 {lot?.slabs?.length ? <SlabCount lot={lot} saleId={s.id} customerId={s.customerId} line={ln} onChange={(slabIds) => setS({ ...s, lines: s.lines.map((x, j) => { if (j !== i) return x; const sq = Math.round(lot.slabs!.filter((y) => slabIds.includes(y.id)).reduce((a, y) => a + y.sqft, 0) * 100) / 100; return { ...x, slabIds, sqft: sq, ...(x.tonnes != null ? { tonnes: slabTonnes(sq, lot.thicknessMm, db.settings.density) } : {}) }; }) })} /> : null}
-                {lot && <div className="flex flex-wrap items-center gap-2 sm:col-span-4">
+                {lot && <div className={`flex flex-wrap items-center gap-2 ${s.toFirm ? "sm:col-span-4" : "sm:col-span-5"}`}>
                   <span className="text-[0.8rem] text-ink-3">Bill by</span>
                   <button type="button" className="chip !px-2.5 !py-1 text-[0.78rem]" data-on={ln.tonnes == null} onClick={() => setS({ ...s, lines: s.lines.map((x, j) => { if (j !== i) return x; const { tonnes: _t, ...rest } = x; void _t; return rest; }) })}>sq ft</button>
                   <button type="button" className="chip !px-2.5 !py-1 text-[0.78rem]" data-on={ln.tonnes != null} onClick={() => setS({ ...s, lines: s.lines.map((x, j) => j === i ? { ...x, tonnes: slabTonnes(x.sqft, lot.thicknessMm, db.settings.density), rate: 0 } : x) })}>tonne</button>
@@ -480,6 +481,7 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
           {t.inter ? <Row l={`IGST ${s.gstRate}%`} v={rs(t.igst)} /> : <><Row l={`CGST ${s.gstRate / 2}%`} v={rs(t.cgst)} /><Row l={`SGST ${s.gstRate / 2}%`} v={rs(t.sgst)} /></>}
           {Math.abs(Math.round(t.total) - t.total) >= 0.005 && <Row l="Round off" v={`${Math.round(t.total) - t.total > 0 ? "+" : "−"}${rs2(Math.abs(Math.round(t.total) - t.total))}`} />}
           <div className="mt-1 flex justify-between border-t border-surface-2 pt-2 font-semibold"><span>Invoice total</span><span className="num">{rs(t.total)}</span></div>
+          {!s.toFirm && cashPart(s) > 0 && <div className="mt-1 flex justify-between text-ink-2"><span>Cash part, not on the bill (goes to cash dues)</span><span className="num">{rs(cashPart(s))}</span></div>}
           {C && <div className="mt-1 flex justify-between text-ink-2"><span>Stock cost · margin</span><span className="num">{rs(cost)} · {t.taxable - s.freight ? `${Math.round(((t.taxable - s.freight - cost) / (t.taxable - s.freight)) * 100)}%` : "—"}</span></div>}
           {t.taxable > 50000 && !s.ewayBill && <div className="mt-3"><Note tone="warn">Goods above ₹50,000 need an e-way bill before the vehicle leaves. Make the file from the invoice screen after saving.</Note></div>}
         </div>

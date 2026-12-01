@@ -7,16 +7,23 @@
 // Vendors (payable): stores bought from them and quarry costs billed by them (diesel, machine hire, wire), less payments.
 // Invoices marked "received" before ledgers existed count as fully paid on that date, so old balances are not inflated.
 //
+// Customers keep two sets of dues: bank dues (the billed amounts, as now) and cash dues (on each invoice line with an
+// actual rate above the billed rate, (actual − billed) × quantity). Each receipt or entry belongs to one of them.
+//
 // Bill by bill (Settings → Ledgers, per kind): a receipt or payment names the bill it settles, or is marked an advance.
 // Either way, money not set against a bill settles the oldest open bill first (by date); an advance settles only
 // bills dated on or after it.
 
-import { daysSince, isInternal, purchaseValue, saleTotals } from "./calc";
+import { cashPart, daysSince, isInternal, purchaseValue, saleTotals } from "./calc";
 import { billTotals, jobsOf } from "./jobwork";
 import { cuttingCharge } from "./jobout";
 import type { Party, PayDoc, Payment, StoneDB, StoneSettings } from "./types";
 
 export type LedgerKind = "customer" | "supplier" | "vendor" | "transporter" | "jobworker";
+/** A customer's two sets of dues: bank (billed amounts) and cash (the part above the billed rate). Other parties: bank. */
+export type Book = "bank" | "cash";
+export const bookOf = (x: Pick<Payment, "book">): Book => x.book ?? "bank";
+export const BOOK_LABEL: Record<Book, string> = { bank: "Bank dues", cash: "Cash dues" };
 
 /** Settings → Ledgers: is this kind of ledger kept bill by bill? Off unless switched on. */
 export const billWise = (s: StoneSettings | undefined, k: LedgerKind) => !!s?.billWise?.[k];
@@ -52,10 +59,18 @@ const addDays = (iso: string, d: number) => { const t = new Date(iso); t.setDate
 export const paymentsOf = (db: StoneDB): Payment[] => db.payments ?? [];
 
 /** Every bill against a party, as entries without payments. */
-function bills(db: StoneDB, p: Party, kind: LedgerKind): Entry[] {
+function bills(db: StoneDB, p: Party, kind: LedgerKind, book: Book = "bank"): Entry[] {
   const S = db.settings;
   const out: Entry[] = [];
   const gstOn = (amt: number, rate: number) => amt + (amt * rate) / 100;
+  if (kind === "customer" && book === "cash") {
+    for (const s of db.sales) {
+      if (s.customerId !== p.id || isInternal(s)) continue;
+      const c = cashPart(s);
+      if (c > 0) out.push({ date: s.date, doc: s.invoiceNo, title: `Cash part · invoice ${s.invoiceNo}`, detail: "Actual rate above the billed rate", bill: c, paid: 0, ref: { kind: "sale", id: s.id }, due: addDays(s.date, p.creditDays || 0) });
+    }
+    return out;
+  }
   if (kind === "customer") {
     for (const s of db.sales) {
       if (s.customerId !== p.id || isInternal(s)) continue;
@@ -125,12 +140,13 @@ function bills(db: StoneDB, p: Party, kind: LedgerKind): Entry[] {
 const sameDoc = (a?: PayDoc, b?: PayDoc) => !!a && !!b && a.kind === b.kind && a.id === b.id;
 
 /** A party's full statement: bills, payments set against them, running balance. */
-export function ledgerOf(db: StoneDB, p: Party, kind: LedgerKind): Ledger {
+export function ledgerOf(db: StoneDB, p: Party, kind: LedgerKind, book: Book = "bank"): Ledger {
   const dir = kind === "customer" ? "in" : "out";
-  const mine = paymentsOf(db).filter((x) => x.partyId === p.id && x.dir === dir);
+  if (kind !== "customer") book = "bank";
+  const mine = paymentsOf(db).filter((x) => x.partyId === p.id && x.dir === dir && bookOf(x) === book);
   // Hand-typed opening balances and bills sit with the bills; payments and credit notes settle them.
   const typed: Entry[] = mine.filter(isCharge).map((x) => ({ date: x.date, doc: x.ref || ENTRY_LABEL[x.entry!][kind === "customer" ? 0 : 1], title: `${ENTRY_LABEL[x.entry!][kind === "customer" ? 0 : 1]}${x.title ? ` · ${x.title}` : ""}`, detail: [x.by, x.note].filter(Boolean).join(" · "), bill: x.amount, paid: 0, ref: { kind: "manual", id: x.id }, due: x.entry === "opening" ? x.date : addDays(x.date, p.creditDays || 0), payId: x.id }));
-  const bs = [...bills(db, p, kind), ...typed].sort((a, b) => a.date.localeCompare(b.date));
+  const bs = [...bills(db, p, kind, book), ...typed].sort((a, b) => a.date.localeCompare(b.date));
   const pays = mine.filter((x) => !isCharge(x)).sort((a, b) => a.date.localeCompare(b.date));
   // Payments named against a bill settle it first; the rest go to the oldest open bills.
   // An advance (bill by bill) waits for bills dated on or after it; earlier bills stay open until paid.
@@ -141,9 +157,9 @@ export function ledgerOf(db: StoneDB, p: Party, kind: LedgerKind): Ledger {
     if (i >= 0) { const take = Math.min(amt, left.get(i)!); left.set(i, left.get(i)! - take); amt -= take; }
     for (let j = 0; j < bs.length && amt > 0; j++) { if (x.advance && bs[j].date < x.date) continue; const take = Math.min(amt, left.get(j)!); left.set(j, left.get(j)! - take); amt -= take; }
   }
-  // Invoices ticked "received" before payments were recorded count as paid then.
+  // Invoices ticked "received" before payments were recorded count as paid then (the billed amount only).
   const legacy: Entry[] = [];
-  if (kind === "customer") {
+  if (kind === "customer" && book === "bank") {
     bs.forEach((b, i) => {
       const s = b.ref?.kind === "sale" ? db.sales.find((x) => x.id === b.ref!.id) : undefined;
       const jb = b.ref?.kind === "jobbill" ? jobsOf(db).flatMap((o) => o.bills).find((x) => x.id === b.ref!.id) : undefined;
@@ -165,7 +181,7 @@ export function ledgerOf(db: StoneDB, p: Party, kind: LedgerKind): Ledger {
 }
 
 /** Bills still open, oldest first, for the "against bill" picker. */
-export const openBills = (db: StoneDB, p: Party, kind: LedgerKind) => ledgerOf(db, p, kind).entries.filter((e) => e.ref && (e.open ?? 0) > 0);
+export const openBills = (db: StoneDB, p: Party, kind: LedgerKind, book: Book = "bank") => ledgerOf(db, p, kind, book).entries.filter((e) => e.ref && (e.open ?? 0) > 0);
 
 /** Entries typed by hand. Labels for [customers, suppliers and others]. */
 export const ENTRY_LABEL: Record<NonNullable<Payment["entry"]>, [string, string]> = {
@@ -186,8 +202,8 @@ export const KIND_OF: Record<LedgerKind, Party["kind"]> = { customer: "customer"
 export const ledgerKindOf = (k: Party["kind"]): LedgerKind | null => (k === "customer" || k === "supplier" || k === "vendor" || k === "transporter" || k === "jobworker" ? k : null);
 
 /** Ledgers for every party of a kind, with balances. Parties with nothing on them are left out. */
-export function ledgers(db: StoneDB, kind: LedgerKind): Ledger[] {
-  return db.parties.filter((p) => p.kind === KIND_OF[kind] && !p.ownFirm).map((p) => ledgerOf(db, p, kind)).filter((l) => l.billed || l.paid);
+export function ledgers(db: StoneDB, kind: LedgerKind, book: Book = "bank"): Ledger[] {
+  return db.parties.filter((p) => p.kind === KIND_OF[kind] && !p.ownFirm).map((p) => ledgerOf(db, p, kind, book)).filter((l) => l.billed || l.paid);
 }
 
 /** After a receipt, mark invoices that are now fully paid as received. */
@@ -195,7 +211,7 @@ export function syncPaid(db: StoneDB, partyId: string) {
   const p = db.parties.find((x) => x.id === partyId);
   if (!p || p.kind !== "customer") return;
   const S = db.settings;
-  const pays = paymentsOf(db).filter((x) => x.partyId === p.id && x.dir === "in");
+  const pays = paymentsOf(db).filter((x) => x.partyId === p.id && x.dir === "in" && bookOf(x) === "bank");
   const total = (k: PayDoc["kind"], id: string) => pays.filter((x) => x.doc?.kind === k && x.doc.id === id).reduce((a, x) => a + x.amount, 0);
   for (const s of db.sales) {
     if (s.customerId !== p.id || s.paid) continue;
@@ -213,7 +229,7 @@ export function syncPaid(db: StoneDB, partyId: string) {
 }
 
 /** Received so far against one invoice. */
-export const receivedOn = (db: StoneDB, saleId: string) => paymentsOf(db).filter((x) => x.doc?.kind === "sale" && x.doc.id === saleId).reduce((a, x) => a + x.amount, 0);
+export const receivedOn = (db: StoneDB, saleId: string) => paymentsOf(db).filter((x) => x.doc?.kind === "sale" && x.doc.id === saleId && bookOf(x) === "bank").reduce((a, x) => a + x.amount, 0);
 
 /**
  * What parties owe, worked out one party at a time: max(0, billed − paid) each. One customer's advance never
