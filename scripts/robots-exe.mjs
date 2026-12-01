@@ -538,7 +538,15 @@ const DESKTOP = join(dirname(fileURLToPath(import.meta.url)), "..", "desktop");
 const testKeys = generateKeyPairSync("ed25519");
 const TEST_PUB = Buffer.from(testKeys.publicKey.export({ format: "jwk" }).x, "base64url").toString("base64");
 const otherKeys = generateKeyPairSync("ed25519");
-const bundledVersion = JSON.parse(readFileSync(join(DESKTOP, "package.json"), "utf8")).version;
+// The version built into this EXE (the build stamps its own, e.g. 1.1.18): package.json inside resources/app.asar.
+const bundledVersion = (() => {
+  try {
+    const b = readFileSync(join(SRC, "resources", "app.asar"));
+    const base = 8 + b.readUInt32LE(4), n = b.readUInt32LE(12);
+    const f = JSON.parse(b.subarray(16, 16 + n).toString()).files["package.json"];
+    return JSON.parse(b.subarray(base + Number(f.offset), base + Number(f.offset) + f.size).toString()).version;
+  } catch { return JSON.parse(readFileSync(join(DESKTOP, "package.json"), "utf8")).version; }
+})();
 
 // Windows' own tar writes zip files; Git's tar (first on PATH in Git Bash) cannot.
 const WINTAR = existsSync(join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe")) ? join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe") : "tar";
