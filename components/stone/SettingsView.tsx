@@ -82,18 +82,18 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
       {!canEdit && !ctx.lock?.readOnly && <div className="mb-4"><Note>You can view these settings. Only the owner or a manager can change them.</Note></div>}
       {ctx.pack && <PackSection ctx={ctx} />}
       {ctx.updates && <UpdatesSection up={ctx.updates} />}
-      {firm && <div className="mb-4"><Note>Settings for <b>{firm.name}</b>. Company details and sections are this firm’s own; rates and clean-up apply to every firm.</Note></div>}
-      {!firm && ctx.firms.length > 1 && <div className="mb-4"><Note>You are looking at all firms. Company details below are the group’s; pick a firm in the sidebar to change its own details.</Note></div>}
+      {firm && <div className="mb-4"><Note>Settings for <b>{firm.name}</b>. Rates and clean-up apply to every firm.</Note></div>}
+      {!firm && ctx.firms.length > 1 && <div className="mb-4"><Note>All firms: pick a firm in the sidebar to change its own details.</Note></div>}
       <MenuSettings ctx={ctx} />
       {canEdit && <FirmsSettings ctx={ctx} />}
       {(firm || ctx.firms.length < 2) && <Section title={firm ? `What ${firm.name} does` : "What your business does"}>
-        <p className="-mt-1 mb-3 text-[0.9rem] text-ink-2">Sections, dashboard panels and team access follow these. Switching one off hides it; nothing is deleted.</p>
+        <p className="-mt-1 mb-3 text-[0.86rem] text-ink-3">Switching one off hides it; nothing is deleted.</p>
         <ul className="divide-y divide-surface-2 rounded-2xl bg-surface">
           {MODULE_INFO.map((m) => (
             <li key={m.key}>
-              <label className="flex cursor-pointer items-start gap-3 px-4 py-2.5">
-                <input type="checkbox" className="mt-1 h-4 w-4 accent-[var(--accent)]" checked={modOn(M, m.key)} disabled={!canEdit} onChange={(e) => set("modules", { ...M, [m.key]: e.target.checked })} />
-                <span><span className="font-medium">{m.label}</span><span className="block text-[0.82rem] text-ink-3">{m.hint}</span></span>
+              <label className="flex cursor-pointer items-center gap-3 px-4 py-2" title={m.hint}>
+                <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={modOn(M, m.key)} disabled={!canEdit} onChange={(e) => set("modules", { ...M, [m.key]: e.target.checked })} />
+                <span className="font-medium">{m.label}</span>
               </label>
             </li>
           ))}
@@ -112,37 +112,31 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
         </Grid>
       </Section>
       <Section title="Numbering">
-        <p className="-mt-1 mb-3 text-[0.9rem] text-ink-2">Type your first number once. Every later invoice or block gets the next number on its own, and you can still type a different number on any single one.</p>
-        <Grid>
+                <Grid>
           <F label="First invoice no." hint={`Next invoice: ${nextInvoiceNo({ ...db, settings: { ...db.settings, ...s } })}`}><TextIn value={s.firstInvoiceNo ?? ""} onChange={(v) => set("firstInvoiceNo", v.trim() ? v : undefined)} upper placeholder={`${s.invoicePrefix}0001`} /></F>
           {hasBlocks(M) && <F label="First block no." hint={s.firstBlockNo?.trim() ? `Next block: ${nextBlockFromFirst({ ...db, settings: { ...db.settings, ...s } })}` : "Blank: each quality numbers its own blocks (e.g. MA-001)"}><TextIn value={s.firstBlockNo ?? ""} onChange={(v) => set("firstBlockNo", v.trim() ? v : undefined)} upper placeholder="e.g. BL-001" /></F>}
         </Grid>
       </Section>
       {ctx.costs && ledgerKinds.length > 0 && <Section title="Ledgers">
-        <p className="-mt-1 mb-3 text-[0.9rem] text-ink-2">Maintain balances bill by bill: each receipt or payment names the bill no. it settles, or is marked an advance. Left without a bill, it settles the earliest bill by date. Off: money simply settles the oldest bills first.</p>
+        <p className="-mt-1 mb-3 text-[0.86rem] text-ink-3">Bill by bill: each receipt or payment names its bill. Off: it settles the oldest bill first.</p>
         <ul className="divide-y divide-surface-2 overflow-hidden rounded-2xl bg-surface">
           {ledgerKinds.map(({ k, label }) => (
-            <li key={k} className="flex items-center gap-3 px-4 py-3">
-              <span className="min-w-0 flex-1"><span className="block font-medium">{label}</span><span className="block text-[0.8rem] text-ink-3">Maintain balances bill by bill</span></span>
+            <li key={k} className="flex items-center gap-3 px-4 py-2">
+              <span className="min-w-0 flex-1 font-medium">{label}</span>
               <Switch on={!!s.billWise?.[k]} disabled={!canEdit} label={`${label}: maintain balances bill by bill`} onChange={(on) => set("billWise", { ...(s.billWise ?? {}), [k]: on })} />
             </li>
           ))}
         </ul>
       </Section>}
+      <details className="group mt-6">
+        <summary className="cursor-pointer list-none text-[0.95rem] font-semibold [&::-webkit-details-marker]:hidden"><span className="inline-block transition-transform group-open:rotate-90">›</span> More settings <span className="text-[0.84rem] font-normal text-ink-3">quarries, rates, job work, weighbridge, old invoices</span></summary>
       {(M.quarry || M.processing) && <Section title="Quarries and machines">
         <Grid>
           <F label="Own quarries" hint="Separate with commas" span={2}><TextIn value={s.ownMines.join(", ")} onChange={(v) => set("ownMines", v.split(",").map((x) => x.trim()).filter(Boolean))} /></F>
           <F label="Machines at the unit" hint="Separate with commas" span={2}><TextIn value={s.machines.join(", ")} onChange={(v) => set("machines", v.split(",").map((x) => x.trim()).filter(Boolean))} /></F>
         </Grid>
       </Section>}
-      {hasBlocks(M) && <Section title="Royalty and weights">
-        <Grid cols={3}>
-          <F label="Royalty rate" hint="Set from the current DMG schedule for your stone"><NumIn value={s.royaltyPerTonne} onChange={(v) => set("royaltyPerTonne", v)} suffix="₹/t" /></F>
-          <F label="DMFT" hint="Share of royalty"><NumIn value={s.dmftPct} onChange={(v) => set("dmftPct", v)} suffix="%" /></F>
-          <F label="Stone density" hint="Marble ≈ 2.7, granite ≈ 2.65"><NumIn value={s.density} onChange={(v) => set("density", v)} suffix="t/m³" /></F>
-        </Grid>
-      </Section>}
-      {M.processing && ctx.costs && <Section title="Processing rates (used to pre-fill sawing costs)">
+      {M.processing && ctx.costs && <Section title="Processing rates (pre-fill sawing costs)">
         <Grid cols={3}>
           <F label="Power tariff"><NumIn value={s.powerRate} onChange={(v) => set("powerRate", v)} suffix="₹/kWh" /></F>
           <F label="Gang saw load"><NumIn value={s.sawKw} onChange={(v) => set("sawKw", v)} suffix="kW" /></F>
@@ -156,14 +150,15 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
       {M.jobwork && <JobDefaults s={s} onChange={(j) => set("jobwork", j)} />}
       {canEdit && hasBlocks(M) && ctx.mode !== "offline" && <WeighbridgeSettings ctx={ctx} />}
       {owner && <Cleanup s={s} db={db} onChange={(p) => set("purge", p)} />}
+      </details>
 
       <Section title="Your data">
-        <Note>{ctx.mode === "offline" ? "This pen drive edition keeps your data only on the pen drive. Karobar360 does not store it anywhere else, so download a backup to another place regularly." : ctx.mode === "demo" ? "This demo is saved only in this browser. Create a company account to share it with your team." : "Your company’s data is stored online and shared with your team, each person seeing only what you allow. Download a backup whenever you want a copy."}</Note>
-        <div className="mt-4 rounded-2xl bg-surface p-4">
+        <p className="-mt-1 mb-3 text-[0.86rem] text-ink-3">{ctx.mode === "offline" ? "Kept only on this pen drive: download a backup to another place regularly." : ctx.mode === "demo" ? "This demo is saved only in this browser." : "Stored online and shared with your team."}</p>
+        {canEdit && <div className="rounded-2xl bg-surface p-4">
           <div className="font-medium">Import from Excel</div>
-          <p className="mt-0.5 text-[0.86rem] text-ink-2">Download the template, fill in blocks, slab stock, masters, invoices, stores, labour and quarry costs, then upload it. You see a preview first; uploading the same file again updates rows instead of copying them.</p>
-          <div className="mt-3 flex flex-wrap gap-2">{canEdit && <ImportButtons ctx={ctx} />}</div>
-        </div>
+          <p className="mt-0.5 text-[0.84rem] text-ink-3">Fill the template and upload it. You see a preview first.</p>
+          <div className="mt-3 flex flex-wrap gap-2"><ImportButtons ctx={ctx} /></div>
+        </div>}
         <div className="mt-3 flex flex-wrap gap-2">
           <button className="btn btn-quiet btn-sm" onClick={backup}>Download backup</button>
           {owner && <><label className="btn btn-quiet btn-sm">Restore backup<input type="file" accept="application/json" className="sr-only" onChange={(e) => restore(e.target.files?.[0])} /></label>
@@ -187,7 +182,7 @@ function Cleanup({ s, db, onChange }: { s: StoneSettings; db: StoneDB; onChange:
           <input type="checkbox" className="mt-1 h-4 w-4 accent-[var(--accent)]" checked={p.enabled} onChange={(e) => onChange({ ...p, enabled: e.target.checked })} />
           <span>
             <span className="block font-medium">Hide a sales invoice from the list once it is fully paid</span>
-            <span className="block text-[0.86rem] text-ink-2">Off by default. Keeps the sales list short. Nothing is deleted: GST law asks you to keep records for 72 months, and yield, cost and margin reports need them. Hidden invoices are one click away on the Sales page.</span>
+            <span className="block text-[0.84rem] text-ink-3">Keeps the sales list short. Nothing is deleted; hidden invoices are one click away on Sales.</span>
           </span>
         </label>
         <div className={`mt-4 space-y-4 ${p.enabled ? "" : "pointer-events-none opacity-50"}`}>
@@ -201,7 +196,6 @@ function Cleanup({ s, db, onChange }: { s: StoneSettings; db: StoneDB; onChange:
             </div>
             {preset === "custom" && <div className="mt-2 w-44"><NumIn value={p.days} onChange={(v) => onChange({ ...p, days: Math.max(1, Math.round(v)) })} suffix="days" /></div>}
           </div>
-          <p className="text-[0.86rem] text-ink-2">Records of a settled invoice (the invoice, its sold-out lots, the block&apos;s purchase, processing and transfers) are deleted only after 72 months, when the law no longer asks for them.</p>
           <Note>{plan.sales.length ? `${plan.sales.length} paid invoice${plan.sales.length > 1 ? "s are" : " is"} hidden from the sales list with this rule.` : p.after === "paid" ? "No invoice is marked received right now." : `No invoice has been paid for ${p.days} days yet.`}</Note>
         </div>
       </div>
@@ -244,7 +238,7 @@ function PasswordSection() {
   };
   return (
     <Section title="Password">
-      <p className="-mt-1 mb-3 text-[0.9rem] text-ink-2">Asked every time Karobar360 opens on this pen drive. If password is forgotten, contact provider!</p>
+      <p className="-mt-1 mb-3 text-[0.86rem] text-ink-3">Asked each time Karobar360 opens. Forgotten? Contact us.</p>
       <Grid>
         <F label="Current password"><input className="field" type="password" value={f.cur} onChange={(e) => setF({ ...f, cur: e.target.value })} autoComplete="current-password" /></F>
         <span className="hidden sm:block" />
@@ -324,7 +318,7 @@ function PackSection({ ctx }: { ctx: Ctx }) {
           </div>
         </div>
       )}
-      <p className="mt-2 text-[0.8rem] text-ink-3">Silver: 1 firm, one type. Gold: up to 2 firms, at most 2 types. Platinum: up to 5 firms of mine, manufacturing and distribution. The free trial and codes made before packages count as Platinum.</p>
+      <p className="mt-2 text-[0.8rem] text-ink-3">Silver: 1 firm, 1 type · Gold: 2 firms, 2 types · Platinum: 5 firms, all types.</p>
     </Section>
   );
 }

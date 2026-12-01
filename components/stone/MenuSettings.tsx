@@ -35,8 +35,8 @@ export default function MenuSettings({ ctx }: { ctx: Ctx }) {
 
   return (
     <Section title="Menu" aside={hidden.size > 0 && canEdit ? <button className="btn btn-quiet btn-sm" onClick={showAll}>Show all</button> : undefined}>
-      <p className="-mt-1 mb-3 text-[0.9rem] text-ink-2">
-        Keep only the sections your company uses. A switched-off section leaves the menu for everyone; its records stay and come back when you switch it on. {shown} of {toggleable.length} sections shown{ctx.firms.length > 1 ? ", same for every firm" : ""}.
+      <p className="-mt-1 mb-3 text-[0.86rem] text-ink-3">
+        Hide sections you don’t use; records stay. {shown} of {toggleable.length} shown.
       </p>
       <ul className="divide-y divide-surface-2 rounded-2xl bg-surface">
         {items.map((n) => {
@@ -45,9 +45,9 @@ export default function MenuSettings({ ctx }: { ctx: Ctx }) {
           const on = fixed || (isOn(n.key) && (!kids.length || kids.some((c) => isOn(`${n.key}:${c.sub}`))));
           const Icon = n.icon;
           return (
-            <li key={n.key} className="px-4 py-3">
+            <li key={n.key} className="px-4 py-2">
               <div className="flex items-center gap-3">
-                <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${on ? "bg-[var(--accent-soft)] text-[var(--accent)]" : "bg-surface-2 text-ink-3"}`}><Icon size={18} strokeWidth={1.8} /></span>
+                <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl ${on ? "bg-[var(--accent-soft)] text-[var(--accent)]" : "bg-surface-2 text-ink-3"}`}><Icon size={18} strokeWidth={1.8} /></span>
                 <span className="min-w-0 flex-1">
                   <span className={`block font-medium ${on ? "" : "text-ink-3"}`}>{n.label}</span>
                   {fixed && <span className="block text-[0.8rem] text-ink-3">Always shown</span>}
@@ -71,7 +71,6 @@ export default function MenuSettings({ ctx }: { ctx: Ctx }) {
           );
         })}
       </ul>
-      <p className="mt-2 text-[0.82rem] text-ink-3">Sections for work your business doesn&rsquo;t do are set under &ldquo;What your business does&rdquo;; what each person can open is set under Team.</p>
     </Section>
   );
 }
