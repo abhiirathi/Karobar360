@@ -105,7 +105,7 @@ export function UpdatesSection({ up }: { up: Updates }) {
           )}
         </div>
       )}
-      <p className="mt-2 text-[0.8rem] text-ink-3">An update replaces only the program. Your records, licence and passwords stay; a backup of the data is made on the drive and on this computer before installing. If the new version does not open, the drive goes back to this one by itself. No internet? The provider can send the update file (.k360): use Update from file.</p>
+      <p className="mt-2 text-[0.8rem] text-ink-3">Only the program changes; your data is backed up first and stays. No internet? Use Update from file.</p>
     </Section>
   );
 }

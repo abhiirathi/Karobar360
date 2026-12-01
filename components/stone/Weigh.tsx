@@ -146,7 +146,7 @@ export function WeighbridgeSettings({ ctx }: { ctx: Ctx }) {
   const [more, setMore] = useState(false);
   return (
     <Section title="Weighbridge">
-      <p className="-mt-1 mb-3 text-[0.9rem] text-ink-2">Optional. Weights can always be typed in by hand. With the weighbridge connected, the gate screen shows its live reading and one tap fills in the loaded (A) or empty (B) truck weight.</p>
+      <p className="-mt-1 mb-3 text-[0.86rem] text-ink-3">Optional: fills truck weights at the gate with one tap.</p>
       {ctx.mode === "demo" ? <Note>In the demo, weights are typed in by hand: open Processing unit → Block yard → Receive on a block that is on the road. With a weighbridge connected, the gate screen offers its live reading for A and B.</Note> : (
         <div className="space-y-4">
           <WeightReadout live={live} compact />
