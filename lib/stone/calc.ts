@@ -185,6 +185,10 @@ export function saleTaxable(s: Sale) {
 
 /** Value of one invoice line: by weight when slabs are sold by the tonne, else quantity × rate. */
 export const lineValue = (l: Pick<SaleLine, "sqft" | "rate" | "tonnes">) => (l.tonnes != null ? l.tonnes : l.sqft) * l.rate;
+/** The cash part of one line: (actual rate − billed rate) × quantity, when the actual rate is above the billed one. */
+export const lineCash = (l: Pick<SaleLine, "sqft" | "rate" | "tonnes" | "actualRate">) => (l.actualRate && l.actualRate > l.rate ? (l.actualRate - l.rate) * (l.tonnes != null ? l.tonnes : l.sqft) : 0);
+/** The cash part of an invoice, kept in the customer's cash dues. Never on the bill, in GST or in Tally. */
+export const cashPart = (s: Pick<Sale, "lines">) => Math.round(s.lines.reduce((a, l) => a + lineCash(l), 0));
 /** Weight of slabs: sq ft × thickness × density. */
 export const slabTonnes = (sqft: number, thicknessMm: number, density: number) => Math.round(sqft * 0.092903 * (thicknessMm / 1000) * density * 1000) / 1000;
 

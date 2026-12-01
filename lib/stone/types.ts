@@ -415,6 +415,7 @@ export interface SaleLine {
   rate: number;
   slabIds?: string[]; // the exact slabs sold from the lot
   tonnes?: number; // slabs sold by weight: billed tonnes, with rate in ₹ per tonne (sq ft still leaves stock)
+  actualRate?: number; // the rate actually agreed, per the same unit; (actual − billed) × quantity is the cash part, kept in the customer's cash dues and never on the bill
 }
 
 export interface Sale {
@@ -595,6 +596,7 @@ export interface Payment {
   entry?: LedgerEntry; // unset = payment. opening and bill raise the balance; payment and credit lower it
   title?: string; // what a hand-typed bill or note is for
   advance?: boolean; // bill by bill: paid ahead of bills; settles only bills dated on or after it
+  book?: "bank" | "cash"; // customers: the dues it belongs to (bank = billed amounts, cash = the cash part above the billed rate); unset = bank
 }
 
 export interface StoneDB {

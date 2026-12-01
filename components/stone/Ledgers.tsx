@@ -4,7 +4,7 @@ import { Download, HandCoins, Plus, Printer, Trash2 } from "lucide-react";
 import { downloadCsv, downloadXlsx, type Sheet } from "@/lib/stone/sheetExport";
 import { daysSince, dmy, lakh, rs, today, uid } from "@/lib/stone/calc";
 import { jobsOf } from "@/lib/stone/jobwork";
-import { ENTRY_LABEL, KIND_OF, MODE_LABEL, billWise, isCharge, isMoney, ledgerOf, ledgers, openBills, paymentsOf, syncPaid, type Ledger, type LedgerKind } from "@/lib/stone/ledger";
+import { BOOK_LABEL, ENTRY_LABEL, KIND_OF, MODE_LABEL, billWise, bookOf, isCharge, isMoney, ledgerOf, ledgers, openBills, paymentsOf, syncPaid, type Book, type Ledger, type LedgerKind } from "@/lib/stone/ledger";
 import type { LedgerEntry, Party, PayDoc, PayMode, Payment } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
 import { Badge, Drawer, F, Grid, Note, NumIn, Pick, Sel, Seg, Stat, Table, TextIn, type Col, Filter } from "./ui";
@@ -29,18 +29,21 @@ export default function Ledgers({ ctx, tab }: { ctx: Ctx; tab: LedgerTab }) {
   const [pay, setPay] = useState<{ p: Party | null; k: LedgerKind; x?: Payment; entry?: LedgerEntry } | null>(null);
   const [side, setSide] = useState<"out" | "in">("out");
   const kind: LedgerKind = tab === "jobwork" ? (side === "out" ? "jobworker" : "customer") : tab;
+  // Customers: two pages, bank dues (billed amounts) and cash dues (actual rate above the billed rate).
+  const [bookRaw, setBook] = useState<Book>("bank");
+  const book: Book = tab === "customer" ? bookRaw : "bank";
   const all = useMemo(() => {
-    const ls = ledgers(db, kind);
+    const ls = ledgers(db, kind, book);
     if (tab !== "jobwork" || kind !== "customer") return ls;
     const jwCust = new Set(jobsOf(db).map((o) => o.customerId));
     return ls.filter((l) => jwCust.has(l.party.id));
-  }, [db, kind, tab]);
+  }, [db, kind, tab, book]);
   // "All" also lists parties with nothing on them yet, so an opening balance or old bill can be added.
   const everyone = useMemo(() => {
     if (tab === "jobwork" && kind === "customer") return all;
     const have = new Set(all.map((l) => l.party.id));
-    return [...all, ...db.parties.filter((p) => p.kind === KIND_OF[kind] && !p.ownFirm && !have.has(p.id)).map((p) => ledgerOf(db, p, kind))];
-  }, [all, db, kind, tab]);
+    return [...all, ...db.parties.filter((p) => p.kind === KIND_OF[kind] && !p.ownFirm && !have.has(p.id)).map((p) => ledgerOf(db, p, kind, book))];
+  }, [all, db, kind, tab, book]);
   const T = TITLE[kind];
   const [show, setShow] = useState<"open" | "all">("open");
   const rows = (show === "open" ? all.filter((l) => Math.abs(l.balance) >= 1) : everyone).sort((a, b) => b.balance - a.balance);
@@ -49,7 +52,7 @@ export default function Ledgers({ ctx, tab }: { ctx: Ctx; tab: LedgerTab }) {
   const over = all.reduce((a, l) => a + l.overdue, 0);
   const dir = kind === "customer" ? "in" : "out";
   const ids = new Set(all.map((l) => l.party.id));
-  const recent = paymentsOf(db).filter((x) => isMoney(x) && x.dir === dir && ids.has(x.partyId) && daysSince(x.date) <= 30);
+  const recent = paymentsOf(db).filter((x) => isMoney(x) && x.dir === dir && ids.has(x.partyId) && bookOf(x) === book && daysSince(x.date) <= 30);
   const cash = recent.filter((x) => x.mode === "cash").reduce((a, x) => a + x.amount, 0);
   const can = canPay(ctx, kind);
 
@@ -60,26 +63,27 @@ export default function Ledgers({ ctx, tab }: { ctx: Ctx; tab: LedgerTab }) {
     { key: "bal", label: T.owes, align: "right", render: (l) => <span className={`font-semibold ${l.balance < 0 ? "text-accent" : ""}`}>{l.balance < 0 ? `${rs(-l.balance)} advance` : rs(l.balance)}</span>, sort: (l) => l.balance },
     { key: "o", label: "Past due", align: "right", render: (l) => (l.overdue >= 1 ? <span className="text-neg">{rs(l.overdue)}</span> : <span className="text-ink-3">—</span>), sort: (l) => l.overdue },
     { key: "lp", label: kind === "customer" ? "Last receipt" : "Last payment", render: (l) => (l.lastPay ? <span className="num whitespace-nowrap">{dmy(l.lastPay)}</span> : <span className="text-ink-3">—</span>), sort: (l) => l.lastPay ?? "" },
-    ...(can ? [{ key: "a", label: "", render: (l: Ledger) => <div className="flex justify-end" onClick={(e) => e.stopPropagation()}><button className="btn btn-quiet btn-sm" onClick={() => setPay({ p: l.party, k: kind })}><HandCoins size={13} />{kind === "customer" ? "Receipt" : "Pay"}</button></div> }] : []),
+    ...(can ? [{ key: "a", label: "", render: (l: Ledger) => <div className="flex justify-end" onClick={(e) => e.stopPropagation()}><button className="btn btn-quiet btn-sm" onClick={() => setPay({ p: l.party, k: kind, entry: "payment" })}><HandCoins size={13} />{kind === "customer" ? "Receipt" : "Pay"}</button></div> }] : []),
   ];
 
   return (
     <div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label={kind === "customer" ? "To collect" : "To pay"} value={lakh(bal < 1 ? 0 : bal)} sub={`${all.filter((l) => l.balance >= 1).length} ${kind === "customer" ? "customers" : "parties"} with a balance`} />
+        <Stat label={kind === "customer" ? (tab === "customer" ? `${BOOK_LABEL[book]} to collect` : "To collect") : "To pay"} value={lakh(bal < 1 ? 0 : bal)} sub={`${all.filter((l) => l.balance >= 1).length} ${kind === "customer" ? "customers" : "parties"} with a balance`} />
         <Stat label="Past credit days" value={lakh(over)} sub={over ? `${all.filter((l) => l.overdue >= 1).length} parties` : "Nothing overdue"} tone={over ? "neg" : "good"} />
-        <Stat label={kind === "customer" ? "Received, last 30 days" : "Paid, last 30 days"} value={lakh(recent.reduce((a, x) => a + x.amount, 0))} sub={`${recent.length} entries · cash ${lakh(cash)}`} />
+        <Stat label={kind === "customer" ? "Received, last 30 days" : "Paid, last 30 days"} value={lakh(recent.reduce((a, x) => a + x.amount, 0))} sub={book === "cash" ? `${recent.length} entries` : `${recent.length} entries · cash ${lakh(cash)}`} />
         <Stat label="Advances" value={lakh(all.reduce((a, l) => a + (l.balance < 0 ? -l.balance : 0), 0))} sub={kind === "customer" ? "Received ahead of bills" : "Paid ahead of bills"} />
       </div>
 
       <div className="mt-8 flex flex-wrap items-center gap-3">
+        {tab === "customer" && <Seg value={book} onChange={setBook} tabs={[{ key: "bank", label: BOOK_LABEL.bank }, { key: "cash", label: BOOK_LABEL.cash }]} />}
         {tab === "jobwork" && <Seg value={side} onChange={setSide} tabs={[{ key: "out", label: "Job workers you owe" }, { key: "in", label: "Job work customers who owe you" }]} />}
         <Filter label="Show" value={show} onChange={setShow} options={[{ key: "open", label: "Dues", count: all.filter((l) => Math.abs(l.balance) >= 1).length }, { key: "all", label: "Everyone", count: everyone.length }]} />
         <div className="ml-auto flex flex-wrap gap-2">
           <ExportMenu label="Export to Excel" items={[
-            { label: "Excel: balances and every entry", run: () => downloadXlsx(fileName(ctx, kind), [balancesSheet(rows, kind), entriesSheet(ctx, rows, kind)]) },
-            { label: "CSV: balances", run: () => downloadCsv(`${fileName(ctx, kind)}-balances`, balancesSheet(rows, kind)) },
-            { label: "CSV: every entry", run: () => downloadCsv(`${fileName(ctx, kind)}-entries`, entriesSheet(ctx, rows, kind)) },
+            { label: "Excel: balances and every entry", run: () => downloadXlsx(fileName(ctx, kind, book), [balancesSheet(rows, kind), entriesSheet(ctx, rows, kind)]) },
+            { label: "CSV: balances", run: () => downloadCsv(`${fileName(ctx, kind, book)}-balances`, balancesSheet(rows, kind)) },
+            { label: "CSV: every entry", run: () => downloadCsv(`${fileName(ctx, kind, book)}-entries`, entriesSheet(ctx, rows, kind)) },
           ]} />
           {can && <button className="btn btn-quiet btn-sm" onClick={() => setPay({ p: null, k: kind, entry: "bill" })}><Plus size={14} />Other entry</button>}
           {can && <button className="btn btn-primary btn-sm" onClick={() => setPay({ p: null, k: kind, entry: "payment" })}><HandCoins size={14} />{T.pay}</button>}
@@ -88,33 +92,34 @@ export default function Ledgers({ ctx, tab }: { ctx: Ctx; tab: LedgerTab }) {
 
       <div className="mt-4">
         <Table rows={rows.map((l) => ({ ...l, id: l.party.id }))} cols={cols} onRow={(l) => setOpen({ p: l.party, k: kind })} search={(l) => `${l.party.company} ${l.party.name} ${l.party.city} ${l.party.phone}`}
-          empty={kind === "customer" ? "No customer has a bill yet. Sales invoices and job work bills show up here." : kind === "supplier" ? "No supplier bills yet. Block purchases, slabs bought and stores bought show up here." : kind === "vendor" ? "No vendor bills yet. Stores bought and quarry costs with a vendor picked show up here." : kind === "transporter" ? "No freight yet. Pick the transporter on a purchase or sale and the freight shows up here." : "No job work charges yet. Blocks sent out for job work show up here."} />
-        <p className="mt-2 text-[0.8rem] text-ink-3">Click a {T.who.toLowerCase()} for the full statement. {kind === "customer" ? "Invoices ticked “received” before ledgers count as paid on that date. " : "Bills come from your purchases. "}{billWise(db.settings, kind) ? "Kept bill by bill: each entry names its bill or is an advance; the rest settles the oldest bill first." : "Money recorded here settles the oldest bill first. To set it against named bills, switch on bill by bill in Settings → Ledgers."}</p>
+          empty={book === "cash" ? "No cash dues. Type the actual rate on an invoice line, above the billed rate, and the difference shows up here." : kind === "customer" ? "No customer has a bill yet. Sales invoices and job work bills show up here." : kind === "supplier" ? "No supplier bills yet. Block purchases, slabs bought and stores bought show up here." : kind === "vendor" ? "No vendor bills yet. Stores bought and quarry costs with a vendor picked show up here." : kind === "transporter" ? "No freight yet. Pick the transporter on a purchase or sale and the freight shows up here." : "No job work charges yet. Blocks sent out for job work show up here."} />
+        <p className="mt-2 text-[0.8rem] text-ink-3">Click a {T.who.toLowerCase()} for the full statement. {book === "cash" ? "Cash dues = (actual rate − billed rate) × quantity on each invoice line; receipts and entries made here settle only cash dues. " : tab === "customer" ? "Bank dues are the billed amounts; cash dues are on their own page. " : ""}{kind === "customer" ? (book === "bank" ? "Invoices ticked “received” before ledgers count as paid on that date. " : "") : "Bills come from your purchases. "}{billWise(db.settings, kind) ? "Kept bill by bill: each entry names its bill or is an advance; the rest settles the oldest bill first." : "Money recorded here settles the oldest bill first. To set it against named bills, switch on bill by bill in Settings → Ledgers."}</p>
       </div>
 
-      {open && <Statement ctx={ctx} party={db.parties.find((p) => p.id === open.p.id) ?? open.p} kind={open.k} onClose={() => setOpen(null)} onPay={(x, entry) => setPay({ p: open.p, k: open.k, x, entry })} />}
-      {pay && <PaymentForm ctx={ctx} party={pay.p} kind={pay.k} initial={pay.x} entry={pay.entry} onClose={() => setPay(null)} />}
+      {open && <Statement ctx={ctx} party={db.parties.find((p) => p.id === open.p.id) ?? open.p} kind={open.k} book={book} onClose={() => setOpen(null)} onPay={(x, entry) => setPay({ p: open.p, k: open.k, x, entry })} />}
+      {pay && <PaymentForm ctx={ctx} party={pay.p} kind={pay.k} initial={pay.x} entry={pay.entry} book={book} onClose={() => setPay(null)} />}
     </div>
   );
 }
 
 /** A party's statement with running balance, printable. */
-export function Statement({ ctx, party, kind, onClose, onPay }: { ctx: Ctx; party: Party; kind: LedgerKind; onClose: () => void; onPay: (x?: Payment, entry?: LedgerEntry) => void }) {
-  const L = ledgerOf(ctx.db, party, kind);
+export function Statement({ ctx, party, kind, book = "bank", onClose, onPay }: { ctx: Ctx; party: Party; kind: LedgerKind; book?: Book; onClose: () => void; onPay: (x?: Payment, entry?: LedgerEntry) => void }) {
+  const L = ledgerOf(ctx.db, party, kind, book);
+  const isCash = kind === "customer" && book === "cash";
   const T = TITLE[kind];
   const can = canPay(ctx, kind);
   let run = 0;
   const S = ctx.db.settings;
   return (
-    <Drawer open wide title={party.company || party.name} sub={`${T.bal} ${rs(L.balance)}${L.overdue >= 1 ? ` · ${rs(L.overdue)} past due` : ""}${party.creditDays ? ` · ${party.creditDays} days credit` : ""}`} onClose={onClose}
+    <Drawer open wide title={party.company || party.name} sub={`${isCash ? "Cash dues" : kind === "customer" ? "Bank dues" : T.bal} ${rs(L.balance)}${L.overdue >= 1 ? ` · ${rs(L.overdue)} past due` : ""}${party.creditDays ? ` · ${party.creditDays} days credit` : ""}`} onClose={onClose}
       footer={<>{can && <button className="btn btn-primary" onClick={() => onPay(undefined, "payment")}><Plus size={15} />{T.pay}</button>}<ExportMenu label="Export to Excel" up items={[
-        { label: "Excel", run: () => downloadXlsx(`${fileName(ctx, kind)}-${slug(party.company || party.name)}`, [statementSheet(ctx, L, kind)]) },
-        { label: "CSV", run: () => downloadCsv(`${fileName(ctx, kind)}-${slug(party.company || party.name)}`, statementSheet(ctx, L, kind)) },
+        { label: "Excel", run: () => downloadXlsx(`${fileName(ctx, kind, book)}-${slug(party.company || party.name)}`, [statementSheet(ctx, L, kind)]) },
+        { label: "CSV", run: () => downloadCsv(`${fileName(ctx, kind, book)}-${slug(party.company || party.name)}`, statementSheet(ctx, L, kind)) },
       ]} />{can && <button className="btn btn-quiet" onClick={() => onPay(undefined, "bill")}><Plus size={15} />Other entry</button>}<button className="btn btn-quiet" onClick={() => window.print()}><Printer size={15} />Print statement</button><button className="btn btn-quiet" onClick={onClose}>Close</button></>}>
       <div className="print-area rounded-2xl bg-white p-5 text-[13px] text-black">
         <div className="flex flex-wrap justify-between gap-3 border-b border-black/15 pb-3">
           {!ctx.firm && ctx.firms.length > 1 ? <div><div className="text-base font-bold">{ctx.firms.map((f) => f.name).join(" · ")}</div><div>All firms of the group · pick a firm on top for its own statement</div></div> : <div><div className="text-base font-bold">{S.company}</div><div>{S.city}{S.gstin ? ` · GSTIN ${S.gstin}` : ""}</div></div>}
-          <div className="text-right"><div className="font-bold">STATEMENT OF ACCOUNT</div><div>{party.company}{party.gstin ? ` · ${party.gstin}` : ""}</div><div>As on {dmy(today())}</div></div>
+          <div className="text-right"><div className="font-bold">{isCash ? "CASH DUES" : "STATEMENT OF ACCOUNT"}</div><div>{party.company}{party.gstin && !isCash ? ` · ${party.gstin}` : ""}</div><div>As on {dmy(today())}</div></div>
         </div>
         <div className="scroll-thin overflow-x-auto">
           <table className="mt-3 w-full min-w-[560px]">
@@ -151,20 +156,21 @@ const MODES: PayMode[] = ["cash", "bank", "upi", "cheque", "other"];
  * Any ledger entry: a receipt or payment (optionally against one bill), an opening balance, a bill or charge that is not
  * in Karobar360, or a credit / debit note that lowers the balance. Opens with or without a party chosen.
  */
-export function PaymentForm({ ctx, party: given, kind, initial, doc, amount, entry: startAs, onClose }: { ctx: Ctx; party: Party | null; kind: LedgerKind; initial?: Payment; doc?: PayDoc; amount?: number; entry?: LedgerEntry; onClose: () => void }) {
+export function PaymentForm({ ctx, party: given, kind, initial, doc, amount, entry: startAs, book: startBook = "bank", onClose }: { ctx: Ctx; party: Party | null; kind: LedgerKind; initial?: Payment; doc?: PayDoc; amount?: number; entry?: LedgerEntry; book?: Book; onClose: () => void }) {
   const dir = kind === "customer" ? "in" : "out";
   const side = kind === "customer" ? 0 : 1;
   const [partyId, setPartyId] = useState(given?.id ?? initial?.partyId ?? "");
   const party = ctx.db.parties.find((p) => p.id === partyId) ?? given ?? null;
   const parties = ctx.db.parties.filter((p) => p.kind === KIND_OF[kind] && !p.ownFirm);
-  const [x, setX] = useState<Payment>(() => initial ? { ...initial, entry: initial.entry ?? "payment" } : { id: "", date: today(), partyId: given?.id ?? "", dir, amount: amount ?? 0, mode: "bank", ref: "", note: "", doc, by: ctx.me?.name ?? "", entry: startAs ?? "payment", title: "" });
+  const [x, setX] = useState<Payment>(() => initial ? { ...initial, entry: initial.entry ?? "payment" } : { id: "", date: today(), partyId: given?.id ?? "", dir, amount: amount ?? 0, mode: kind === "customer" && startBook === "cash" ? "cash" : "bank", ref: kind === "customer" && startBook === "cash" && (startAs ?? "payment") === "payment" ? nextVoucher(ctx.db, dir) : "", note: "", doc, by: ctx.me?.name ?? "", entry: startAs ?? "payment", title: "", ...(kind === "customer" && startBook === "cash" ? { book: "cash" as const } : {}) });
+  const book: Book = kind === "customer" ? bookOf(x) : "bank";
   const [err, setErr] = useState("");
   const isPay = (x.entry ?? "payment") === "payment";
   const bw = billWise(ctx.db.settings, kind);
-  const bills = party ? openBills(ctx.db, party, kind) : [];
+  const bills = party ? openBills(ctx.db, party, kind, book) : [];
   const docKey = x.doc ? `${x.doc.kind}:${x.doc.id}` : "";
   const picked = bills.find((b) => b.ref && `${b.ref.kind}:${b.ref.id}` === docKey);
-  const L = party ? ledgerOf(ctx.db, party, kind) : null;
+  const L = party ? ledgerOf(ctx.db, party, kind, book) : null;
   const ENTRIES: LedgerEntry[] = ["payment", "opening", "bill", "credit"];
   const raises = isCharge(x);
   // Things to confirm before saving: cash over the legal limit, and more money than is owed (kept as an advance).
@@ -191,6 +197,7 @@ export function PaymentForm({ ctx, party: given, kind, initial, doc, amount, ent
     if (!out.advance || out.doc || !isPay) delete out.advance;
     if (out.entry === "payment") delete out.entry;
     if (!out.title) delete out.title;
+    if (kind !== "customer" || out.book !== "cash") delete out.book;
     ctx.update((d) => {
       d.payments ??= [];
       const i = d.payments.findIndex((y) => y.id === out.id);
@@ -202,11 +209,15 @@ export function PaymentForm({ ctx, party: given, kind, initial, doc, amount, ent
   };
   const del = () => { ctx.update((d) => { d.payments = (d.payments ?? []).filter((y) => y.id !== x.id); }); onClose(); };
   return (
-    <Drawer open title={initial ? "Edit entry" : party ? `New entry · ${party.company}` : "New ledger entry"} sub={L ? `${TITLE[kind].bal} now ${rs(L.balance)}` : `Pick the ${TITLE[kind].who.toLowerCase()} and what kind of entry it is.`} onClose={onClose}
+    <Drawer open title={initial ? "Edit entry" : party ? `New entry · ${party.company}` : "New ledger entry"} sub={L ? `${kind === "customer" ? BOOK_LABEL[book] : TITLE[kind].bal} now ${rs(L.balance)}` : `Pick the ${TITLE[kind].who.toLowerCase()} and what kind of entry it is.`} onClose={onClose}
       footer={<><button className="btn btn-primary" onClick={save}>{sure && warnings.length ? "Save anyway" : "Save"}</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}{initial && <button className="btn btn-quiet btn-sm ml-auto !text-neg" onClick={del}><Trash2 size={14} />Delete</button>}</>}>
       <Grid>
         {!given && !initial && <F label={`${TITLE[kind].who} *`} span={2} box hint={!parties.length ? `Add them under Masters first` : undefined}>
           <Pick align="left" onPick={setPartyId} placeholder={party ? party.company : `Choose ${TITLE[kind].who.toLowerCase()}`} search="Search name, city…" empty="No match" options={parties.map((p) => ({ v: p.id, l: p.company || p.name, sub: [p.city, p.phone].filter(Boolean).join(" · ") }))} />
+        </F>}
+        {kind === "customer" && <F label="Dues *" span={2} box>
+          <div className="flex flex-wrap gap-1.5">{(["bank", "cash"] as Book[]).map((b) => <button key={b} type="button" className="chip" data-on={book === b} onClick={() => edit({ book: b, doc: undefined, advance: undefined })}>{BOOK_LABEL[b]}</button>)}</div>
+          <span className="mt-1.5 block text-[0.78rem] text-ink-3">{book === "cash" ? "Settles the cash part: actual rate above the billed rate." : "Settles the billed amounts on invoices and job work bills."}</span>
         </F>}
         <F label="Entry *" span={2} box>
           <div className="flex flex-wrap gap-1.5">{ENTRIES.map((e) => <button key={e} type="button" className="chip" data-on={(x.entry ?? "payment") === e} onClick={() => setX({ ...x, entry: e, ...(e !== "payment" ? { doc: undefined } : {}) })}>{ENTRY_LABEL[e][side]}</button>)}</div>
@@ -243,7 +254,7 @@ export const balanceBadge = (b: number) => (b >= 1 ? <Badge tone="warn">{rs(b)} 
 // ─── Export: the ledger as CSV or Excel ───
 
 const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "party";
-const fileName = (ctx: Ctx, kind: LedgerKind) => `karobar360-${kind === "customer" ? "receivables" : `${kind}-payables`}-${slug(ctx.db.settings.company || "company")}-${today()}`;
+const fileName = (ctx: Ctx, kind: LedgerKind, book: Book = "bank") => `karobar360-${kind === "customer" ? (book === "cash" ? "cash-dues" : "receivables") : `${kind}-payables`}-${slug(ctx.db.settings.company || "company")}-${today()}`;
 const isoDay = (d?: string) => (d ? d.slice(0, 10) : "");
 
 /** One row per party: billed, received or paid, balance, advance, past due. */
