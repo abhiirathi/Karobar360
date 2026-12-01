@@ -180,7 +180,7 @@ await robot("Setup", "Depot set up with no internet: no sample data, no Tally, t
   const t = await d.setup();
   check(/Free trial/i.test(t), "free trial banner");
   eq(Number((/(\d+) days? left/.exec(t) ?? [])[1]), 14, "14 days left");
-  check(/7728070898/.test(t.replace(/\s/g, "")) && /8503863962/.test(t.replace(/\s/g, "")), "banner gives both numbers (+91 7728070898 and +91 85038 63962)");
+  check(/Contact us/.test(t) && !/7728070898/.test(t.replace(/\s/g, "")), "banner offers Contact us and no phone numbers");
   const db = await d.db();
   const M = db?.settings?.modules ?? {};
   note(`Modules on: ${Object.entries(M).filter(([, v]) => v).map(([k]) => k).join(", ")}`);
