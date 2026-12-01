@@ -395,7 +395,7 @@ await robot("Screens", "Manufacturing unit: no QR labels; Settings: Package, pin
   await d.click("Settings"); await sleep(1200);
   const s = await d.text();
   check(/Package/.test(s) && /Platinum/.test(s), "Settings shows the package (Platinum on the trial)");
-  check(/Maintain balances bill by bill/.test(s), "Settings has bill-by-bill switches");
+  check(/Bill by bill/.test(s), "Settings has bill-by-bill switches");
   const pinned = await d.ev(`const b = [...document.querySelectorAll("button")].find((x) => x.innerText.trim() === "Save settings"); return b ? getComputedStyle(b.parentElement).position : null`);
   eq(pinned, "fixed", "Save settings stays in view");
   await d.done();
@@ -540,6 +540,8 @@ const TEST_PUB = Buffer.from(testKeys.publicKey.export({ format: "jwk" }).x, "ba
 const otherKeys = generateKeyPairSync("ed25519");
 const bundledVersion = JSON.parse(readFileSync(join(DESKTOP, "package.json"), "utf8")).version;
 
+// Windows' own tar writes zip files; Git's tar (first on PATH in Git Bash) cannot.
+const WINTAR = existsSync(join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe")) ? join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe") : "tar";
 function makeUpdate(version, { key = testKeys.privateKey, broken = false, damage = false } = {}) {
   const work = mkdtempSync(join(tmpdir(), "k360upd-"));
   const stage = join(work, "stage");
@@ -549,7 +551,7 @@ function makeUpdate(version, { key = testKeys.privateKey, broken = false, damage
   cpSync(join(SRC, "resources", "server"), join(stage, "server"), { recursive: true });
   if (broken) writeFileSync(join(stage, "server", "server.js"), "process.exit(3)\n"); // a version whose server does not start
   const zip = join(work, "pkg.zip");
-  execFileSync("tar", ["-a", "-c", "-f", zip, "-C", stage, "."], { stdio: "ignore" });
+  execFileSync(WINTAR, ["-a", "-c", "-f", zip, "-C", stage, "."], { stdio: "ignore" });
   rmSync(stage, { recursive: true, force: true });
   let pkg = readFileSync(zip);
   const m = JSON.stringify({ product: "karobar360-pendrive", version, sha256: createHash("sha256").update(pkg).digest("hex"), size: pkg.length, notes: `Robot test ${version}`, publishedAt: new Date().toISOString() });
@@ -665,6 +667,7 @@ for (const g of [...new Set(results.map((r) => r.group))]) {
   }
   lines.push("");
 }
+mkdirSync(join(process.cwd(), "dist"), { recursive: true });
 writeFileSync(join(process.cwd(), "dist", "robots-exe-report.md"), lines.join("\n"));
 console.log(`\n${results.length - failed.length}/${results.length} robots passed, ${all.filter((c) => c.ok).length}/${all.length} checks. Report: dist/robots-exe-report.md`);
 process.exit(failed.length ? 1 : 0);
