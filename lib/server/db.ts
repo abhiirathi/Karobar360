@@ -187,9 +187,9 @@ export const sha = (s: string) => createHash("sha1").update(s).digest("hex");
 
 // ─── Licensing stand-ins (same shapes as the k_install_*, k_code_*, k_admin_* database functions) ───
 type LInst = Record<string, unknown> & { id: string; kind: string; org_id: string | null; serial: string | null; ref_code: string; referred_by: string | null; license_until: string | null; code_id: string | null; first_seen: string; email: string; phone: string; company: string; status: string };
-type LicDB = { orgs: { id: string; name: string }[]; installs?: LInst[]; codes?: Record<string, unknown>[]; referrals?: Record<string, unknown>[] };
+type LicDB = { orgs: { id: string; name: string }[]; installs?: LInst[]; codes?: Record<string, unknown>[]; referrals?: Record<string, unknown>[]; ledger?: Record<string, unknown>[] };
 function licLocal(d: LicDB, fn: string, a: Record<string, unknown>): unknown {
-  const I = (d.installs ??= []), C = (d.codes ??= []), F = (d.referrals ??= []);
+  const I = (d.installs ??= []), C = (d.codes ??= []), F = (d.referrals ??= []), LEDGER = (d.ledger ??= []);
   const now = () => new Date().toISOString();
   const json = (i: LInst) => ({ ...i, code: C.find((c) => c.id === i.code_id)?.code ?? null, referrer: (() => { const r = I.find((x) => x.id === i.referred_by); return r ? { id: r.id, company: r.company, ref_code: r.ref_code } : null; })(), org_name: d.orgs.find((o) => o.id === i.org_id)?.name ?? null, referrals: F.filter((f) => f.referrer === i.id).length });
   const ref = () => "K360-" + Array.from({ length: 6 }, () => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 31)]).join("");
@@ -232,6 +232,16 @@ function licLocal(d: LicDB, fn: string, a: Record<string, unknown>): unknown {
     case "k_admin_referrals": return F.map((f) => { const r = I.find((i) => i.id === f.referrer), e = I.find((i) => i.id === f.referee); return { ...f, referrer_company: r?.company, referrer_email: r?.email, referrer_phone: r?.phone, referrer_since: r?.first_seen, referee_company: e?.company, referee_email: e?.email, referee_phone: e?.phone }; });
     case "k_admin_referral_save": { const f = F.find((x) => x.id === a.p_id); if (f) Object.assign(f, { reward: a.p_reward || f.reward, amount: a.p_amount ?? f.amount, paid_at: a.p_paid ? f.paid_at ?? now() : null, note: a.p_note ?? "" }); return { ok: !!f }; }
     case "k_admin_config_set": return { ok: true };
+    case "k_admin_ledger": return [...LEDGER].sort((x, y) => String(x.date).localeCompare(String(y.date)));
+    case "k_admin_ledger_save": {
+      const row = { install_id: a.p_install, kind: a.p_kind, date: a.p_date ?? now().slice(0, 10), pack: a.p_pack, period_from: a.p_from, period_to: a.p_to, mrp: a.p_mrp, discount_pct: a.p_discount, amount: a.p_amount, mode: a.p_mode, ref: a.p_ref, note: a.p_note };
+      const old = LEDGER.find((x) => x.id === a.p_id);
+      if (old) { Object.assign(old, row); return old; }
+      const r = { id: randomUUID(), ...row, created_by: a.p_by, created_at: now() };
+      LEDGER.push(r);
+      return r;
+    }
+    case "k_admin_ledger_delete": { const i = LEDGER.findIndex((x) => x.id === a.p_id); if (i >= 0) LEDGER.splice(i, 1); return { ok: i >= 0 }; }
   }
   return undefined;
 }

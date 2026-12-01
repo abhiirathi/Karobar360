@@ -19,9 +19,13 @@ export type Cfg = {
   refCashback: number; // ₹ cashback for a referrer who has used Karobar360 long enough
   refCashbackAfter: number; // days of use before cashback instead of a discount
   githubToken: string; // read-only GitHub token (Actions: read) so /admin can download the pen drive EXE
+  prices: { silver: number; gold: number; platinum: number }; // ₹ MRP for one year of each package, for the /admin ledgers
 };
 
 let cache: { at: number; cfg: Cfg } | null = null;
+
+/** Forget the cached settings, so a change made in /admin shows straight away. */
+export const freshConfig = () => { cache = null; };
 
 export async function config(): Promise<Cfg> {
   if (cache && Date.now() - cache.at < 60_000) return cache.cfg;
@@ -46,6 +50,7 @@ export async function config(): Promise<Cfg> {
     refCashback: Number(db.ref_cashback ?? 5000) || 0,
     refCashbackAfter: Number(db.ref_cashback_after_days ?? 60) || 60,
     githubToken: e.K360_GITHUB_TOKEN || db.github_token || "",
+    prices: { silver: Number(db.price_silver ?? 85000) || 0, gold: Number(db.price_gold ?? 150000) || 0, platinum: Number(db.price_platinum ?? 200000) || 0 },
   };
   cache = { at: Date.now(), cfg };
   return cfg;
