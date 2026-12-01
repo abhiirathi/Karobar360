@@ -9,6 +9,7 @@ import { emptyBlock } from "@/lib/stone/seed";
 import { nextLotNo, slabArea, slabNo, syncLot } from "@/lib/stone/slabs";
 import { lotCost, lotUnit } from "@/lib/stone/costing";
 import { firmOf } from "@/lib/stone/firms";
+import { undoDamage } from "@/lib/stone/defective";
 import type { Ctx } from "./StoneApp";
 import { Weighment } from "./Weigh";
 import BlockForm, { STATUS_LABEL } from "./BlockForm";
@@ -237,10 +238,10 @@ function DamageList({ ctx, onOpen }: { ctx: Ctx; onOpen: (e: DamageEvent) => voi
   const { db } = ctx;
   const cols: Col<DamageEvent>[] = [
     { key: "d", label: "Date", render: (e) => dmy(e.date), sort: (e) => e.date },
-    { key: "v", label: "Vehicle", render: (e) => <div><div className="font-medium">{e.vehicleNo}</div><div className="max-w-[34ch] text-[0.8rem] text-ink-3">{e.cause}</div></div> },
+    { key: "v", label: "Vehicle", render: (e) => <div><div className="font-medium">{e.basis === "equal" ? "Defective in stock" : e.vehicleNo}</div><div className="max-w-[34ch] text-[0.8rem] text-ink-3">{e.cause}</div></div> },
     { key: "b", label: "Damaged", render: (e) => e.lines.map((l) => db.blocks.find((b) => b.id === l.blockId)?.no).join(", ") },
     { key: "n", label: "Net loss", align: "right", render: (e) => rs(damageNet(e)) },
-    { key: "s", label: "Spread over", render: (e) => <div>{e.spreadIds.map((id) => db.blocks.find((b) => b.id === id)?.no).join(", ")}<div className="text-[0.8rem] text-ink-3">by {e.basis === "value" ? "value" : e.basis === "cbm" ? "CBM" : "tonnes"}</div></div> },
+    { key: "s", label: "Spread over", render: (e) => <div>{e.spreadIds.map((id) => db.blocks.find((b) => b.id === id)?.no).join(", ")}<div className="text-[0.8rem] text-ink-3">{e.basis === "equal" ? "equally" : `by ${e.basis === "value" ? "value" : e.basis === "cbm" ? "CBM" : "tonnes"}`}</div></div> },
   ];
   return (
     <div className="space-y-4">
@@ -297,9 +298,7 @@ function DamageForm({ ctx, initial, onClose }: { ctx: Ctx; initial: DamageEvent 
   };
   const undo = () => {
     update((d) => {
-      for (const [id, v] of Object.entries(e.alloc)) { const b = d.blocks.find((x) => x.id === id); if (b) b.damageAlloc = r2(Math.max(0, b.damageAlloc - v)); }
-      for (const l of e.lines) { const b = d.blocks.find((x) => x.id === l.blockId); if (b && l.writeOff && b.status === "written_off") b.status = "godown"; }
-      d.damages = d.damages.filter((x) => x.id !== e.id);
+      undoDamage(d, e);
     });
     onClose();
   };

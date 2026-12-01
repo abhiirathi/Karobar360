@@ -346,10 +346,11 @@ export interface DamageEvent {
   lines: DamageLine[];
   extra: number; // crane, re-loading, repair
   recovery: number; // from transporter / insurance
-  basis: "tonne" | "cbm" | "value";
+  basis: "tonne" | "cbm" | "value" | "equal"; // equal: a block marked defective in stock, its cost shared block by block
   spreadIds: string[];
   alloc: Record<string, number>;
   firmId?: string;
+  statusBefore?: BlockStatus; // a defective block: where it was before it was written off
 }
 
 export interface Container {

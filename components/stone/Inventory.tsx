@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowRight, ArrowRightLeft, Bookmark, ClipboardCheck, Factory, Images, Layers, Pencil, Plus, QrCode, SlidersHorizontal, Truck, Undo2 } from "lucide-react";
+import { ArrowRight, ArrowRightLeft, Bookmark, ClipboardCheck, Factory, Images, Layers, Pencil, Plus, QrCode, SlidersHorizontal, Truck, TriangleAlert, Undo2 } from "lucide-react";
 import { lineValue, baseCost, blockCost, cbm, daysSince, dmy, lakh, n0, n2, perTonne, purchaseValue, rs, rs2, today } from "@/lib/stone/calc";
 import { IN_STOCK, godowns, inTransit, readyToProcess, unitBlocks, whereIs } from "@/lib/stone/godowns";
 import IssueButton from "./IssueButton";
@@ -28,7 +28,8 @@ import LotsForm from "./LotsForm";
 import Gallery from "./Gallery";
 import { AdjustForm, CountList } from "./StockCount";
 import { countsOf } from "@/lib/stone/stockcount";
-import { Badge, Drawer, Note, Seg, Sel, Stat, Table, setUrlTab, type Col, Filter } from "./ui";
+import { Badge, Drawer, F, Note, Seg, Sel, Stat, Table, TextIn, setUrlTab, type Col, Filter } from "./ui";
+import { canBeDefective, defectEntry, markDefective, sharers, undoDamage } from "@/lib/stone/defective";
 
 export default function Inventory({ ctx, page }: { ctx: Ctx; page: "blocks" | "slabs" | "gallery" }) {
   return page === "gallery" ? <Gallery ctx={ctx} /> : page === "slabs" ? <SlabInventory ctx={ctx} /> : <BlockInventory ctx={ctx} />;
@@ -58,6 +59,10 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
   const [labels, setLabels] = useState(false);
   const [send, setSend] = useState<Block | null>(null);
   const [cost, setCost] = useState<MineCost | "new" | null>(null);
+  const [defect, setDefect] = useState<Block | null>(null);
+  // Marking a block defective is an edit of that block: quarry blocks need Quarry, the rest Blocks.
+  const canDefect = (b: Block) => canBeDefective(b) && (b.source === "own_mine" && b.status === "at_mine" ? ctx.edit("quarry") : ctx.edit("blocks"));
+  const anyDefect = ctx.edit("blocks") || ctx.edit("quarry");
   const party = (id: string) => ctx.root.parties.find((p) => p.id === id);
 
   const blocks = db.blocks.filter((b) => (!IN[status] || IN[status]!.includes(b.status)) && (!gd || status !== "stock" || (b.status === "godown" && b.godown === gd)));
@@ -92,12 +97,13 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
       if (b.status === "processing") return <span>{b.processOn ? `${dmy(b.processOn)} · ${daysSince(b.processOn)} d` : "Processing"}</span>;
       return <Badge tone={b.status === "written_off" ? "neg" : b.status === "sold" ? "good" : "plain"}>{whereIs(b)}</Badge>;
     } },
-    ...(canProcess || canSend ? [{ key: "a", label: "", render: (b: Block) => (
+    ...(canProcess || canSend || anyDefect ? [{ key: "a", label: "", render: (b: Block) => (
       <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
         {sendable(b) && <button className="btn btn-quiet btn-sm" onClick={() => setSend(b)}><Truck size={13} />Dispatch</button>}
         {readyToProcess(b) && canProcess && <IssueButton no={b.no} onIssue={() => issue(b)} />}
         {b.status === "processing" && canProcess && <>{!lotsOf(b).length && <button className="btn btn-quiet btn-sm !px-2" title="Back to the godown" aria-label="Back to the godown" onClick={() => unissue(b)}><Undo2 size={13} /></button>}<button className="btn btn-primary btn-sm" onClick={() => setLotsFor(b.id)}><Layers size={13} />Create lots</button></>}
         {b.status === "processed" && canProcess && <button className="btn btn-quiet btn-sm" onClick={() => setLotsFor(b.id)}>Lots</button>}
+        {canDefect(b) && <button className="btn btn-quiet btn-sm" title="Mark defective: its cost is shared by the other blocks in stock" onClick={() => setDefect(b)}><TriangleAlert size={13} />Defective</button>}
       </div>
     ) }] : []),
   ];
@@ -158,7 +164,44 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
       {labels && <QrLabels ctx={ctx} blocks={blocks} onClose={() => setLabels(false)} />}
       {send && <Dispatch ctx={ctx} block={send} onClose={() => setSend(null)} />}
       {cost && <CostForm ctx={ctx} initial={cost === "new" ? null : cost} onClose={() => setCost(null)} />}
+      {defect && <DefectiveForm ctx={ctx} block={defect} onClose={() => setDefect(null)} />}
     </div>
+  );
+}
+
+/** Marks a block in stock defective: it is written off and its cost is shared equally by the other blocks in stock. */
+function DefectiveForm({ ctx, block: b, onClose }: { ctx: Ctx; block: Block; onClose: () => void }) {
+  const C = ctx.costs;
+  const [reason, setReason] = useState("");
+  const [date, setDate] = useState(today());
+  const others = sharers(ctx.db, b, ctx.root.settings);
+  const cost = blockCost(b);
+  const where = b.status === "at_mine" ? "at the quarry" : "in the godowns";
+  const save = () => {
+    ctx.update((d) => markDefective(d, b.id, others.map((x) => x.id), reason, date));
+    ctx.say(`${b.no} marked defective; its cost is shared by ${others.length} block${others.length === 1 ? "" : "s"}`, "good");
+    onClose();
+  };
+  return (
+    <Drawer open title={`Mark block ${b.no} defective`} sub={`${b.variety} · ${n2(b.tonnes || b.billedTonnes)} t`} onClose={onClose}
+      footer={<><button className="btn btn-primary" disabled={!others.length} onClick={save}><TriangleAlert size={14} />Mark defective</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button></>}>
+      <div className="space-y-4">
+        <F label="What is wrong"><TextIn value={reason} onChange={setReason} placeholder="Crack, colour patch, hollow…" /></F>
+        <F label="Date"><TextIn type="date" value={date} onChange={(v) => setDate(v || today())} /></F>
+        {others.length ? (
+          <Note>
+            The block is written off and leaves stock. {C ? <>Its cost of <b>{rs(cost)}</b> is shared equally by the <b>{others.length}</b> other block{others.length === 1 ? "" : "s"} {where}: <b>{rs(cost / others.length)}</b> each.</> : <>Its cost is shared equally by the <b>{others.length}</b> other block{others.length === 1 ? "" : "s"} {where}.</>}
+          </Note>
+        ) : <Note tone="neg">There is no other block {where} to take its cost.</Note>}
+        {others.length > 0 && (
+          <div>
+            <div className="mb-1.5 text-[0.84rem] text-ink-3">Blocks that share the cost</div>
+            <div className="flex flex-wrap gap-1.5">{others.map((x) => <Badge key={x.id}>{x.no}</Badge>)}</div>
+          </div>
+        )}
+        <p className="text-[0.8rem] text-ink-3">Changed your mind? Open the block from the list (Show: All) and press Not defective.</p>
+      </div>
+    </Drawer>
   );
 }
 
@@ -179,9 +222,11 @@ function BlockHistory({ ctx, block: b, onClose, onEdit, onSend, onLots }: { ctx:
   const steps = journey(ctx.root, b.no)?.steps ?? [];
   const lots = ctx.root.lots.filter((l) => l.blockId === b.id);
   const canEdit = b.source === "own_mine" ? ctx.edit("quarry") : ctx.edit("blocks");
+  const defect = b.status === "written_off" ? defectEntry(ctx.db, b.id) : undefined;
+  const notDefective = () => { if (!defect) return; ctx.update((d) => undoDamage(d, defect)); ctx.say(`${b.no} is back in stock; its cost came off the other blocks`, "good"); };
   return (
     <Drawer open wide title={`Block ${b.no}`} sub={`${b.variety} · ${STATUS_LABEL[b.status]}${ctx.firms.length > 1 ? ` · ${firmName(ctx.root.settings, firmOf(b, ctx.root.settings))}` : ""}`} onClose={onClose}
-      footer={<>{onLots && (b.status === "processing" || b.status === "processed") && <button className="btn btn-primary" onClick={() => onLots(b)}><Layers size={14} />{b.status === "processing" ? "Create lots" : "Lots"}</button>}{canEdit && <button className={`btn ${onLots && (b.status === "processing" || b.status === "processed") ? "btn-quiet" : "btn-primary"}`} onClick={() => onEdit(b)}><Pencil size={14} />Edit block</button>}<button className="btn btn-quiet" onClick={onClose}>Close</button>{onSend && b.status === "at_mine" && <button className="btn btn-primary btn-sm ml-auto" onClick={() => onSend(b)}><Truck size={14} />Dispatch block</button>}</>}>
+      footer={<>{onLots && (b.status === "processing" || b.status === "processed") && <button className="btn btn-primary" onClick={() => onLots(b)}><Layers size={14} />{b.status === "processing" ? "Create lots" : "Lots"}</button>}{canEdit && <button className={`btn ${onLots && (b.status === "processing" || b.status === "processed") ? "btn-quiet" : "btn-primary"}`} onClick={() => onEdit(b)}><Pencil size={14} />Edit block</button>}<button className="btn btn-quiet" onClick={onClose}>Close</button>{defect && canEdit && <button className="btn btn-quiet btn-sm ml-auto" onClick={notDefective}><Undo2 size={14} />Not defective</button>}{onSend && b.status === "at_mine" && <button className="btn btn-primary btn-sm ml-auto" onClick={() => onSend(b)}><Truck size={14} />Dispatch block</button>}</>}>
       <div className="grid gap-x-6 gap-y-3 rounded-2xl bg-surface p-4 text-[0.9rem] sm:grid-cols-3">
         <Fact l="Date" v={dmy(b.date)} />
         <Fact l={b.source === "own_mine" ? "Own quarry" : b.source === "import" ? "Imported from" : "Supplier"} v={b.source === "own_mine" ? b.mine : party(b.supplierId)?.company ?? b.mine} />
@@ -199,6 +244,7 @@ function BlockHistory({ ctx, block: b, onClose, onEdit, onSend, onLots }: { ctx:
         <Fact l="Where" v={b.status === "godown" ? b.godown || "Godown" : `${STATUS_LABEL[b.status]}${b.processOn && b.status === "processing" ? ` since ${dmy(b.processOn)}` : ""}`} />
         {b.defects && <div className="sm:col-span-2"><Fact l="Defects" v={b.defects} /></div>}
       </div>
+      {defect && <div className="mt-3"><Note tone="neg">Marked defective on {dmy(defect.date)}.{C ? ` Its cost of ${rs(defect.lines[0]?.loss ?? 0)} was shared equally by ${defect.spreadIds.length} block${defect.spreadIds.length === 1 ? "" : "s"}.` : ` Its cost was shared equally by ${defect.spreadIds.length} block${defect.spreadIds.length === 1 ? "" : "s"}.`}</Note></div>}
 
       {C && (
         <div className="mt-5">
@@ -214,7 +260,7 @@ function BlockHistory({ ctx, block: b, onClose, onEdit, onSend, onLots }: { ctx:
             <Line l="Freight" v={rs(b.freight)} />
             <Line l="Loading / crane" v={rs(b.loading)} />
             {b.otherCost > 0 && <Line l="Other charges" v={rs(b.otherCost)} />}
-            {b.damageAlloc > 0 && <Line l="Share of transit damage" v={rs(b.damageAlloc)} />}
+            {b.damageAlloc > 0 && <Line l="Share of damaged / defective blocks" v={rs(b.damageAlloc)} />}
             <Line l="Total" v={rs(total)} strong />
             <Line l="Per tonne · per CBM" v={`${t ? rs(total / t) : "—"} · ${cbm(b) ? rs(total / cbm(b)) : "—"}`} />
             {b.damageAlloc > 0 && <p className="mt-1 text-[0.78rem] text-ink-3">Without damage share: {rs(baseCost(b))}.</p>}
