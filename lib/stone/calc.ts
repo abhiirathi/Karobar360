@@ -139,11 +139,11 @@ export function damageNet(e: Pick<DamageEvent, "lines" | "extra" | "recovery">) 
   return e.lines.reduce((a, l) => a + l.loss, 0) + e.extra - e.recovery;
 }
 
-/** Splits the net loss over the surviving blocks by tonne, CBM or value. */
+/** Splits the net loss over the surviving blocks by tonne, CBM or value, or equally block by block. */
 export function spreadDamage(blocks: Block[], e: Pick<DamageEvent, "lines" | "extra" | "recovery" | "basis" | "spreadIds">) {
   const net = Math.max(0, damageNet(e));
   const targets = blocks.filter((b) => e.spreadIds.includes(b.id));
-  const w = (b: Block) => (e.basis === "tonne" ? b.tonnes : e.basis === "cbm" ? cbm(b) : baseCost(b));
+  const w = (b: Block) => (e.basis === "equal" ? 1 : e.basis === "tonne" ? b.tonnes : e.basis === "cbm" ? cbm(b) : baseCost(b));
   const total = targets.reduce((a, b) => a + w(b), 0);
   const alloc: Record<string, number> = {};
   if (!total) return alloc;
