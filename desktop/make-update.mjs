@@ -23,6 +23,8 @@ fs.cpSync(server, path.join(stage, "server"), { recursive: true });
 const zip = path.join(outDir, `karobar360-update-${version}.zip`);
 fs.rmSync(zip, { force: true });
 // Windows' tar makes zip files (-a picks the format from the name), and the drives unpack them with the same tar.
-execFileSync("tar", ["-a", "-c", "-f", zip, "-C", stage, "."], { stdio: "inherit" });
+// Windows' own tar by full path: Git's tar, often first on PATH in a build shell, cannot write zip files.
+const winTar = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe");
+execFileSync(fs.existsSync(winTar) ? winTar : "tar", ["-a", "-c", "-f", zip, "-C", stage, "."], { stdio: "inherit" });
 fs.rmSync(stage, { recursive: true, force: true });
 console.log(`Update package ${path.basename(zip)}: ${(fs.statSync(zip).size / 1048576).toFixed(1)} MB`);

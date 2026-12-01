@@ -44,6 +44,12 @@ function driveSerial() {
   return `PC-${hash(`${os.hostname()}|${os.userInfo().username}|${os.cpus()[0]?.model ?? ""}`)}`;
 }
 
+/** Windows' own tar (bsdtar, reads zip). Another tar earlier on PATH, such as Git's, cannot unpack zip files. */
+function winTar() {
+  const t = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe");
+  return fs.existsSync(t) ? t : "tar";
+}
+
 function freePort() {
   return new Promise((resolve, reject) => {
     const s = require("node:net").createServer();
@@ -263,7 +269,7 @@ async function backupData(tag) {
 
 const unzip = (zip, to) => new Promise((resolve, reject) => {
   // Windows 10 and 11 come with tar, which unpacks zip files.
-  execFile("tar", ["-xf", zip, "-C", to], { windowsHide: true, timeout: 15 * 60000 }, (err) => (err ? reject(new Error("The update could not be unpacked.")) : resolve()));
+  execFile(winTar(), ["-xf", zip, "-C", to], { windowsHide: true, timeout: 15 * 60000 }, (err) => (err ? reject(new Error("The update could not be unpacked.")) : resolve()));
 });
 
 let progress = () => {};
