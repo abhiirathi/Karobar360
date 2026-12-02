@@ -237,7 +237,9 @@ function licLocal(d: LicDB, fn: string, a: Record<string, unknown>): unknown {
       const row = { install_id: a.p_install, kind: a.p_kind, date: a.p_date ?? now().slice(0, 10), pack: a.p_pack, period_from: a.p_from, period_to: a.p_to, mrp: a.p_mrp, discount_pct: a.p_discount, amount: a.p_amount, mode: a.p_mode, ref: a.p_ref, note: a.p_note };
       const old = LEDGER.find((x) => x.id === a.p_id);
       if (old) { Object.assign(old, row); return old; }
-      const r = { id: randomUUID(), ...row, created_by: a.p_by, created_at: now() };
+      const d = String(row.date), y = Number(d.slice(0, 4)), fy = Number(d.slice(5, 7)) >= 4 ? y : y - 1, pre = `SOS/${fy}-${String((fy + 1) % 100).padStart(2, "0")}/`;
+      const no = a.p_kind === "bill" ? pre + String(LEDGER.filter((x) => String(x.invoice_no ?? "").startsWith(pre)).length + 1).padStart(4, "0") : null;
+      const r = { id: randomUUID(), ...row, created_by: a.p_by, created_at: now(), invoice_no: no };
       LEDGER.push(r);
       return r;
     }

@@ -32,7 +32,7 @@ export interface LicenseInfo {
 
 /**
  * Pen drive packages, by how many firms and which types of business (mine, manufacturing, distribution).
- * The package travels inside the activation code: K360-S… Silver, K360-G… Gold, K360-P… Platinum (four groups).
+ * The package travels inside the activation code: SOS-S… Silver, SOS-G… Gold, SOS-P… Platinum (four groups).
  * Codes of three groups were made before packages and, like the free trial, count as Platinum.
  */
 export type Pack = "silver" | "gold" | "platinum";
@@ -88,10 +88,13 @@ export function verifyToken(token: string, serial: string): LicenseInfo | null {
   }
 }
 
-/** Activation codes look like K360-XXXX-XXXX-XXXX (no 0/O, 1/I/L). */
+/** Activation codes look like SOS-XXXX-XXXX-XXXX (no 0/O, 1/I/L). Codes made before SankhyaOS start with K360- and still work. */
 export const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-export const normCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^K360/, "");
-export const prettyCode = (s: string) => { const n = normCode(s); return n ? `K360-${n.match(/.{1,4}/g)!.join("-")}` : ""; };
+// The code itself never has an O, so "SOS" in front is always the prefix, never part of the code.
+export const normCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^(K360|SOS)/, "");
+export const prettyCode = (s: string) => { const n = normCode(s); return n ? `SOS-${n.match(/.{1,4}/g)!.join("-")}` : ""; };
+/** The same code as it was written before SankhyaOS (K360-…), to find codes made back then. */
+export const legacyCode = (s: string) => { const n = normCode(s); return n ? `K360-${n.match(/.{1,4}/g)!.join("-")}` : ""; };
 
 /** Referral codes: K360-XXXXXX. Picked up from ?ref= on any page and kept until the account or pen drive registers. */
 export const REF_KEY = "k360-ref";

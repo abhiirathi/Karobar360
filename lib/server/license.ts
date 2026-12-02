@@ -2,7 +2,7 @@
 import { createPrivateKey, randomInt, sign } from "node:crypto";
 import { rpc } from "./db";
 import { config } from "./config";
-import { CODE_ALPHABET, PACK_OF_LETTER, packOfCode, prettyCode, stateOf, tokenBody, usable, type Edition, type LicenseInfo, type LicenseState, type Pack } from "@/lib/license";
+import { CODE_ALPHABET, PACK_OF_LETTER, legacyCode, packOfCode, prettyCode, stateOf, tokenBody, usable, type Edition, type LicenseInfo, type LicenseState, type Pack } from "@/lib/license";
 import type { Me } from "@/lib/stone/perm";
 
 /** An install row as the database returns it. */
@@ -65,7 +65,10 @@ export async function accountLicense(me: Me): Promise<{ info: LicenseInfo; state
 
 export async function redeem(install: string, code: string) {
   const c = await config();
-  return rpc<InstallRow>("k_code_redeem", { p_install: install, p_code: prettyCode(code), p_cashback_after: c.refCashbackAfter });
+  const out = await rpc<InstallRow & { error?: string }>("k_code_redeem", { p_install: install, p_code: prettyCode(code), p_cashback_after: c.refCashbackAfter });
+  // Codes made before SankhyaOS are stored as K360-…; one typed with SOS- or no prefix still finds them.
+  if (out?.error === "bad_code") return rpc<InstallRow>("k_code_redeem", { p_install: install, p_code: legacyCode(code), p_cashback_after: c.refCashbackAfter });
+  return out;
 }
 
 const DAY = 864e5;
@@ -119,7 +122,7 @@ export async function signInfo(info: LicenseInfo) {
   return `${body}.${sig}`;
 }
 
-/** Activation codes. With a package: its letter first and 16 characters (K360-SXXX-XXXX-XXXX-XXXX); without: 12, as before. */
+/** Activation codes. With a package: its letter first and 16 characters (SOS-SXXX-XXXX-XXXX-XXXX); without: 12, as before. */
 export function makeCodes(n: number, pack?: Pack | null) {
   const out = new Set<string>();
   while (out.size < n) {
