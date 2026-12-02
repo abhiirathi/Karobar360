@@ -9,3 +9,6 @@ next-env.d.ts
 desktop/node_modules/
 desktop/build/
 desktop/dist/
+
+# robot reports
+/dist/
