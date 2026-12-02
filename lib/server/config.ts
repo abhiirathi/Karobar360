@@ -20,7 +20,12 @@ export type Cfg = {
   refCashbackAfter: number; // days of use before cashback instead of a discount
   githubToken: string; // read-only GitHub token (Actions: read) so /admin can download the pen drive EXE
   prices: { silver: number; gold: number; platinum: number }; // ₹ MRP for one year of each package, for the /admin ledgers
+  seller: Seller; // who the /admin invoices are from
 };
+
+/** The business on the /admin invoices. Not registered under GST for now, so no GSTIN and no tax. */
+export type Seller = { name: string; address: string; phone: string; email: string; pan: string; bank: string; note: string };
+export const SELLER_KEYS: Record<keyof Seller, string> = { name: "inv_name", address: "inv_address", phone: "inv_phone", email: "inv_email", pan: "inv_pan", bank: "inv_bank", note: "inv_note" };
 
 let cache: { at: number; cfg: Cfg } | null = null;
 
@@ -50,6 +55,7 @@ export async function config(): Promise<Cfg> {
     refCashback: Number(db.ref_cashback ?? 5000) || 0,
     refCashbackAfter: Number(db.ref_cashback_after_days ?? 60) || 60,
     githubToken: e.K360_GITHUB_TOKEN || db.github_token || "",
+    seller: { name: db.inv_name ?? "SankhyaOS", address: db.inv_address ?? "", phone: db.inv_phone ?? "", email: db.inv_email ?? "", pan: db.inv_pan ?? "", bank: db.inv_bank ?? "", note: db.inv_note ?? "" },
     prices: { silver: Number(db.price_silver ?? 85000) || 0, gold: Number(db.price_gold ?? 150000) || 0, platinum: Number(db.price_platinum ?? 200000) || 0 },
   };
   cache = { at: Date.now(), cfg };

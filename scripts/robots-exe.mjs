@@ -336,7 +336,7 @@ await robot("Licence", "Forged licence file refused", async () => {
   await d.waitText(/trial has ended/i);
   const body = Buffer.from(JSON.stringify({ id: "x", kind: "pendrive", serial: d.serial, company: "X", trialEnds: new Date(Date.now() + 999 * DAY).toISOString(), until: new Date(Date.now() + 999 * DAY).toISOString(), status: "active" })).toString("base64url");
   const fake = `${body}.${Buffer.alloc(64, 7).toString("base64url")}`;
-  await d.ev(`const inp = document.querySelector("input[placeholder^='K360']") || document.querySelector("input"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(inp, ${JSON.stringify(fake)}); inp.dispatchEvent(new Event("input", { bubbles: true })); return 1`);
+  await d.ev(`const inp = document.querySelector("input[placeholder^='SOS']") || document.querySelector("input"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(inp, ${JSON.stringify(fake)}); inp.dispatchEvent(new Event("input", { bubbles: true })); return 1`);
   await d.click("Activate"); await sleep(1500);
   const t = await d.text();
   check(/trial has ended/i.test(t), "still locked");
@@ -440,7 +440,7 @@ await robot("Packages", "A Silver code on a 3-firm drive is refused before it is
   await d.setup(PASS, ["Mine / quarry", "Manufacturing unit"]);
   eq((await d.db())?.settings?.firms?.length, 3, "three firms set up");
   await d.click("Activate the full version"); await sleep(800);
-  await d.ev(`const inp = document.querySelector("input[placeholder^='K360']"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(inp, "K360-SABC-DEFG-HJKM-NPQR"); inp.dispatchEvent(new Event("input", { bubbles: true })); return 1`);
+  await d.ev(`const inp = document.querySelector("input[placeholder^='SOS']"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(inp, "SOS-SABC-DEFG-HJKM-NPQR"); inp.dispatchEvent(new Event("input", { bubbles: true })); return 1`);
   const before = d.outside().length;
   await d.click("Activate"); await sleep(1500);
   check(/The Silver package allows 1 firm, not 3/.test(await d.text()), "says Silver allows 1 firm, not 3");

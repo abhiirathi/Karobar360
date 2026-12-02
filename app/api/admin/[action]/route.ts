@@ -1,6 +1,6 @@
 import { json } from "@/lib/server/auth";
 import { adminLogin, adminLogout, adminUser } from "@/lib/server/adminAuth";
-import { config, freshConfig } from "@/lib/server/config";
+import { SELLER_KEYS, config, freshConfig, type Seller } from "@/lib/server/config";
 import { rpc } from "@/lib/server/db";
 import { infoWithPack, makeCodes, signInfo, type InstallRow } from "@/lib/server/license";
 import { exeDownloadUrl, latestExe } from "@/lib/server/exe";
@@ -32,8 +32,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ action:
   }
   // Ledgers of paying customers: bills, receipts and credit notes, with the package MRPs. Needs db/2026-12-01-admin-ledgers.sql.
   if (action === "ledger") {
-    const prices = (await config()).prices;
-    try { return json({ entries: (await rpc("k_admin_ledger", {})) ?? [], prices }); } catch { return json({ error: "setup", prices }, 501); }
+    const { prices, seller } = await config();
+    try { return json({ entries: (await rpc("k_admin_ledger", {})) ?? [], prices, seller }); } catch { return json({ error: "setup", prices, seller }, 501); }
   }
   // Pen drive updates: what is published now, and the builds that can be published.
   if (action === "updates") {
@@ -98,6 +98,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
     }
     case "ledger-delete":
       return json(await rpc("k_admin_ledger_delete", { p_id: s("id") }));
+    case "seller": {
+      const limit: Record<keyof Seller, number> = { name: 120, address: 400, phone: 60, email: 120, pan: 10, bank: 400, note: 400 };
+      if (!String(b.name ?? "").trim()) return json({ error: "Enter the name the invoices are from." }, 400);
+      for (const k of Object.keys(SELLER_KEYS) as (keyof Seller)[]) await rpc("k_admin_config_set", { p_key: SELLER_KEYS[k], p_value: String(b[k] ?? "").trim().slice(0, limit[k]) });
+      freshConfig();
+      return json({ ok: true });
+    }
     case "prices": {
       const vals: [string, number][] = [["price_silver", Number(b.silver)], ["price_gold", Number(b.gold)], ["price_platinum", Number(b.platinum)]];
       for (const [, v] of vals) if (!Number.isFinite(v) || v < 0 || v > 1e8) return json({ error: "Each MRP must be ₹0 or more." }, 400);

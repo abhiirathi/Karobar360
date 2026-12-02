@@ -4,6 +4,7 @@ import { Copy, Download, KeyRound, LogOut, Plus, RefreshCw } from "lucide-react"
 import Logo from "@/components/Logo";
 import ThemeToggle from "@/components/ThemeToggle";
 import { PACKS, packOfCode, stateOf, type LicenseInfo, type Pack } from "@/lib/license";
+import { inWords } from "@/lib/stone/calc";
 import { Badge, Drawer, F, Filter, Grid, Note, NumIn, Seg, Stat, Table, TextIn, type Col } from "@/components/stone/ui";
 
 type Install = {
@@ -452,10 +453,11 @@ function UpdatesCard() {
 
 // ─── Ledgers: what each paying customer was billed, what they paid, what is due ───
 
-type LEntry = { id: string; install_id: string; kind: "bill" | "receipt" | "credit"; date: string; pack: Pack | null; period_from: string | null; period_to: string | null; mrp: number; discount_pct: number; amount: number; mode: string; ref: string; note: string; created_by: string; created_at: string };
+type LEntry = { id: string; invoice_no?: string | null; install_id: string; kind: "bill" | "receipt" | "credit"; date: string; pack: Pack | null; period_from: string | null; period_to: string | null; mrp: number; discount_pct: number; amount: number; mode: string; ref: string; note: string; created_by: string; created_at: string };
 type Prices = Record<Pack, number>;
+type Seller = { name: string; address: string; phone: string; email: string; pan: string; bank: string; note: string };
 const rupees = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
-const KIND_LABEL: Record<LEntry["kind"], string> = { bill: "Bill", receipt: "Receipt", credit: "Credit note" };
+const KIND_LABEL: Record<LEntry["kind"], string> = { bill: "Invoice", receipt: "Receipt", credit: "Credit note" };
 const MODES = ["Bank transfer", "UPI", "Cheque", "Cash"];
 const packOf = (i: Install): Pack => packOfCode(i.code) ?? "platinum";
 const addYear = (iso0: string, days: number) => new Date(Date.parse(iso0) + days * 864e5).toISOString().slice(0, 10);
@@ -466,6 +468,7 @@ type LRow = { i: Install; entries: LEntry[]; billed: number; received: number; b
 function Ledgers({ data }: { data: Data }) {
   const [entries, setEntries] = useState<LEntry[] | null>(null);
   const [prices, setPrices] = useState<Prices | null>(null);
+  const [seller, setSeller] = useState<Seller | null>(null);
   const [setup, setSetup] = useState(false);
   const [err, setErr] = useState("");
   const [open, setOpen] = useState<string | null>(null);
@@ -473,6 +476,7 @@ function Ledgers({ data }: { data: Data }) {
     const r = await fetch("/api/admin/ledger", { cache: "no-store" }).catch(() => null);
     const j = r ? await r.json().catch(() => ({})) : {};
     if (j.prices) setPrices((p) => p ?? j.prices);
+    if (j.seller) setSeller((s) => s ?? j.seller);
     if (r?.status === 501) { setSetup(true); setEntries([]); return; }
     if (!r?.ok) { setErr("Could not load the ledgers. Refresh the page."); return; }
     setSetup(false); setErr(""); setEntries(j.entries ?? []);
@@ -498,7 +502,7 @@ function Ledgers({ data }: { data: Data }) {
     { key: "b", label: "Billed", align: "right", render: (r) => rupees(r.billed), sort: (r) => r.billed },
     { key: "r", label: "Received", align: "right", render: (r) => rupees(r.received), sort: (r) => r.received },
     { key: "d", label: "Due", align: "right", render: (r) => <span className={`font-semibold ${r.balance < 0 ? "text-accent" : ""}`}>{r.balance < 0 ? `${rupees(-r.balance)} advance` : rupees(r.balance)}</span>, sort: (r) => r.balance },
-    { key: "s", label: "", render: (r) => (r.unbilled ? <Badge tone="warn">Bill not raised</Badge> : r.balance >= 1 ? <Badge tone="neg">Due</Badge> : <Badge tone="good">Settled</Badge>) },
+    { key: "s", label: "", render: (r) => (r.unbilled ? <Badge tone="warn">Invoice not made</Badge> : r.balance >= 1 ? <Badge tone="neg">Due</Badge> : <Badge tone="good">Settled</Badge>) },
   ];
   const exportAll = () => csv(`sankhyaos-customer-ledgers-${new Date().toISOString().slice(0, 10)}.csv`, [
     ["Customer", "Edition", "Phone", "Email", "Date", "Entry", "Package", "Period from", "Period to", "MRP", "Discount %", "Debit", "Credit", "Balance", "Mode", "Ref", "Note"],
@@ -508,20 +512,21 @@ function Ledgers({ data }: { data: Data }) {
   return (
     <div>
       {prices && <PricesCard prices={prices} onSaved={setPrices} />}
+      {seller && <SellerCard seller={seller} onSaved={setSeller} />}
       {setup && <div className="mt-4"><Note tone="warn">Run <b>db/2026-12-01-admin-ledgers.sql</b> once in the Supabase SQL editor to start keeping ledgers. MRPs can be saved already.</Note></div>}
       {err && <div className="mt-4"><Note tone="neg">{err}</Note></div>}
       <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Billed" value={rupees(tot.billed)} sub={`${rows.length} paying customer${rows.length === 1 ? "" : "s"}`} />
         <Stat label="Received" value={rupees(tot.received)} />
         <Stat label="Due" value={rupees(tot.due)} tone={tot.due >= 1 ? "warn" : "good"} />
-        <Stat label="Bills not raised" value={`${tot.unbilled}`} sub="Paid period with no bill" tone={tot.unbilled ? "warn" : undefined} />
+        <Stat label="Invoices not made" value={`${tot.unbilled}`} sub="Paid period with no invoice" tone={tot.unbilled ? "warn" : undefined} />
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <span className="text-[0.86rem] text-ink-3">Click a customer for the statement, to raise a bill or record a receipt.</span>
+        <span className="text-[0.86rem] text-ink-3">Click a customer for the statement, to create an invoice or record a receipt.</span>
         <button className="btn btn-quiet btn-sm ml-auto" onClick={exportAll} disabled={!rows.length}><Download size={14} />Download</button>
       </div>
       <div className="mt-3"><Table rows={rows.map((r) => ({ ...r, id: r.i.id }))} cols={cols} onRow={(r) => setOpen(r.i.id)} empty={entries ? "No paying customer yet. Customers show here once they activate with a code." : "Loading…"} /></div>
-      {cur && prices && <Statement row={cur} prices={prices} canWrite={!setup} onClose={() => setOpen(null)} onChanged={load} />}
+      {cur && prices && seller && <Statement row={cur} prices={prices} seller={seller} canWrite={!setup} onClose={() => setOpen(null)} onChanged={load} />}
     </div>
   );
 }
@@ -538,13 +543,13 @@ function PricesCard({ prices, onSaved }: { prices: Prices; onSaved: (p: Prices) 
         {(["silver", "gold", "platinum"] as Pack[]).map((k) => <F key={k} label={PACKS[k].label}><NumIn value={p[k]} onChange={(v) => setP({ ...p, [k]: v })} suffix="₹" /></F>)}
         <div className="flex items-end gap-3"><button className="btn btn-primary btn-sm" onClick={save}>Save MRP</button>{msg && <span className="text-sm text-ink-2">{msg}</span>}</div>
       </div>
-      <p className="mt-2 text-[0.8rem] text-ink-3">New bills start at these. Bills already raised keep their own amount.</p>
+      <p className="mt-2 text-[0.8rem] text-ink-3">New invoices start at these. Invoices already made keep their own amount.</p>
     </div>
   );
 }
 
 /** One customer's statement with running balance, and the forms for a bill, a receipt or a credit note. */
-function Statement({ row, prices, canWrite, onClose, onChanged }: { row: LRow; prices: Prices; canWrite: boolean; onClose: () => void; onChanged: () => void }) {
+function Statement({ row, prices, seller, canWrite, onClose, onChanged }: { row: LRow; prices: Prices; seller: Seller; canWrite: boolean; onClose: () => void; onChanged: () => void }) {
   const [form, setForm] = useState<Partial<LEntry> | null>(null);
   const i = row.i;
   let run = 0;
@@ -555,8 +560,8 @@ function Statement({ row, prices, canWrite, onClose, onChanged }: { row: LRow; p
   };
   return (
     <Drawer open wide title={i.company || "Customer"} sub={`${PACKS[packOf(i)].label} · ${row.balance < 0 ? `${rupees(-row.balance)} advance` : `${rupees(row.balance)} due`}${i.license_until ? ` · paid until ${d(i.license_until)}` : ""}`} onClose={onClose}
-      footer={<>{canWrite && <><button className="btn btn-primary" onClick={() => setForm(newBill())}><Plus size={15} />Raise bill</button><button className="btn btn-quiet" onClick={() => setForm({ kind: "receipt", date: new Date().toISOString().slice(0, 10), amount: Math.max(0, row.balance), mode: "Bank transfer", ref: "", note: "" })}>Record receipt</button><button className="btn btn-quiet" onClick={() => setForm({ kind: "credit", date: new Date().toISOString().slice(0, 10), amount: 0, note: "" })}>Credit note</button></>}<button className="btn btn-quiet" onClick={onClose}>Close</button></>}>
-      {row.unbilled && <div className="mb-4"><Note tone="warn">The paid period up to {d(i.license_until)} has no bill yet. Press Raise bill: it starts at the {PACKS[packOf(i)].label} MRP of {rupees(prices[packOf(i)])}.</Note></div>}
+      footer={<>{canWrite && <><button className="btn btn-primary" onClick={() => setForm(newBill())}><Plus size={15} />Create invoice</button><button className="btn btn-quiet" onClick={() => setForm({ kind: "receipt", date: new Date().toISOString().slice(0, 10), amount: Math.max(0, row.balance), mode: "Bank transfer", ref: "", note: "" })}>Record receipt</button><button className="btn btn-quiet" onClick={() => setForm({ kind: "credit", date: new Date().toISOString().slice(0, 10), amount: 0, note: "" })}>Credit note</button></>}<button className="btn btn-quiet" onClick={onClose}>Close</button></>}>
+      {row.unbilled && <div className="mb-4"><Note tone="warn">The paid period up to {d(i.license_until)} has no invoice yet. Press Create invoice: it starts at the {PACKS[packOf(i)].label} MRP of {rupees(prices[packOf(i)])}.</Note></div>}
       <div className="scroll-thin overflow-x-auto rounded-2xl bg-surface">
         <table className="w-full min-w-[560px] text-[0.88rem]">
           <thead><tr className="border-b border-surface-2 text-left text-[0.76rem] uppercase tracking-wide text-ink-3"><th className="px-3 py-2">Date</th><th>Particulars</th><th className="text-right">Debit</th><th className="text-right">Credit</th><th className="px-3 text-right">Balance</th></tr></thead>
@@ -566,7 +571,7 @@ function Statement({ row, prices, canWrite, onClose, onChanged }: { row: LRow; p
               return (
                 <tr key={e.id} className={`border-b border-surface-2 align-top ${canWrite ? "cursor-pointer hover:bg-surface-2/60" : ""}`} onClick={() => canWrite && setForm(e)}>
                   <td className="whitespace-nowrap px-3 py-2">{d(e.date)}</td>
-                  <td className="pr-2"><div className="font-medium">{e.kind === "bill" ? `Bill · ${e.pack ? PACKS[e.pack].label : ""} ${e.period_from ? `${d(e.period_from)} – ${d(e.period_to)}` : ""}` : e.kind === "receipt" ? `Receipt · ${e.mode}` : "Credit note"}</div><div className="text-[0.78rem] text-ink-3">{[e.kind === "bill" && e.discount_pct ? `MRP ${rupees(e.mrp)} less ${e.discount_pct}%` : "", e.ref, e.note].filter(Boolean).join(" · ")}</div></td>
+                  <td className="pr-2"><div className="font-medium">{e.kind === "bill" ? <>Invoice {e.invoice_no ?? ""} · {e.pack ? PACKS[e.pack].label : ""} {e.period_from ? `${d(e.period_from)} – ${d(e.period_to)}` : ""} <button className="ml-1 text-[0.8rem] font-normal text-accent underline" onClick={(ev) => { ev.stopPropagation(); printInvoice(e, i, seller); }}>Print</button></> : e.kind === "receipt" ? `Receipt · ${e.mode}` : "Credit note"}</div><div className="text-[0.78rem] text-ink-3">{[e.kind === "bill" && e.discount_pct ? `MRP ${rupees(e.mrp)} less ${e.discount_pct}%` : "", e.ref, e.note].filter(Boolean).join(" · ")}</div></td>
                   <td className="num whitespace-nowrap text-right">{e.kind === "bill" ? rupees(e.amount) : ""}</td>
                   <td className="num whitespace-nowrap text-right">{e.kind !== "bill" ? rupees(e.amount) : ""}</td>
                   <td className="num whitespace-nowrap px-3 text-right font-medium">{rupees(run)}</td>
@@ -579,6 +584,7 @@ function Statement({ row, prices, canWrite, onClose, onChanged }: { row: LRow; p
         </table>
       </div>
       {form && <EntryForm i={i} x={form} prices={prices} onClose={() => setForm(null)} onSaved={() => { setForm(null); onChanged(); }} />}
+      {!seller.address && <p className="mt-3 text-[0.8rem] text-ink-3">Add your address and bank details under Invoice details, so they print on invoices.</p>}
     </Drawer>
   );
 }
@@ -594,7 +600,7 @@ function EntryForm({ i, x, prices, onClose, onSaved }: { i: Install; x: Partial<
   };
   const del = async () => { try { await post("ledger-delete", { id: f.id }); onSaved(); } catch (e) { setErr((e as Error).message); } };
   return (
-    <Drawer open title={`${f.id ? "Edit" : "New"} ${KIND_LABEL[f.kind!].toLowerCase()} · ${i.company}`} sub={bill ? "Starts at the package MRP; give a discount in %." : f.kind === "receipt" ? "Money received from the customer." : "Lowers what the customer owes."} onClose={onClose}
+    <Drawer open title={`${f.id ? "Edit" : "New"} ${KIND_LABEL[f.kind!].toLowerCase()} · ${i.company}`} sub={bill ? "Starts at the package MRP; give a discount in %. Its number is given when you save." : f.kind === "receipt" ? "Money received from the customer." : "Lowers what the customer owes."} onClose={onClose}
       footer={<><button className="btn btn-primary" onClick={save}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}{f.id && <button className="btn btn-quiet btn-sm ml-auto !text-neg" onClick={del}>Delete</button>}</>}>
       <Grid>
         <F label="Date"><TextIn type="date" value={f.date ?? ""} onChange={(v) => set({ date: v })} /></F>
@@ -603,11 +609,75 @@ function EntryForm({ i, x, prices, onClose, onSaved }: { i: Install; x: Partial<
         {bill && <F label="Period to"><TextIn type="date" value={f.period_to ?? ""} onChange={(v) => set({ period_to: v })} /></F>}
         {bill && <F label="MRP"><NumIn value={Number(f.mrp ?? 0)} onChange={(v) => set({ mrp: v })} suffix="₹" /></F>}
         {bill && <F label="Discount"><NumIn value={Number(f.discount_pct ?? 0)} onChange={(v) => set({ discount_pct: v })} suffix="%" /></F>}
-        <F label={bill ? "Bill amount" : "Amount"} hint={bill && f.discount_pct ? `${rupees(Number(f.mrp ?? 0))} less ${f.discount_pct}%` : undefined}><NumIn value={Number(f.amount ?? 0)} onChange={(v) => set({ amount: v })} suffix="₹" /></F>
+        <F label={bill ? "Invoice amount" : "Amount"} hint={bill && f.discount_pct ? `${rupees(Number(f.mrp ?? 0))} less ${f.discount_pct}%` : undefined}><NumIn value={Number(f.amount ?? 0)} onChange={(v) => set({ amount: v })} suffix="₹" /></F>
         {f.kind === "receipt" && <F label="Mode"><select className="field" value={f.mode ?? MODES[0]} onChange={(e) => set({ mode: e.target.value })}>{MODES.map((m) => <option key={m}>{m}</option>)}</select></F>}
         {f.kind === "receipt" && <F label="UTR / cheque / ref no."><TextIn value={f.ref ?? ""} onChange={(v) => set({ ref: v })} upper /></F>}
         <F label="Note" span={2}><TextIn value={f.note ?? ""} onChange={(v) => set({ note: v })} placeholder={bill ? "Referral discount, renewal…" : ""} /></F>
       </Grid>
     </Drawer>
   );
+}
+
+/** Who the invoices are from. Not registered under GST for now: no GSTIN, no tax on the invoice. */
+function SellerCard({ seller, onSaved }: { seller: Seller; onSaved: (s: Seller) => void }) {
+  const [s, setS] = useState<Seller>(seller);
+  const [msg, setMsg] = useState("");
+  const set = (p: Partial<Seller>) => { setMsg(""); setS((v) => ({ ...v, ...p })); };
+  const save = async () => { try { await post("seller", s); onSaved(s); setMsg("Saved"); setTimeout(() => setMsg(""), 1500); } catch (e) { setMsg((e as Error).message); } };
+  const area = (v: string, on: (t: string) => void, ph: string) => <textarea className="field min-h-[4.5rem]" value={v} onChange={(e) => on(e.target.value)} placeholder={ph} />;
+  return (
+    <details className="mt-4 rounded-2xl bg-surface p-5" open={!seller.address}>
+      <summary className="cursor-pointer font-semibold">Invoice details <span className="font-normal text-ink-3">· printed on every invoice</span></summary>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <F label="Business name"><TextIn value={s.name} onChange={(v) => set({ name: v })} /></F>
+        <F label="PAN" hint="Optional"><TextIn value={s.pan} onChange={(v) => set({ pan: v.toUpperCase() })} upper /></F>
+        <F label="Address" span={2}>{area(s.address, (v) => set({ address: v }), "Street, city, state, PIN")}</F>
+        <F label="Phone"><TextIn value={s.phone} onChange={(v) => set({ phone: v })} /></F>
+        <F label="Email"><TextIn value={s.email} onChange={(v) => set({ email: v })} /></F>
+        <F label="Bank / UPI for payment" span={2}>{area(s.bank, (v) => set({ bank: v }), "Bank name, account no., IFSC, UPI ID")}</F>
+        <F label="Note at the bottom" span={2} hint="Optional, e.g. payment terms">{area(s.note, (v) => set({ note: v }), "Payment due within 7 days.")}</F>
+      </div>
+      <div className="mt-3 flex items-center gap-3"><button className="btn btn-primary btn-sm" onClick={save}>Save details</button>{msg && <span className="text-sm text-ink-2">{msg}</span>}</div>
+      <p className="mt-2 text-[0.8rem] text-ink-3">Invoices carry no GST and say “Not registered under GST”. When you register, GST can be added.</p>
+    </details>
+  );
+}
+
+/** Prints the invoice for one bill (the print dialog also saves it as PDF). Printed from a hidden frame, so no pop-up is needed. */
+function printInvoice(e: LEntry, i: Install, s: Seller) {
+  const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+  const lines = (t: string) => esc(t).replace(/\n/g, "<br>");
+  const money = (n: number) => `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const day = (t?: string | null) => (t ? new Date(t).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "");
+  const pack = e.pack ? PACKS[e.pack].label : "";
+  const disc = Number(e.mrp) - Number(e.amount);
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Invoice ${esc(e.invoice_no ?? "")}</title><style>
+  *{box-sizing:border-box}body{font:13px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:#1c1917;margin:0;padding:32px;background:#fff}
+  .page{max-width:780px;margin:0 auto}.top{display:flex;justify-content:space-between;gap:24px;border-bottom:2px solid #1c1917;padding-bottom:14px}
+  h1{margin:0;font-size:22px;letter-spacing:.04em}.muted{color:#57534e}.box{display:flex;justify-content:space-between;gap:24px;margin:18px 0}
+  table{width:100%;border-collapse:collapse;margin-top:8px}th,td{padding:8px 6px;border-bottom:1px solid #e7e5e4;text-align:left;vertical-align:top}
+  th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#57534e}.r{text-align:right}.tot td{font-weight:700;border-bottom:2px solid #1c1917}
+  .foot{margin-top:22px;display:flex;justify-content:space-between;gap:24px}.small{font-size:11px;color:#57534e}
+  @media print{body{padding:0}.noprint{display:none}}</style></head><body><div class="page">
+  <div class="top"><div><div style="font-size:18px;font-weight:700">${esc(s.name)}</div><div class="muted">${lines(s.address)}</div>
+  <div class="muted">${[s.phone, s.email].filter(Boolean).map(esc).join(" · ")}</div>${s.pan ? `<div class="muted">PAN ${esc(s.pan)}</div>` : ""}<div class="small">Not registered under GST</div></div>
+  <div style="text-align:right"><h1>INVOICE</h1><div><b>${esc(e.invoice_no ?? "")}</b></div><div class="muted">Date ${day(e.date)}</div></div></div>
+  <div class="box"><div><div class="small">BILL TO</div><div style="font-weight:600">${esc(i.company)}</div><div class="muted">${[i.city, i.phone, i.email].filter(Boolean).map(esc).join(" · ")}</div></div>
+  <div style="text-align:right"><div class="small">SUBSCRIPTION PERIOD</div><div>${day(e.period_from)} to ${day(e.period_to)}</div></div></div>
+  <table><thead><tr><th>#</th><th>Description</th><th class="r">MRP</th><th class="r">Discount</th><th class="r">Amount</th></tr></thead><tbody>
+  <tr><td>1</td><td>SankhyaOS ${esc(pack)} package, one-year subscription<div class="small">${day(e.period_from)} to ${day(e.period_to)}${e.note ? ` · ${esc(e.note)}` : ""}</div></td>
+  <td class="r">${money(e.mrp)}</td><td class="r">${disc > 0 ? `${money(disc)}<div class="small">${Number(e.discount_pct)}%</div>` : "—"}</td><td class="r">${money(e.amount)}</td></tr>
+  <tr class="tot"><td></td><td>Total</td><td></td><td></td><td class="r">${money(e.amount)}</td></tr></tbody></table>
+  <div style="margin-top:8px"><b>Amount in words:</b> ${esc(inWords(Number(e.amount)))}</div>
+  <div class="foot"><div>${s.bank ? `<div class="small">PAYMENT TO</div><div>${lines(s.bank)}</div>` : ""}${s.note ? `<div style="margin-top:10px">${lines(s.note)}</div>` : ""}</div>
+  <div style="text-align:right;align-self:flex-end"><div style="margin-top:40px">For ${esc(s.name)}</div><div class="small">Authorised signatory</div></div></div>
+  <p class="small" style="margin-top:28px">This is a computer-generated invoice.</p></div></body></html>`;
+  const f = document.createElement("iframe");
+  f.setAttribute("aria-hidden", "true");
+  f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+  f.dataset.invoice = e.invoice_no ?? "";
+  document.body.appendChild(f);
+  const doc = f.contentDocument!;
+  doc.open(); doc.write(html); doc.close();
+  setTimeout(() => { f.contentWindow?.focus(); f.contentWindow?.print(); setTimeout(() => f.remove(), 60000); }, 300);
 }
