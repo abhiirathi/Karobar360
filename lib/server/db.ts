@@ -243,6 +243,16 @@ function licLocal(d: LicDB, fn: string, a: Record<string, unknown>): unknown {
       LEDGER.push(r);
       return r;
     }
+    case "k_admin_install_delete": {
+      const at = I.findIndex((x) => x.id === a.p_id);
+      if (at < 0) return { ok: false };
+      if (LEDGER.some((x) => x.install_id === a.p_id)) return { error: "has_ledger" };
+      for (const c of C) if (c.used_by === a.p_id) c.used_by = null;
+      for (const x of I) if (x.referred_by === a.p_id) x.referred_by = null;
+      for (let k = F.length - 1; k >= 0; k--) if (F[k].referrer === a.p_id || F[k].referee === a.p_id) F.splice(k, 1);
+      I.splice(at, 1);
+      return { ok: true };
+    }
     case "k_admin_ledger_delete": { const i = LEDGER.findIndex((x) => x.id === a.p_id); if (i >= 0) LEDGER.splice(i, 1); return { ok: i >= 0 }; }
   }
   return undefined;

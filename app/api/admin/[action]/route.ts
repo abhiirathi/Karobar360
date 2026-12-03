@@ -71,6 +71,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
       const row = await rpc<InstallRow>("k_admin_install_save", { p_id: s("id"), p_trial_ends: s("trial_ends"), p_license_until: s("license_until") || null, p_status: s("status"), p_notes: s("notes") ?? "", p_company: s("company"), p_email: s("email"), p_phone: s("phone") });
       return json({ install: row });
     }
+    // Deletes a test install. Needs k_admin_install_delete (db/2026-12-03-admin-install-delete.sql).
+    case "install-delete": {
+      let r: { ok?: boolean; error?: string };
+      try { r = await rpc("k_admin_install_delete", { p_id: s("id") }); } catch { return json({ error: "Run db/2026-12-03-admin-install-delete.sql in Supabase first." }, 501); }
+      if (r?.error === "has_ledger") return json({ error: "This install has invoices or receipts in Ledgers. Delete those first." }, 409);
+      return json({ ok: !!r?.ok });
+    }
     case "codes": {
       const n = Math.max(1, Math.min(500, Number(b.count) || 1));
       const pack = b.pack === "silver" || b.pack === "gold" || b.pack === "platinum" ? b.pack : null;
