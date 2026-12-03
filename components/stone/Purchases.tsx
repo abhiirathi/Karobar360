@@ -6,7 +6,8 @@ import { PackagePlus, Plus, Trash2 } from "lucide-react";
 import { baseCost, cbm, daysSince, dmy, lakh, n0, n2, r2, rs, rs2, today, uid, weightCheck, WEIGHT_TOLERANCE } from "@/lib/stone/calc";
 import { nextBlockNo, qualities, qualityOf, split } from "@/lib/stone/costing";
 import { emptyBlock, emptyParty } from "@/lib/stone/seed";
-import type { Block, BlockStatus, Grade, ImportBill, Party, SlabLot, StoneType } from "@/lib/stone/types";
+import type { Block, BlockJobWork, BlockStatus, Grade, ImportBill, JwBasis, Party, SlabLot, StoneType } from "@/lib/stone/types";
+import { FINISHES } from "@/lib/stone/jobwork";
 import type { Ctx } from "./StoneApp";
 import { jwOutOn } from "@/lib/stone/modules";
 import { STATUS_LABEL } from "./BlockForm";
@@ -141,6 +142,16 @@ function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null
   const [firmId, setFirmId] = useState(() => (pickFirm ? defaultFirm(ctx.firms, "blocks")?.id ?? "" : ""));
   const [unit, setUnit] = useDimUnit();
   const [perTon, setPerTon] = usePerTonne();
+  // A distribution firm that cuts at job workers: a new purchase can go straight from the mine to the job worker
+  // (ticked by default), with the job worker and the cutting rate entered here. Then no godown is needed.
+  const buyer = pickFirm ? ctx.firms.find((f) => f.id === firmId) : ctx.firm;
+  const direct = !bill && jwOutOn(buyer ? buyer.modules : ctx.mods);
+  const workers = db.parties.filter((p) => p.kind === "jobworker");
+  const [atJw, setAtJw] = useState(true);
+  const toJw = direct && atJw;
+  const [jw, setJw] = useState(() => ({ workerId: workers[0]?.id ?? "", newName: "", basis: (workers[0]?.jwBasis ?? "sqft") as JwBasis, rate: workers[0]?.jwRate ?? 0, thicknessMm: 18, finish: "Polished" }));
+  const setJ = (p: Partial<typeof jw>) => setJw((x) => ({ ...x, ...p }));
+  const pickWorker = (id: string) => { const p = workers.find((x) => x.id === id); setJ({ workerId: id, ...(p?.jwBasis ? { basis: p.jwBasis } : {}), ...(p?.jwRate ? { rate: p.jwRate } : {}) }); };
   const setHd = <K extends keyof Head>(k: K, v: Head[K]) => setH((x) => ({ ...x, [k]: v }));
   const setLine = (i: number, p: Partial<Line>) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const supplier = db.parties.find((p) => p.id === h.supplierId);
@@ -190,10 +201,14 @@ function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null
     if (!imp && !h.eRawanna.trim()) return setErr("Enter the e-Rawanna no. It must travel with every vehicle carrying stone.");
     if (!imp && !h.vehicleNo.trim()) return setErr("Enter the vehicle no.");
     if (C && !imp && !h.freightIncl && !(h.freight > 0)) return setErr("Enter the freight, or tick “No separate freight”.");
-    if (!h.godown && lines.some((x) => !locked(x))) return setErr(godowns(db).length ? "Choose the godown the blocks go into." : "Add a godown under Masters → Godowns first.");
+    if (toJw && !jw.workerId && !jw.newName.trim()) return setErr("Pick the job worker the blocks go to, or type a new one's name.");
+    if (toJw && !(jw.rate > 0)) return setErr(`Enter the cutting rate ${jw.basis === "sqft" ? "per sq ft" : jw.basis === "tonne" ? "per tonne" : "(lump sum per block)"}.`);
+    if (!toJw && !h.godown && lines.some((x) => !locked(x))) return setErr(godowns(db).length ? "Choose the godown the blocks go into." : "Add a godown under Masters → Godowns first.");
     const clash = nos.find((n, i) => !n.trim() || nos.indexOf(n) !== i || db.blocks.some((b) => b.no.trim().toLowerCase() === n.trim().toLowerCase() && !lines.some((x) => x.id === b.id)));
     if (clash !== undefined) return setErr(clash.trim() ? `Block ${clash} is already in your register.` : "Enter a block no. or tick Auto.");
     const pid = bill?.blocks[0]?.purchaseId || bill?.id || uid();
+    const newWorker: Party | null = toJw && !jw.workerId ? { ...emptyParty("jobworker"), id: uid(), company: jw.newName.trim(), jwBasis: jw.basis, jwRate: jw.rate, createdAt: today() } : null;
+    const workerId = newWorker?.id ?? jw.workerId;
     const share = (amt: number) => split(amt, weights);
     const roy = share(imp ? 0 : h.royalty), dm = share(imp ? 0 : h.dmft), fr = share(h.freight), ld = share(h.loading), ot = share(h.otherCost), ic = share(imp ? landedTotal : 0);
     const out: Block[] = lines.map((x, i) => {
@@ -210,7 +225,15 @@ function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null
       if (!b.freightIncl) delete b.freightIncl;
       if (!x.old && h.defects) b.defects = h.defects;
       if (!x.old && pickFirm) b.firmId = firmId;
-      if (!locked(x)) {
+      if (!locked(x) && toJw) {
+        // Straight to the job worker: the truck from the mine unloads there, so its freight stays on the purchase.
+        const j: BlockJobWork = { workerId, sentOn: h.receivedOn || h.date, vehicleNo: h.vehicleNo.trim().toUpperCase(), freightOut: 0, basis: jw.basis, rate: jw.rate, thicknessMm: jw.thicknessMm, finish: jw.finish, costs: [], inwards: [], note: "Direct from the supplier" };
+        b.jw = j;
+        b.status = "processing";
+        b.processOn = j.sentOn;
+        b.godown = "";
+        b.receivedOn = h.receivedOn || "";
+      } else if (!locked(x)) {
         // A purchase puts its blocks straight into the godown.
         b.status = "godown";
         b.godown = h.godown;
@@ -220,10 +243,11 @@ function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null
     });
     const gone = (bill?.blocks ?? []).filter((b) => !lines.some((x) => x.id === b.id)).map((b) => b.id);
     update((d) => {
+      if (newWorker) d.parties.push(newWorker);
       d.blocks = d.blocks.filter((b) => !gone.includes(b.id));
       for (const b of out) { const i = d.blocks.findIndex((x) => x.id === b.id); if (i >= 0) d.blocks[i] = b; else d.blocks.push(b); }
     });
-    ctx.say(bill ? "Purchase saved" : `${out.length} block${out.length > 1 ? "s" : ""} added from ${supplier?.company ?? "the supplier"}`, "good");
+    ctx.say(bill ? "Purchase saved" : `${out.length} block${out.length > 1 ? "s" : ""} added from ${supplier?.company ?? "the supplier"}${toJw ? `, at ${newWorker?.company ?? workers.find((p) => p.id === workerId)?.company ?? "the job worker"}` : ""}`, "good");
     onClose();
   };
   const del = () => {
@@ -349,9 +373,25 @@ function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null
       </Section>
 
       <Section title="Where it is">
+        {direct && <label className="mb-3 flex items-start gap-2.5 text-[0.88rem]">
+          <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[var(--accent)]" checked={atJw} onChange={(e) => setAtJw(e.target.checked)} />
+          <span>Directly at job worker<span className="block text-[0.78rem] text-ink-3">The truck unloads at the job worker. The blocks show under Job work → At job worker, not in a godown.</span></span>
+        </label>}
+        {toJw && (
+          <div className="mb-4">
+            <Grid cols={3}>
+              <F label="Job worker *"><Sel value={jw.workerId} onChange={pickWorker} options={[...workers.map((p) => ({ v: p.id, l: `${p.company}${p.city ? ` · ${p.city}` : ""}` })), { v: "", l: "+ New job worker" }]} /></F>
+              {!jw.workerId && <F label="New job worker's name *" hint="Other details later, in Masters → Job workers"><TextIn value={jw.newName} onChange={(v) => setJ({ newName: v })} placeholder="Rathi Stone Cutters" /></F>}
+              <F label="Cutting charged"><Sel value={jw.basis} onChange={(v) => setJ({ basis: v as JwBasis })} options={[{ v: "sqft", l: "Per sq ft of good slabs" }, { v: "tonne", l: "Per tonne of block" }, { v: "lump", l: "Lump sum per block" }]} /></F>
+              <F label={`Cutting rate *`}><NumIn value={jw.rate} onChange={(v) => setJ({ rate: v })} suffix={jw.basis === "sqft" ? "₹/sq ft" : jw.basis === "tonne" ? "₹/t" : "₹"} /></F>
+              <F label="Thickness"><Sel value={String(jw.thicknessMm)} onChange={(v) => setJ({ thicknessMm: Number(v) })} options={[...new Set([16, 17, 18, 20, 25, 30, jw.thicknessMm])].sort((a, b) => a - b).map((t) => ({ v: String(t), l: `${t} mm` }))} /></F>
+              <F label="Finish"><Sel value={jw.finish} onChange={(v) => setJ({ finish: v })} options={FINISHES.map((x) => ({ v: x, l: x }))} /></F>
+            </Grid>
+          </div>
+        )}
         <Grid cols={3}>
-          <F label="Godown *" hint={godowns(db).length ? "The blocks go into this godown as soon as you save" : "Add your godowns under Masters → Godowns first"}><Sel value={h.godown} onChange={(v) => setHd("godown", v)} placeholder="Choose godown" options={[...new Set([...godowns(db), h.godown])].filter(Boolean).map((g) => ({ v: g, l: g }))} /></F>
-          <F label="Received on"><TextIn type="date" value={h.receivedOn} onChange={(v) => setHd("receivedOn", v)} /></F>
+          {!toJw && <F label="Godown *" hint={godowns(db).length ? "The blocks go into this godown as soon as you save" : "Add your godowns under Masters → Godowns first"}><Sel value={h.godown} onChange={(v) => setHd("godown", v)} placeholder="Choose godown" options={[...new Set([...godowns(db), h.godown])].filter(Boolean).map((g) => ({ v: g, l: g }))} /></F>}
+          <F label={toJw ? "Reached job worker on" : "Received on"}><TextIn type="date" value={h.receivedOn} onChange={(v) => setHd("receivedOn", v)} /></F>
           <F label="Weighbridge slip no."><TextIn value={h.weighSlip} onChange={(v) => setHd("weighSlip", v)} upper /></F>
           {!bill && <F label="Defects / damage" span={3}><Area value={h.defects} onChange={(v) => setHd("defects", v)} placeholder="Cracks, colour patches, veins, chipped corners" /></F>}
           <F label="Notes" span={3}><Area value={h.notes} onChange={(v) => setHd("notes", v)} /></F>
