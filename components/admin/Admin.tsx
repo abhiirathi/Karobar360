@@ -190,9 +190,13 @@ function InstallForm({ i, onClose, onSaved }: { i: Install; onClose: () => void;
     try { await post("install", { id: i.id, ...f, trial_ends: f.trial_ends ? `${f.trial_ends}T23:59:59+05:30` : null, license_until: f.license_until ? `${f.license_until}T23:59:59+05:30` : null }); onSaved(); } catch (e) { setErr((e as Error).message); }
   };
   const file = async () => { try { const j = await post("token", { id: i.id }); setToken(j.token); } catch (e) { setErr((e as Error).message); } };
+  const del = async () => {
+    if (!confirm(`Delete "${i.company || i.org_name || "this install"}" for good? Use this for test installs only. It can't be undone.`)) return;
+    try { await post("install-delete", { id: i.id }); onSaved(); } catch (e) { setErr((e as Error).message); }
+  };
   return (
     <Drawer open wide title={i.company || i.org_name || "Install"} sub={`${editionOf(i)} · installed ${d(i.first_seen)}, ${tm(i.first_seen)} · last seen ${d(i.last_seen)}, ${tm(i.last_seen)}`} onClose={onClose}
-      footer={<><button className="btn btn-primary" onClick={save}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}</>}>
+      footer={<><button className="btn btn-primary" onClick={save}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}<button className="btn btn-quiet btn-sm ml-auto !text-neg" onClick={del}>Delete install</button></>}>
       <Grid>
         <F label="Company"><TextIn value={f.company} onChange={(v) => setF({ ...f, company: v })} /></F>
         <F label="Email"><TextIn value={f.email} onChange={(v) => setF({ ...f, email: v })} /></F>
