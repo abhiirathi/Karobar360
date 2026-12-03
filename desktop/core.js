@@ -28,6 +28,12 @@ const ps = (cmd) => {
   try { return execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", cmd], { timeout: 8000, windowsHide: true, encoding: "utf8" }).trim(); } catch { return ""; }
 };
 const hash = (s) => crypto.createHash("sha256").update(s).digest("hex").slice(0, 16).toUpperCase();
+/**
+ * A disk "serial" some makers fill with a placeholder, the same on every unit: too short ("6"), no digit but 0
+ * ("Optane_0000", "0000_0000"), or only a few different characters ("AAAAAAAA"). Two buyers would then share a
+ * serial, and with it one trial and one licence, so such a value is not used.
+ */
+const weakSerial = (s) => s.length < 6 || !/[1-9]/.test(s) || new Set(s).size < 4;
 
 /** The pen drive's own serial number (stays the same after formatting), else the volume serial, else this computer. */
 function driveSerial() {
@@ -36,9 +42,9 @@ function driveSerial() {
     const letter = path.parse(exeDir()).root.replace(/[:\\/]/g, "");
     if (/^[A-Za-z]$/.test(letter)) {
       const disk = clean(ps(`(Get-Partition -DriveLetter ${letter} -ErrorAction SilentlyContinue | Get-Disk -ErrorAction SilentlyContinue).SerialNumber`));
-      if (disk.length >= 6) return `PD-${disk}`.slice(0, 100);
+      if (!weakSerial(disk)) return `PD-${disk}`.slice(0, 100);
       const vol = clean(ps(`(Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='${letter}:'").VolumeSerialNumber`));
-      if (vol.length >= 6) return `VOL-${vol}`;
+      if (!weakSerial(vol)) return `VOL-${vol}`;
     }
   }
   return `PC-${hash(`${os.hostname()}|${os.userInfo().username}|${os.cpus()[0]?.model ?? ""}`)}`;
