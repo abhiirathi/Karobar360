@@ -53,7 +53,7 @@ export async function POST(req: Request) {
   const { question, snapshot, history } = (await req.json()) as { question: string; snapshot: Snapshot; history?: { role: string; text: string }[] };
   if (!aiEnabled()) return Response.json({ answer: fallback(question, snapshot), ai: false });
   try {
-    const system = `You are the AI business analyst inside SankhyaOS, the operations dashboard of ${snapshot.company}, a ${snapshot.industry} MSME in ${snapshot.city}, India.
+    const system = `You are the AI business analyst inside Sankhya OS, the operations dashboard of ${snapshot.company}, a ${snapshot.industry} MSME in ${snapshot.city}, India.
 Answer the owner's question using ONLY the data snapshot below. Be direct and practical, like a sharp CA-cum-operations advisor. Use ₹ with lakh/crore. Keep answers under 140 words; use short bullet points when listing. If the data doesn't cover the question, say what you'd need and which module would hold it.
 Reply in the same language as the question (Hindi in Devanagari if asked in Hindi; Hinglish if asked in Hinglish).
 DATA SNAPSHOT:

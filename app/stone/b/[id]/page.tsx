@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import StoneApp from "@/components/stone/StoneApp";
 
-export const metadata: Metadata = { title: "Block · SankhyaOS" };
+export const metadata: Metadata = { title: "Block · Sankhya OS" };
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

@@ -1,4 +1,4 @@
-// Excel template for bringing a company's existing records into SankhyaOS, and the code that reads
+// Excel template for bringing a company's existing records into Sankhya OS, and the code that reads
 // a filled-in copy back. One sheet per kind of record; rows are matched to existing records by their
 // natural key (block no., lot no., invoice no., party name…) so uploading the same file twice updates
 // instead of duplicating. Runs in the browser; exceljs is loaded only when needed.
@@ -184,18 +184,18 @@ export async function buildTemplate(company: string, only?: PartyKind): Promise<
   const sheets = only ? [masterSheet(only)] : SHEETS;
   const { Workbook } = (await import("exceljs")).default ?? (await import("exceljs"));
   const wb: ExcelJS.Workbook = new Workbook();
-  wb.creator = "SankhyaOS";
+  wb.creator = "Sankhya OS";
   const intro = wb.addWorksheet("Read me", { properties: { tabColor: { argb: HEAD } } });
   intro.getColumn(1).width = 26;
   intro.getColumn(2).width = 90;
   const lines: [string, string][] = [
-    ["SankhyaOS data template", company ? `For ${company}` : ""],
+    ["Sankhya OS data template", company ? `For ${company}` : ""],
     ["", ""],
     ["How to use", "1. Fill in the sheets you need. Leave the others empty; you can skip any sheet."],
     ["", "2. Start on row 3. Row 2 is an example in grey and is never imported."],
     ["", "3. Columns marked * are needed. Use the drop-down lists where a column has one."],
     ["", "4. Dates as dd/mm/yyyy. Amounts as plain numbers, no ₹ sign needed."],
-    ["", only ? `5. In SankhyaOS open Masters → ${MASTER_ONE[only].name} → Import from Excel.` : "5. In SankhyaOS open Settings → Your data (or the Dashboard banner) → Upload filled template."],
+    ["", only ? `5. In Sankhya OS open Masters → ${MASTER_ONE[only].name} → Import from Excel.` : "5. In Sankhya OS open Settings → Your data (or the Dashboard banner) → Upload filled template."],
     ["", "6. You see a preview of what will be added or updated before anything is saved."],
     ["", "Uploading the same file again updates the same records; it does not create copies."],
     ["", ""],
@@ -374,7 +374,7 @@ export async function planImport(file: File, current: StoneDB, only?: PartyKind)
     data[def.name] = ws ? readSheet(ws, def, issues) : [];
   }
   if (!Object.values(data).some((r) => r.length) && !issues.length) {
-    issues.push({ sheet: "File", row: 0, text: "No rows found. Fill the sheets from row 3 of the SankhyaOS template." });
+    issues.push({ sheet: "File", row: 0, text: "No rows found. Fill the sheets from row 3 of the Sankhya OS template." });
   }
 
   // Work out added / updated counts against the current data (the same matching apply() uses).

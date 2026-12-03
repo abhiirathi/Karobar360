@@ -154,7 +154,7 @@ const MODES: PayMode[] = ["cash", "bank", "upi", "cheque", "other"];
 
 /**
  * Any ledger entry: a receipt or payment (optionally against one bill), an opening balance, a bill or charge that is not
- * in SankhyaOS, or a credit / debit note that lowers the balance. Opens with or without a party chosen.
+ * in Sankhya OS, or a credit / debit note that lowers the balance. Opens with or without a party chosen.
  */
 export function PaymentForm({ ctx, party: given, kind, initial, doc, amount, entry: startAs, book: startBook = "bank", onClose }: { ctx: Ctx; party: Party | null; kind: LedgerKind; initial?: Payment; doc?: PayDoc; amount?: number; entry?: LedgerEntry; book?: Book; onClose: () => void }) {
   const dir = kind === "customer" ? "in" : "out";
@@ -221,7 +221,7 @@ export function PaymentForm({ ctx, party: given, kind, initial, doc, amount, ent
         </F>}
         <F label="Entry *" span={2} box>
           <div className="flex flex-wrap gap-1.5">{ENTRIES.map((e) => <button key={e} type="button" className="chip" data-on={(x.entry ?? "payment") === e} onClick={() => setX({ ...x, entry: e, ...(e !== "payment" ? { doc: undefined } : {}) })}>{ENTRY_LABEL[e][side]}</button>)}</div>
-          <span className="mt-1.5 block text-[0.78rem] text-ink-3">{isPay ? (dir === "in" ? "Money received. Lowers what they owe." : "Money paid. Lowers what you owe.") : raises ? (x.entry === "opening" ? "What was owed before you started using SankhyaOS." : "A bill or charge not made in SankhyaOS. Raises the balance.") : "A discount, return or claim. Lowers the balance."}</span>
+          <span className="mt-1.5 block text-[0.78rem] text-ink-3">{isPay ? (dir === "in" ? "Money received. Lowers what they owe." : "Money paid. Lowers what you owe.") : raises ? (x.entry === "opening" ? "What was owed before you started using Sankhya OS." : "A bill or charge not made in Sankhya OS. Raises the balance.") : "A discount, return or claim. Lowers the balance."}</span>
         </F>
         <F label="Date *"><TextIn type="date" value={x.date} onChange={(v) => edit({ date: v })} /></F>
         <F label="Amount *" hint={isPay && picked ? <button type="button" className="underline" onClick={() => edit({ amount: picked.open ?? 0 })}>Full balance of this bill {rs(picked.open ?? 0)}</button> : isPay && L && L.balance > 0 ? <button type="button" className="underline" onClick={() => edit({ amount: L.balance })}>Whole balance {rs(L.balance)}</button> : undefined}><NumIn value={x.amount} onChange={(v) => edit({ amount: v })} suffix="₹" /></F>

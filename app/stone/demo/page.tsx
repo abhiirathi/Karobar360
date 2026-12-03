@@ -4,7 +4,7 @@ import StoneApp from "@/components/stone/StoneApp";
 import { currentUser } from "@/lib/server/auth";
 
 export const metadata: Metadata = {
-  title: "Sample company: natural stones · SankhyaOS",
+  title: "Sample company: natural stones · Sankhya OS",
   description: "The natural stones dashboard with a sample Kishangarh company.",
   robots: { index: false },
 };

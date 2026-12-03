@@ -2,7 +2,7 @@ import type { Lang } from "./types";
 
 const HI: Record<string, string> = {
   Overview: "सारांश",
-  "Ask SankhyaOS": "SankhyaOS से पूछें",
+  "Ask Sankhya OS": "Sankhya OS से पूछें",
   Automations: "ऑटोमेशन",
   Settings: "सेटिंग्स",
   "Add a module": "नया मॉड्यूल जोड़ें",

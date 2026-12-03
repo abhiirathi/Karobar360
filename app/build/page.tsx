@@ -274,7 +274,7 @@ function AutoFill({ aiOn, onFill }: { aiOn: boolean | null; onFill: (f: Record<s
   return (
     <section className="rounded-3xl bg-surface p-6">
       <h2 className="text-lg font-medium">Or just tell us about your business</h2>
-      <p className="mt-1 text-sm text-ink-2">Type or speak in English or Hindi. {aiOn ? "Gemini" : "SankhyaOS"} fills the form for you.</p>
+      <p className="mt-1 text-sm text-ink-2">Type or speak in English or Hindi. {aiOn ? "Gemini" : "Sankhya OS"} fills the form for you.</p>
       <textarea className="field mt-4 resize-none" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="हम किशनगढ़ में मार्बल स्लैब बनाते हैं, 60 लोग काम करते हैं, दो यार्ड हैं… / We run a marble processing unit in Kishangarh with 60 workers and two yards. Dealers pay late and we use Tally…" />
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button className={`btn btn-sm ${listening ? "btn-primary" : "btn-quiet"}`} onClick={() => mic("hi-IN")}><Mic size={14} />{listening ? "Stop" : "Speak Hindi"}</button>
@@ -386,7 +386,7 @@ function Building({ intake, aiOn, fromId, onDone, onFail }: { intake: Intake; ai
     <div className="flex min-h-screen items-center px-6">
       <div className="mx-auto w-full max-w-xl">
         <h1 className="display text-4xl font-semibold sm:text-5xl">Building {intake.companyName}’s dashboard</h1>
-        <p className="mt-4 text-ink-2">{aiOn ? "Gemini is designing it from your answers." : "The SankhyaOS rules engine is designing it from your answers."}</p>
+        <p className="mt-4 text-ink-2">{aiOn ? "Gemini is designing it from your answers." : "The Sankhya OS rules engine is designing it from your answers."}</p>
         <ul className="mt-10 space-y-4">
           {steps.map((s, i) => (
             <li key={s} className={`flex items-center gap-4 transition-opacity duration-500 ${i <= n ? "opacity-100" : "opacity-30"}`}>

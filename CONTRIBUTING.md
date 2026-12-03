@@ -1,4 +1,4 @@
-# Working on SankhyaOS
+# Working on Sankhya OS
 
 `main` is the live site. It is locked: nobody can push to it directly, admins included.
 Every change goes through a branch and a pull request.

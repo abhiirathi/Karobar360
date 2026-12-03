@@ -117,7 +117,7 @@ export default function Depot({ ctx }: { ctx: Ctx }) {
       {confirmPay && (
         <Drawer open title={`Payment received for ${confirmPay.invoiceNo}?`} sub={`${cust(confirmPay.customerId)?.company ?? ""} · ${rs(total(confirmPay))}`} onClose={() => setConfirmPay(null)}
           footer={<><button className="btn btn-primary" onClick={() => { const id = confirmPay.id; update((d) => { const x = d.sales.find((y) => y.id === id); if (x) { x.paid = true; x.paidOn = today(); } }); ctx.say(`${confirmPay.invoiceNo} received and cleared`, "good"); setConfirmPay(null); }}>Mark received and delete</button><button className="btn btn-quiet" onClick={() => setConfirmPay(null)}>Cancel</button></>}>
-          <Note tone="warn">Auto-clean is on, so this invoice is deleted from SankhyaOS as soon as it is marked received. Your accounts software and GST returns keep their own copy.</Note>
+          <Note tone="warn">Auto-clean is on, so this invoice is deleted from Sankhya OS as soon as it is marked received. Your accounts software and GST returns keep their own copy.</Note>
           <button className="btn btn-quiet btn-sm mt-4" onClick={() => { setInv(confirmPay); setConfirmPay(null); }}><Printer size={14} />Open the invoice to save a PDF first</button>
         </Drawer>
       )}

@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import StoneApp from "@/components/stone/StoneApp";
 
 export const metadata: Metadata = {
-  title: "SankhyaOS · pen drive edition",
-  description: "SankhyaOS for natural stone businesses, with the data kept on your own pen drive.",
+  title: "Sankhya OS · pen drive edition",
+  description: "Sankhya OS for natural stone businesses, with the data kept on your own pen drive.",
   robots: { index: false },
 };
 

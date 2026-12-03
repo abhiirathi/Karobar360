@@ -1,4 +1,4 @@
-// e-Invoice (IRP schema 1.1) and e-way bill JSON built from a SankhyaOS invoice.
+// e-Invoice (IRP schema 1.1) and e-way bill JSON built from a Sankhya OS invoice.
 import { checkGstin, lineValue, saleTotals } from "./calc";
 import type { Party, Sale, StoneDB } from "./types";
 

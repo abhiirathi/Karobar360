@@ -67,7 +67,7 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
       setS({ ...j.settings });
       setMsg("Backup restored.");
     } catch {
-      setMsg("That file isn't a SankhyaOS stone backup.");
+      setMsg("That file isn't a Sankhya OS stone backup.");
     }
   };
   return (
@@ -220,7 +220,7 @@ function JobDefaults({ s, onChange }: { s: StoneSettings; onChange: (j: JobSetti
   );
 }
 
-/** Pen drive edition: the owner changes the password asked when SankhyaOS opens. */
+/** Pen drive edition: the owner changes the password asked when Sankhya OS opens. */
 function PasswordSection() {
   const [f, setF] = useState({ cur: "", p1: "", p2: "" });
   const [msg, setMsg] = useState<{ t: string; ok: boolean } | null>(null);
@@ -234,11 +234,11 @@ function PasswordSection() {
     await offlineAuth.setOwner(f.p1);
     setBusy(false);
     setF({ cur: "", p1: "", p2: "" });
-    setMsg({ t: "Password changed. Use the new one next time SankhyaOS opens.", ok: true });
+    setMsg({ t: "Password changed. Use the new one next time Sankhya OS opens.", ok: true });
   };
   return (
     <Section title="Password">
-      <p className="-mt-1 mb-3 text-[0.86rem] text-ink-3">Asked each time SankhyaOS opens. Forgotten? Contact us.</p>
+      <p className="-mt-1 mb-3 text-[0.86rem] text-ink-3">Asked each time Sankhya OS opens. Forgotten? Contact us.</p>
       <Grid>
         <F label="Current password"><input className="field" type="password" value={f.cur} onChange={(e) => setF({ ...f, cur: e.target.value })} autoComplete="current-password" /></F>
         <span className="hidden sm:block" />

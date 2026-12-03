@@ -66,7 +66,7 @@ export async function accountLicense(me: Me): Promise<{ info: LicenseInfo; state
 export async function redeem(install: string, code: string) {
   const c = await config();
   const out = await rpc<InstallRow & { error?: string }>("k_code_redeem", { p_install: install, p_code: prettyCode(code), p_cashback_after: c.refCashbackAfter });
-  // Codes made before SankhyaOS are stored as K360-…; one typed with SOS- or no prefix still finds them.
+  // Codes made before Sankhya OS are stored as K360-…; one typed with SOS- or no prefix still finds them.
   if (out?.error === "bad_code") return rpc<InstallRow>("k_code_redeem", { p_install: install, p_code: legacyCode(code), p_cashback_after: c.refCashbackAfter });
   return out;
 }
@@ -137,9 +137,9 @@ export const CODE_ERRORS: Record<string, string> = {
   bad_code: "That code is not valid. Check the letters and try again.",
   used: "That code has already been used on another account or pen drive.",
   already_yours: "That code is already active on this account.",
-  revoked_code: "That code has been cancelled. Contact SankhyaOS.",
-  revoked: "This licence has been stopped. Contact SankhyaOS.",
-  no_install: "We could not find this install. Close and open SankhyaOS again.",
+  revoked_code: "That code has been cancelled. Contact Sankhya OS.",
+  revoked: "This licence has been stopped. Contact Sankhya OS.",
+  no_install: "We could not find this install. Close and open Sankhya OS again.",
 };
 
 /** Admins are the emails in k_config.admins (comma-separated), or K360_ADMINS. */

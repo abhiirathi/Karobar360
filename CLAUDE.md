@@ -1,4 +1,4 @@
-# Instructions for Claude working on SankhyaOS
+# Instructions for Claude working on Sankhya OS
 
 ## Every change goes to GitHub, without being asked
 

@@ -49,7 +49,7 @@ export async function POST(req: Request) {
     p_org: u.me.orgId, p_by: u.me.id, p_id: b.id ?? null, p_name: name, p_login: login, p_pass: pass,
     p_role: role, p_perms: perms, p_active: b.active !== false,
   });
-  if (r.error === "login_taken") return json({ error: "This email already has a SankhyaOS login, here or in another company." }, 400);
+  if (r.error === "login_taken") return json({ error: "This email already has a Sankhya OS login, here or in another company." }, 400);
   if (r.error) return json({ error: "Could not save. Check the details and try again." }, 400);
   const invited = !b.id || (target && target.login !== login)
     ? await sendInvite(login, { name, company: u.me.orgName, by: u.me.name, url: `${originOf(req)}/stone` })
