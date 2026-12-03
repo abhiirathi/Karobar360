@@ -1,7 +1,8 @@
 "use client";
 import { useMemo, useState } from "react";
 import { AlertTriangle, Check, ChevronRight, Layers, Play, Plus, QrCode, Scissors } from "lucide-react";
-import { baseCost, blockCost, cbm, daysSince, dmy, jobCost, n0, n2, perTonne, r2, rs, rs2, spreadDamage, theoreticalSlabs, today, uid, weightCheck, damageNet, lakh } from "@/lib/stone/calc";
+import { baseCost, blockCost, cbm, daysSince, dmy, isInternal, jobCost, n0, n2, perTonne, r2, rs, rs2, saleTaxable, spreadDamage, theoreticalSlabs, today, uid, weightCheck, damageNet, lakh } from "@/lib/stone/calc";
+import { owed } from "@/lib/stone/ledger";
 import type { Block, DamageEvent, JobBlock, JobOrder, SawJob, Slab, SlabLot } from "@/lib/stone/types";
 import { jobsOf, leftOf } from "@/lib/stone/jobwork";
 import { jobOnly } from "@/lib/stone/modules";
@@ -115,14 +116,31 @@ export default function Unit({ ctx }: { ctx: Ctx }) {
   ];
   const jobCols = jobColsAll.filter((c) => C || (c.key !== "pc" && c.key !== "lc"));
 
+  // Sales beside production, the same figures as Sales: invoices before GST (not own-unit challans) and what customers owe.
+  const salesOn = ctx.can("sales") !== "none";
+  const sold30 = db.sales.filter((x) => !isInternal(x) && daysSince(x.date) <= 30);
+  const fyFrom = `${new Date().getMonth() >= 3 ? new Date().getFullYear() : new Date().getFullYear() - 1}-04-01`;
+  const soldFy = db.sales.filter((x) => !isInternal(x) && x.date >= fyFrom).reduce((a, x) => a + saleTaxable(x), 0);
+  const dues = salesOn ? owed(db, "customer") : null;
+  const avgYield = `${n0(allT ? allSqft / allT : 0)} sq ft/t`;
+
   return (
     <div>
+      {salesOn && dues ? (
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Slabs cut, last 30 days" value={`${n0(jobsMonth.reduce((a, j) => a + j.sqft, 0))} sq ft`} sub={`${jobsMonth.length} blocks sawn · yield ${avgYield}`} />
+        <Stat label="Sales, last 30 days" value={lakh(sold30.reduce((a, x) => a + saleTaxable(x), 0))} sub={`${sold30.length} invoice${sold30.length === 1 ? "" : "s"} · ${lakh(soldFy)} this year`} />
+        <Stat label="To collect" value={lakh(dues.due)} sub={dues.overdue >= 1 ? `${lakh(dues.overdue)} past credit days` : `${dues.parties} customer${dues.parties === 1 ? "" : "s"}`} tone={dues.overdue >= 1 ? "neg" : undefined} />
+        {C ? <Stat label="Slab cost, last 60 days" value={`${rs2(avgCost)}/sq ft`} sub="Block, royalty, freight, damage, sawing and stores" /> : <Stat label="Blocks at the unit" value={`${ub.blocks.length} · ${n0(ub.tonnes)} t`} sub={`${ub.onSaw} in processing${ub.transit.length ? ` · ${ub.transit.length} in transit` : ""}`} />}
+      </div>
+      ) : (
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Blocks at the unit" value={`${ub.blocks.length} · ${n0(ub.tonnes)} t`} sub={`${C ? `${lakh(ub.cost)} at cost · ` : ""}${ub.onSaw} in processing${ub.transit.length ? ` · ${ub.transit.length} in transit` : ""}`} />
         <Stat label="Slabs cut, last 30 days" value={`${n0(jobsMonth.reduce((a, j) => a + j.sqft, 0))} sq ft`} sub={`${jobsMonth.length} blocks sawn`} />
         <Stat label="Average yield" value={`${n0(allT ? allSqft / allT : 0)} sq ft/t`} sub="All sawn blocks" />
         {C ? <Stat label="Slab cost, last 60 days" value={`${rs2(avgCost)}/sq ft`} sub="Block, royalty, freight, damage, sawing and stores" /> : <Stat label="Slabs at unit" value={`${n0(unitLots.reduce((a, l) => a + l.available, 0))} sq ft`} sub={`${unitLots.length} lots`} />}
       </div>
+      )}
 
       <ProcessChain tab={tab} setTab={setTab} allowed={allowed} stages={[
         { key: "yard", title: "Godown", count: waiting.length + transit.length, unit: "blocks",
