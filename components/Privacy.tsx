@@ -3,13 +3,13 @@ import { useEffect, useRef, useState } from "react";
 import { Check, EyeOff, RotateCcw, Smartphone, Server, X } from "lucide-react";
 
 // Home page privacy section: a short "video" built from live elements. Tap the lock to play it;
-// each step shows one true fact about how SankhyaOS keeps a firm's data private.
+// each step shows one true fact about how Sankhya OS keeps a firm's data private.
 
 const GREEN = "#3cc08c";
 const STEP_MS = 5200;
 
 const STEPS = [
-  { title: "Your firm, sealed off", text: "Each firm’s data is kept apart. No other business on SankhyaOS can see your sales, stock or parties." },
+  { title: "Your firm, sealed off", text: "Each firm’s data is kept apart. No other business on Sankhya OS can see your sales, stock or parties." },
   { title: "Each person sees their part", text: "Staff open only the sections you allow. Rates and costs stay hidden from anyone without that right." },
   { title: "No passwords to steal", text: "Sign in with Google or a one-time code sent to your email. Codes are stored scrambled, expire in 20 minutes and stop after 5 wrong tries." },
   { title: "Sealed on the way", text: "Everything travels encrypted over HTTPS. The database opens only through our server’s secret key." },
@@ -131,7 +131,7 @@ function SceneTransit({ t }: { t: number }) {
             <span className="grid size-11 place-items-center rounded-xl" style={{ background: GREEN }}><Padlock locked dark size={26} /></span>
           </div>
         </div>
-        <div className="flex flex-col items-center gap-2"><span className="grid size-14 place-items-center rounded-2xl bg-white/10"><Server size={26} /></span><span className="text-[0.8rem] text-white/60">SankhyaOS</span></div>
+        <div className="flex flex-col items-center gap-2"><span className="grid size-14 place-items-center rounded-2xl bg-white/10"><Server size={26} /></span><span className="text-[0.8rem] text-white/60">Sankhya OS</span></div>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
         <div className={`rounded-xl bg-white/[0.06] px-3.5 py-2.5 text-[0.88rem] ${show(t > 900)}`}><span className="font-semibold" style={{ color: GREEN }}>HTTPS</span> · locked on the way</div>
@@ -209,7 +209,7 @@ export default function Privacy() {
         <div>
           <p className="reveal text-sm font-medium uppercase tracking-[0.14em]" style={{ color: GREEN }}>Data privacy</p>
           <h2 className="display reveal mt-4 text-[2.6rem] font-semibold sm:text-[3.6rem]">Your business stays yours.</h2>
-          <p className="reveal mt-6 max-w-[40ch] text-lg text-night-ink/70">Sales, rates and parties are the most private numbers you have. Here is how SankhyaOS keeps them that way.</p>
+          <p className="reveal mt-6 max-w-[40ch] text-lg text-night-ink/70">Sales, rates and parties are the most private numbers you have. Here is how Sankhya OS keeps them that way.</p>
 
           <ol className="mt-10 space-y-1">
             {STEPS.map((s, i) => {

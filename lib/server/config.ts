@@ -16,7 +16,7 @@ export type Cfg = {
   adminPassHash: string; // /admin password, as scrypt "salt:hash" (hex); never stored in plain text
   refRefereePct: number; // discount for a customer who joins with a referral code
   refReferrerPct: number; // renewal discount for the referrer
-  refCashback: number; // ₹ cashback for a referrer who has used SankhyaOS long enough
+  refCashback: number; // ₹ cashback for a referrer who has used Sankhya OS long enough
   refCashbackAfter: number; // days of use before cashback instead of a discount
   githubToken: string; // read-only GitHub token (Actions: read) so /admin can download the pen drive EXE
   prices: { silver: number; gold: number; platinum: number }; // ₹ MRP for one year of each package, for the /admin ledgers
@@ -55,7 +55,7 @@ export async function config(): Promise<Cfg> {
     refCashback: Number(db.ref_cashback ?? 5000) || 0,
     refCashbackAfter: Number(db.ref_cashback_after_days ?? 60) || 60,
     githubToken: e.K360_GITHUB_TOKEN || db.github_token || "",
-    seller: { name: db.inv_name ?? "SankhyaOS", address: db.inv_address ?? "", phone: db.inv_phone ?? "", email: db.inv_email ?? "", pan: db.inv_pan ?? "", bank: db.inv_bank ?? "", note: db.inv_note ?? "" },
+    seller: { name: db.inv_name ?? "Sankhya OS", address: db.inv_address ?? "", phone: db.inv_phone ?? "", email: db.inv_email ?? "", pan: db.inv_pan ?? "", bank: db.inv_bank ?? "", note: db.inv_note ?? "" },
     prices: { silver: Number(db.price_silver ?? 85000) || 0, gold: Number(db.price_gold ?? 150000) || 0, platinum: Number(db.price_platinum ?? 200000) || 0 },
   };
   cache = { at: Date.now(), cfg };

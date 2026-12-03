@@ -23,7 +23,7 @@ export default function Services({ ctx }: { ctx: Ctx }) {
   const prefill = { name: ctx.me?.name ?? "", company: S.company, phone: S.phone || (/^\d[\d\s]{8,}$/.test(ctx.me?.login ?? "") ? ctx.me!.login : "") };
   const [open, setOpen] = useState<Service | "contact" | null>(ctx.sub === "contact" ? "contact" : null);
   const lots = ctx.root.lots.filter((l) => l.available > 0).length;
-  // Pen drive: requests go to SankhyaOS over the internet, marked with this drive; without internet, WhatsApp.
+  // Pen drive: requests go to Sankhya OS over the internet, marked with this drive; without internet, WhatsApp.
   const offline = ctx.mode === "offline";
   const pen = offline ? { source: `Pen drive · ${S.company || "no company name"} · ${driveSerial()}` } : undefined;
 
@@ -37,7 +37,7 @@ export default function Services({ ctx }: { ctx: Ctx }) {
           <ul className="mt-5 space-y-2.5 text-[0.92rem]">
             {[
               "Your stones, with photos and sizes",
-              ...(offline ? [] : [lots ? `Your live slab stock (${lots} lots today), straight from SankhyaOS` : "Your live slab stock, straight from SankhyaOS"]),
+              ...(offline ? [] : [lots ? `Your live slab stock (${lots} lots today), straight from Sankhya OS` : "Your live slab stock, straight from Sankhya OS"]),
               "A WhatsApp button on every stone for enquiries",
               "Your own domain, like yourcompany.in",
               "English, Hindi, or both",
@@ -75,7 +75,7 @@ export default function Services({ ctx }: { ctx: Ctx }) {
 
       <div className="mt-10 flex flex-wrap items-center gap-4 rounded-2xl bg-surface px-5 py-4">
         <div className="min-w-[220px] flex-1"><div className="font-semibold">Need help or have a question?</div><div className="text-[0.88rem] text-ink-2">{offline ? "Call or WhatsApp the provider, or write to us and we will call you back." : "Write to us and we will call or WhatsApp you back."}</div></div>
-        {offline && <a className="btn btn-quiet btn-sm" href={waLink(`Hi, I need help with SankhyaOS${S.company ? ` (${S.company})` : ""}.`, PEN_DRIVE.whatsapp)} target="_blank" rel="noreferrer"><MessageCircle size={14} />WhatsApp</a>}
+        {offline && <a className="btn btn-quiet btn-sm" href={waLink(`Hi, I need help with Sankhya OS${S.company ? ` (${S.company})` : ""}.`, PEN_DRIVE.whatsapp)} target="_blank" rel="noreferrer"><MessageCircle size={14} />WhatsApp</a>}
         {offline && PEN_DRIVE_PHONES.map((p) => <a key={p.whatsapp} className="btn btn-quiet btn-sm" href={`tel:+${p.whatsapp}`}><Phone size={14} /><span className="num">{p.phoneLabel}</span></a>)}
         <button className="btn btn-primary btn-sm" onClick={() => setOpen("contact")}>Contact us</button>
       </div>
@@ -85,7 +85,7 @@ export default function Services({ ctx }: { ctx: Ctx }) {
           {offline && open === "contact" && (
             <div className="mb-5 flex flex-wrap items-center gap-2 rounded-2xl bg-surface p-4">
               <span className="w-full text-[0.86rem] text-ink-2">Quickest: call or WhatsApp the provider.</span>
-              <a className="btn btn-primary btn-sm" href={waLink(`Hi, I need help with SankhyaOS${S.company ? ` (${S.company})` : ""}.`, PEN_DRIVE.whatsapp)} target="_blank" rel="noreferrer"><MessageCircle size={14} />WhatsApp</a>
+              <a className="btn btn-primary btn-sm" href={waLink(`Hi, I need help with Sankhya OS${S.company ? ` (${S.company})` : ""}.`, PEN_DRIVE.whatsapp)} target="_blank" rel="noreferrer"><MessageCircle size={14} />WhatsApp</a>
               {PEN_DRIVE_PHONES.map((p) => <a key={p.whatsapp} className="btn btn-quiet btn-sm" href={`tel:+${p.whatsapp}`}><Phone size={14} /><span className="num">{p.phoneLabel}</span></a>)}
             </div>
           )}

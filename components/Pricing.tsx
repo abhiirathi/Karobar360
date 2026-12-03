@@ -20,12 +20,12 @@ const ALL = [
 ];
 
 export function ContactButtons({ topic = "pricing", company }: { topic?: string; company?: string }) {
-  const hello = `Hi, I'd like to know about SankhyaOS ${topic}${company ? ` for ${company}` : ""}.`;
+  const hello = `Hi, I'd like to know about Sankhya OS ${topic}${company ? ` for ${company}` : ""}.`;
   return (
     <div className="flex flex-wrap gap-2">
       <a href={waLink(hello)} target="_blank" rel="noreferrer" className="btn btn-primary"><MessageCircle size={16} />WhatsApp us</a>
       <a href={`tel:+${SALES.whatsapp}`} className="btn btn-quiet"><Phone size={16} /><span className="num">{SALES.phoneLabel}</span></a>
-      <a href={mailLink("SankhyaOS pricing", hello)} className="btn btn-quiet"><Mail size={16} />Email us</a>
+      <a href={mailLink("Sankhya OS pricing", hello)} className="btn btn-quiet"><Mail size={16} />Email us</a>
     </div>
   );
 }

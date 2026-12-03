@@ -6,7 +6,7 @@ import type { Intake } from "@/lib/types";
 
 export const maxDuration = 60;
 
-const SYSTEM = `You are the solution architect at SankhyaOS, a company that builds custom operations software for Indian MSMEs (micro, small and medium enterprises), especially in Rajasthan clusters.
+const SYSTEM = `You are the solution architect at Sankhya OS, a company that builds custom operations software for Indian MSMEs (micro, small and medium enterprises), especially in Rajasthan clusters.
 Given a company's intake form, design their dashboard. Be concrete and specific to their industry, cluster, products and stated pain points. Use Indian business vocabulary (dealers, godown, karigar, e-way bill, GST, PF/ESI, lakh/crore) where natural. Never invent real brand or company names for customers or suppliers; use plausible fictional trade names with a city (e.g. "Agarwal Stone Traders, Indore").
 Return ONLY JSON matching this shape:
 {

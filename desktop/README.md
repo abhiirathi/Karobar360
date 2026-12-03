@@ -1,4 +1,4 @@
-# SankhyaOS pen drive edition
+# Sankhya OS pen drive edition
 
 A Windows app that runs the offline edition (`/stone/offline`) from a pen drive. It works without internet. The business data is saved in a `data` folder next to `SankhyaOS.exe`, which means it stays on the drive.
 

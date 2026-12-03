@@ -118,13 +118,13 @@ export const offlineLicense = {
     } catch { return { error: null }; } // offline: the local trial runs until the drive is online
   },
   async activate(code: string): Promise<{ info?: LicenseInfo; error?: string }> {
-    if (!navigator.onLine) return { error: "Connect to the internet once to activate (a phone hotspot works), or paste the licence file SankhyaOS sent you." };
+    if (!navigator.onLine) return { error: "Connect to the internet once to activate (a phone hotspot works), or paste the licence file Sankhya OS sent you." };
     try {
       const r = await call("activate", { code });
       if (!r.token) return { error: r.error ?? "Could not activate." };
       put(K.token, r.token);
       return { info: fromToken() ?? undefined };
-    } catch { return { error: "Could not reach SankhyaOS. Check the internet and try again." }; }
+    } catch { return { error: "Could not reach Sankhya OS. Check the internet and try again." }; }
   },
   /** Licence file from /admin for a drive that cannot go online. */
   useFile(token: string): { info?: LicenseInfo; error?: string } {

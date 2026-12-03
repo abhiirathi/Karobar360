@@ -1,12 +1,12 @@
 import type { MetadataRoute } from "next";
 
-// Makes SankhyaOS installable as an app on PCs (Chrome, Edge), Android and iPhone.
+// Makes Sankhya OS installable as an app on PCs (Chrome, Edge), Android and iPhone.
 // The installed app opens straight to sign-in, or the dashboard when already signed in.
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/stone",
-    name: "SankhyaOS",
-    short_name: "SankhyaOS",
+    name: "Sankhya OS",
+    short_name: "Sankhya OS",
     description: "Stock, sales, purchases and payments for your stone business, on PC and phone.",
     start_url: "/stone",
     scope: "/",

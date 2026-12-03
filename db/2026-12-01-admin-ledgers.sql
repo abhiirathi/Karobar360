@@ -1,4 +1,4 @@
--- SankhyaOS · /admin Ledgers tab and invoices · 1 Dec 2026
+-- Sankhya OS · /admin Ledgers tab and invoices · 1 Dec 2026
 -- Run once in the Supabase SQL editor (project uanjptxexthdhiidnxyv). Safe to run again.
 -- One ledger per paying customer (install): bills for each year (package, MRP, discount), receipts and credit notes.
 -- Only the server reaches it: the table has no policies, and each function first checks K360_SECRET (k_chk), like every other k_ table.

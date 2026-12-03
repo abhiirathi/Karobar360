@@ -59,7 +59,7 @@ export function useLicense(mode: StoneMode, owner: boolean, ready: boolean, seed
 
   const activate = async (code: string) => {
     if (mode === "offline") {
-      // A long text with a dot is a licence file from SankhyaOS for a drive that cannot go online.
+      // A long text with a dot is a licence file from Sankhya OS for a drive that cannot go online.
       const r = code.trim().length > 60 && code.includes(".") ? offlineLicense.useFile(code) : await offlineLicense.activate(code);
       if (r.info) setSrc({ info: r.info, now: Date.now(), at: Date.now() });
       return r.error ?? null;
@@ -67,7 +67,7 @@ export function useLicense(mode: StoneMode, owner: boolean, ready: boolean, seed
     const r = await fetch("/api/license/activate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) }).catch(() => null);
     const j = r ? await r.json().catch(() => ({})) : {};
     if (r?.ok && j.info) { setSrc({ info: j.info, now: Number(j.now) || Date.now(), at: Date.now() }); return null; }
-    return (j as { error?: string }).error ?? "Could not reach SankhyaOS. Check the internet and try again.";
+    return (j as { error?: string }).error ?? "Could not reach Sankhya OS. Check the internet and try again.";
   };
   return { state: src ? stateOf(src.info, serverNow(src)) : null, ...extra, activate, reload };
 }
@@ -113,11 +113,11 @@ function ActivateBox({ lic, onDone }: { lic: Lic; onDone?: () => void }) {
 /** WhatsApp and call buttons. The pen drive edition goes to its provider's number. */
 function Contact({ company, why, pen }: { company: string; why: string; pen?: boolean }) {
   const to = pen ? PEN_DRIVE : SALES;
-  // The pen drive edition shows both numbers to call: the provider's and SankhyaOS sales.
+  // The pen drive edition shows both numbers to call: the provider's and Sankhya OS sales.
   const calls = pen ? PEN_DRIVE_PHONES : [SALES];
   return (
     <div className="flex flex-wrap gap-2">
-      <a className="btn btn-quiet" href={waLink(`Hi, ${why} for SankhyaOS${company ? ` (${company})` : ""}.`, to.whatsapp)} target="_blank" rel="noreferrer"><MessageCircle size={15} />WhatsApp us</a>
+      <a className="btn btn-quiet" href={waLink(`Hi, ${why} for Sankhya OS${company ? ` (${company})` : ""}.`, to.whatsapp)} target="_blank" rel="noreferrer"><MessageCircle size={15} />WhatsApp us</a>
       {calls.map((c) => <a key={c.whatsapp} className="btn btn-quiet" href={`tel:+${c.whatsapp}`}><Phone size={15} /><span className="num">{c.phoneLabel}</span></a>)}
     </div>
   );
@@ -135,10 +135,10 @@ export function LockScreen({ lic, company, onBackup }: { lic: Lic; company: stri
       <div className="w-full max-w-lg rounded-[28px] bg-surface p-7 sm:p-9">
         <div className="grid h-11 w-11 place-items-center rounded-full bg-warn-soft text-warn"><Lock size={20} /></div>
         <h1 className="mt-5 text-[1.7rem] font-semibold leading-tight tracking-tight">{revoked ? "This licence has been stopped" : s.info.until ? "Your subscription has ended" : "Your 14-day free trial has ended"}</h1>
-        <p className="mt-2 text-ink-2">{revoked ? "Contact SankhyaOS to restore access." : `${company || "Your company"}'s data is safe and nothing has been deleted. ${lic.owner ? "Enter an activation code to open SankhyaOS again for a year." : "Ask the owner of the account to activate the full version."}`}</p>
+        <p className="mt-2 text-ink-2">{revoked ? "Contact Sankhya OS to restore access." : `${company || "Your company"}'s data is safe and nothing has been deleted. ${lic.owner ? "Enter an activation code to open Sankhya OS again for a year." : "Ask the owner of the account to activate the full version."}`}</p>
         {!revoked && lic.owner && <div className="mt-6"><F label="Activation code" box><ActivateBox lic={lic} /></F></div>}
         <div className="mt-6 border-t border-surface-2 pt-5">
-          {pen && <div className="mb-2 font-semibold">To continue using SankhyaOS, contact the provider at <span className="num">{penDrivePhones()}</span></div>}
+          {pen && <div className="mb-2 font-semibold">To continue using Sankhya OS, contact the provider at <span className="num">{penDrivePhones()}</span></div>}
           <div className="mb-2 text-[0.86rem] text-ink-3">No code yet? We will send one as soon as the payment is done.</div>
           <Contact company={company} pen={pen} why={revoked ? "I need help with my licence" : "I want to activate the full version"} />
         </div>
@@ -154,7 +154,7 @@ export function PlanDrawer({ lic, company, onClose }: { lic: Lic; company: strin
   const code = s?.info.refCode ?? "";
   const r = lic.rules;
   const link = `${SITE_URL}/pricing?ref=${code}`;
-  const msg = `I use SankhyaOS for my stone business: stock, sales and ledgers in one place. Use my code ${code} and get ${r?.refereePct ?? 10}% off the full version: ${link}`;
+  const msg = `I use Sankhya OS for my stone business: stock, sales and ledgers in one place. Use my code ${code} and get ${r?.refereePct ?? 10}% off the full version: ${link}`;
   const [copied, setCopied] = useState(false);
   return (
     <Drawer open title="Plan and referrals" sub={company} onClose={onClose} footer={<button className="btn btn-quiet" onClick={onClose}>Close</button>}>
@@ -170,7 +170,7 @@ export function PlanDrawer({ lic, company, onClose }: { lic: Lic; company: strin
         <div className="mt-6">
           <div className="mb-2 font-semibold">{s?.phase === "paid" ? "Add another year" : "Activate the full version"}</div>
           <ActivateBox lic={lic} onDone={onClose} />
-          <p className="mt-2 text-[0.82rem] text-ink-3">Each code works once and opens SankhyaOS for a year. Entered during the free trial, the year starts when the trial ends, so no trial days are lost; entered later, from the day it is entered, or from the end of your current year if that is later.</p>
+          <p className="mt-2 text-[0.82rem] text-ink-3">Each code works once and opens Sankhya OS for a year. Entered during the free trial, the year starts when the trial ends, so no trial days are lost; entered later, from the day it is entered, or from the end of your current year if that is later.</p>
           <div className="mt-3"><Contact company={company} pen={s?.info.kind === "pendrive"} why="I want an activation code" /></div>
         </div>
       )}
@@ -181,7 +181,7 @@ export function PlanDrawer({ lic, company, onClose }: { lic: Lic; company: strin
             <li>Share your code with other stone businesses.</li>
             <li>They get <b>{r.refereePct}% off</b> the full version.</li>
             <li>When they buy, you get <b>{r.referrerPct}% off your next renewal</b>.</li>
-            <li>Or <b>₹{r.cashback.toLocaleString("en-IN")} cashback</b> instead, if you have used SankhyaOS for {r.cashbackAfter} days or more.</li>
+            <li>Or <b>₹{r.cashback.toLocaleString("en-IN")} cashback</b> instead, if you have used Sankhya OS for {r.cashbackAfter} days or more.</li>
           </ul>
           <Grid>
             <F label="Your referral code" box><div className="field num flex items-center justify-between text-[1.05rem] font-semibold tracking-wider">{code}<button type="button" aria-label="Copy code" className="text-ink-3 hover:text-ink" onClick={() => { navigator.clipboard?.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 1500); }}><Copy size={15} /></button></div></F>

@@ -4,7 +4,7 @@ import Logo from "@/components/Logo";
 import ThemeToggle from "@/components/ThemeToggle";
 import RequestForm from "@/components/RequestForm";
 
-export const metadata: Metadata = { title: "Contact us · SankhyaOS", description: "Ask about SankhyaOS, book a demo, or request a website for your company." };
+export const metadata: Metadata = { title: "Contact us · Sankhya OS", description: "Ask about Sankhya OS, book a demo, or request a website for your company." };
 
 export default function Contact() {
   return (

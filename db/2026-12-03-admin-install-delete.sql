@@ -1,4 +1,4 @@
--- SankhyaOS · /admin Delete install · 3 Dec 2026
+-- Sankhya OS · /admin Delete install · 3 Dec 2026
 -- Run once in the Supabase SQL editor. Safe to run again.
 -- Deletes one install (test copies). Refuses an install that has invoices or receipts in the admin ledger.
 -- Codes it used stay "used" (they can't be handed out again); referrals to or from it are removed.

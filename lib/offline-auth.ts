@@ -1,11 +1,11 @@
 // Pen drive edition: sign-in with a password. Two passwords open the drive:
 // - the owner's own, chosen at setup and changeable in Settings;
-// - an admin password the app makes at setup, never shown on the drive, and sent to SankhyaOS's /admin master
+// - an admin password the app makes at setup, never shown on the drive, and sent to Sankhya OS's /admin master
 //   sheet the first time the drive is online. The admin uses it to let the owner in when the owner forgets theirs.
 // Only salted PBKDF2 hashes are kept in the drive's storage. The admin password itself waits in storage only
 // until the server has received it.
 //
-// What this protects: someone who picks up the pen drive and opens SankhyaOS. It does not encrypt the records:
+// What this protects: someone who picks up the pen drive and opens Sankhya OS. It does not encrypt the records:
 // a programmer with the drive could still read the storage files directly.
 
 import { CODE_ALPHABET } from "./license";

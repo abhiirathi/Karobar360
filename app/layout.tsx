@@ -4,18 +4,18 @@ import "./globals.css";
 import { SITE_URL } from "@/lib/site";
 import { AppSetup } from "@/components/InstallApp";
 
-const description = "Describe how your factory, warehouse or trading business runs. SankhyaOS builds a dashboard for sales, finance, stock, production, staff, payroll and GST, in English or Hindi.";
+const description = "Describe how your factory, warehouse or trading business runs. Sankhya OS builds a dashboard for sales, finance, stock, production, staff, payroll and GST, in English or Hindi.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: "SankhyaOS — operations software shaped around your MSME",
+  title: "Sankhya OS — operations software shaped around your MSME",
   description,
-  applicationName: "SankhyaOS",
+  applicationName: "Sankhya OS",
   // Link previews on WhatsApp, LinkedIn and X; the image comes from app/opengraph-image.tsx.
-  openGraph: { type: "website", siteName: "SankhyaOS", title: "SankhyaOS: software that runs your way", description, url: "/", locale: "en_IN" },
-  twitter: { card: "summary_large_image", title: "SankhyaOS: software that runs your way", description },
+  openGraph: { type: "website", siteName: "Sankhya OS", title: "Sankhya OS: software that runs your way", description, url: "/", locale: "en_IN" },
+  twitter: { card: "summary_large_image", title: "Sankhya OS: software that runs your way", description },
   // Installed on iPhone or iPad from Safari: full screen, with this name under the icon.
-  appleWebApp: { capable: true, title: "SankhyaOS", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "Sankhya OS", statusBarStyle: "default" },
 };
 
 // Browser bar colour follows the page background in light and dark mode.

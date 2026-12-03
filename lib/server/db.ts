@@ -1,4 +1,4 @@
-// Server-only access to the SankhyaOS database. Every database function checks K360_SECRET,
+// Server-only access to the Sankhya OS database. Every database function checks K360_SECRET,
 // so the public key alone cannot read or write anything.
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";

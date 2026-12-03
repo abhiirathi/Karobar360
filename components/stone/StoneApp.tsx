@@ -153,7 +153,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   useEffect(() => { if (status === "locked" && licOk) reload(); }, [status, licOk, reload]);
   const [plan, setPlan] = useState(false);
   const up = useUpdates();
-  // Pen drive edition: the password is asked once each time SankhyaOS opens.
+  // Pen drive edition: the password is asked once each time Sankhya OS opens.
   const [signedIn, setSignedIn] = useState(false);
   useEffect(() => { if (mode === "offline") setSignedIn(offlineAuth.signedIn()); }, [mode]);
   const [view, setView] = useState<View>(MOVED[initialView ?? ""]?.[0] ?? initialView ?? "overview");

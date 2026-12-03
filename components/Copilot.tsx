@@ -102,7 +102,7 @@ export default function Copilot({ bp, siteIdx, lang, open, onClose }: { bp: Blue
       <aside className="slidein flex h-full w-full max-w-md flex-col bg-surface shadow-2xl" onClick={(e) => e.stopPropagation()} aria-label="AI copilot">
         <header className="flex items-center gap-3 px-5 py-4">
           <div>
-            <div className="font-medium">{lang === "hi" ? "SankhyaOS से पूछें" : "Ask SankhyaOS"}</div>
+            <div className="font-medium">{lang === "hi" ? "Sankhya OS से पूछें" : "Ask Sankhya OS"}</div>
             <div className="text-xs text-ink-3">{lang === "hi" ? "आपके डेटा पर आधारित जवाब — हिंदी या अंग्रेज़ी में" : "Answers from your live data, in English or Hindi"}</div>
           </div>
           <button onClick={onClose} className="btn btn-quiet btn-sm ml-auto !px-2.5" aria-label="Close"><X size={16} /></button>

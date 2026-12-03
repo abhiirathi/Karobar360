@@ -53,7 +53,7 @@ async function handle(req: Request) {
   }).catch((e) => { console.error("request save", e); return null; });
   const origin = new URL(req.url).origin;
   const mail = () => notify({
-    subject: `SankhyaOS: ${KINDS[kind]} from ${company || name}`,
+    subject: `Sankhya OS: ${KINDS[kind]} from ${company || name}`,
     replyTo: email || undefined,
     origin,
     fields: { Request: KINDS[kind], Name: name, Company: company, Mobile: phone, Email: email, ...Object.fromEntries(Object.entries(details).map(([k, v]) => [k, v])), Message: message, Account: u ? `${u.me.orgName} (signed in as ${u.me.name})` : "Not signed in" },

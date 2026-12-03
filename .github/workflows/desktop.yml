@@ -41,7 +41,7 @@ jobs:
           # WIN_CSC_LINK and WIN_CSC_KEY_PASSWORD, and the EXE is signed, so Windows stops showing "Run anyway".
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-      - name: Make the update package (for drives that already have SankhyaOS)
+      - name: Make the update package (for drives that already have Sankhya OS)
         run: node desktop/make-update.mjs
       - uses: actions/upload-artifact@v4
         with:

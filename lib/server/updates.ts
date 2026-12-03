@@ -1,6 +1,6 @@
 // Pen drive updates. Each "Pen drive EXE" build on GitHub also makes the update package (Karobar360-update): the
 // app's code and server, without the Windows runtime. Publishing one (from /admin) puts a signed update file in
-// Vercel storage and notes it as the latest; pen drives ask /api/updates/latest, check SankhyaOS's signature and
+// Vercel storage and notes it as the latest; pen drives ask /api/updates/latest, check Sankhya OS's signature and
 // install it themselves (desktop/core.js). The same file can be given to a drive with no internet.
 //
 // The update file: [package zip][note JSON {m, s}][note length, 10 digits]["K360UPD1"]
@@ -56,7 +56,7 @@ export async function updateBuilds(): Promise<UpdateBuild[]> {
 }
 
 /**
- * Publishes one build to the pen drives: fetches its update package from GitHub, signs it with SankhyaOS's key,
+ * Publishes one build to the pen drives: fetches its update package from GitHub, signs it with Sankhya OS's key,
  * stores the update file in Vercel storage and notes it as the latest. Drives pick it up the next time they are online.
  */
 export async function publish(runId: number, notes: string): Promise<Published> {

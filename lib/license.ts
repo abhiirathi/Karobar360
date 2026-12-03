@@ -1,7 +1,7 @@
 // Licence rules shared by every edition: the 14-day free trial, one-time activation codes and the yearly subscription.
 //
 // Web and the installed app: the server holds the licence of each company account and the app asks it on opening.
-// Pen drive edition: the server signs a licence token for that pen drive's serial with SankhyaOS's private key.
+// Pen drive edition: the server signs a licence token for that pen drive's serial with Sankhya OS's private key.
 // The app keeps the token on the drive and checks it with the public key below, so it works offline and a token
 // cannot be edited or copied to another pen drive. Only the server can make one.
 
@@ -10,7 +10,7 @@ import { sha512 } from "@noble/hashes/sha512";
 
 ed.etc.sha512Sync = (...m) => sha512(ed.etc.concatBytes(...m));
 
-/** SankhyaOS licence signing key, public half. The private half is server-only (k_config.license_key). */
+/** Sankhya OS licence signing key, public half. The private half is server-only (k_config.license_key). */
 export const LICENSE_PUBLIC_KEY = "tbKVAAWLsc8NtXObGlZ/o6V/6yJie3gbjjksXx8OB9g=";
 export const TRIAL_DAYS = 14;
 
@@ -88,12 +88,12 @@ export function verifyToken(token: string, serial: string): LicenseInfo | null {
   }
 }
 
-/** Activation codes look like SOS-XXXX-XXXX-XXXX (no 0/O, 1/I/L). Codes made before SankhyaOS start with K360- and still work. */
+/** Activation codes look like SOS-XXXX-XXXX-XXXX (no 0/O, 1/I/L). Codes made before Sankhya OS start with K360- and still work. */
 export const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 // The code itself never has an O, so "SOS" in front is always the prefix, never part of the code.
 export const normCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^(K360|SOS)/, "");
 export const prettyCode = (s: string) => { const n = normCode(s); return n ? `SOS-${n.match(/.{1,4}/g)!.join("-")}` : ""; };
-/** The same code as it was written before SankhyaOS (K360-…), to find codes made back then. */
+/** The same code as it was written before Sankhya OS (K360-…), to find codes made back then. */
 export const legacyCode = (s: string) => { const n = normCode(s); return n ? `K360-${n.match(/.{1,4}/g)!.join("-")}` : ""; };
 
 /** Referral codes: K360-XXXXXX. Picked up from ?ref= on any page and kept until the account or pen drive registers. */

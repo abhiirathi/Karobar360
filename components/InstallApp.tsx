@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Download, Share, SquarePlus, X } from "lucide-react";
 import { rememberRef } from "@/lib/license";
 
-// Installing SankhyaOS as an app.
+// Installing Sankhya OS as an app.
 // Chrome and Edge (PC and Android) offer a one-tap install; iPhone, iPad and Mac Safari need the
 // Share or File menu, so the button shows those steps instead. Hidden once the app is installed.
 
@@ -91,13 +91,13 @@ function InstallHelp({ how, onClose }: { how: How; onClose: () => void }) {
     return () => window.removeEventListener("keydown", esc);
   }, [onClose]);
   const steps = how === "mac"
-    ? [<>In the menu bar, open <b>File</b></>, <>Choose <b>Add to Dock</b></>, <>Open SankhyaOS from the Dock or Launchpad</>]
-    : [<>Tap the <b>Share</b> button <Share size={15} className="inline align-[-2px]" /> in the browser bar</>, <>Scroll and tap <b>Add to Home Screen</b> <SquarePlus size={15} className="inline align-[-2px]" /></>, <>Tap <b>Add</b>, then open SankhyaOS from your home screen</>];
+    ? [<>In the menu bar, open <b>File</b></>, <>Choose <b>Add to Dock</b></>, <>Open Sankhya OS from the Dock or Launchpad</>]
+    : [<>Tap the <b>Share</b> button <Share size={15} className="inline align-[-2px]" /> in the browser bar</>, <>Scroll and tap <b>Add to Home Screen</b> <SquarePlus size={15} className="inline align-[-2px]" /></>, <>Tap <b>Add</b>, then open Sankhya OS from your home screen</>];
   return (
-    <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/40 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label="Install SankhyaOS" onClick={onClose}>
+    <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/40 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label="Install Sankhya OS" onClick={onClose}>
       <div className="w-full max-w-sm rounded-3xl bg-surface p-6 text-left text-ink shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start gap-3">
-          <div className="text-lg font-semibold">Install SankhyaOS</div>
+          <div className="text-lg font-semibold">Install Sankhya OS</div>
           <button type="button" onClick={onClose} className="ml-auto -mr-1 -mt-1 rounded-full p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink" aria-label="Close"><X size={18} /></button>
         </div>
         <p className="mt-1 text-[0.92rem] text-ink-2">It opens full screen with its own icon, like any other app.</p>

@@ -2,8 +2,8 @@
   "name": "karobar360-desktop",
   "productName": "SankhyaOS",
   "version": "1.0.0",
-  "description": "SankhyaOS pen drive edition",
-  "author": "SankhyaOS",
+  "description": "Sankhya OS pen drive edition",
+  "author": "Sankhya OS",
   "private": true,
   "main": "main.js",
   "scripts": {
@@ -19,7 +19,7 @@
   "build": {
     "appId": "in.karobar360.pendrive",
     "productName": "SankhyaOS",
-    "copyright": "© SankhyaOS",
+    "copyright": "© Sankhya OS",
     "directories": { "output": "dist", "buildResources": "assets" },
     "files": ["main.js", "core.js", "preload.js", "package.json"],
     "extraResources": [{ "from": "build/server", "to": "server", "filter": ["**/*"] }],

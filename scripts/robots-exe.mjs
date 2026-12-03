@@ -79,7 +79,7 @@ class Drive {
     this.ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && this.pend.has(m.id)) { this.pend.get(m.id)(m); this.pend.delete(m.id); } else if (m.method) this.events.push(m); };
     await this.send("Runtime.enable");
     await this.send("Network.enable");
-    await this.waitText(/Set up SankhyaOS|Enter your password|Choose a password|Dashboard|trial has ended|subscription has ended/i, 40000);
+    await this.waitText(/Set up Sankhya OS|Enter your password|Choose a password|Dashboard|trial has ended|subscription has ended/i, 40000);
     return this;
   }
   send(method, params = {}) { return new Promise((r) => { const i = ++this.id; this.pend.set(i, r); this.ws.send(JSON.stringify({ id: i, method, params })); }); }
@@ -128,7 +128,7 @@ class Drive {
   async done() { await this.stop(); this.killAll(); await sleep(1000); try { rmSync(this.dir, { recursive: true, force: true }); } catch {} }
   /** First-run setup through the form, as a depot owner fills it (Distribution is ticked by default). */
   async setup(pass = PASS, also = []) {
-    await this.waitText(/Set up SankhyaOS/);
+    await this.waitText(/Set up Sankhya OS/);
     for (const b of also) await this.click(b); // more businesses: "Mine / quarry", "Manufacturing unit"
     await this.fill("Company name", "Shree Ganesh Marble Depot");
     await this.fill("Your name", "Ramesh");
@@ -144,7 +144,7 @@ class Drive {
   async login(pass = PASS) {
     await this.waitText(/Enter your password/);
     await this.fill("Password", pass);
-    await this.click("Open SankhyaOS");
+    await this.click("Open Sankhya OS");
     return this.waitText(/Free trial|That password is not right|Set a new password|trial has ended/i, 20000);
   }
   outside() { return [...new Set(this.events.filter((e) => e.method === "Network.requestWillBeSent").map((e) => e.params.request.url).filter((u) => !u.startsWith("k360://") && !u.startsWith("data:") && !u.startsWith("devtools")))]; }
@@ -154,14 +154,14 @@ class Drive {
 await robot("Start", "SankhyaOS.exe opens its window (server packages present)", async () => {
   check(existsSync(join(SRC, "resources", "server", "node_modules", "next", "package.json")), "resources\\server\\node_modules\\next is in the build");
   const d = await new Drive().start();
-  check(/Set up SankhyaOS/.test(await d.text()), "first screen is the setup");
+  check(/Set up Sankhya OS/.test(await d.text()), "first screen is the setup");
   await d.done();
 });
 
 // ════════════════ Setup ════════════════
 await robot("Setup", "Setup screen: Distribution ticked, password asked", async () => {
   const d = await new Drive().start();
-  const t = await d.waitText(/Set up SankhyaOS/);
+  const t = await d.waitText(/Set up Sankhya OS/);
   const pressed = await d.ev(`return [...document.querySelectorAll("button[aria-pressed=true]")].map((b) => b.innerText.split("\\n")[0])`);
   eq(pressed, ["Distribution / depot"], "Distribution / depot ticked by default");
   check(/Password \*/.test(t) && /Password again/.test(t), "asks for a password, twice");
@@ -206,7 +206,7 @@ await robot("Password", "Asked on every start; wrong one refused", async () => {
   check(/Enter your password/.test(await d.text()), "after closing and opening again, the password is asked");
   const bad = await d.login("wrong-pass");
   check(/That password is not right/.test(bad), "wrong password refused");
-  await d.fill("Password", PASS); await d.click("Open SankhyaOS");
+  await d.fill("Password", PASS); await d.click("Open Sankhya OS");
   check(/Free trial/.test(await d.waitText(/Free trial|not right|trial has ended/)), "right password opens");
   await d.done();
 });
@@ -224,7 +224,7 @@ await robot("Password", "Forgotten password: the admin password opens it, owner 
   check(/Free trial/.test(await d.waitText(/Free trial|trial has ended/)), "opens after the new password is set");
   await d.restart();
   check(/not right/.test(await d.login(PASS)), "the forgotten old password no longer works");
-  await d.fill("Password", "newpass99"); await d.click("Open SankhyaOS");
+  await d.fill("Password", "newpass99"); await d.click("Open Sankhya OS");
   check(/Free trial/.test(await d.waitText(/Free trial|not right|trial has ended/)), "the new password works");
   await d.restart();
   const again = await d.login(admin);
@@ -244,7 +244,7 @@ await robot("Password", "Change password in Settings", async () => {
   check(/Password changed/.test(await d.text()), "password changed");
   await d.restart();
   check(/not right/.test(await d.login(PASS)), "old password refused");
-  await d.fill("Password", "changed77"); await d.click("Open SankhyaOS");
+  await d.fill("Password", "changed77"); await d.click("Open Sankhya OS");
   check(/Free trial/.test(await d.waitText(/Free trial|not right|trial has ended/)), "new password opens");
   await d.done();
 });
@@ -356,7 +356,7 @@ await robot("Accidents", "Program killed (pen drive pulled) right after saving",
     await d.kill();
     await d.start();
     const first = await d.text();
-    if (/Set up SankhyaOS/.test(first)) { setupLost++; break; }
+    if (/Set up Sankhya OS/.test(first)) { setupLost++; break; }
     await d.login();
     const db = await d.db().catch(() => null);
     if (!db) broken++; else if (db.marker !== i) lost++;
@@ -376,7 +376,7 @@ await robot("Screens", "Menu and links fit a pen drive: Dashboard, no website li
   check(names.includes("Dashboard") && !names.includes("Overview"), "menu says Dashboard");
   check(!names.includes("All industries"), "no All industries link");
   check(!names.includes("Pricing") && !names.includes("Team") && !names.includes("Tally"), "no Pricing, Team or Tally");
-  const logo = links.find((l) => /SankhyaOS/.test(l[0]));
+  const logo = links.find((l) => /Sankhya OS/.test(l[0]));
   eq(logo?.[1], "/stone/offline", "logo leads to the dashboard, not the website");
   check(/New sale/.test(t), "New sale shortcut on the dashboard");
   check(/to pay/i.test(t) && /received/i.test(t) && /purchases/i.test(t), "To pay, Received and Purchases figures");
@@ -419,7 +419,7 @@ await robot("Requests", "Contact us and service requests with no internet: Whats
   const wa = await d.ev(`return [...document.querySelectorAll("a")].find((a) => a.innerText.trim() === "Send on WhatsApp")?.href ?? ""`);
   check(wa.startsWith("https://wa.me/917728070898") && decodeURIComponent(wa).includes("Need help with GST invoice") && decodeURIComponent(wa).includes(d.serial), "Send on WhatsApp goes to the provider with the message and the drive's serial");
   const tried = d.outside();
-  check(tried.some((u) => u.endsWith("/api/request")), `the request was sent to the SankhyaOS website (${tried.filter((u) => /request/.test(u)).join(", ") || "none"})`);
+  check(tried.some((u) => u.endsWith("/api/request")), `the request was sent to the Sankhya OS website (${tried.filter((u) => /request/.test(u)).join(", ") || "none"})`);
   await d.done();
 });
 
@@ -524,7 +524,7 @@ await robot("Storage", "A save cut short (half-written file) opens from the last
   await d.stop();
   writeFileSync(recFile(d), '{"v":1,"settings":{"comp'); // the drive was pulled in the middle of a save
   await d.start();
-  check(!/Set up SankhyaOS/.test(await d.text()), "does not fall back to a fresh setup");
+  check(!/Set up Sankhya OS/.test(await d.text()), "does not fall back to a fresh setup");
   await d.login();
   const names = ((await d.db())?.parties ?? []).map((p) => p.company);
   check(names.includes("First Customer"), `opens from the copy before (customers: ${names.join(", ")})`);
@@ -598,13 +598,13 @@ await robot("Updates", "Update from a file: data backed up, new version installe
   await d.done(); rmSync(u.work, { recursive: true, force: true });
 });
 
-await robot("Updates", "An update not signed by SankhyaOS is refused", async () => {
+await robot("Updates", "An update not signed by Sankhya OS is refused", async () => {
   const u = makeUpdate("9.9.2", { key: otherKeys.privateKey });
   const d = await new Drive(undefined, { LOCALAPPDATA: mkdtempSync(join(tmpdir(), "k360la-")), K360_UPDATE_TEST_KEY: TEST_PUB, K360_UPDATE_TEST_FILE: u.file }).start();
   await d.setup();
   await d.click("Settings"); await sleep(1200);
   await d.click("Update from file");
-  check(/not signed by SankhyaOS/.test(await d.waitText(/not signed|installed/i, 60000)), "says the update is not signed by SankhyaOS");
+  check(/not signed by Sankhya OS/.test(await d.waitText(/not signed|installed/i, 60000)), "says the update is not signed by Sankhya OS");
   check(!existsSync(join(d.dir, "versions", "9.9.2")), "nothing installed");
   await d.done(); rmSync(u.work, { recursive: true, force: true });
 });
@@ -664,7 +664,7 @@ for (const s of serials) for (const f of trialFiles(tmpdir(), s)) { try { rmSync
 for (const dir of trialFiles(tmpdir(), "x").map((f) => join(f, ".."))) { try { if (!readdirSync(dir).length) rmSync(dir, { recursive: true }); } catch {} }
 const all = results.flatMap((r) => r.checks);
 const failed = results.filter((r) => r.checks.some((c) => !c.ok));
-const lines = [`# SankhyaOS pen drive EXE: robot test report`, ``, `${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC · ${SRC}`, ``, `**${results.length - failed.length} of ${results.length} robots passed · ${all.filter((c) => c.ok).length} of ${all.length} checks passed**`, ``];
+const lines = [`# Sankhya OS pen drive EXE: robot test report`, ``, `${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC · ${SRC}`, ``, `**${results.length - failed.length} of ${results.length} robots passed · ${all.filter((c) => c.ok).length} of ${all.length} checks passed**`, ``];
 for (const g of [...new Set(results.map((r) => r.group))]) {
   lines.push(`## ${g}`, "");
   for (const r of results.filter((x) => x.group === g)) {

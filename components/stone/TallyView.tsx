@@ -253,7 +253,7 @@ function Connect({ ctx }: { ctx: Ctx }) {
           <div className="mt-3 space-y-3 text-[0.9rem] text-ink-2">
             <p><b className="text-ink">Tally.ERP 9:</b> the setting is under F12 → Advanced Configuration. Set “Tally.ERP 9 is acting as” to Both and the port to 9000.</p>
             <p><b className="text-ink">Nothing arrives:</b> open <code className="rounded bg-surface-2 px-1">%LOCALAPPDATA%\Karobar360\karobar360-tally.log</code> on the Tally computer. Each run writes a line saying what happened.</p>
-            <p><b className="text-ink">Stop sending:</b> run <code className="rounded bg-surface-2 px-1">schtasks /delete /tn &quot;SankhyaOS Tally&quot; /f</code> in Command Prompt, or reset the key below.</p>
+            <p><b className="text-ink">Stop sending:</b> run <code className="rounded bg-surface-2 px-1">schtasks /delete /tn &quot;Sankhya OS Tally&quot; /f</code> in Command Prompt, or reset the key below.</p>
             <p><b className="text-ink">IT team prefers a script:</b> <a className="text-accent underline" href="/api/tally/script?file=ps1">download the PowerShell connector</a> and schedule it yourself.</p>
             <div className="pt-1"><Note>The setup file carries a private key for your company. If the computer is lost or someone leaves, reset the key and run the new setup.</Note></div>
             <button className="btn btn-quiet btn-sm" onClick={rotate}>{rotated ? <RefreshCw size={14} /> : <KeyRound size={14} />}{rotated ? "Key reset" : "Reset connector key"}</button>

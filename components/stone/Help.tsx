@@ -152,7 +152,7 @@ export default function Help({ ctx }: { ctx: Ctx }) {
 
   return (
     <div className="max-w-[980px]">
-      <p className="max-w-[62ch] text-[1.02rem] text-ink-2">SankhyaOS follows each block from the quarry to the customer’s invoice. Watch the videos, then see how a block moves through the tool and a short guide to each section.</p>
+      <p className="max-w-[62ch] text-[1.02rem] text-ink-2">Sankhya OS follows each block from the quarry to the customer’s invoice. Watch the videos, then see how a block moves through the tool and a short guide to each section.</p>
       <div className="mt-6"><HowVideos /></div>
 
       {owner && ctx.mode !== "offline" && (

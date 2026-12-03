@@ -34,7 +34,7 @@ export default function OfflineSetup({ onDone }: { onDone: (s: StoneSettings) =>
     if (f.pass.trim().length < 6) return setErr("Choose a password of at least 6 characters.");
     if (f.pass !== f.pass2) return setErr("The two passwords are not the same.");
     setBusy(true); setErr("");
-    // The owner's password, and this drive's admin password (sent to SankhyaOS with the registration).
+    // The owner's password, and this drive's admin password (sent to Sankhya OS with the registration).
     await offlineAuth.setOwner(f.pass);
     await offlineAuth.ensureAdmin();
     const r = await offlineLicense.register({ company: f.company.trim(), email: f.email.trim().toLowerCase(), phone: f.phone.trim(), ref: f.ref.trim().toUpperCase() });
@@ -50,7 +50,7 @@ export default function OfflineSetup({ onDone }: { onDone: (s: StoneSettings) =>
         <Logo href="/stone/offline" />
         <div className="mt-6 rounded-[28px] bg-surface p-7 sm:p-9">
           <div className="flex items-center gap-2 text-[0.84rem] font-medium text-accent"><HardDrive size={16} />{isDesktop() ? "Pen drive edition" : "Offline edition"}</div>
-          <h1 className="mt-2 text-[1.8rem] font-semibold leading-tight tracking-tight">Set up SankhyaOS</h1>
+          <h1 className="mt-2 text-[1.8rem] font-semibold leading-tight tracking-tight">Set up Sankhya OS</h1>
           <p className="mt-2 text-ink-2">Your business data stays on this pen drive. The first 14 days are free; after that an activation code opens it for a year.</p>
           <div className="mt-6 grid gap-4 sm:grid-cols-2">
             <label className="block sm:col-span-2"><span className={label}>Company name *</span><input className="field" value={f.company} onChange={(e) => set("company", e.target.value)} autoComplete="organization" /></label>
@@ -60,7 +60,7 @@ export default function OfflineSetup({ onDone }: { onDone: (s: StoneSettings) =>
             <label className="block"><span className={label}>Mobile <span className="font-normal text-ink-3">(optional)</span></span><input className="field num" type="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} autoComplete="tel" placeholder="98290 12345" /></label>
             <label className="block"><span className={label}>Password *</span><input className="field" type="password" value={f.pass} onChange={(e) => set("pass", e.target.value)} autoComplete="new-password" placeholder="At least 6 characters" /></label>
             <label className="block"><span className={label}>Password again *</span><input className="field" type="password" value={f.pass2} onChange={(e) => set("pass2", e.target.value)} autoComplete="new-password" /></label>
-            <p className="text-[0.8rem] text-ink-3 sm:col-span-2">Asked every time SankhyaOS opens. If password is forgotten, contact provider!</p>
+            <p className="text-[0.8rem] text-ink-3 sm:col-span-2">Asked every time Sankhya OS opens. If password is forgotten, contact provider!</p>
           </div>
           <div className="mt-5"><span className={label}>Your businesses *</span>
             <div className="grid gap-2 sm:grid-cols-3">
@@ -71,7 +71,7 @@ export default function OfflineSetup({ onDone }: { onDone: (s: StoneSettings) =>
               ); })}
             </div>
           </div>
-          <label className="mt-5 block"><span className={label}>Referral code <span className="font-normal text-ink-3">(if someone told you about SankhyaOS)</span></span><input className="field num uppercase" value={f.ref} onChange={(e) => set("ref", e.target.value)} placeholder="K360-XXXXXX" /></label>
+          <label className="mt-5 block"><span className={label}>Referral code <span className="font-normal text-ink-3">(if someone told you about Sankhya OS)</span></span><input className="field num uppercase" value={f.ref} onChange={(e) => set("ref", e.target.value)} placeholder="K360-XXXXXX" /></label>
           <button className="btn btn-primary mt-6 w-full !py-3.5" disabled={busy} onClick={go}>{busy ? "Setting up…" : "Start my 14-day free trial"}</button>
           {err && <p className="mt-3 text-sm text-neg" role="alert">{err}</p>}
           <p className="mt-3 text-center text-[0.8rem] text-ink-3">Connect to the internet once (a phone hotspot works) so the trial and your details are registered.</p>

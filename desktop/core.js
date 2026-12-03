@@ -1,10 +1,10 @@
-// SankhyaOS pen drive edition: the app (one version of it). The starter (main.js) picks which version runs.
+// Sankhya OS pen drive edition: the app (one version of it). The starter (main.js) picks which version runs.
 // - Runs the bundled, obfuscated Next server on 127.0.0.1 and shows it in a window. No internet is needed to work.
 // - Keeps all data in a "data" folder next to SankhyaOS.exe, so the business data lives on the pen drive.
 // - Reads the pen drive's hardware serial and hands it to the page as window.k360Desktop.serial. The licence
 //   (14-day trial, then an activation code) is signed by the server for that serial, so a copy on another drive
 //   or laptop does not open.
-// - Updates: finds a newer version online (or in a file from the provider), checks SankhyaOS's signature,
+// - Updates: finds a newer version online (or in a file from the provider), checks Sankhya OS's signature,
 //   backs up the data, unpacks it into versions\<version>\ and restarts into it. The data folder is never changed.
 const { app, BrowserWindow, dialog, ipcMain, net, protocol, session, shell } = require("electron");
 const { execFile, execFileSync, spawn } = require("node:child_process");
@@ -15,9 +15,9 @@ const os = require("node:os");
 const path = require("node:path");
 
 const START = "/stone/offline";
-/** The SankhyaOS website: licence, requests and updates. */
+/** The Sankhya OS website: licence, requests and updates. */
 const SITE = process.env.K360_API || "https://karobar360-ecru.vercel.app";
-/** SankhyaOS's signing key, public half (the same key signs licences). Robots may swap in a test key. */
+/** Sankhya OS's signing key, public half (the same key signs licences). Robots may swap in a test key. */
 const UPDATE_KEY = process.env.K360_UPDATE_TEST_KEY || "tbKVAAWLsc8NtXObGlZ/o6V/6yJie3gbjjksXx8OB9g=";
 
 let ctx = null; // from the starter: version, appDir, serverDir, exeDir, versionsDir, confirm(), fail(), newer()
@@ -60,7 +60,7 @@ function freePort() {
 }
 
 // The first start on a computer can be slow (a new pen drive, the antivirus reading every file once), so the
-// window shows "Starting SankhyaOS…" and waits up to 4 minutes; it gives up at once if the server stops.
+// window shows "Starting Sankhya OS…" and waits up to 4 minutes; it gives up at once if the server stops.
 function waitFor(port, ms = 240000) {
   const end = Date.now() + ms;
   return new Promise((resolve, reject) => {
@@ -100,9 +100,9 @@ h1{font-size:clamp(48px,6.4vw,88px);line-height:1;margin:0;letter-spacing:-.025e
 <div class="ver">Version ${version}</div>
 <div class="wrap">
   <div class="logo" aria-hidden="true"><span class="bar b1"></span><span class="bar b2"></span><span class="bar b3"></span></div>
-  <div><h1>SankhyaOS</h1><div class="tag">Your stone business, on this pen drive</div></div>
+  <div><h1>Sankhya OS</h1><div class="tag">Your stone business, on this pen drive</div></div>
   <div class="track"><div class="fill"></div></div>
-  <div><div class="status">Starting SankhyaOS&#8230;</div><div class="sub" id="sub">&nbsp;</div></div>
+  <div><div class="status">Starting Sankhya OS&#8230;</div><div class="sub" id="sub">&nbsp;</div></div>
 </div>
 <div class="tip" id="tip"></div>
 <script>
@@ -132,7 +132,7 @@ async function startServer() {
     windowsHide: true,
     stdio: "ignore",
   });
-  server.on("exit", (code) => { if (code && !app.isQuitting) dialog.showErrorBox("SankhyaOS", "SankhyaOS stopped unexpectedly. Please open it again."); });
+  server.on("exit", (code) => { if (code && !app.isQuitting) dialog.showErrorBox("Sankhya OS", "Sankhya OS stopped unexpectedly. Please open it again."); });
   await waitFor(port);
   return port;
 }
@@ -202,7 +202,7 @@ const recordsDone = () => (recBusy ? recBusy.then(() => !recFailed) : Promise.re
 
 // ─── Updates ────────────────────────────────────────────────────────────────────────────────────────────────
 //
-// An update file (.k360) is the new version's zip with SankhyaOS's signed note at the end:
+// An update file (.k360) is the new version's zip with Sankhya OS's signed note at the end:
 //   [zip bytes][note JSON][note length: 10 digits]["K360UPD1"]
 // The note {m, s}: m is the manifest as text {product, version, sha256 (of the zip), size, notes, publishedAt},
 // s its Ed25519 signature. Online updates are the same file, downloaded from the website.
@@ -215,9 +215,9 @@ const pub = () => crypto.createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x:
 function checkManifest(m, s) {
   let ok = false;
   try { ok = crypto.verify(null, Buffer.from(m), pub(), Buffer.from(s, "base64")); } catch {}
-  if (!ok) throw new Error("This update is not signed by SankhyaOS. It was not installed.");
+  if (!ok) throw new Error("This update is not signed by Sankhya OS. It was not installed.");
   const man = JSON.parse(m);
-  if (man.product !== "karobar360-pendrive" || !/^\d+(\.\d+){1,3}$/.test(man.version)) throw new Error("This is not a SankhyaOS pen drive update.");
+  if (man.product !== "karobar360-pendrive" || !/^\d+(\.\d+){1,3}$/.test(man.version)) throw new Error("This is not a Sankhya OS pen drive update.");
   return man;
 }
 
@@ -228,7 +228,7 @@ async function readNote(file) {
     const { size } = await fh.stat();
     const tail = Buffer.alloc(18);
     await fh.read(tail, 0, 18, size - 18);
-    if (tail.subarray(10).toString() !== TAIL) throw new Error("This is not a SankhyaOS update file.");
+    if (tail.subarray(10).toString() !== TAIL) throw new Error("This is not a Sankhya OS update file.");
     const len = Number(tail.subarray(0, 10).toString());
     const note = Buffer.alloc(len);
     await fh.read(note, 0, len, size - 18 - len);
@@ -304,14 +304,14 @@ async function installFile(file) {
     if (/^\d/.test(d) && d !== man.version && d !== ctx.version) await fs.promises.rm(path.join(updatesDir(), d), { recursive: true, force: true }).catch(() => {});
   }
   installed = man.version;
-  progress({ step: "done", text: `Version ${man.version} is installed. Restart SankhyaOS to use it.`, version: man.version });
+  progress({ step: "done", text: `Version ${man.version} is installed. Restart Sankhya OS to use it.`, version: man.version });
   return { ok: true, version: man.version };
 }
 
 /** What the website offers: the newest version and its note, or none. */
 async function latest() {
   const r = await net.fetch(`${SITE}/api/updates/latest`, { cache: "no-store" });
-  if (!r.ok) throw new Error("Could not reach SankhyaOS to look for updates.");
+  if (!r.ok) throw new Error("Could not reach Sankhya OS to look for updates.");
   const j = await r.json();
   if (!j?.m || !j?.s || !j?.url) return null;
   const man = checkManifest(j.m, j.s);
@@ -350,7 +350,7 @@ function updates(win) {
   ipcMain.handle("k360-update-file", safe(async () => {
     // Robots pass a file directly; a person picks it.
     const given = process.env.K360_UPDATE_TEST_FILE;
-    const pick = given ? { canceled: false, filePaths: [given] } : await dialog.showOpenDialog(win, { title: "Choose the SankhyaOS update file", filters: [{ name: "SankhyaOS update", extensions: ["k360"] }], properties: ["openFile"] });
+    const pick = given ? { canceled: false, filePaths: [given] } : await dialog.showOpenDialog(win, { title: "Choose the Sankhya OS update file", filters: [{ name: "Sankhya OS update", extensions: ["k360"] }], properties: ["openFile"] });
     if (pick.canceled || !pick.filePaths[0]) return { ok: false, canceled: true };
     return installFile(pick.filePaths[0]);
   }));
@@ -379,7 +379,7 @@ async function main() {
   });
 
   const win = new BrowserWindow({
-    width: 1360, height: 860, minWidth: 380, show: false, backgroundColor: SPLASH_BG, title: "SankhyaOS",
+    width: 1360, height: 860, minWidth: 380, show: false, backgroundColor: SPLASH_BG, title: "Sankhya OS",
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(ctx.appDir, "preload.js"),
@@ -415,5 +415,5 @@ exports.start = (c) => {
   app.on("second-instance", () => { const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
   app.on("before-quit", () => { app.isQuitting = true; server?.kill(); });
   app.on("window-all-closed", () => app.quit());
-  app.whenReady().then(main).catch((e) => { dialog.showErrorBox("SankhyaOS", `SankhyaOS could not start.\n\n${e.message}`); app.quit(); });
+  app.whenReady().then(main).catch((e) => { dialog.showErrorBox("Sankhya OS", `Sankhya OS could not start.\n\n${e.message}`); app.quit(); });
 };
