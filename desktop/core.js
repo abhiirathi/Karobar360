@@ -16,7 +16,7 @@ const path = require("node:path");
 
 const START = "/stone/offline";
 /** The Sankhya OS website: licence, requests and updates. */
-const SITE = process.env.K360_API || "https://karobar360-ecru.vercel.app";
+const SITE = process.env.K360_API || "https://www.sankhyaos.co.in";
 /** Sankhya OS's signing key, public half (the same key signs licences). Robots may swap in a test key. */
 const UPDATE_KEY = process.env.K360_UPDATE_TEST_KEY || "tbKVAAWLsc8NtXObGlZ/o6V/6yJie3gbjjksXx8OB9g=";
 

@@ -6,7 +6,7 @@ export const SALES = {
 };
 
 /** The Sankhya OS website, which the pen drive edition calls for its licence and for requests (it has no server of its own). */
-export const K360_API = process.env.NEXT_PUBLIC_K360_API || "https://karobar360-ecru.vercel.app";
+export const K360_API = process.env.NEXT_PUBLIC_K360_API || "https://www.sankhyaos.co.in";
 
 /** The pen drive edition's provider: shown on its trial, lock and activation screens. */
 export const PEN_DRIVE = {
