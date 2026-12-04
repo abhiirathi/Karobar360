@@ -3,7 +3,7 @@ import { useState } from "react";
 import { KeyRound, Lock } from "lucide-react";
 import Logo from "@/components/Logo";
 import { offlineAuth } from "@/lib/offline-auth";
-import { penDrivePhones } from "@/lib/contact";
+import { PEN_DRIVE, waLink } from "@/lib/contact";
 
 /**
  * Pen drive edition: asks for the password each time Sankhya OS opens. The owner's password or this drive's
@@ -59,7 +59,7 @@ export default function OfflineLogin({ company, onDone }: { company: string; onD
               </label>
               {err && <p className="mt-2 text-sm text-neg" role="alert">{err}</p>}
               <button className="btn btn-primary mt-5 w-full justify-center" disabled={busy || !pass}>{busy ? "Checking…" : "Open Sankhya OS"}</button>
-              <p className="mt-4 text-[0.84rem] text-ink-2">If password is forgotten, contact provider! <b className="num">{penDrivePhones()}</b></p>
+              <p className="mt-4 text-[0.84rem] text-ink-2">If password is forgotten, <a className="font-medium text-accent underline-offset-4 hover:underline" href={waLink(`Hi, I have forgotten the Sankhya OS password${company ? ` for ${company}` : ""}.`, PEN_DRIVE.whatsapp)} target="_blank" rel="noreferrer">contact us</a>.</p>
             </form>
           ) : (
             <form onSubmit={choose}>
