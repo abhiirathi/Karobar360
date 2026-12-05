@@ -71,7 +71,7 @@ export default function OfflineSetup({ onDone }: { onDone: (s: StoneSettings) =>
               ); })}
             </div>
           </div>
-          <label className="mt-5 block"><span className={label}>Referral code <span className="font-normal text-ink-3">(if someone told you about Sankhya OS)</span></span><input className="field num uppercase" value={f.ref} onChange={(e) => set("ref", e.target.value)} placeholder="K360-XXXXXX" /></label>
+          <label className="mt-5 block"><span className={label}>Referral code <span className="font-normal text-ink-3">(if someone told you about Sankhya OS)</span></span><input className="field num uppercase" value={f.ref} onChange={(e) => set("ref", e.target.value)} placeholder="SOS-XXXXXX" /></label>
           <button className="btn btn-primary mt-6 w-full !py-3.5" disabled={busy} onClick={go}>{busy ? "Setting up…" : "Start my 14-day free trial"}</button>
           {err && <p className="mt-3 text-sm text-neg" role="alert">{err}</p>}
           <p className="mt-3 text-center text-[0.8rem] text-ink-3">Connect to the internet once (a phone hotspot works) so the trial and your details are registered.</p>

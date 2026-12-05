@@ -192,7 +192,7 @@ function licLocal(d: LicDB, fn: string, a: Record<string, unknown>): unknown {
   const I = (d.installs ??= []), C = (d.codes ??= []), F = (d.referrals ??= []), LEDGER = (d.ledger ??= []);
   const now = () => new Date().toISOString();
   const json = (i: LInst) => ({ ...i, code: C.find((c) => c.id === i.code_id)?.code ?? null, referrer: (() => { const r = I.find((x) => x.id === i.referred_by); return r ? { id: r.id, company: r.company, ref_code: r.ref_code } : null; })(), org_name: d.orgs.find((o) => o.id === i.org_id)?.name ?? null, referrals: F.filter((f) => f.referrer === i.id).length });
-  const ref = () => "K360-" + Array.from({ length: 6 }, () => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 31)]).join("");
+  const ref = () => "SOS-" + Array.from({ length: 6 }, () => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 31)]).join("");
   const link = (i: LInst, code: unknown) => { const r = I.find((x) => x.ref_code === String(code ?? "").trim().toUpperCase() && x.id !== i.id); if (r && !i.referred_by) { i.referred_by = r.id; F.push({ id: randomUUID(), referrer: r.id, referee: i.id, code: r.ref_code, created_at: now(), status: "joined", reward: "", amount: 0, paid_at: null, note: "" }); } };
   switch (fn) {
     case "k_install_touch": {

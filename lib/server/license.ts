@@ -2,7 +2,7 @@
 import { createPrivateKey, randomInt, sign } from "node:crypto";
 import { rpc } from "./db";
 import { config } from "./config";
-import { CODE_ALPHABET, PACK_OF_LETTER, legacyCode, packOfCode, prettyCode, stateOf, tokenBody, usable, type Edition, type LicenseInfo, type LicenseState, type Pack } from "@/lib/license";
+import { CODE_ALPHABET, PACK_OF_LETTER, legacyCode, packOfCode, prettyCode, refCode, stateOf, tokenBody, usable, type Edition, type LicenseInfo, type LicenseState, type Pack } from "@/lib/license";
 import type { Me } from "@/lib/stone/perm";
 
 /** An install row as the database returns it. */
@@ -27,7 +27,7 @@ export async function infoWithPack(r: InstallRow): Promise<LicenseInfo> {
 
 export async function touch(a: { kind: Edition; org?: string | null; serial?: string | null; company?: string; email?: string; phone?: string; version?: string; machine?: string; ref?: string }) {
   return rpc<InstallRow>("k_install_touch", {
-    p_kind: a.kind, p_org: a.org ?? null, p_serial: a.serial ?? null, p_company: a.company ?? "", p_email: a.email ?? "", p_phone: a.phone ?? "", p_version: a.version ?? "", p_machine: a.machine ?? "", p_ref: a.ref ?? "",
+    p_kind: a.kind, p_org: a.org ?? null, p_serial: a.serial ?? null, p_company: a.company ?? "", p_email: a.email ?? "", p_phone: a.phone ?? "", p_version: a.version ?? "", p_machine: a.machine ?? "", p_ref: refCode(a.ref ?? ""),
   });
 }
 
