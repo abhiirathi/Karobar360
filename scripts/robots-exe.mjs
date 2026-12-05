@@ -381,7 +381,7 @@ await robot("Screens", "Menu and links fit a pen drive: Dashboard, no website li
   check(/New sale/.test(t), "New sale shortcut on the dashboard");
   check(/to pay/i.test(t) && /received/i.test(t) && /purchases/i.test(t), "To pay, Received and Purchases figures");
   await d.restart();
-  check(/If password is forgotten, contact provider!/.test(await d.text()), "sign-in screen: If password is forgotten, contact provider!");
+  { const t = await d.text(); check(/If password is forgotten, contact us/.test(t) && !/7728070898|85038/.test(t.replace(/\s/g, "")), "sign-in screen: If password is forgotten, contact us (no phone numbers)"); }
   await d.done();
 });
 
