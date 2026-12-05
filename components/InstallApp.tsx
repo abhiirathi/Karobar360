@@ -15,7 +15,7 @@ const READY = "k360-install-ready";
 /** Mounted once in the root layout: registers the service worker and keeps the browser's install offer. */
 export function AppSetup() {
   useEffect(() => {
-    rememberRef(); // ?ref=K360-XXXXXX on any page: kept until the account or pen drive registers
+    rememberRef(); // ?ref=SOS-XXXXXX on any page: kept until the account or pen drive registers
     const w = window as Win;
     const keep = (e: Event) => { e.preventDefault(); w.__k360Install = e as PromptEvent; window.dispatchEvent(new Event(READY)); };
     const done = () => { w.__k360Install = null; window.dispatchEvent(new Event(READY)); };

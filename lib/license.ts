@@ -94,14 +94,16 @@ export const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const normCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^(K360|SOS)/, "");
 export const prettyCode = (s: string) => { const n = normCode(s); return n ? `SOS-${n.match(/.{1,4}/g)!.join("-")}` : ""; };
 /** The same code as it was written before Sankhya OS (K360-…), to find codes made back then. */
+/** A referral code in today's form: SOS-XXXXXX. One typed as K360-XXXXXX, or without the dash, gives the same code. */
+export const refCode = (s: string) => { const t = String(s ?? "").trim().toUpperCase().replace(/\s/g, ""); const m = t.match(/^(?:K360|SOS)-?([A-Z0-9]{6})$/); return m ? `SOS-${m[1]}` : t; };
 export const legacyCode = (s: string) => { const n = normCode(s); return n ? `K360-${n.match(/.{1,4}/g)!.join("-")}` : ""; };
 
-/** Referral codes: K360-XXXXXX. Picked up from ?ref= on any page and kept until the account or pen drive registers. */
+/** Referral codes: SOS-XXXXXX (made before 5 Dec 2026: K360-XXXXXX). Picked up from ?ref= on any page and kept until the account or pen drive registers. */
 export const REF_KEY = "k360-ref";
 export function rememberRef() {
   try {
     const r = new URLSearchParams(window.location.search).get("ref");
-    if (r && /^K360-[A-Z0-9]{6}$/i.test(r.trim())) localStorage.setItem(REF_KEY, r.trim().toUpperCase());
+    if (r && /^(K360|SOS)-[A-Z0-9]{6}$/i.test(r.trim())) localStorage.setItem(REF_KEY, refCode(r));
   } catch {}
 }
 export const savedRef = () => { try { return localStorage.getItem(REF_KEY) ?? ""; } catch { return ""; } };
