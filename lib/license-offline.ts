@@ -13,6 +13,7 @@ import { TRIAL_DAYS, verifyToken, type LicenseInfo } from "./license";
 import type { Rules } from "@/components/stone/License";
 import { offlineAuth } from "./offline-auth";
 import { K360_API } from "./contact";
+import { usageLog } from "./usage-offline";
 
 /** The pen drive EXE's updater (desktop/preload.js), as the page sees it. */
 export type UpdateProgress = { step: "check" | "download" | "backup" | "unpack" | "done" | "error"; text: string; got?: number; total?: number; version?: string };
@@ -49,9 +50,11 @@ async function call(action: "register" | "activate" | "refresh", body: Record<st
   const d = window.k360Desktop;
   // This drive's admin password goes to the /admin master sheet once; it is forgotten here when the server has it.
   const adminPass = offlineAuth.pendingAdmin();
+  // The usage counted on this drive, offline days included, rides along with every check (lib/usage-offline.ts).
+  const usage = action === "activate" ? null : usageLog.payload();
   const r = await fetch(`${LICENSE_API}/api/install/${action}`, {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ serial: driveSerial(), kind: "pendrive", version: d?.version ?? "web", machine: d?.machine ?? "", ...(adminPass ? { adminPass } : {}), ...body }),
+    body: JSON.stringify({ serial: driveSerial(), kind: "pendrive", version: d?.version ?? "web", machine: d?.machine ?? "", ...(adminPass ? { adminPass } : {}), ...(usage ? { usage } : {}), ...body }),
   });
   const j = await r.json().catch(() => ({}));
   if (adminPass && j.adminSaved) offlineAuth.adminDelivered();

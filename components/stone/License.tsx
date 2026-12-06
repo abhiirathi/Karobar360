@@ -56,6 +56,12 @@ export function useLicense(mode: StoneMode, owner: boolean, ready: boolean, seed
   }, [mode, ready, n, take]);
   // Re-check every hour so a trial ends on time in a long-open tab.
   useEffect(() => { const t = setInterval(reload, 3600e3); return () => clearInterval(t); }, [reload]);
+  // Pen drive: check in as soon as the internet comes back, so days used offline reach /admin without waiting an hour.
+  useEffect(() => {
+    if (mode !== "offline") return;
+    window.addEventListener("online", reload);
+    return () => window.removeEventListener("online", reload);
+  }, [mode, reload]);
 
   const activate = async (code: string) => {
     if (mode === "offline") {

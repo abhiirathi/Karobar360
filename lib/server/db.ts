@@ -225,6 +225,7 @@ function licLocal(d: LicDB, fn: string, a: Record<string, unknown>): unknown {
       return json(i);
     }
     case "k_admin_installs": return [...I].reverse().map(json);
+    case "k_install_usage_save": { const i = I.find((x) => x.id === a.p_id); if (i) Object.assign(i, { usage: a.p_usage, usage_at: now() }); return { ok: !!i }; }
     case "k_admin_install_save": { const i = I.find((x) => x.id === a.p_id); if (!i) return null; Object.assign(i, { trial_ends: a.p_trial_ends ?? i.trial_ends, license_until: a.p_license_until ?? null, status: a.p_status ?? i.status, notes: a.p_notes ?? "", company: a.p_company ?? i.company, email: a.p_email ?? i.email, phone: a.p_phone ?? i.phone }); return json(i); }
     case "k_admin_codes": return [...C].reverse().map((c) => ({ ...c, used_company: I.find((i) => i.id === c.used_by)?.company ?? null }));
     case "k_admin_codes_add": { for (const code of a.p_codes as string[]) C.push({ id: randomUUID(), code, days: a.p_days, batch: a.p_batch, note: a.p_note, created_by: a.p_by, created_at: now(), used_by: null, used_at: null, status: "new" }); return { ok: true }; }
