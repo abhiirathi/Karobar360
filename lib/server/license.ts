@@ -4,12 +4,13 @@ import { rpc } from "./db";
 import { config } from "./config";
 import { CODE_ALPHABET, PACK_OF_LETTER, legacyCode, packOfCode, prettyCode, refCode, stateOf, tokenBody, usable, type Edition, type LicenseInfo, type LicenseState, type Pack } from "@/lib/license";
 import type { Me } from "@/lib/stone/perm";
+import { USAGE_SERVER_DAYS, cleanUsage, mergeUsage, trimUsage, type UsageLog } from "@/lib/usage";
 
 /** An install row as the database returns it. */
 export type InstallRow = {
   id: string; kind: Edition; org_id: string | null; serial: string | null; company: string; email: string; phone: string; city: string; version: string; machine: string;
   ref_code: string | null; referred_by: string | null; trial_start: string; trial_ends: string; license_until: string | null; code_id: string | null;
-  status: "active" | "revoked"; notes: string; first_seen: string; last_seen: string;
+  status: "active" | "revoked"; notes: string; first_seen: string; last_seen: string; usage?: unknown; usage_at?: string | null;
   code?: string | null; referrer?: { id: string; company: string; ref_code: string } | null; org_name?: string | null; referrals?: number; error?: string;
 };
 
@@ -29,6 +30,14 @@ export async function touch(a: { kind: Edition; org?: string | null; serial?: st
   return rpc<InstallRow>("k_install_touch", {
     p_kind: a.kind, p_org: a.org ?? null, p_serial: a.serial ?? null, p_company: a.company ?? "", p_email: a.email ?? "", p_phone: a.phone ?? "", p_version: a.version ?? "", p_machine: a.machine ?? "", p_ref: refCode(a.ref ?? ""),
   });
+}
+
+/** Adds a drive's usage log to what the server already has. A database without k_install_usage_save only logs it. */
+export async function saveUsage(row: InstallRow, incoming: UsageLog) {
+  try {
+    const merged = trimUsage(mergeUsage(cleanUsage(row.usage), incoming), USAGE_SERVER_DAYS);
+    await rpc("k_install_usage_save", { p_id: row.id, p_usage: merged });
+  } catch (e) { console.error("usage", e); }
 }
 
 /** Two requests from one account at once can race on the first insert; the second try finds the row. */

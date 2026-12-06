@@ -20,6 +20,7 @@ import OfflineSetup from "./OfflineSetup";
 import OfflineLogin from "./OfflineLogin";
 import { UpdateBanner, useUpdates, type Updates } from "./Updates";
 import { offlineAuth } from "@/lib/offline-auth";
+import { usageLog } from "@/lib/usage-offline";
 import Overview from "./Overview";
 import Inventory from "./Inventory";
 import Unit from "./Unit";
@@ -156,6 +157,8 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   // Pen drive edition: the password is asked once each time Sankhya OS opens.
   const [signedIn, setSignedIn] = useState(false);
   useEffect(() => { if (mode === "offline") setSignedIn(offlineAuth.signedIn()); }, [mode]);
+  // Pen drive: count days used and active minutes per screen on the drive, once the workspace is open.
+  useEffect(() => { if (mode === "offline" && signedIn && status === "ready") return usageLog.start(); }, [mode, signedIn, status]);
   const [view, setView] = useState<View>(MOVED[initialView ?? ""]?.[0] ?? initialView ?? "overview");
   const [sub, setSub] = useState(MOVED[initialView ?? ""]?.[1] ?? initialSub ?? "");
   const [openNav, setOpenNav] = useState<Set<View>>(new Set());

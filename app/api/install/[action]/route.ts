@@ -1,4 +1,5 @@
-import { CODE_ERRORS, CORS, TOO_MANY, allowAttempt, clearAttempts, clientIp, cors, infoWithPack, redeem, signInfo, touch } from "@/lib/server/license";
+import { CODE_ERRORS, CORS, TOO_MANY, allowAttempt, clearAttempts, clientIp, cors, infoWithPack, redeem, saveUsage, signInfo, touch } from "@/lib/server/license";
+import { USAGE_KEEP_DAYS, cleanUsage } from "@/lib/usage";
 import { rpc } from "@/lib/server/db";
 
 export const dynamic = "force-dynamic";
@@ -8,6 +9,7 @@ export const dynamic = "force-dynamic";
 //   register: first run, or after a re-install. Starts the 14-day trial and records company, email and phone.
 //   activate: one-time activation code → subscription.
 //   refresh:  picks up changes made in /admin (extension, revocation) whenever the drive is online.
+// register and refresh also bring the drive's usage log (lib/usage.ts), which /admin shows as days used.
 
 export function OPTIONS() {
   return new Response(null, { status: 204, headers: CORS });
@@ -31,6 +33,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
     if (action === "register" || action === "refresh") {
       const row = await touch({ kind, serial, company: clean(b.company, 160), email: clean(b.email, 160), phone: clean(b.phone, 40), version, machine, ref: clean(b.ref, 20) });
       if (row.error) return cors({ error: "Too many requests. Try again in a minute." }, 503);
+      // Days used on the drive (offline ones too) since its last check-in. Never blocks the licence.
+      const usage = cleanUsage(b.usage, USAGE_KEEP_DAYS + 5);
+      if (usage) await saveUsage(row, usage);
       // The drive's admin password, made at setup, is kept on the first line of the install's notes in /admin.
       // A drive set up again makes a new one, which replaces the old line; the rest of the notes stay.
       const adminPass = clean(b.adminPass, 20).toUpperCase();
