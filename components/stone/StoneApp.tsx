@@ -1,4 +1,5 @@
 "use client";
+import { DraftBar } from "./Drafts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { BookOpenCheck, Boxes, Building2, Check, ChevronDown, ChevronsUpDown, Globe, IndianRupee, LifeBuoy, Factory, ReceiptText, HardHat, LayoutDashboard, LogOut, Mountain, Package, Scissors, Settings, ShoppingCart, UserCog, Users, Wallet } from "lucide-react";
@@ -366,6 +367,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
         {mode !== "demo" && <LicenseBanner lic={lic} onOpen={() => setPlan(true)} onContact={() => (nav.some((n) => n.key === "services") ? go("services", "contact") : window.location.assign("/contact"))} />}
         {mode === "offline" && shown !== "settings" && <UpdateBanner up={up} onOpen={() => go("settings")} />}
         {mode !== "offline" && <WebUpdateBanner web={web} />}
+        {db && <DraftBar ctx={ctx} />}
         {lock && pack && <PackBanner lock={lock} pack={pack} firms={firms} firm={firm} onWork={(id) => { setFirm(id); go("overview"); }} onSettings={() => go("settings")} />}
         {plan && <PlanDrawer lic={lic} company={db.settings.company} onClose={() => setPlan(false)} />}
         {mode === "demo" && (
