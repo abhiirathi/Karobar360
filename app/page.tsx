@@ -5,13 +5,14 @@ import ThemeToggle from "@/components/ThemeToggle";
 import TrustedBy from "@/components/TrustedBy";
 import InstallApp from "@/components/InstallApp";
 import HowVideos from "@/components/HowVideos";
-import BlockLabel from "@/components/BlockLabel";
+import StoneHero from "@/components/StoneHero";
+import { DEFAULT_STONE, STONES, stoneTexture } from "@/lib/stones";
 import { ContactButtons } from "@/components/Pricing";
 import { waLink } from "@/lib/contact";
 
 const d = (ms: number) => ({ ["--d" as string]: `${ms}ms` }) as React.CSSProperties;
 
-// Hero photograph: Unsplash (free licence), credited in the footer.
+// Quarry photograph: Unsplash (free licence), credited in the footer.
 const quarry = (w: number) => `https://images.unsplash.com/photo-1551458601-14e8150ece4b?auto=format&fit=crop&w=${w}&q=74`;
 
 const FEATURES = [
@@ -23,9 +24,13 @@ const FEATURES = [
   ["Works on a pen drive", "Run it offline on your own computer, with the data kept on the drive, or online from any phone."],
 ];
 
+// The chosen stone's texture as --stone-tex, for the small stone strips further down the page.
+const STONE_CSS = `.site{--stone-tex:${stoneTexture(DEFAULT_STONE)}}` + STONES.map((s) => `[data-stone="${s.key}"] .site{--stone-tex:${stoneTexture(s.key)}}`).join("");
+
 export default function Home() {
   return (
     <div className="site min-h-screen">
+      <style dangerouslySetInnerHTML={{ __html: STONE_CSS }} />
       <header className="mx-auto flex max-w-7xl items-center gap-2 px-5 py-5 sm:gap-8 sm:px-8">
         <Logo />
         <nav className="hidden items-center gap-7 text-[0.95rem] text-ink-2 md:flex">
@@ -41,7 +46,7 @@ export default function Home() {
       </header>
 
       <main>
-        <section className="mx-auto max-w-7xl px-5 pt-8 sm:px-8 lg:pt-14">
+        <section className="mx-auto max-w-7xl px-5 pb-6 pt-8 sm:px-8 lg:pt-14">
           <div className="grid gap-8 lg:grid-cols-[minmax(0,8fr)_minmax(0,4fr)] lg:items-end lg:gap-14">
             <h1 className="cond enter text-[3.3rem] sm:text-[5rem] lg:text-[6.2rem]" style={d(0)}>
               Marble, granite and sandstone, tracked from quarry to invoice.
@@ -59,25 +64,25 @@ export default function Home() {
             </div>
           </div>
 
-          <figure className="enter relative mt-12 sm:mb-10 lg:mt-16" style={d(180)}>
-            <img
-              src={quarry(1800)}
-              srcSet={`${quarry(900)} 900w, ${quarry(1800)} 1800w, ${quarry(2600)} 2600w`}
-              sizes="(min-width: 1280px) 1216px, 100vw"
-              alt="Terraced white marble quarry with cut blocks and a pool of green water"
-              className="aspect-[4/3] w-full rounded-[18px] bg-surface-3 object-cover sm:aspect-[21/9]"
-              fetchPriority="high"
-            />
-            <div className="-mt-20 flex justify-end pr-3 sm:absolute sm:bottom-0 sm:right-8 sm:mt-0 sm:translate-y-1/3 sm:pr-0">
-              <BlockLabel className="-rotate-[1.5deg]" />
-            </div>
-            <figcaption className="mt-4 max-w-[34ch] text-[0.9rem] text-ink-3 sm:mt-5">
-              The label Sankhya OS prints for each block. Scan it with any phone camera to open the sample company.
-            </figcaption>
-          </figure>
+          <div className="mt-12 lg:mt-16"><StoneHero /></div>
         </section>
 
         <TrustedBy />
+
+        <section aria-label="A marble quarry" className="relative h-[440px] overflow-hidden bg-night text-white sm:h-[560px]">
+          <img
+            src={quarry(1800)}
+            srcSet={`${quarry(900)} 900w, ${quarry(1800)} 1800w, ${quarry(2600)} 2600w`}
+            sizes="100vw"
+            alt="Terraced white marble quarry with cut blocks and a pool of green water"
+            loading="lazy"
+            className="parallax-img absolute inset-0 h-full w-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-black/0" aria-hidden />
+          <div className="relative mx-auto flex h-full max-w-7xl flex-col justify-end px-5 pb-12 sm:px-8 sm:pb-16">
+            <h2 className="cond max-w-[18ch] text-[2.6rem] sm:text-[4rem]">For quarries, gang-saw units and depots across Rajasthan.</h2>
+          </div>
+        </section>
 
         <section id="how" className="scroll-mt-6 bg-surface">
           <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:py-28">
@@ -92,8 +97,9 @@ export default function Home() {
         <section id="features" className="mx-auto max-w-7xl scroll-mt-6 px-5 py-20 sm:px-8 lg:py-28">
           <h2 className="cond max-w-[16ch] text-[2.6rem] sm:text-[3.6rem]">Made for the way stone is bought, cut and sold.</h2>
           <dl className="mt-12 grid gap-x-12 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
-            {FEATURES.map(([t, s]) => (
-              <div key={t} className="border-t border-surface-3 pt-5">
+            {FEATURES.map(([t, s], i) => (
+              <div key={t}>
+                <div className="mb-5 h-2 rounded-full" style={{ backgroundImage: "var(--stone-tex)", backgroundSize: "1200px 600px", backgroundPosition: `${-i * 190}px ${-60 - i * 70}px` }} aria-hidden />
                 <dt className="text-[1.08rem] font-semibold">{t}</dt>
                 <dd className="mt-2 text-ink-2">{s}</dd>
               </div>
@@ -101,7 +107,7 @@ export default function Home() {
           </dl>
         </section>
 
-        <section className="bg-night text-night-ink">
+        <section className="relative bg-night text-night-ink" style={{ backgroundImage: `linear-gradient(rgba(10,11,11,0.55), rgba(10,11,11,0.55)), ${stoneTexture("galaxy")}`, backgroundSize: "auto, 1200px 600px" }}>
           <div className="mx-auto grid max-w-7xl gap-10 px-5 py-20 sm:px-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-end lg:gap-16 lg:py-24">
             <h2 className="cond text-[2.6rem] sm:text-[3.6rem]">Pricing depends on how many mines, units and depots you run.</h2>
             <div>
