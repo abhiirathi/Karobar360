@@ -160,7 +160,7 @@ export function PlanDrawer({ lic, company, onClose }: { lic: Lic; company: strin
   const code = s?.info.refCode ?? "";
   const r = lic.rules;
   const link = `${SITE_URL}/pricing?ref=${code}`;
-  const msg = `I use Sankhya OS for my stone business: stock, sales and ledgers in one place. Use my code ${code} and get ${r?.refereePct ?? 10}% off the full version: ${link}`;
+  const msg = `I use Sankhya OS for my stone business: stock, sales and ledgers in one place. Use my code ${code} and get ${r?.refereePct ?? 10}% off the full version (the code works once): ${link}`;
   const [copied, setCopied] = useState(false);
   return (
     <Drawer open title="Plan and referrals" sub={company} onClose={onClose} footer={<button className="btn btn-quiet" onClick={onClose}>Close</button>}>
@@ -184,19 +184,18 @@ export function PlanDrawer({ lic, company, onClose }: { lic: Lic; company: strin
         <div className="mt-8 rounded-2xl bg-accent-soft p-5">
           <div className="flex items-center gap-2 font-semibold"><Gift size={17} />Refer and earn</div>
           <ul className="mb-4 mt-2 list-disc space-y-1 pl-5 text-[0.9rem] text-ink-2 marker:text-accent">
-            <li>Share your code with other stone businesses.</li>
+            <li>Share your code with another stone business. <b>Each code can be used only once.</b></li>
             <li>They get <b>{r.refereePct}% off</b> the full version.</li>
-            <li>When they buy, you get <b>{r.referrerPct}% off your next renewal</b>.</li>
-            <li>Or <b>₹{r.cashback.toLocaleString("en-IN")} cashback</b> instead, if you have used Sankhya OS for {r.cashbackAfter} days or more.</li>
+            <li>When they buy, you get <b>₹{r.cashback.toLocaleString("en-IN")} cashback</b>, once you have used Sankhya OS for {r.cashbackAfter} days.</li>
           </ul>
           <Grid>
             <F label="Your referral code" box><div className="field num flex items-center justify-between text-[1.05rem] font-semibold tracking-wider">{code}<button type="button" aria-label="Copy code" className="text-ink-3 hover:text-ink" onClick={() => { navigator.clipboard?.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 1500); }}><Copy size={15} /></button></div></F>
-            <F label="Referred so far" box><div className="field num flex items-center">{lic.referrals}</div></F>
+            <F label="Code status" box><div className={`field flex items-center ${lic.referrals > 0 ? "text-ink-2" : "text-accent"}`}>{lic.referrals > 0 ? "Used" : "Not used yet"}</div></F>
           </Grid>
-          <div className="mt-3 flex flex-wrap gap-2">
+          {lic.referrals > 0 ? <p className="mt-3 text-[0.88rem] text-ink-2">Your code has been used. The cashback is paid once you have used Sankhya OS for {r.cashbackAfter} days.</p> : <div className="mt-3 flex flex-wrap gap-2">
             <a className="btn btn-primary" href={waLink(msg)} target="_blank" rel="noreferrer"><Share2 size={15} />Share on WhatsApp</a>
             <button className="btn btn-quiet" onClick={() => { navigator.clipboard?.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 1500); }}><Copy size={15} />{copied ? "Copied" : "Copy link"}</button>
-          </div>
+          </div>}
         </div>
       )}
       {!s && <Note>Plan details are not available right now. Check the internet connection.</Note>}

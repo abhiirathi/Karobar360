@@ -358,6 +358,9 @@ function MakeCodes({ onClose, onMade }: { onClose: () => void; onMade: (codes: s
   );
 }
 
+/** When a referrer's cashback becomes payable: once they have used Sankhya OS for the rule's days. */
+const cashbackFrom = (x: Ref, r: Rules) => Date.parse(x.referrer_since) + r.cashbackAfter * 864e5;
+
 function Referrals({ data, reload }: { data: Data; reload: () => void }) {
   const [r, setR] = useState<Rules>(data.rules);
   const [saved, setSaved] = useState(false);
@@ -369,7 +372,7 @@ function Referrals({ data, reload }: { data: Data; reload: () => void }) {
     { key: "c", label: "Code", render: (x) => <span className="num text-[0.82rem]">{x.code}</span> },
     { key: "j", label: "Joined", render: (x) => <When at={x.created_at} />, sort: (x) => x.created_at },
     { key: "s", label: "Status", render: (x) => <div><Badge tone={x.status === "bought" ? "good" : "warn"}>{x.status === "bought" ? `Bought ${d(x.bought_at)}` : "On trial"}</Badge>{x.status === "joined" && <div className="mt-0.5 text-[0.76rem] text-ink-3">Give {data.rules.refereePct}% off when they buy</div>}</div> },
-    { key: "r", label: "Reward to referrer", render: (x) => (x.status !== "bought" ? <span className="text-ink-3">After they buy</span> : <div><div>{x.reward === "cashback" ? `Cashback ₹${Number(x.amount || data.rules.cashback).toLocaleString("en-IN")}` : `${data.rules.referrerPct}% off renewal`}</div><div className={`text-[0.76rem] ${x.paid_at ? "text-accent" : "text-warn"}`}>{x.paid_at ? `Given ${d(x.paid_at)}` : "To give"}</div></div>) },
+    { key: "r", label: "Reward to referrer", render: (x) => (x.status !== "bought" ? <span className="text-ink-3">After they buy</span> : <div><div>{x.reward === "discount" ? `${data.rules.referrerPct}% off renewal (old rule)` : `Cashback ₹${Number(x.amount || data.rules.cashback).toLocaleString("en-IN")}`}</div><div className={`text-[0.76rem] ${x.paid_at ? "text-accent" : "text-warn"}`}>{x.paid_at ? `Given ${d(x.paid_at)}` : cashbackFrom(x, data.rules) > Date.now() ? `Due ${d(new Date(cashbackFrom(x, data.rules)).toISOString())}, after ${data.rules.cashbackAfter} days of use` : "To give"}</div></div>) },
   ];
   const [ruleErr, setRuleErr] = useState("");
   const saveRules = async () => {
@@ -381,10 +384,9 @@ function Referrals({ data, reload }: { data: Data; reload: () => void }) {
     <div>
       <div className="rounded-2xl bg-surface p-5">
         <div className="font-semibold">Referral rules</div>
-        <p className="mt-1 text-[0.86rem] text-ink-2">Every account and pen drive gets its own code (Plan and referrals in the app). When a new customer joins with it and buys, the referrer earns cashback if they have used Sankhya OS for long enough, otherwise a discount on their renewal.</p>
-        <div className="mt-4 grid gap-3 sm:grid-cols-4">
+        <p className="mt-1 text-[0.86rem] text-ink-2">Every account and pen drive gets its own code (Plan and referrals in the app). Each code can be used by one new customer only. That customer gets the discount; when they buy, the referrer earns the cashback, paid once the referrer has used Sankhya OS for the days below.</p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <F label="New customer's discount"><NumIn value={r.refereePct} onChange={(v) => setR({ ...r, refereePct: v })} suffix="%" /></F>
-          <F label="Referrer's renewal discount"><NumIn value={r.referrerPct} onChange={(v) => setR({ ...r, referrerPct: v })} suffix="%" /></F>
           <F label="Cashback to referrer"><NumIn value={r.cashback} onChange={(v) => setR({ ...r, cashback: v })} suffix="₹" /></F>
           <F label="Cashback after using it for"><NumIn value={r.cashbackAfter} onChange={(v) => setR({ ...r, cashbackAfter: v })} suffix="days" /></F>
         </div>
@@ -401,12 +403,12 @@ function Referrals({ data, reload }: { data: Data; reload: () => void }) {
 }
 
 function RefForm({ x, rules, onClose, onSaved }: { x: Ref; rules: Rules; onClose: () => void; onSaved: () => void }) {
-  const [f, setF] = useState({ reward: x.reward || "discount", amount: Number(x.amount) || (x.reward === "cashback" ? rules.cashback : 0), paid: !!x.paid_at, note: x.note });
+  const [f, setF] = useState({ reward: x.reward || "cashback", amount: Number(x.amount) || (x.reward !== "discount" ? rules.cashback : 0), paid: !!x.paid_at, note: x.note });
   return (
     <Drawer open title={`${x.referrer_company} → ${x.referee_company}`} sub={x.status === "bought" ? `Bought ${d(x.bought_at)}` : "New customer still on trial"} onClose={onClose}
       footer={<><button className="btn btn-primary" onClick={async () => { await post("referral", { id: x.id, ...f }); onSaved(); }}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button></>}>
       <Grid>
-        <F label="Reward"><select className="field" value={f.reward} onChange={(e) => setF({ ...f, reward: e.target.value as "discount" | "cashback", amount: e.target.value === "cashback" ? f.amount || rules.cashback : f.amount })}><option value="discount">{rules.referrerPct}% off renewal</option><option value="cashback">Cashback</option></select></F>
+        <F label="Reward"><select className="field" value={f.reward} onChange={(e) => setF({ ...f, reward: e.target.value as "discount" | "cashback", amount: e.target.value === "cashback" ? f.amount || rules.cashback : f.amount })}><option value="cashback">Cashback</option><option value="discount">{rules.referrerPct}% off renewal (old rule)</option></select></F>
         {f.reward === "cashback" && <F label="Cashback amount"><NumIn value={f.amount} onChange={(v) => setF({ ...f, amount: v })} suffix="₹" /></F>}
         <F label="Given" span={2} box><label className="flex items-center gap-2 text-[0.9rem]"><input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={f.paid} onChange={(e) => setF({ ...f, paid: e.target.checked })} />{f.reward === "cashback" ? "Cashback paid" : "Discount given on renewal"}</label></F>
         <F label="Note" span={2}><TextIn value={f.note} onChange={(v) => setF({ ...f, note: v })} placeholder="Paid by UPI, ref …" /></F>

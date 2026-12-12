@@ -193,7 +193,7 @@ function licLocal(d: LicDB, fn: string, a: Record<string, unknown>): unknown {
   const now = () => new Date().toISOString();
   const json = (i: LInst) => ({ ...i, code: C.find((c) => c.id === i.code_id)?.code ?? null, referrer: (() => { const r = I.find((x) => x.id === i.referred_by); return r ? { id: r.id, company: r.company, ref_code: r.ref_code } : null; })(), org_name: d.orgs.find((o) => o.id === i.org_id)?.name ?? null, referrals: F.filter((f) => f.referrer === i.id).length });
   const ref = () => "SOS-" + Array.from({ length: 6 }, () => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 31)]).join("");
-  const link = (i: LInst, code: unknown) => { const r = I.find((x) => x.ref_code === String(code ?? "").trim().toUpperCase() && x.id !== i.id); if (r && !i.referred_by) { i.referred_by = r.id; F.push({ id: randomUUID(), referrer: r.id, referee: i.id, code: r.ref_code, created_at: now(), status: "joined", reward: "", amount: 0, paid_at: null, note: "" }); } };
+  const link = (i: LInst, code: unknown) => { const r = I.find((x) => x.ref_code === String(code ?? "").trim().toUpperCase() && x.id !== i.id); if (r && !i.referred_by && !F.some((f) => f.referrer === r.id)) { i.referred_by = r.id; F.push({ id: randomUUID(), referrer: r.id, referee: i.id, code: r.ref_code, created_at: now(), status: "joined", reward: "", amount: 0, paid_at: null, note: "" }); } };
   switch (fn) {
     case "k_install_touch": {
       let i = a.p_org ? I.find((x) => x.org_id === a.p_org) : a.p_serial ? I.find((x) => x.kind === a.p_kind && x.serial === a.p_serial) : undefined;
@@ -221,7 +221,7 @@ function licLocal(d: LicDB, fn: string, a: Record<string, unknown>): unknown {
       const from = Math.max(Date.now(), i.license_until ? Date.parse(i.license_until) : 0);
       i.license_until = new Date(from + Number(c.days) * 864e5).toISOString(); i.code_id = String(c.id);
       const f = F.find((x) => x.referee === i.id && x.status === "joined");
-      if (f) { const r = I.find((x) => x.id === f.referrer)!; Object.assign(f, { status: "bought", bought_at: now(), reward: Date.parse(r.first_seen) <= Date.now() - Number(a.p_cashback_after ?? 60) * 864e5 ? "cashback" : "discount" }); }
+      if (f) Object.assign(f, { status: "bought", bought_at: now(), reward: "cashback" }); // referrer always earns cashback, paid after their 60 days
       return json(i);
     }
     case "k_admin_installs": return [...I].reverse().map(json);
