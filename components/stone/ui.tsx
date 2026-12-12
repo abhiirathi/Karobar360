@@ -505,3 +505,21 @@ export function PerTonPick({ perTon, onChange }: { perTon: boolean; onChange: (v
     </div>
   );
 }
+
+/**
+ * Delete, for the owner / admin only. First press asks to confirm; the second deletes.
+ * When `why` is set the entry cannot go yet: pressing shows the reason instead.
+ */
+export function DelButton({ label = "Delete", why, onYes, className = "ml-auto" }: { label?: string; why?: string | null | false; onYes: () => void; className?: string }) {
+  const [step, setStep] = useState<"" | "ask" | "why">("");
+  useEffect(() => { if (!step) return; const t = setTimeout(() => setStep(""), 6000); return () => clearTimeout(t); }, [step]);
+  return (
+    <span className={`inline-flex flex-wrap items-center gap-2 ${className}`}>
+      {step === "why" && why && <span className="max-w-[22rem] text-[0.8rem] text-neg">{why}</span>}
+      <button type="button" className={`btn btn-sm ${step === "ask" ? "btn-primary !bg-neg !text-white" : "btn-quiet !text-neg"}`}
+        onClick={() => { if (why) return setStep("why"); if (step === "ask") { setStep(""); onYes(); } else setStep("ask"); }}>
+        {step === "ask" ? "Press again to delete" : label}
+      </button>
+    </span>
+  );
+}

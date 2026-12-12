@@ -19,7 +19,7 @@ import { JobCutForm, ReceiveJobBlock } from "./JobWork";
 import LotsForm from "./LotsForm";
 import { inTransit, readyToProcess, unitBlocks, whereIs } from "@/lib/stone/godowns";
 import IssueButton from "./IssueButton";
-import { Badge, Drawer, F, Grid, Note, NumIn, Section, Sel, Stat, Table, TextIn, Area, type Col, DimIn, DimScale, DimUnitPick, useDimUnit } from "./ui";
+import { Badge, Drawer, F, Grid, Note, NumIn, Section, Sel, Stat, Table, TextIn, Area, type Col, DimIn, DimScale, DimUnitPick, useDimUnit, DelButton } from "./ui";
 
 /** "slabs" and "lots" are steps on the chain that open Inventory → Slabs. */
 type Tab = "yard" | "sawing" | "slabs" | "lots" | "damage" | "weight";
@@ -185,7 +185,7 @@ export default function Unit({ ctx }: { ctx: Ctx }) {
       </div>
 
       {labels && <QrLabels ctx={ctx} blocks={yard.filter((b) => !b.job)} onClose={() => setLabels(false)} />}
-      {edit && <BlockForm costs={C} db={db} initial={edit} mode="edit" onClose={() => setEdit(null)} onSave={(b) => { putBlock(b); setEdit(null); }} onDelete={(id) => { update((d) => { d.blocks = d.blocks.filter((x) => x.id !== id); }); setEdit(null); }} />}
+      {edit && <BlockForm costs={C} db={db} initial={edit} mode="edit" onClose={() => setEdit(null)} onSave={(b) => { putBlock(b); setEdit(null); }} onDelete={!ctx.admin ? undefined : (id) => { update((d) => { d.blocks = d.blocks.filter((x) => x.id !== id); }); setEdit(null); }} />}
       {receive && <ReceiveForm ctx={ctx} block={receive} density={db.settings.density} onClose={() => setReceive(null)} onSave={(b, damaged) => { putBlock(b); setReceive(null); if (damaged) { setTab("damage"); setDmg("new"); } }} />}
       {jobRecv && <ReceiveJobBlock ctx={ctx} order={jobRecv.o} block={jobRecv.b} onClose={() => setJobRecv(null)} />}
       {jobCut && <JobCutForm ctx={ctx} order={jobCut.o} block={jobCut.b} onClose={() => setJobCut(null)} />}
@@ -324,7 +324,7 @@ function DamageForm({ ctx, initial, onClose }: { ctx: Ctx; initial: DamageEvent 
 
   return (
     <Drawer open wide title={locked ? `Damage on ${e.vehicleNo}` : "Record transit or unloading damage"} sub="The loss is spread over the blocks that survived, so their cost per tonne rises." onClose={onClose}
-      footer={locked ? <><button className="btn btn-quiet" onClick={onClose}>Close</button><button className="btn btn-quiet btn-sm ml-auto !text-neg" onClick={undo}>Undo this spread</button></> : <><button className="btn btn-primary" disabled={Boolean(err)} onClick={save}>Spread {rs(net)} and save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{err && <span className="text-sm text-ink-3">{err}</span>}</>}>
+      footer={locked ? <><button className="btn btn-quiet" onClick={onClose}>Close</button>{ctx.admin && <DelButton label="Undo this spread" onYes={undo} />}</> : <><button className="btn btn-primary" disabled={Boolean(err)} onClick={save}>Spread {rs(net)} and save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{err && <span className="text-sm text-ink-3">{err}</span>}</>}>
       <Section title="Which load">
         <Grid>
           <F label="Vehicle and dispatch date">{locked ? <div className="field">{e.vehicleNo}</div> : <Sel value={loadKey} onChange={pickVehicle} placeholder="Choose the load" options={[...vehicles.entries()].map(([k, bs]) => ({ v: k, l: `${bs[0].vehicleNo} · ${dmy(bs[0].date)} · ${bs.map((b) => b.no).join(", ")}` }))} />}</F>

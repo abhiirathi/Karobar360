@@ -1,4 +1,5 @@
 "use client";
+import { countWhy, deleteCount } from "@/lib/stone/remove";
 import { useMemo, useState } from "react";
 import { Camera, Check, ClipboardCheck, PackagePlus, Plus, SlidersHorizontal, X } from "lucide-react";
 import { dmy, n0, n2, r2, rs, rs2, today, uid } from "@/lib/stone/calc";
@@ -8,7 +9,7 @@ import { REASONS, adjustLot, closeCount, countProgress, countsOf, lineDiff, newC
 import type { CountLine, Grade, SlabLot, StockCount, StoneType } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
 import { fileSrc } from "./files";
-import { Badge, DimIn, DimUnitPick, Drawer, F, Grid, Note, NumIn, Section, Sel, Seg, Table, TextIn, readPhoto, useDimUnit, type Col, Filter } from "./ui";
+import { Badge, DimIn, DimUnitPick, Drawer, F, Grid, Note, NumIn, Section, Sel, Seg, Table, TextIn, readPhoto, useDimUnit, type Col, Filter, DelButton } from "./ui";
 
 const FINISHES = ["Polished", "Honed", "Leather", "Flamed", "Rough-cut", "As cut"];
 const canCount = (ctx: Ctx) => ctx.edit("stock") || ctx.edit("processing");
@@ -112,7 +113,7 @@ function CountSheet({ ctx, countId, onClose }: { ctx: Ctx; countId: string; onCl
   const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
   return (
     <Drawer open wide page title={`Stock count ${c.no}`} sub={`${dmy(c.date)} · counted by ${c.by} · ${c.site === "all" ? "whole yard" : c.site}${closed ? ` · closed ${dmy(c.closedOn!)}` : ""}`} onClose={onClose}
-      footer={can ? <><button className="btn btn-primary" onClick={() => { setErr(""); setConfirm(true); }}><Check size={15} />Close count and correct stock</button><button className="btn btn-quiet" onClick={() => setAdd(true)}><PackagePlus size={15} />Add stock not in the tool</button><button className="btn btn-quiet" onClick={onClose}>Save and leave</button>{err && <span className="text-sm text-neg">{err}</span>}</> : <button className="btn btn-quiet" onClick={onClose}>Back</button>}>
+      footer={can ? <><button className="btn btn-primary" onClick={() => { setErr(""); setConfirm(true); }}><Check size={15} />Close count and correct stock</button><button className="btn btn-quiet" onClick={() => setAdd(true)}><PackagePlus size={15} />Add stock not in the tool</button><button className="btn btn-quiet" onClick={onClose}>Save and leave</button>{ctx.admin && <DelButton label="Delete count" why={countWhy(ctx.root, countId)} onYes={() => { ctx.update((d) => { deleteCount(d, countId); }); ctx.say(`${c.no} deleted`, "good"); onClose(); }} />}{err && <span className="text-sm text-neg">{err}</span>}</> : <button className="btn btn-quiet" onClick={onClose}>Back</button>}>
       <div className="rounded-2xl bg-surface p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2"><span className="font-semibold">{p.done} of {p.total} lots checked</span><span className="text-[0.86rem] text-ink-2">{p.total - p.done - p.diff >= 0 ? `${c.lines.filter((l) => l.state === "ok").length} match · ` : ""}{p.diff} differ{c.added.length ? ` · ${c.added.length} added` : ""}</span></div>
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full bg-accent transition-all" style={{ width: `${pct}%` }} /></div>

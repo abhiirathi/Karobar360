@@ -1,4 +1,5 @@
 "use client";
+import { purchaseWhy } from "@/lib/stone/remove";
 import { defaultFirm, kindLabel } from "@/lib/stone/firms";
 import { blockSizeProblem } from "@/lib/stone/required";
 import { useEffect, useMemo, useState } from "react";
@@ -15,7 +16,7 @@ import { godowns, whereIs } from "@/lib/stone/godowns";
 import { BuyForm } from "./Depot";
 import { PartyForm } from "./Parties";
 import { draftScope, readDraft, useDraftSaver } from "@/lib/stone/drafts";
-import { Area, Badge, Drawer, F, Grid, Note, NumIn, Pick, Section, Sel, Seg, Stat, Table, TextIn, setUrlTab, type Col , DimIn, DimScale, DimUnitPick, useDimUnit, PerTonIn, PerTonPick, perTonHint, usePerTonne} from "./ui";
+import { Area, Badge, Drawer, F, Grid, Note, NumIn, Pick, Section, Sel, Seg, Stat, Table, TextIn, setUrlTab, type Col , DimIn, DimScale, DimUnitPick, useDimUnit, PerTonIn, PerTonPick, perTonHint, usePerTonne, DelButton } from "./ui";
 
 type Tab = "domestic" | "import" | "slabs";
 export type Bill = { id: string; blocks: Block[]; imp: boolean };
@@ -120,7 +121,7 @@ type Head = {
 };
 
 /** What a new purchase's draft keeps: everything typed in the form. */
-type PDraft = { h: Head; lines: Line[]; firmId: string; atJw: boolean; jw: { workerId: string; newName: string; basis: JwBasis; rate: number; thicknessMm: number; finish: string } };
+type PDraft = { h: Head; lines: Line[]; firmId: string; atJw: boolean; jw: { workerId: string; newName: string; basis: JwBasis; rate: number; thicknessMm: number; finish: string; nos?: Record<string, string> } };
 
 const emptyImp = (): ImportBill => ({ blNo: "", blDate: "", vessel: "", port: "", cif: 0, charges: [] });
 
@@ -173,7 +174,9 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
   const workers = db.parties.filter((p) => p.kind === "jobworker");
   const [atJw, setAtJw] = useState(draft?.atJw ?? true);
   const toJw = direct && atJw;
-  const [jw, setJw] = useState(() => draft?.jw ?? ({ workerId: workers[0]?.id ?? "", newName: "", basis: (workers[0]?.jwBasis ?? "sqft") as JwBasis, rate: workers[0]?.jwRate ?? 0, thicknessMm: 18, finish: "Polished" }));
+  const [jw, setJw] = useState(() => draft?.jw ?? ({ workerId: workers[0]?.id ?? "", newName: "", basis: (workers[0]?.jwBasis ?? "sqft") as JwBasis, rate: workers[0]?.jwRate ?? 0, thicknessMm: 18, finish: "Polished", nos: {} as Record<string, string> }));
+  const jwNo = (id: string) => (jw.nos ?? {})[id] ?? "";
+  const setJwNo = (id: string, v: string) => setJw((x) => ({ ...x, nos: { ...(x.nos ?? {}), [id]: v } }));
   const setJ = (p: Partial<typeof jw>) => setJw((x) => ({ ...x, ...p }));
   const pickWorker = (id: string) => { const p = workers.find((x) => x.id === id); setJ({ workerId: id, ...(p?.jwBasis ? { basis: p.jwBasis } : {}), ...(p?.jwRate ? { rate: p.jwRate } : {}) }); };
   const setHd = <K extends keyof Head>(k: K, v: Head[K]) => setH((x) => ({ ...x, [k]: v }));
@@ -228,13 +231,12 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
     const odd = lines.map((x) => blockSizeProblem({ l: x.l, w: x.w, h: x.h, tonnes: x.received, billedTonnes: x.billed })).find(Boolean);
     if (odd) return setErr(odd);
     if (C && !imp && lines.some((x) => !(x.rate > 0))) return setErr("Enter the block price (rate) on every line.");
-    if (!h.invoiceNo.trim()) return setErr(imp ? "Enter the supplier's invoice no." : "Enter the bill / invoice no.");
-    if (imp && !h.imp.blNo.trim()) return setErr("Enter the BL no.");
     if (imp && C && !(h.imp.cif > 0)) return setErr("Enter the CIF value of the bill.");
     if (!imp && !h.eRawanna.trim()) return setErr("Enter the e-Rawanna no. It must travel with every vehicle carrying stone.");
     if (!imp && !h.vehicleNo.trim()) return setErr("Enter the vehicle no.");
     if (C && !imp && !h.freightIncl && !(h.freight > 0)) return setErr("Enter the freight, or tick “No separate freight”.");
     if (toJw && !jw.workerId && !jw.newName.trim()) return setErr("Pick the job worker the blocks go to, or type a new one's name.");
+    if (toJw) { const miss = lines.findIndex((x) => !locked(x) && !jwNo(x.id).trim()); if (miss >= 0) return setErr(`Enter the job worker's block no. for ${lines[miss].no ? `block ${lines[miss].no}` : `block ${miss + 1}`}.`); }
     if (toJw && !(jw.rate > 0)) return setErr(`Enter the cutting rate ${jw.basis === "sqft" ? "per sq ft" : jw.basis === "tonne" ? "per tonne" : "(lump sum per block)"}.`);
     if (!toJw && !h.godown && lines.some((x) => !locked(x))) return setErr(godowns(db).length ? "Choose the godown the blocks go into." : "Add a godown under Masters → Godowns first.");
     const clash = nos.find((n, i) => !n.trim() || nos.indexOf(n) !== i || db.blocks.some((b) => b.no.trim().toLowerCase() === n.trim().toLowerCase() && !lines.some((x) => x.id === b.id)));
@@ -261,6 +263,7 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
       if (!locked(x) && toJw) {
         // Straight to the job worker: the truck from the mine unloads there, so its freight stays on the purchase.
         const j: BlockJobWork = { workerId, sentOn: h.receivedOn || h.date, vehicleNo: h.vehicleNo.trim().toUpperCase(), freightOut: 0, basis: jw.basis, rate: jw.rate, thicknessMm: jw.thicknessMm, finish: jw.finish, costs: [], inwards: [], note: "Direct from the supplier" };
+        j.workerBlockNo = jwNo(x.id).trim().toUpperCase();
         b.jw = j;
         b.status = "processing";
         b.processOn = j.sentOn;
@@ -289,11 +292,10 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
     update((d) => { d.blocks = d.blocks.filter((b) => !bill.blocks.some((x) => x.id === b.id)); });
     onClose();
   };
-  const canDelete = !!bill && bill.blocks.every((b) => EARLY.includes(b.status));
 
   return (
     <Drawer open wide page title={bill ? `${imp ? "Import purchase" : "Purchase"} · ${supplier?.company ?? ""}` : imp ? "New import purchase" : "New purchase"} sub="One bill, one or more blocks. Costing follows the weight received; until then, the billed weight." onClose={onClose}
-      footer={can ? <><button className="btn btn-primary" onClick={save}>{bill ? "Save" : `Add ${lines.length} block${lines.length > 1 ? "s" : ""}`}</button><button className="btn btn-quiet" onClick={() => { discardDraft(); onClose(); }}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}{canDelete && <button className="btn btn-quiet btn-sm ml-auto !text-neg" onClick={del}><Trash2 size={14} />Delete purchase</button>}</> : <button className="btn btn-quiet" onClick={onClose}>Close</button>}>
+      footer={can ? <><button className="btn btn-primary" onClick={save}>{bill ? "Save" : `Add ${lines.length} block${lines.length > 1 ? "s" : ""}`}</button><button className="btn btn-quiet" onClick={() => { discardDraft(); onClose(); }}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}{bill && ctx.admin && <DelButton label="Delete purchase" why={purchaseWhy(ctx.root, bill.blocks)} onYes={del} />}</> : <button className="btn btn-quiet" onClick={onClose}>Close</button>}>
       <Section title="Supplier">
         <Grid cols={3}>
           {pickFirm && <F label="Bought by *" span={3} hint="The firm whose godown the blocks go into"><Sel value={firmId} onChange={setFirmId} placeholder="Choose firm" options={ctx.firms.map((f) => ({ v: f.id, l: `${f.name} · ${kindLabel(f.kind)}` }))} /></F>}
@@ -336,7 +338,7 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
                 <F label="Length *"><DimIn value={x.l} onChange={(v) => setLine(i, { l: v })} unit={unit} /></F>
                 <F label="Width *"><DimIn value={x.w} onChange={(v) => setLine(i, { w: v })} unit={unit} /></F>
                 <F label="Height *"><DimIn value={x.h} onChange={(v) => setLine(i, { h: v })} unit={unit} /></F>
-                {C && !imp ? <F label="Block price *" hint={x.l && x.w && x.h ? `${n2(cbm(x))} CBM` : undefined}><NumIn value={x.rate} onChange={(v) => setLine(i, { rate: v })} suffix={h.rateBasis === "cbm" ? "₹/CBM" : "₹/t"} /></F> : <F label="Volume"><div className="field num">{n2(cbm(x))} CBM</div></F>}
+                {C && !imp ? <F label="Block price *"><NumIn value={x.rate} onChange={(v) => setLine(i, { rate: v })} suffix={h.rateBasis === "cbm" ? "₹/CBM" : "₹/t"} /></F> : null}
               </div>
               {x.l > 0 && x.w > 0 && x.h > 0 && <DimScale dims={[["L", x.l], ["W", x.w], ["H", x.h]]} />}
               {locked(x) && <p className="mt-1.5 text-[0.78rem] text-ink-3">{STATUS_LABEL[x.old!.status]}: this block stays in the bill but can’t be removed.</p>}
@@ -348,11 +350,11 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
       {imp ? (
         <Section title="Bill of lading and CIF">
           <Grid cols={3}>
-            <F label="BL no. *"><TextIn value={h.imp.blNo} onChange={(v) => setHd("imp", { ...h.imp, blNo: v })} upper /></F>
+            <F label="BL no."><TextIn value={h.imp.blNo} onChange={(v) => setHd("imp", { ...h.imp, blNo: v })} upper /></F>
             <F label="BL date"><TextIn type="date" value={h.imp.blDate} onChange={(v) => setHd("imp", { ...h.imp, blDate: v })} /></F>
             <F label="Vessel"><TextIn value={h.imp.vessel} onChange={(v) => setHd("imp", { ...h.imp, vessel: v })} /></F>
             <F label="Port of discharge"><TextIn value={h.imp.port} onChange={(v) => setHd("imp", { ...h.imp, port: v })} list="imp-ports" placeholder="Mundra" /><datalist id="imp-ports">{["Mundra", "Pipavav", "Nhava Sheva", "Kandla", "Hazira", "ICD Kanakpura, Jaipur"].map((p) => <option key={p} value={p} />)}</datalist></F>
-            <F label="Supplier invoice no. *"><TextIn value={h.invoiceNo} onChange={(v) => setHd("invoiceNo", v)} upper /></F>
+            <F label="Supplier invoice no."><TextIn value={h.invoiceNo} onChange={(v) => setHd("invoiceNo", v)} upper /></F>
             {C && <F label="CIF value *" hint="For the whole bill, in rupees"><NumIn value={h.imp.cif} onChange={(v) => setHd("imp", { ...h.imp, cif: v })} suffix="₹" /></F>}
           </Grid>
           {C && (
@@ -376,7 +378,7 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
       ) : (
         <Section title="Bill">
           <Grid cols={3}>
-            <F label="Bill / invoice no. *"><TextIn value={h.invoiceNo} onChange={(v) => setHd("invoiceNo", v)} upper /></F>
+            <F label="Bill / invoice no."><TextIn value={h.invoiceNo} onChange={(v) => setHd("invoiceNo", v)} upper /></F>
             {C && <F label="Rate is per *"><Sel value={h.rateBasis} onChange={(v) => setHd("rateBasis", v as Block["rateBasis"])} options={[{ v: "tonne", l: "Tonne" }, { v: "cbm", l: "CBM" }]} /></F>}
           </Grid>
         </Section>
@@ -425,6 +427,10 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
               <F label="Thickness"><Sel value={String(jw.thicknessMm)} onChange={(v) => setJ({ thicknessMm: Number(v) })} options={[...new Set([16, 17, 18, 20, 25, 30, jw.thicknessMm])].sort((a, b) => a - b).map((t) => ({ v: String(t), l: `${t} mm` }))} /></F>
               <F label="Finish"><Sel value={jw.finish} onChange={(v) => setJ({ finish: v })} options={FINISHES.map((x) => ({ v: x, l: x }))} /></F>
             </Grid>
+            <div className="mt-3 text-sm font-medium">Job worker's block no. *</div>
+            <div className="mt-1.5 grid gap-2 sm:grid-cols-3">
+              {lines.map((x, i) => locked(x) ? null : <F key={x.id} label={x.no ? `Block ${x.no}` : `Block ${i + 1}`}><TextIn value={jwNo(x.id)} onChange={(v) => setJwNo(x.id, v)} upper placeholder="Their number" /></F>)}
+            </div>
           </div>
         )}
         <Grid cols={3}>

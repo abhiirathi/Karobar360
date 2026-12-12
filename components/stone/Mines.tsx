@@ -5,7 +5,7 @@ import { ownMines } from "@/lib/stone/costing";
 import { quarryDb } from "@/lib/stone/flow";
 import type { MineCost, MineCostCat } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
-import { Area, Drawer, F, Grid, Note, NumIn, Sel, Stat, Table, TextIn, type Col } from "./ui";
+import { Area, Drawer, F, Grid, Note, NumIn, Sel, Stat, Table, TextIn, type Col, DelButton } from "./ui";
 
 export const CAT: Record<MineCostCat, { label: string; unit: string; rate: number }> = {
   diesel: { label: "Diesel", unit: "L", rate: 94 },
@@ -124,7 +124,7 @@ export function CostForm({ ctx, initial, onClose }: { ctx: Ctx; initial: MineCos
       footer={<>
         <button className="btn btn-primary" onClick={save}>Save</button>
         <button className="btn btn-quiet" onClick={onClose}>Cancel</button>
-        {initial && <button className="btn btn-quiet btn-sm ml-auto !text-neg" onClick={del}>Delete</button>}
+        {initial && ctx.admin && <DelButton onYes={del} />}
       </>}>
       <Grid>
         <F label="Date"><TextIn type="date" value={c.date} onChange={(v) => set("date", v)} /></F>
