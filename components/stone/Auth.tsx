@@ -1,9 +1,12 @@
 "use client";
 import { useEffect, useState } from "react";
-import { ArrowLeft, Check, Factory, Mountain, Store } from "lucide-react";
+import { Check, Factory, Globe, Mountain, Store } from "lucide-react";
 import Logo from "@/components/Logo";
 import InstallApp from "@/components/InstallApp";
-import { STATES, STATE_LIST } from "@/lib/stone/calc";
+import { STATE_LIST } from "@/lib/stone/calc";
+import { REF_KEY, TRIAL_DAYS, refCode, savedRef } from "@/lib/license";
+import { waLink } from "@/lib/contact";
+import StartScreen from "./StartScreen";
 
 type AuthInfo = { pending: { email: string; name: string } | null; google: boolean; email: boolean };
 
@@ -44,9 +47,9 @@ export default function Auth({ onDone }: { onDone: () => void }) {
         </div>
         {err && <p className="mt-6 rounded-2xl bg-neg-soft px-4 py-3 text-sm text-neg" role="alert">{err}</p>}
         {!info ? (
-          <div className="mt-10 h-[420px] animate-pulse rounded-[22px] bg-surface" aria-label="Loading" />
+          <StartScreen />
         ) : info.pending ? (
-          <Signup onDone={onDone} verified={info.pending} onRestart={restart} />
+          <Profile onDone={onDone} verified={info.pending} onRestart={restart} />
         ) : (
           <Start info={info} kind={mode} toOther={() => setMode(mode === "login" ? "signup" : "login")} onDone={onDone} />
         )}
@@ -89,9 +92,10 @@ function Start({ info, kind, toOther, onDone }: { info: AuthInfo; kind: "login" 
   };
   const signup = kind === "signup";
   return (
-    <div className="mt-10 rounded-[22px] bg-surface p-6 sm:p-8">
-      <h1 className="text-[1.6rem] font-semibold tracking-tight">{signup ? "Create your company account" : "Sign in"}</h1>
-      <p className="mt-1 text-ink-2">{signup ? "Start with Google or your email. Next you set up your company, then bring in your existing data." : "Use Google, or get a sign-in link and code on your email. Your team members use the email their owner added for them."}</p>
+    <div className="mt-10 rounded-[28px] bg-surface p-7 sm:p-9">
+      <Edition />
+      <h1 className="mt-2 text-[1.8rem] font-semibold leading-tight tracking-tight">{signup ? "Set up Sankhya OS" : "Sign in"}</h1>
+      <p className="mt-2 text-ink-2">{signup ? `Sign up with Google or your email, then create your profile. The first ${TRIAL_DAYS} days are free; after that an activation code opens it for a year.` : "Use Google, or get a sign-in link and code on your email. Your team members use the email their owner added for them."}</p>
 
       {sent ? (
         <form onSubmit={enter} className="mt-6 rounded-2xl bg-accent-soft px-5 py-4">
@@ -130,8 +134,9 @@ function Start({ info, kind, toOther, onDone }: { info: AuthInfo; kind: "login" 
         {signup ? (
           <>Already have an account? <button type="button" onClick={toOther} className="font-medium text-accent underline-offset-4 hover:underline">Sign in</button></>
         ) : (
-          <>New to Sankhya OS? <button type="button" onClick={toOther} className="font-medium text-accent underline-offset-4 hover:underline">Create your company account</button></>
+          <>New to Sankhya OS? <button type="button" onClick={toOther} className="font-medium text-accent underline-offset-4 hover:underline">Start your {TRIAL_DAYS}-day free trial</button></>
         )}
+        <p className="mt-2 text-ink-3">Cannot sign in? <a className="font-medium text-accent underline-offset-4 hover:underline" href={waLink("Hi, I cannot sign in to Sankhya OS.")} target="_blank" rel="noreferrer">Contact us on WhatsApp</a>.</p>
       </div>
     </div>
   );
@@ -149,36 +154,48 @@ function GoogleMark() {
 }
 
 type Biz = "mine" | "processing" | "distribution";
-const BIZ: { key: Biz; label: string; hint: string; icon: typeof Mountain; suffix: string }[] = [
-  { key: "mine", label: "Mine", hint: "Quarry: blocks extracted, rawanna, diesel and wire per tonne", icon: Mountain, suffix: "Mines" },
-  { key: "processing", label: "Manufacturing", hint: "Unit: block yard, gang saws, slabs, lots and cost per sq ft", icon: Factory, suffix: "Manufacturing" },
-  { key: "distribution", label: "Distribution", hint: "Depot or showroom: slab stock by rack, sales, dealers", icon: Store, suffix: "Distribution" },
+const BIZ: { key: Biz; label: string; short: string; icon: typeof Mountain; suffix: string }[] = [
+  { key: "mine", label: "Mine / quarry", short: "Blocks, rawanna, cost per tonne", icon: Mountain, suffix: "Mines" },
+  { key: "processing", label: "Manufacturing unit", short: "Gang saws, slabs and lots", icon: Factory, suffix: "Manufacturing" },
+  { key: "distribution", label: "Distribution / depot", short: "Slab stock, sales, dealers", icon: Store, suffix: "Distribution" },
 ];
 
-/** One parent account; the owner ticks the businesses it runs and each becomes its own firm. */
-function Signup({ onDone, verified, onRestart }: { onDone: () => void; verified: { email: string; name: string }; onRestart: () => void }) {
-  const [step, setStep] = useState(1);
-  const [picked, setPicked] = useState<Biz[]>([]);
-  const [f, setF] = useState({ company: "", city: "Kishangarh", state: "08", name: verified.name, phone: "" });
-  // Business names follow the parent name until the owner types their own.
-  const [names, setNames] = useState<Partial<Record<Biz, string>>>({});
-  const [gstins, setGstins] = useState<Partial<Record<Biz, string>>>({});
+/** The small label at the top of each card, like the pen drive's "Pen drive edition". */
+function Edition() {
+  return <div className="flex items-center gap-2 text-[0.84rem] font-medium text-accent"><Globe size={16} />Web edition</div>;
+}
+
+/**
+ * After the first sign-in: the owner's profile and company on one page, the same as the pen drive's first run
+ * (OfflineSetup). One parent account; each business ticked becomes its own firm. Starts the 14-day trial.
+ */
+function Profile({ onDone, verified, onRestart }: { onDone: () => void; verified: { email: string; name: string }; onRestart: () => void }) {
+  const [f, setF] = useState({ name: verified.name, phone: "", company: "", city: "Kishangarh", state: "08", ref: "" });
+  const [picked, setPicked] = useState<Biz[]>(["distribution"]);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  useEffect(() => { setF((x) => ({ ...x, ref: savedRef() })); }, []);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
-  const order = BIZ.filter((b) => picked.includes(b.key));
-  const nameOf = (b: (typeof BIZ)[number]) => names[b.key] ?? (picked.length === 1 ? f.company : f.company ? `${f.company} ${b.suffix}` : "");
   const toggle = (k: Biz) => setPicked((p) => (p.includes(k) ? p.filter((x) => x !== k) : [...p, k]));
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const businesses = order.map((b) => ({ kind: b.key, name: nameOf(b).trim(), gstin: (gstins[b.key] ?? "").trim() }));
-    if (businesses.some((b) => !b.name)) return setErr("Give each business a name.");
+    const company = f.company.trim();
+    if (!f.name.trim()) return setErr("Enter your name.");
+    if (f.phone.trim() && f.phone.replace(/\D/g, "").length < 10) return setErr("Enter a 10-digit mobile number, or leave it blank.");
+    if (!company) return setErr("Enter your company name.");
+    if (!picked.length) return setErr("Tick at least one business.");
+    const ref = f.ref.trim() ? refCode(f.ref) : "";
+    if (ref && !/^SOS-[A-Z0-9]{6}$/.test(ref)) return setErr("Check the referral code (SOS-XXXXXX), or leave it blank.");
+    // The referral reaches Sankhya OS with the account's first licence check, the same way as a ?ref= link.
+    try { if (ref) localStorage.setItem(REF_KEY, ref); else localStorage.removeItem(REF_KEY); } catch {}
+    // One business: it carries the company name. Several: "Vaid Group Mines", "Vaid Group Distribution"… (renamed in Settings).
+    const businesses = BIZ.filter((b) => picked.includes(b.key)).map((b) => ({ kind: b.key, name: picked.length === 1 ? company : `${company} ${b.suffix}`, gstin: "" }));
     setBusy(true);
     setErr("");
     const r = await fetch("/api/auth/onboard", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ company: f.company, name: f.name, setup: { city: f.city, state: f.state, phone: f.phone, businesses } }),
+      body: JSON.stringify({ company, name: f.name.trim(), setup: { city: f.city.trim(), state: f.state, phone: f.phone.trim(), businesses } }),
     }).catch(() => null);
     const j = await r?.json().catch(() => ({}));
     setBusy(false);
@@ -186,76 +203,42 @@ function Signup({ onDone, verified, onRestart }: { onDone: () => void; verified:
     else setErr(j?.error ?? "Could not create the account. Check the connection.");
   };
 
+  const label = "mb-1.5 block text-[0.86rem] font-medium text-ink";
   return (
-    <div className="mt-10 rounded-[22px] bg-surface p-6 sm:p-8">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-accent-soft px-4 py-3 text-sm">
-        <span className="inline-flex min-w-0 items-center gap-2"><Check size={15} className="shrink-0 text-accent" /><span className="truncate">Signed in as <span className="font-medium">{verified.email}</span></span></span>
-        <button type="button" onClick={onRestart} className="text-ink-2 underline-offset-4 hover:underline">Not you?</button>
+    <form onSubmit={submit} className="mt-10 rounded-[28px] bg-surface p-7 sm:p-9">
+      <Edition />
+      <h1 className="mt-2 text-[1.8rem] font-semibold leading-tight tracking-tight">Create your profile</h1>
+      <p className="mt-2 text-ink-2">Your details and your company. The first {TRIAL_DAYS} days are free; after that an activation code opens Sankhya OS for a year.</p>
+
+      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+        <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-accent-soft px-4 py-3 text-sm">
+          <span className="inline-flex min-w-0 items-center gap-2"><Check size={15} className="shrink-0 text-accent" /><span className="truncate">Signed in as <span className="font-medium">{verified.email}</span></span></span>
+          <button type="button" onClick={onRestart} className="text-ink-2 underline-offset-4 hover:underline">Not you?</button>
+        </div>
+        <label className="block"><span className={label}>Your name *</span><input className="field" value={f.name} onChange={set("name")} autoComplete="name" /></label>
+        <label className="block"><span className={label}>Mobile <span className="font-normal text-ink-3">(optional)</span></span><input className="field num" type="tel" inputMode="tel" value={f.phone} onChange={set("phone")} autoComplete="tel" placeholder="98290 12345" /></label>
+        <label className="block sm:col-span-2"><span className={label}>Company name *</span><input className="field" value={f.company} onChange={set("company")} autoComplete="organization" placeholder="Vaid Group" /></label>
+        <label className="block"><span className={label}>City</span><input className="field" value={f.city} onChange={set("city")} placeholder="Kishangarh" /></label>
+        <label className="block"><span className={label}>State</span><select className="field" value={f.state} onChange={set("state")}>{STATE_LIST.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
       </div>
-      <div className="text-sm text-ink-3">Set up your account · step {step} of 2</div>
-      {step === 1 ? (
-        <>
-          <h1 className="mt-1 text-[1.6rem] font-semibold tracking-tight">Which businesses do you run?</h1>
-          <p className="mt-1 text-ink-2">Tick every one that applies. Each gets its own GSTIN, invoices and dashboard, all under one account you control.</p>
-          <div className="mt-5 grid gap-2.5">
-            {BIZ.map((b) => {
-              const on = picked.includes(b.key);
-              const Icon = b.icon;
-              return (
-                <button key={b.key} type="button" role="checkbox" aria-checked={on} onClick={() => toggle(b.key)}
-                  className={`focusable flex items-center gap-4 rounded-2xl border px-4 py-4 text-left transition-colors ${on ? "border-accent bg-accent-soft" : "border-surface-2 hover:bg-surface-2"}`}>
-                  <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${on ? "bg-accent text-accent-ink" : "bg-surface-2 text-ink-2"}`}><Icon size={20} /></span>
-                  <span className="min-w-0 flex-1"><span className="block font-semibold">{b.label}</span><span className="block text-[0.86rem] text-ink-2">{b.hint}</span></span>
-                  <span aria-hidden className={`grid h-6 w-6 shrink-0 place-items-center rounded-md border-2 ${on ? "border-accent bg-accent text-accent-ink" : "border-ink-3/40"}`}>{on && <Check size={14} strokeWidth={3} />}</span>
-                </button>
-              );
-            })}
-          </div>
-          <p className="mt-3 text-[0.84rem] text-ink-3">{picked.length > 1 ? "Stone moves mine → manufacturing → distribution with a challan, and you see all of it together or one business at a time." : "You can add another business later in Settings."}</p>
-          <button className="btn btn-primary mt-6 w-full justify-center" disabled={!picked.length} onClick={() => setStep(2)}>Continue</button>
-        </>
-      ) : (
-        <form onSubmit={submit}>
-          <button type="button" onClick={() => setStep(1)} className="mt-1 inline-flex items-center gap-1 text-sm text-ink-2 hover:text-ink"><ArrowLeft size={14} />Businesses</button>
-          <h1 className="mt-2 text-[1.6rem] font-semibold tracking-tight">Your account</h1>
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
-            <Fld label={picked.length > 1 ? "Group or parent company name" : "Company name"} span><input className="field" value={f.company} onChange={set("company")} placeholder="Vaid Group" required /></Fld>
-            <Fld label="City"><input className="field" value={f.city} onChange={set("city")} /></Fld>
-            <Fld label="State"><select className="field" value={f.state} onChange={set("state")}>{STATE_LIST.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Fld>
-            <Fld label="Your name"><input className="field" value={f.name} onChange={set("name")} required /></Fld>
-            <Fld label="Mobile (optional)" hint="Printed on invoices, not used to sign in"><input className="field" inputMode="tel" autoComplete="tel" value={f.phone} onChange={set("phone")} placeholder="98290 12345" /></Fld>
-          </div>
 
-          <h2 className="mt-7 text-lg font-semibold">{picked.length > 1 ? "Your businesses" : "Your business"}</h2>
-          <ul className="mt-3 space-y-3">
-            {order.map((b) => {
-              const Icon = b.icon;
-              return (
-                <li key={b.key} className="rounded-2xl border border-surface-2 p-4">
-                  <div className="flex items-center gap-2 text-sm font-medium text-ink-2"><Icon size={15} />{b.label}</div>
-                  <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_200px]">
-                    <Fld label="Name"><input className="field" value={nameOf(b)} onChange={(e) => setNames({ ...names, [b.key]: e.target.value })} placeholder={`Vaid ${b.suffix}`} required /></Fld>
-                    <Fld label="GSTIN (optional)"><input className="field uppercase" value={gstins[b.key] ?? ""} onChange={(e) => setGstins({ ...gstins, [b.key]: e.target.value.toUpperCase() })} maxLength={15} placeholder="08ABCDE1234F1Z5" /></Fld>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-          {err && <p className="mt-4 text-sm text-neg" role="alert">{err}</p>}
-          <button className="btn btn-primary mt-6 w-full justify-center" disabled={busy}>{busy ? "Creating your account…" : "Create my account"}</button>
-          <p className="mt-4 text-[0.82rem] text-ink-3">Next: bring in your existing data with the Excel template, and add your inventory managers, sales team and munim by email from the Team page, choosing which business each one works in.</p>
-        </form>
-      )}
-    </div>
-  );
-}
+      <div className="mt-5"><span className={label}>Your businesses *</span>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {BIZ.map((b) => { const on = picked.includes(b.key); const Icon = b.icon; return (
+            <button key={b.key} type="button" aria-pressed={on} onClick={() => toggle(b.key)} className={`rounded-xl border p-3 text-left transition-colors ${on ? "border-accent bg-accent-soft" : "border-surface-2 hover:bg-surface-2"}`}>
+              <span className="flex items-center gap-1.5 text-[0.9rem] font-medium"><Icon size={15} className={on ? "text-accent" : "text-ink-3"} />{b.label}</span>
+              <span className="mt-0.5 block text-[0.76rem] text-ink-3">{b.short}</span>
+            </button>
+          ); })}
+        </div>
+        <p className="mt-2 text-[0.8rem] text-ink-3">Each business becomes its own firm under one account. Names and GSTINs can be changed later in Settings.</p>
+      </div>
 
-function Fld({ label, hint, span, children }: { label: string; hint?: string; span?: boolean; children: React.ReactNode }) {
-  return (
-    <label className={`block ${span ? "sm:col-span-2" : ""}`}>
-      <span className="text-sm font-medium">{label}</span>
-      <div className="mt-1.5">{children}</div>
-      {hint && <span className="mt-1 block text-xs text-ink-3">{hint}</span>}
-    </label>
+      <label className="mt-5 block"><span className={label}>Referral code <span className="font-normal text-ink-3">(if someone told you about Sankhya OS)</span></span><input className="field num uppercase" value={f.ref} onChange={set("ref")} placeholder="SOS-XXXXXX" /></label>
+
+      <button className="btn btn-primary mt-6 w-full justify-center !py-3.5" disabled={busy}>{busy ? "Setting up…" : `Start my ${TRIAL_DAYS}-day free trial`}</button>
+      {err && <p className="mt-3 text-sm text-neg" role="alert">{err}</p>}
+      <p className="mt-3 text-center text-[0.8rem] text-ink-3">Next: bring in your existing data with the Excel template, and add your team by email from the Team page.</p>
+    </form>
   );
 }
