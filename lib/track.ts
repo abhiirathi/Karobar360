@@ -1,16 +1,20 @@
 // Marketing events for the Meta Pixel. Only standard events and counts, never business data (stock, parties,
-// amounts) or personal details. Does nothing when the pixel is not loaded: no Pixel ID set, the pen drive
+// amounts) or personal details. Does nothing when the pixel is not loaded: not the live site, the pen drive
 // edition, /admin, or a blocker.
 
 type Fbq = ((cmd: "track" | "trackCustom" | "init", name: string, params?: Record<string, unknown>) => void) & { loaded?: boolean };
 declare global { interface Window { fbq?: Fbq } }
 
-export const PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID?.trim() || "";
+/** Meta Pixel "SankhyaOS Website" (Events Manager, ad account 335516146995040). Not a secret: it is visible in every page. */
+export const PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID?.trim() || "1046209808510999";
+/** Only the live site sends events, so test copies and Vercel previews don't add fake visits to the ads data. */
+const LIVE_HOSTS = ["sankhyaos.co.in", "www.sankhyaos.co.in"];
 
 /** Where the pixel may run: the website and the installed web app, not the pen drive edition or the admin panel. */
 export function pixelAllowed(path: string): boolean {
   if (!PIXEL_ID || typeof window === "undefined") return false;
   if (window.k360Desktop || window.location.protocol === "k360:") return false;
+  if (!LIVE_HOSTS.includes(window.location.hostname) && !process.env.NEXT_PUBLIC_META_PIXEL_ID) return false;
   return !path.startsWith("/admin") && !path.startsWith("/stone/offline");
 }
 
