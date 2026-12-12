@@ -85,7 +85,7 @@ function waitFor(port, ms = 240000) {
  * and name, a moving bar, how long it has been (so a slow first start doesn't look stuck) and short tips.
  */
 const SPLASH_BG = "#1b2350";
-const splash = (version) => `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><meta charset="utf-8"><style>
+const splash = (version, expect) => `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><meta charset="utf-8"><style>
 html,body{margin:0;height:100%;font-family:"Segoe UI",system-ui,sans-serif;color:#fff;overflow:hidden;user-select:none;
   background:radial-gradient(1200px 760px at 18% 8%,#2e3a8f 0%,#1b2350 52%,#111735 100%)}
 .wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px;text-align:center;padding:24px;box-sizing:border-box}
@@ -96,8 +96,8 @@ html,body{margin:0;height:100%;font-family:"Segoe UI",system-ui,sans-serif;color
 h1{font-size:clamp(48px,6.4vw,88px);line-height:1;margin:0;letter-spacing:-.025em;font-weight:700}
 .tag{margin-top:14px;font-size:clamp(19px,2.1vw,28px);color:#c9cdf6}
 .track{width:min(620px,82vw);height:12px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}
-.fill{height:100%;width:34%;border-radius:99px;background:linear-gradient(90deg,#818cf8,#ffffff);animation:slide 1.5s ease-in-out infinite}
-@keyframes slide{0%{transform:translateX(-110%)}100%{transform:translateX(310%)}}
+.fill{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#818cf8,#ffffff);transition:width .9s linear}
+.pct{margin-top:12px;font-size:clamp(16px,1.6vw,20px);color:#c9cdf6;font-variant-numeric:tabular-nums}
 .status{font-size:clamp(22px,2.4vw,32px);font-weight:600}
 .sub{margin-top:10px;font-size:clamp(16px,1.6vw,20px);color:#c9cdf6;min-height:28px;max-width:760px}
 .tip{position:fixed;left:0;right:0;bottom:44px;padding:0 24px;text-align:center;font-size:clamp(16px,1.6vw,21px);color:#aab1ec;transition:opacity .5s}
@@ -107,7 +107,7 @@ h1{font-size:clamp(48px,6.4vw,88px);line-height:1;margin:0;letter-spacing:-.025e
 <div class="wrap">
   <div class="logo" aria-hidden="true"><span class="bar b1"></span><span class="bar b2"></span><span class="bar b3"></span></div>
   <div><h1>Sankhya OS</h1><div class="tag">Your stone business, on this pen drive</div></div>
-  <div class="track"><div class="fill"></div></div>
+  <div><div class="track"><div class="fill" id="fill"></div></div><div class="pct" id="pct">&nbsp;</div></div>
   <div><div class="status">Starting Sankhya OS&#8230;</div><div class="sub" id="sub">&nbsp;</div></div>
 </div>
 <div class="tip" id="tip"></div>
@@ -120,11 +120,23 @@ var tips = ["Your records stay on this pen drive. Keep it safe, and take a backu
   "Updates never touch your data: it is backed up before anything is installed.",
   "Forgot the password? Contact the provider."];
 var i = Math.floor(Math.random() * tips.length), tip = document.getElementById("tip"), sub = document.getElementById("sub"), t0 = Date.now();
+// The bar follows how long the last start took on this computer (${expect} ms): 90% at that time, then it creeps
+// towards 99% until the app is ready, when done() fills it.
+var expect = ${expect}, fill = document.getElementById("fill"), pct = document.getElementById("pct"), over = false;
+function bar() {
+  var t = Date.now() - t0, p = t < expect ? 90 * t / expect : 90 + 9 * (1 - Math.exp(-(t - expect) / expect));
+  fill.style.width = p.toFixed(1) + "%";
+  var left = Math.ceil((expect - t) / 1000);
+  over = left <= 0;
+  pct.textContent = Math.floor(p) + "%" + (left > 0 ? " \u00b7 about " + (left >= 60 ? Math.round(left / 60) + " min" : left + " s") + " left" : " \u00b7 almost ready");
+}
+function done() { clearInterval(timer); fill.style.transition = "width .25s"; fill.style.width = "100%"; pct.textContent = "100%"; }
+bar(); var timer = setInterval(bar, 500);
 function next() { tip.style.opacity = 0; setTimeout(function () { tip.textContent = "Tip: " + tips[i++ % tips.length]; tip.style.opacity = 1; }, 500); }
 next(); setInterval(next, 5000);
 setInterval(function () {
   var s = Math.round((Date.now() - t0) / 1000);
-  sub.textContent = s < 6 ? "" : s < 25 ? "Opening your records… " + s + " s" : "The first start on a computer can take a minute or two (" + s + " s). Please keep the pen drive plugged in.";
+  sub.textContent = !over || s < 25 ? "" : "The first start on a computer can take a minute or two (" + s + " s). Please keep the pen drive plugged in.";
 }, 1000);
 </script></body></html>`)}`;
 
@@ -401,12 +413,20 @@ async function main() {
   win.webContents.setWindowOpenHandler(({ url }) => { if (outside(url)) shell.openExternal(url); return { action: "deny" }; });
   win.webContents.on("will-navigate", (e, url) => { if (outside(url)) { e.preventDefault(); shell.openExternal(url); } });
   updates(win);
-  // Something on screen at once, while the app server starts.
-  await win.loadURL(splash(ctx.version));
+  // Something on screen at once, while the app server starts. The bar is timed on the last start on this computer.
+  const timesFile = path.join(app.getPath("userData"), "start-times.json");
+  let times = {};
+  try { times = JSON.parse(fs.readFileSync(timesFile, "utf8")) || {}; } catch {}
+  const host = os.hostname();
+  const expect = Math.min(240000, Math.max(4000, Number(times[host]) || 25000));
+  const t0 = Date.now();
+  await win.loadURL(splash(ctx.version, expect));
   win.show();
 
   let port;
   try { port = await startServer(); } catch (e) { if (ctx.fail()) return; throw e; } // a new version that won't start: back to the one before
+  try { times[host] = Date.now() - t0; fs.writeFileSync(timesFile, JSON.stringify(times)); } catch {}
+  try { await win.webContents.executeJavaScript("done()"); await new Promise((r) => setTimeout(r, 300)); } catch {}
   protocol.handle(ctx.scheme, (req) => {
     const u = new URL(req.url);
     const init = { method: req.method, headers: req.headers, redirect: "manual" };
