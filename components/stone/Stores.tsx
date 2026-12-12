@@ -50,6 +50,8 @@ export default function StoresView({ ctx }: { ctx: Ctx }) {
 
   // A receipt can go only if what it brought in is still in store, and no payment is recorded against its bill.
   const moveWhy = (m: StoreMove) => m.kind === "in" && paymentsOf(db).some((x) => x.doc?.kind === "stores" && x.doc.id === m.id) ? "A payment is recorded against this bill. Delete it in Accounts first." : (m.kind === "in" || (m.kind === "adjust" && m.qty > 0)) && onHand(S, m.itemId) - m.qty < -1e-9 ? "Part of this has already been issued. Delete those issues first." : null;
+  // An item goes with its log; refused while a payment is recorded against one of its bills.
+  const itemWhy = (id: string) => S.moves.some((m) => m.itemId === id && m.kind === "in" && paymentsOf(db).some((x) => x.doc?.kind === "stores" && x.doc.id === m.id)) ? "Payments are recorded against bills for this item. Delete them in Accounts first." : null;
   const logCols: Col<StoreMove>[] = [
     { key: "d", label: "Date", render: (m) => dmy(m.date), sort: (m) => m.date },
     { key: "i", label: "Item", render: (m) => { const it = S.items.find((x) => x.id === m.itemId); return <div><div className="font-medium">{it?.name ?? "—"}</div><div className="text-[0.8rem] text-ink-3">{it ? catLabel(it.cat) : ""}</div></div>; } },
@@ -57,7 +59,6 @@ export default function StoresView({ ctx }: { ctx: Ctx }) {
     { key: "q", label: "Qty", align: "right", render: (m) => { const it = S.items.find((x) => x.id === m.itemId); return `${m.kind === "out" ? "−" : m.kind === "adjust" && m.qty < 0 ? "" : "+"}${n2(m.qty)} ${it?.unit ?? ""}`; } },
     { key: "w", label: "From / used for", render: (m) => <span className="text-ink-2">{m.kind === "in" ? [sup(m.supplierId), m.billNo].filter(Boolean).join(" · ") : m.usedFor || m.note}</span> },
     ...(C ? [{ key: "v", label: "Value", align: "right" as const, render: (m: StoreMove) => (m.kind === "in" ? rs(m.qty * m.rate) : "") }] : []),
-    ...(ctx.admin ? [{ key: "x", label: "", align: "right" as const, render: (m: StoreMove) => <DelButton className="" why={moveWhy(m)} onYes={() => { put(ctx, (s) => { s.moves = s.moves.filter((y) => y.id !== m.id); }); ctx.say("Entry deleted", "good"); }} /> }] : []),
   ];
 
   return (
@@ -86,8 +87,8 @@ export default function StoresView({ ctx }: { ctx: Ctx }) {
         </div>
       )}
       <div className="mt-4">
-        {tab === "stock" && <Table rows={shown} cols={cols} onRow={(r) => setItem(S.items.find((x) => x.id === r.id)!)} search={(r) => `${r.name} ${catLabel(r.cat)} ${r.location} ${sup(r.vendorId) ?? ""}`} empty="No items yet. Add epoxy, resin, polishing powder, abrasives, blades and spares you keep in the store." initialSort={{ key: "h", dir: 1 }} />}
-        {tab === "log" && <Table rows={[...S.moves].reverse()} cols={logCols} search={(m) => `${S.items.find((x) => x.id === m.itemId)?.name} ${m.usedFor} ${m.billNo} ${m.note}`} empty="Nothing received or issued yet." />}
+        {tab === "stock" && <Table rows={shown} cols={cols} onRow={(r) => setItem(S.items.find((x) => x.id === r.id)!)} search={(r) => `${r.name} ${catLabel(r.cat)} ${r.location} ${sup(r.vendorId) ?? ""}`} del={ctx.admin ? { name: (r) => `${r.name} and its store log`, why: (r) => itemWhy(r.id), onYes: (r) => { put(ctx, (s) => { s.items = s.items.filter((x) => x.id !== r.id); s.moves = s.moves.filter((m) => m.itemId !== r.id); }); ctx.say(`${r.name} deleted`, "good"); } } : undefined} empty="No items yet. Add epoxy, resin, polishing powder, abrasives, blades and spares you keep in the store." initialSort={{ key: "h", dir: 1 }} />}
+        {tab === "log" && <Table rows={[...S.moves].reverse()} cols={logCols} search={(m) => `${S.items.find((x) => x.id === m.itemId)?.name} ${m.usedFor} ${m.billNo} ${m.note}`} del={ctx.admin ? { name: (m) => `this ${m.kind === "in" ? "receipt" : m.kind === "out" ? "issue" : "count"} of ${S.items.find((x) => x.id === m.itemId)?.name ?? "the item"} (${dmy(m.date)})`, why: moveWhy, onYes: (m) => { put(ctx, (s) => { s.moves = s.moves.filter((y) => y.id !== m.id); }); ctx.say("Entry deleted", "good"); } } : undefined} empty="Nothing received or issued yet." />}
       </div>
 
       {item && <ItemForm ctx={ctx} S={S} item={item === "new" ? null : item} onClose={() => setItem(null)} />}
@@ -121,7 +122,7 @@ function ItemForm({ ctx, S, item, onClose }: { ctx: Ctx; S: Stores; item: StoreI
   const del = () => { if (!item) return; put(ctx, (s) => { s.items = s.items.filter((x) => x.id !== item.id); s.moves = s.moves.filter((m) => m.itemId !== item.id); }); onClose(); };
   return (
     <Drawer open title={item ? item.name : "New store item"} sub={item ? `${catLabel(item.cat)} · ${n2(have)} ${item.unit} in stock` : "Anything you buy and use up: epoxy, resin, powders, blades, spares, packing."} onClose={onClose}
-      footer={can ? <><button className="btn btn-primary" disabled={!it.name} onClick={save}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{item && ctx.admin && <DelButton onYes={del} />}</> : <button className="btn btn-quiet" onClick={onClose}>Close</button>}>
+      footer={can ? <><button className="btn btn-primary" disabled={!it.name} onClick={save}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{item && ctx.admin && <DelButton why={S.moves.some((m) => m.itemId === item.id && m.kind === "in" && paymentsOf(ctx.root).some((x) => x.doc?.kind === "stores" && x.doc.id === m.id)) ? "Payments are recorded against bills for this item. Delete them in Accounts first." : null} onYes={del} />}</> : <button className="btn btn-quiet" onClick={onClose}>Close</button>}>
       <Grid>
         <F label="Item name" span={2}><TextIn value={it.name} onChange={(v) => set("name", v)} placeholder="Epoxy resin, clear (A + B)" /></F>
         <F label="Category"><Sel value={it.cat} onChange={(v) => { const c = STORE_CATS.find((x) => x.key === v)!; setIt({ ...it, cat: c.key, unit: it.unit || c.unit }); }} options={STORE_CATS.map((c) => ({ v: c.key, l: c.label }))} /></F>
