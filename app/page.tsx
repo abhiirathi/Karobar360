@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import Logo from "@/components/Logo";
 import Reveal from "@/components/Reveal";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -31,7 +31,6 @@ export default function Home() {
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
           <ThemeToggle />
           <Link href="/stone" className="btn btn-quiet btn-sm max-sm:!px-2.5">Sign in</Link>
-          <Link href="/build" className="btn btn-primary btn-sm max-sm:!px-2.5"><span className="sm:hidden">Get started</span><span className="hidden sm:inline">Build my dashboard</span></Link>
         </div>
       </header>
       {/* Phones: the section links as one scrolling row under the header */}
@@ -52,7 +51,6 @@ export default function Home() {
               Tell us how your factory, godown or trading firm works. Sankhya OS builds a dashboard for your sales, cash, stock, staff, payroll and GST in minutes, in English or Hindi.
             </p>
             <div className="reveal mt-10 flex flex-wrap items-center gap-3" style={d(160)}>
-              <Link href="/build" className="btn btn-primary !px-6 !py-3.5 text-base">Build my dashboard <ArrowRight size={18} /></Link>
               <Link href="/stone" className="btn btn-quiet !px-6 !py-3.5 text-base">Sign in</Link>
               <InstallApp className="!px-6 !py-3.5 text-base" />
             </div>
@@ -153,10 +151,6 @@ export default function Home() {
         <section className="bg-accent text-accent-ink">
           <div className="mx-auto flex max-w-7xl flex-col gap-10 px-5 py-28 sm:px-8 lg:flex-row lg:items-end lg:justify-between lg:py-36">
             <h2 className="display reveal max-w-3xl text-[2.6rem] font-semibold sm:text-[4rem]">See your business on one screen by this afternoon.</h2>
-            <div className="reveal flex flex-col items-start gap-4" style={d(100)}>
-              <Link href="/build" className="btn !bg-accent-ink !px-6 !py-3.5 text-base !text-accent">Build my dashboard <ArrowRight size={18} /></Link>
-              <span className="text-sm opacity-80">Takes about five minutes.</span>
-            </div>
           </div>
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-6 px-5 pb-10 text-sm opacity-80 sm:px-8">
             <span className="font-semibold">Sankhya OS</span>
