@@ -36,10 +36,11 @@ export interface LicenseInfo {
  * Codes of three groups were made before packages and, like the free trial, count as Platinum.
  */
 export type Pack = "silver" | "gold" | "platinum";
-export const PACKS: Record<Pack, { label: string; firms: number; types: number; about: string }> = {
-  silver: { label: "Silver", firms: 1, types: 1, about: "1 firm, one type of business" },
-  gold: { label: "Gold", firms: 2, types: 2, about: "Up to 2 firms, at most 2 types of business" },
-  platinum: { label: "Platinum", firms: 5, types: 3, about: "Up to 5 firms, any mix of mine, manufacturing and distribution" },
+/** `price`: ₹ for one year, shown on the pricing page. Platinum has no firm limit (Infinity). */
+export const PACKS: Record<Pack, { label: string; firms: number; types: number; price: number; about: string }> = {
+  silver: { label: "Silver", firms: 2, types: 1, price: 95000, about: "Up to 2 firms of the same type, e.g. 2 distribution units" },
+  gold: { label: "Gold", firms: 4, types: 2, price: 150000, about: "Up to 4 firms, at most 2 types of business" },
+  platinum: { label: "Platinum", firms: Infinity, types: 3, price: 200000, about: "Unlimited firms, any mix of mine, manufacturing and distribution" },
 };
 const PACK_LETTER: Record<string, Pack> = { S: "silver", G: "gold", P: "platinum" };
 export const PACK_OF_LETTER = (p: Pack) => (p === "silver" ? "S" : p === "gold" ? "G" : "P");
