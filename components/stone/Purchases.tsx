@@ -1,5 +1,5 @@
 "use client";
-import { purchaseWhy } from "@/lib/stone/remove";
+import { deleteLot, lotWhy, purchaseWhy } from "@/lib/stone/remove";
 import { defaultFirm, kindLabel } from "@/lib/stone/firms";
 import { blockSizeProblem } from "@/lib/stone/required";
 import { useEffect, useMemo, useState } from "react";
@@ -105,8 +105,8 @@ export default function Purchases({ ctx }: { ctx: Ctx }) {
         </div>
       </div>
       <div className="mt-4">
-        {tab !== "slabs" && <Table rows={rows} cols={cols} onRow={setOpen} search={(x) => `${sup(x.blocks[0].supplierId)?.company ?? ""} ${x.blocks.map((b) => `${b.no} ${b.variety} ${b.vehicleNo}`).join(" ")} ${x.blocks[0].invoiceNo} ${(x.blocks[0].imp || null)?.blNo ?? ""}`} empty={tab === "import" ? "No import purchases yet. Add the overseas supplier under Masters → Suppliers as Import first." : "No purchases yet."} />}
-        {tab === "slabs" && <Table rows={[...slabLots].reverse()} cols={lotCols} search={(l) => `${l.lotNo} ${l.variety} ${l.invoiceNo ?? ""} ${sup(l.supplierId ?? "")?.company ?? ""}`} empty="No slabs bought yet." />}
+        {tab !== "slabs" && <Table rows={rows} cols={cols} onRow={setOpen} search={(x) => `${sup(x.blocks[0].supplierId)?.company ?? ""} ${x.blocks.map((b) => `${b.no} ${b.variety} ${b.vehicleNo}`).join(" ")} ${x.blocks[0].invoiceNo} ${(x.blocks[0].imp || null)?.blNo ?? ""}`} del={ctx.admin ? { name: (x) => `the purchase${x.blocks[0].invoiceNo ? ` bill ${x.blocks[0].invoiceNo}` : ""} from ${sup(x.blocks[0].supplierId)?.company ?? "the supplier"} (${x.blocks.length} block${x.blocks.length > 1 ? "s" : ""})`, why: (x) => purchaseWhy(ctx.root, x.blocks), onYes: (x) => { ctx.update((d) => { d.blocks = d.blocks.filter((b) => !x.blocks.some((y) => y.id === b.id)); }); ctx.say("Purchase deleted", "good"); } } : undefined} empty={tab === "import" ? "No import purchases yet. Add the overseas supplier under Masters → Suppliers as Import first." : "No purchases yet."} />}
+        {tab === "slabs" && <Table rows={[...slabLots].reverse()} cols={lotCols} search={(l) => `${l.lotNo} ${l.variety} ${l.invoiceNo ?? ""} ${sup(l.supplierId ?? "")?.company ?? ""}`} del={ctx.admin ? { name: (l) => `lot ${l.lotNo}`, why: (l) => lotWhy(ctx.root, l), onYes: (l) => { ctx.update((d) => { deleteLot(d, l.id); }); ctx.say(`Lot ${l.lotNo} deleted`, "good"); } } : undefined} empty="No slabs bought yet." />}
       </div>
     </div>
   );

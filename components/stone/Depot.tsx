@@ -111,7 +111,7 @@ export default function Depot({ ctx }: { ctx: Ctx }) {
       <div className="mt-4">
         {hiddenIds.size > 0 && <div className="mb-3 flex flex-wrap items-center gap-2 text-[0.86rem] text-ink-2">{showHidden ? "Showing settled invoices too." : `${hiddenIds.size} settled invoice${hiddenIds.size > 1 ? "s are" : " is"} hidden (kept for 72 months).`}<button className="font-medium text-accent underline-offset-4 hover:underline" onClick={() => setShowHidden((v) => !v)}>{showHidden ? "Hide them" : "Show them"}</button></div>}
         {market !== "all" && salesRows.length > 0 && <div className="mb-3 text-sm text-ink-2">{salesRows.length} invoices · {lakh(sum(salesRows))} before GST · {lakh(salesRows.reduce((a, x) => a + total(x), 0))} billed</div>}
-        <Table rows={salesRows} cols={saleCols} onRow={(s) => (ctx.edit("sales") ? setSale(s) : setInv(s))} search={(s) => `${s.invoiceNo} ${cust(s.customerId)?.company} ${cust(s.customerId)?.country ?? ""} ${s.vehicleNo} ${s.lines.map((l) => db.lots.find((x) => x.id === l.lotId)?.lotNo ?? "").join(" ")}`} empty={market === "export" ? "No export sales yet. Add an international customer under Masters → Customers, then make a sale to them." : market === "india" ? "No sales in India yet." : "No sales yet."} />
+        <Table rows={salesRows} cols={saleCols} onRow={(s) => (ctx.edit("sales") ? setSale(s) : setInv(s))} search={(s) => `${s.invoiceNo} ${cust(s.customerId)?.company} ${cust(s.customerId)?.country ?? ""} ${s.vehicleNo} ${s.lines.map((l) => db.lots.find((x) => x.id === l.lotId)?.lotNo ?? "").join(" ")}`} del={ctx.admin ? { name: (s) => `invoice ${s.invoiceNo}`, why: (s) => saleWhy(ctx.root, s), onYes: (s) => { update((d) => { deleteSale(d, s); }); ctx.say(`Invoice ${s.invoiceNo} deleted; its stock is back`, "good"); } } : undefined} empty={market === "export" ? "No export sales yet. Add an international customer under Masters → Customers, then make a sale to them." : market === "india" ? "No sales in India yet." : "No sales yet."} />
       </div>
 
       {receipt && cust(receipt.customerId) && <PaymentForm ctx={ctx} party={cust(receipt.customerId)!} kind="customer" doc={{ kind: "sale", id: receipt.id }} amount={Math.max(0, Math.round(openOf(receipt)))} onClose={() => setReceipt(null)} />}
@@ -248,6 +248,12 @@ function moveBack(d: StoneDB, b: Block, sale: Sale) {
   if (sale.toFirm !== SELF && last && last.doc === sale.invoiceNo) { b.trail = b.trail!.slice(0, -1); b.firmId = last.from; }
   const back = firmsOf(d.settings).find((f) => f.id === firmOf(b, d.settings));
   if (b.source === "own_mine" && (sale.toFirm === SELF || back?.modules.quarry)) { b.status = "at_mine"; b.godown = ""; b.receivedOn = ""; }
+}
+
+/** Cancels an invoice: its slabs and blocks go back into stock, then the invoice is removed. */
+export function deleteSale(d: StoneDB, sale: Sale) {
+  for (const l of sale.lines) release(d, l, sale);
+  d.sales = d.sales.filter((x) => x.id !== sale.id);
 }
 
 function release(d: StoneDB, l: SaleLine, sale?: Sale) {
@@ -406,10 +412,7 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
   };
   const del = () => {
     if (!initial) return;
-    update((d) => {
-      for (const l of initial.lines) release(d, l, initial);
-      d.sales = d.sales.filter((x) => x.id !== initial.id);
-    });
+    update((d) => { deleteSale(d, initial); });
     onClose();
   };
   const addBlock = (id: string) => {

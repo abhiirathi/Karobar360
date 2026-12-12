@@ -48,7 +48,7 @@ export function CountList({ ctx }: { ctx: Ctx }) {
         {can && <button className="btn btn-quiet" onClick={() => setAdd(true)}><PackagePlus size={15} />Add missing stock</button>}
         </div>
       </div>
-      <div className="mt-4"><Table rows={counts} cols={cols} onRow={(c) => setOpenId(c.id)} empty="No stock count yet. Start one to check the yard against the tool." /></div>
+      <div className="mt-4"><Table rows={counts} cols={cols} onRow={(c) => setOpenId(c.id)} del={ctx.admin ? { name: (c) => `stock count ${c.no}`, why: (c) => countWhy(ctx.root, c.id), onYes: (c) => { ctx.update((d) => { deleteCount(d, c.id); }); ctx.say(`${c.no} deleted`, "good"); } } : undefined} empty="No stock count yet. Start one to check the yard against the tool." /></div>
       {start && <StartForm ctx={ctx} onClose={() => setStart(false)} onStarted={(id) => { setStart(false); setOpenId(id); }} />}
       {add && <AddMissingForm ctx={ctx} onClose={() => setAdd(false)} />}
     </div>
