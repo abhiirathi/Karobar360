@@ -1,13 +1,13 @@
 "use client";
 import { useMemo, useState } from "react";
-import { Download, HandCoins, Plus, Printer, Trash2 } from "lucide-react";
+import { Download, HandCoins, Plus, Printer, Trash2, X } from "lucide-react";
 import { downloadCsv, downloadXlsx, type Sheet } from "@/lib/stone/sheetExport";
 import { daysSince, dmy, lakh, rs, today, uid } from "@/lib/stone/calc";
 import { jobsOf } from "@/lib/stone/jobwork";
-import { BOOK_LABEL, ENTRY_LABEL, KIND_OF, MODE_LABEL, billWise, bookOf, isCharge, isMoney, ledgerOf, ledgers, openBills, paymentsOf, syncPaid, type Book, type Ledger, type LedgerKind } from "@/lib/stone/ledger";
+import { BOOK_LABEL, ENTRY_LABEL, KIND_OF, MODE_LABEL, billWise, bookOf, deletePayments, isCharge, isMoney, ledgerOf, ledgers, openBills, paymentsOf, syncPaid, type Book, type Ledger, type LedgerKind } from "@/lib/stone/ledger";
 import type { LedgerEntry, Party, PayDoc, PayMode, Payment } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
-import { Badge, Drawer, F, Grid, Note, NumIn, Pick, Sel, Seg, Stat, Table, TextIn, type Col, Filter, DelButton } from "./ui";
+import { Badge, Drawer, F, Grid, Note, NumIn, Pick, Sel, Seg, Stat, Table, TextIn, type Col, Filter, DelButton, AskDelete } from "./ui";
 
 export type LedgerTab = "customer" | "supplier" | "vendor" | "transporter" | "jobwork";
 
@@ -21,6 +21,33 @@ export const TITLE: Record<LedgerKind, { who: string; owes: string; pay: string;
 
 /** Who may record money for a kind of party. Needs cost rights too: ledgers show money. */
 export const canPay = (ctx: Ctx, k: LedgerKind) => ctx.costs && (k === "customer" ? ctx.edit("sales") || ctx.edit("jobwork") : k === "jobworker" ? ctx.edit("blocks") || ctx.edit("jobwork") : k === "vendor" ? ctx.edit("blocks") || ctx.edit("stores") || ctx.edit("quarry") : ctx.edit("blocks"));
+
+/** How a typed entry is named in the delete question: "the receipt of ₹50,000 on 12/12/26". */
+const entryName = (x: Payment, kind: LedgerKind) => `the ${(isMoney(x) ? (kind === "customer" ? "receipt" : "payment") : ENTRY_LABEL[x.entry!][kind === "customer" ? 0 : 1]).toLowerCase()} of ${rs(x.amount)} on ${dmy(x.date)}`;
+
+/** Everything typed in Accounts for one party: receipts or payments, opening balances, bills and notes. */
+const typedFor = (db: Ctx["db"], partyId: string, kind: LedgerKind, book?: Book) => paymentsOf(db).filter((x) => x.partyId === partyId && x.dir === (kind === "customer" ? "in" : "out") && (book === undefined || kind !== "customer" || bookOf(x) === book));
+
+/** The delete × on a party's row: removes what was typed in Accounts for it; invoices and bills stay where they were made. */
+function partyDelete<T extends { id: string }>(ctx: Ctx, kind: LedgerKind, party: (r: T) => Party, book?: Book) {
+  const made = kind === "customer" ? "invoices" : "bills";
+  return {
+    name: (r: T) => { const p = party(r), n = typedFor(ctx.db, p.id, kind, book).length, made0 = ledgerOf(ctx.db, p, kind, book ?? "bank").entries.some((e) => !e.payId && e.bill); return `${n === 1 ? "the 1 entry" : `all ${n} entries`} recorded for ${p.company || p.name}${made0 ? ` (its ${made} stay)` : ""}`; },
+    why: (r: T) => typedFor(ctx.db, party(r).id, kind, book).length ? null : `Nothing on this ledger was typed here: its ${made} come from ${kind === "customer" ? "Sales and Job work" : "Purchases, Stores and Job work"}. Delete them there.`,
+    onYes: (r: T) => { const p = party(r), ids = typedFor(ctx.db, p.id, kind, book).map((x) => x.id); ctx.update((d) => { deletePayments(d, ids); }); ctx.say(`${ids.length} ${ids.length === 1 ? "entry" : "entries"} deleted for ${p.company || p.name}`, "good"); },
+  };
+}
+
+/** The × beside an entry in a statement, with the same Yes / No question. */
+function EntryDelete({ ctx, pay, kind }: { ctx: Ctx; pay: Payment; kind: LedgerKind }) {
+  const [ask, setAsk] = useState(false);
+  return (
+    <>
+      <button type="button" aria-label={`Delete ${entryName(pay, kind)}`} title="Delete" className="ml-1 inline-flex rounded-full p-1 align-middle text-black/45 transition-colors hover:bg-red-50 hover:text-red-700 focus-visible:bg-red-50 focus-visible:text-red-700" onClick={() => setAsk(true)}><X size={13} /></button>
+      {ask && <AskDelete name={entryName(pay, kind)} why={null} onYes={() => { setAsk(false); ctx.update((d) => { deletePayments(d, [pay.id]); }); ctx.say("Entry deleted", "good"); }} onNo={() => setAsk(false)} />}
+    </>
+  );
+}
 
 /** Ledgers: receivables from customers, payables to suppliers, transporters and job workers. */
 export default function Ledgers({ ctx, tab }: { ctx: Ctx; tab: LedgerTab }) {
@@ -93,6 +120,7 @@ export default function Ledgers({ ctx, tab }: { ctx: Ctx; tab: LedgerTab }) {
 
       {both ? <div className="mt-4"><CombinedList ctx={ctx} show={show} onOpen={(p) => setOpen({ p, k: "customer" })} /></div> : <div className="mt-4">
         <Table rows={rows.map((l) => ({ ...l, id: l.party.id }))} cols={cols} onRow={(l) => setOpen({ p: l.party, k: kind })} search={(l) => `${l.party.company} ${l.party.name} ${l.party.city} ${l.party.phone}`}
+          del={ctx.admin && can ? partyDelete<Ledger & { id: string }>(ctx, kind, (l) => l.party, book) : undefined}
           empty={book === "cash" ? "No cash dues. Type the actual rate on an invoice line, above the billed rate, and the difference shows up here." : kind === "customer" ? "No customer has a bill yet. Sales invoices and job work bills show up here." : kind === "supplier" ? "No supplier bills yet. Block purchases, slabs bought and stores bought show up here." : kind === "vendor" ? "No vendor bills yet. Stores bought and quarry costs with a vendor picked show up here." : kind === "transporter" ? "No freight yet. Pick the transporter on a purchase or sale and the freight shows up here." : "No job work charges yet. Blocks sent out for job work show up here."} />
         <p className="mt-2 text-[0.8rem] text-ink-3">Click a {T.who.toLowerCase()} for the full statement. {book === "cash" ? "Cash dues = (actual rate − billed rate) × quantity on each invoice line; receipts and entries made here settle only cash dues. " : tab === "customer" ? "Bank dues are the billed amounts; cash dues are on their own page. " : ""}{kind === "customer" ? (book === "bank" ? "Invoices ticked “received” before ledgers count as paid on that date. " : "") : "Bills come from your purchases. "}{billWise(db.settings, kind) ? "Kept bill by bill: each entry names its bill or is an advance; the rest settles the oldest bill first." : "Money recorded here settles the oldest bill first. To set it against named bills, switch on bill by bill in Settings → Ledgers."}</p>
       </div>}
@@ -123,7 +151,7 @@ function CombinedList({ ctx, show, onOpen }: { ctx: Ctx; show: "open" | "all"; o
   return (
     <>
       <div className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-ink-2"><span>Bank dues <b className="num">{lakh(sum("bank"))}</b></span><span>Cash dues <b className="num">{lakh(sum("cash"))}</b></span><span>Total <b className="num">{lakh(sum("total"))}</b></span></div>
-      <Table rows={rows} cols={cols} onRow={(r) => onOpen(r.p)} search={(r) => `${r.p.company} ${r.p.name} ${r.p.city} ${r.p.phone}`} empty="No customer has dues yet." />
+      <Table rows={rows} cols={cols} onRow={(r) => onOpen(r.p)} search={(r) => `${r.p.company} ${r.p.name} ${r.p.city} ${r.p.phone}`} del={ctx.admin && canPay(ctx, "customer") ? partyDelete<(typeof rows)[number]>(ctx, "customer", (r) => r.p) : undefined} empty="No customer has dues yet." />
       <p className="mt-2 text-[0.8rem] text-ink-3">Click a customer for one statement with bank and cash entries together.</p>
     </>
   );
@@ -161,7 +189,7 @@ function CombinedStatement({ ctx, party, onClose, onPay }: { ctx: Ctx; party: Pa
                     <td className="whitespace-nowrap text-right">{rs(rb)}</td>
                     <td className="whitespace-nowrap text-right">{rs(rc)}</td>
                     <td className="whitespace-nowrap text-right font-medium">{rs(rb + rc)}</td>
-                    <td className="no-print pl-2 text-right">{pay && can && <button className="text-[11px] underline" onClick={() => onPay(pay, undefined, bk)}>Edit</button>}</td>
+                    <td className="no-print pl-2 text-right"><span className="inline-flex items-center whitespace-nowrap">{pay && can && <button className="text-[11px] underline" onClick={() => onPay(pay, undefined, bk)}>Edit</button>}{pay && can && ctx.admin && <EntryDelete ctx={ctx} pay={pay} kind="customer" />}</span></td>
                   </tr>
                 );
               })}
@@ -208,7 +236,7 @@ export function Statement({ ctx, party, kind, book = "bank", onClose, onPay }: {
                     <td className="whitespace-nowrap text-right">{e.bill ? rs(e.bill) : ""}</td>
                     <td className="whitespace-nowrap text-right">{e.paid ? rs(e.paid) : ""}</td>
                     <td className="whitespace-nowrap text-right font-medium">{rs(run)}</td>
-                    <td className="no-print pl-2 text-right">{pay && can && <button className="text-[11px] underline" onClick={() => onPay(pay)}>Edit</button>}</td>
+                    <td className="no-print pl-2 text-right"><span className="inline-flex items-center whitespace-nowrap">{pay && can && <button className="text-[11px] underline" onClick={() => onPay(pay)}>Edit</button>}{pay && can && ctx.admin && <EntryDelete ctx={ctx} pay={pay} kind={kind} />}</span></td>
                   </tr>
                 );
               })}
@@ -276,7 +304,7 @@ export function PaymentForm({ ctx, party: given, kind, initial, doc, amount, ent
     ctx.say(isPay ? `${rs(out.amount)} ${dir === "in" ? "received from" : "paid to"} ${party.company}` : `${ENTRY_LABEL[x.entry!][side]} of ${rs(out.amount)} added for ${party.company}`, "good");
     onClose();
   };
-  const del = () => { ctx.update((d) => { d.payments = (d.payments ?? []).filter((y) => y.id !== x.id); }); onClose(); };
+  const del = () => { ctx.update((d) => { deletePayments(d, [x.id]); }); ctx.say("Entry deleted", "good"); onClose(); };
   return (
     <Drawer open title={initial ? "Edit entry" : party ? `New entry · ${party.company}` : "New ledger entry"} sub={L ? `${kind === "customer" ? BOOK_LABEL[book] : TITLE[kind].bal} now ${rs(L.balance)}` : `Pick the ${TITLE[kind].who.toLowerCase()} and what kind of entry it is.`} onClose={onClose}
       footer={<><button className="btn btn-primary" onClick={save}>{sure && warnings.length ? "Save anyway" : "Save"}</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}{initial && ctx.admin && <DelButton onYes={del} />}</>}>
