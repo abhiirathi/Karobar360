@@ -5,6 +5,7 @@ import { lineValue, baseCost, blockCost, cbm, daysSince, dmy, lakh, n0, n2, perT
 import { IN_STOCK, godowns, inTransit, readyToProcess, unitBlocks, whereIs } from "@/lib/stone/godowns";
 import IssueButton from "./IssueButton";
 import { lotCost, lotUnit, storesPerSqft, storesShare } from "@/lib/stone/costing";
+import { blockFullCost, lotLines, processLines } from "@/lib/stone/breakup";
 import { firmName, firmOf, journey } from "@/lib/stone/firms";
 import { slabCount } from "@/lib/stone/slabs";
 import { freeCount, freeSqft, reservations, reservedCount, reservedSqft } from "@/lib/stone/reserve";
@@ -91,7 +92,7 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
     { key: "rd", label: "Received", render: (b) => b.receivedOn ? <span className="num whitespace-nowrap">{dmy(b.receivedOn)}</span> : <span className="text-ink-3">—</span>, sort: (b) => b.receivedOn || "" },
     { key: "s", label: "Supplier", render: (b) => from(b), sort: (b) => from(b) },
     { key: "t", label: "Weight", align: "right", render: (b) => (b.tonnes ? `${n2(b.tonnes)} t` : <span className="text-ink-3">{n2(b.billedTonnes)} t {b.source === "own_mine" ? "est." : "billed"}</span>), sort: (b) => b.tonnes || b.billedTonnes },
-    ...(C ? [{ key: "c", label: "Cost till now ₹/t", align: "right" as const, render: (b: Block) => { const t = b.tonnes || b.billedTonnes; return t ? rs(blockCost(b) / t) : "—"; }, sort: (b: Block) => perTonne(b) }] : []),
+    ...(C ? [{ key: "c", label: "Cost till now ₹/t", align: "right" as const, render: (b: Block) => { const t = b.tonnes || b.billedTonnes; return t ? rs(blockFullCost(ctx.root, b) / t) : "—"; }, sort: (b: Block) => { const t = b.tonnes || b.billedTonnes; return t ? blockFullCost(ctx.root, b) / t : 0; } }] : []),
     { key: "w", label: status === "processed" ? "Lots" : status === "processing" ? "Issued" : "Where", render: (b) => {
       if (b.status === "processed") { const ls = lotsOf(b); return <span>{ls.length} lot{ls.length === 1 ? "" : "s"} · {n0(ls.reduce((a, l) => a + l.sqft, 0))} sq ft</span>; }
       if (b.status === "processing") return <span>{b.processOn ? `${dmy(b.processOn)} · ${daysSince(b.processOn)} d` : "Processing"}</span>;
@@ -218,6 +219,8 @@ function BlockHistory({ ctx, block: b, onClose, onEdit, onSend, onLots }: { ctx:
   const party = (id: string) => ctx.root.parties.find((p) => p.id === id);
   const t = b.tonnes || b.billedTonnes;
   const total = blockCost(b);
+  const proc = processLines(ctx.root, b);
+  const full = total + proc.reduce((a, x) => a + x.amount, 0);
   const imp = b.imp || null;
   const steps = journey(ctx.root, b.no)?.steps ?? [];
   const lots = ctx.root.lots.filter((l) => l.blockId === b.id);
@@ -264,6 +267,13 @@ function BlockHistory({ ctx, block: b, onClose, onEdit, onSend, onLots }: { ctx:
             <Line l="Total" v={rs(total)} strong />
             <Line l="Per tonne · per CBM" v={`${t ? rs(total / t) : "—"} · ${cbm(b) ? rs(total / cbm(b)) : "—"}`} />
             {b.damageAlloc > 0 && <p className="mt-1 text-[0.78rem] text-ink-3">Without damage share: {rs(baseCost(b))}.</p>}
+            {proc.length > 0 && <>
+              <div className="mt-3 border-t border-surface-2 pt-2 text-[0.8rem] font-medium text-ink-2">Processing</div>
+              {proc.map((x, i) => <Line key={i} l={x.label} v={rs(x.amount)} />)}
+              {b.jw?.basis === "sqft" && !b.jw.inwards.length && <p className="pb-1 text-[0.78rem] text-ink-3">Cutting is charged per sq ft of good slabs, so it counts once slabs come back.</p>}
+              <Line l="Total with processing" v={rs(full)} strong />
+              <Line l="Per tonne · per CBM" v={`${t ? rs(full / t) : "—"} · ${cbm(b) ? rs(full / cbm(b)) : "—"}`} />
+            </>}
           </div>
         </div>
       )}
@@ -406,6 +416,7 @@ function LotHistory({ ctx, lot: l, onClose, onEdit, onSend, onMove, onAdjust }: 
   const margin = revenue - soldCost;
   const origin = block ? `Cut from block ${block.no}${job ? ` on ${job.machine}` : ""}` : l.shipmentId ? "Imported as slabs" : l.source === "purchase" ? `Bought from ${party(l.supplierId ?? "")?.company ?? "supplier"}${l.invoiceNo ? `, bill ${l.invoiceNo}` : ""}` : "Opening stock";
   const row = "grid grid-cols-[72px_minmax(0,1fr)_auto] gap-3 px-4 py-2.5";
+  const brk = C ? lotLines(R, l) : null;
 
   return (
     <Drawer open wide title={`Lot ${l.lotNo}`} sub={`${l.variety} · ${l.thicknessMm} mm ${l.finish} · grade ${l.grade} · ${l.site === "depot" ? "depot" : "unit"} ${l.location}`} onClose={onClose}
@@ -418,6 +429,36 @@ function LotHistory({ ctx, lot: l, onClose, onEdit, onSend, onMove, onAdjust }: 
           <div className="rounded-2xl bg-surface p-4"><div className="text-sm text-ink-2">Sold so far</div><div className="num mt-1 text-xl font-semibold">{rs(revenue)}</div><div className="text-[0.8rem] text-ink-3">{n0(soldSqft)} sq ft · {sales.length} invoice{sales.length === 1 ? "" : "s"}, before GST</div></div>
           <div className={`rounded-2xl p-4 ${margin < 0 ? "bg-neg-soft" : "bg-accent-soft"}`}><div className="text-sm text-ink-2">Net margin on slabs sold</div><div className="num mt-1 text-xl font-semibold">{sales.length ? rs(margin) : "—"}</div><div className="text-[0.8rem] text-ink-2">{revenue ? `${Math.round((margin / revenue) * 100)}% on sales · cost of sold ${rs(soldCost)}` : "Nothing sold yet"}</div></div>
         </div>
+      )}
+
+      {brk && brk.lines.length > 0 && (
+        <>
+          <div className="mt-5 font-semibold">Cost breakup</div>
+          {brk.block && <p className="mt-0.5 text-[0.82rem] text-ink-3">This lot is {n0(l.sqft)} sq ft of the {n0(l.sqft / Math.max(brk.share, 1e-9))} sq ft from block {brk.block.no} ({Math.round(brk.share * 1000) / 10}%), so it carries that share of the block's costs.</p>}
+          <div className="mt-2 overflow-hidden rounded-2xl bg-surface text-[0.88rem]">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-4 px-4 py-2 text-[0.76rem] text-ink-3"><span>Cost</span><span className="text-right">₹</span><span className="w-20 text-right">₹/sq ft</span></div>
+            {([["block", "Block"], ["process", "Processing"], ["after", "After processing"]] as const).map(([g, name]) => {
+              const ls = brk.lines.filter((x) => x.group === g);
+              if (!ls.length) return null;
+              const sub = ls.reduce((a, x) => a + x.amount, 0);
+              return (
+                <div key={g} className="border-t border-surface-2">
+                  {ls.map((x, i) => (
+                    <div key={i} className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-4 px-4 py-1.5">
+                      <span>{x.label}</span><span className="num text-right">{rs(x.amount)}</span><span className="num w-20 text-right text-ink-2">{l.sqft ? rs2(x.amount / l.sqft) : "—"}</span>
+                    </div>
+                  ))}
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-4 px-4 pb-2 pt-1 text-[0.82rem] text-ink-2">
+                    <span>{name} total</span><span className="num text-right">{rs(sub)}</span><span className="num w-20 text-right">{l.sqft ? rs2(sub / l.sqft) : "—"}</span>
+                  </div>
+                </div>
+              );
+            })}
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-4 border-t border-surface-2 bg-surface-2/50 px-4 py-2.5 font-semibold">
+              <span>Total cost of the lot</span><span className="num text-right">{rs(brk.total)}</span><span className="num w-20 text-right">{l.sqft ? rs2(brk.total / l.sqft) : "—"}</span>
+            </div>
+          </div>
+        </>
       )}
 
       <div className="mt-5 font-semibold">History</div>
