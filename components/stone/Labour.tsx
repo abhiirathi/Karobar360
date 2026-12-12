@@ -61,7 +61,7 @@ export default function Labour({ ctx }: { ctx: Ctx }) {
       </div>
       {form && <WorkerForm initial={form} can={can} costs={C} onClose={() => setForm(null)}
         onSave={(w) => { save(w); setForm(null); ctx.say(form.id ? "Worker saved" : `${w.name} added to the list`, "good"); }}
-        onDelete={form.id && !Object.keys(form.att ?? {}).length ? () => { remove(form.id); setForm(null); } : undefined} />}
+        onDelete={ctx.admin && form.id && !Object.keys(form.att ?? {}).length ? () => { remove(form.id); setForm(null); } : undefined} />}
     </div>
   );
 }

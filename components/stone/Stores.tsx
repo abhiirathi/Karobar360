@@ -1,4 +1,5 @@
 "use client";
+import { paymentsOf } from "@/lib/stone/ledger";
 import { useMemo, useState } from "react";
 import { ArrowDownToLine, ArrowUpFromLine, Plus, Trash2 } from "lucide-react";
 import { dmy, lakh, n0, n2, rs, today, uid } from "@/lib/stone/calc";
@@ -6,7 +7,7 @@ import { STORE_CATS, avgRate, catLabel, daysLeft, onHand, storesOf, used } from 
 import { ownMines } from "@/lib/stone/costing";
 import type { StoreCat, StoreItem, StoreMove, Stores } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
-import { Badge, Drawer, F, Grid, Note, NumIn, Section, Sel, Seg, Stat, Table, TextIn, type Col, Filter } from "./ui";
+import { Badge, Drawer, F, Grid, Note, NumIn, Section, Sel, Seg, Stat, Table, TextIn, type Col, Filter, DelButton } from "./ui";
 
 type Tab = "stock" | "log";
 
@@ -47,6 +48,8 @@ export default function StoresView({ ctx }: { ctx: Ctx }) {
     { key: "s", label: "", render: (r) => <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>{r.minQty > 0 && r.have <= r.minQty && <Badge tone="neg">Reorder</Badge>}{can && <button className="btn btn-quiet btn-sm" onClick={() => setIssue(r)}><ArrowUpFromLine size={13} />Issue</button>}</div> },
   ];
 
+  // A receipt can go only if what it brought in is still in store, and no payment is recorded against its bill.
+  const moveWhy = (m: StoreMove) => m.kind === "in" && paymentsOf(db).some((x) => x.doc?.kind === "stores" && x.doc.id === m.id) ? "A payment is recorded against this bill. Delete it in Accounts first." : (m.kind === "in" || (m.kind === "adjust" && m.qty > 0)) && onHand(S, m.itemId) - m.qty < -1e-9 ? "Part of this has already been issued. Delete those issues first." : null;
   const logCols: Col<StoreMove>[] = [
     { key: "d", label: "Date", render: (m) => dmy(m.date), sort: (m) => m.date },
     { key: "i", label: "Item", render: (m) => { const it = S.items.find((x) => x.id === m.itemId); return <div><div className="font-medium">{it?.name ?? "—"}</div><div className="text-[0.8rem] text-ink-3">{it ? catLabel(it.cat) : ""}</div></div>; } },
@@ -54,6 +57,7 @@ export default function StoresView({ ctx }: { ctx: Ctx }) {
     { key: "q", label: "Qty", align: "right", render: (m) => { const it = S.items.find((x) => x.id === m.itemId); return `${m.kind === "out" ? "−" : m.kind === "adjust" && m.qty < 0 ? "" : "+"}${n2(m.qty)} ${it?.unit ?? ""}`; } },
     { key: "w", label: "From / used for", render: (m) => <span className="text-ink-2">{m.kind === "in" ? [sup(m.supplierId), m.billNo].filter(Boolean).join(" · ") : m.usedFor || m.note}</span> },
     ...(C ? [{ key: "v", label: "Value", align: "right" as const, render: (m: StoreMove) => (m.kind === "in" ? rs(m.qty * m.rate) : "") }] : []),
+    ...(ctx.admin ? [{ key: "x", label: "", align: "right" as const, render: (m: StoreMove) => <DelButton className="" why={moveWhy(m)} onYes={() => { put(ctx, (s) => { s.moves = s.moves.filter((y) => y.id !== m.id); }); ctx.say("Entry deleted", "good"); }} /> }] : []),
   ];
 
   return (
@@ -117,7 +121,7 @@ function ItemForm({ ctx, S, item, onClose }: { ctx: Ctx; S: Stores; item: StoreI
   const del = () => { if (!item) return; put(ctx, (s) => { s.items = s.items.filter((x) => x.id !== item.id); s.moves = s.moves.filter((m) => m.itemId !== item.id); }); onClose(); };
   return (
     <Drawer open title={item ? item.name : "New store item"} sub={item ? `${catLabel(item.cat)} · ${n2(have)} ${item.unit} in stock` : "Anything you buy and use up: epoxy, resin, powders, blades, spares, packing."} onClose={onClose}
-      footer={can ? <><button className="btn btn-primary" disabled={!it.name} onClick={save}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{item && <button className="btn btn-quiet btn-sm ml-auto !text-neg" onClick={del}><Trash2 size={14} />Delete</button>}</> : <button className="btn btn-quiet" onClick={onClose}>Close</button>}>
+      footer={can ? <><button className="btn btn-primary" disabled={!it.name} onClick={save}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{item && ctx.admin && <DelButton onYes={del} />}</> : <button className="btn btn-quiet" onClick={onClose}>Close</button>}>
       <Grid>
         <F label="Item name" span={2}><TextIn value={it.name} onChange={(v) => set("name", v)} placeholder="Epoxy resin, clear (A + B)" /></F>
         <F label="Category"><Sel value={it.cat} onChange={(v) => { const c = STORE_CATS.find((x) => x.key === v)!; setIt({ ...it, cat: c.key, unit: it.unit || c.unit }); }} options={STORE_CATS.map((c) => ({ v: c.key, l: c.label }))} /></F>

@@ -1,6 +1,6 @@
 // Figures for the dashboard: one time range, the same range before it for comparison,
 // and the key number of each part of the business (blocks at the mine, slabs produced, sq ft to sell).
-import { blockCost, isInternal, purchaseValue, saleCost, saleTaxable } from "./calc";
+import { blockCost, cashPart, isInternal, purchaseValue, saleCost, saleTaxable } from "./calc";
 import { lotCost, lotUnit } from "./costing";
 import { inTransit, readyToProcess } from "./godowns";
 import { isMoney, ledgers, owed, paymentsOf, receivedOn } from "./ledger";
@@ -64,8 +64,9 @@ export function dashFigures(db: StoneDB, root: StoneDB, quarry: StoneDB, range: 
     const revenue = xs.reduce((t, s) => t + saleTaxable(s), 0);
     const freight = xs.reduce((t, s) => t + s.freight, 0);
     const cost = xs.reduce((t, s) => t + saleCost(s, root.lots, root.blocks, unit), 0);
+    const cash = xs.reduce((t, s) => t + cashPart(s), 0); // profit at the actual rate
     const sqft = xs.reduce((t, s) => t + s.lines.filter((l) => !l.blockId).reduce((u, l) => u + l.sqft, 0), 0);
-    return { revenue, profit: revenue - freight - cost, invoices: xs.length, sqft, list: xs };
+    return { revenue, profit: revenue + cash - freight - cost, invoices: xs.length, sqft, list: xs };
   };
   const now = money(sp.from, sp.to);
   const before = money(sp.pFrom, sp.pTo);

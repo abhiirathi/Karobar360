@@ -48,6 +48,7 @@ export default function JobOut({ ctx }: { ctx: Ctx }) {
 
   const tonnes = (b: Block) => b.tonnes || b.billedTonnes || 0;
   const blockCell = (b: Block) => <div><div className="font-medium">{b.no}</div><div className="text-[0.8rem] text-ink-3">{b.variety}</div></div>;
+  const jwNoCol: Col<Block> = { key: "jwno", label: "JW block no.", render: (b) => b.jw?.workerBlockNo ? <span className="font-medium">{b.jw.workerBlockNo}</span> : <span className="text-ink-3">—</span>, sort: (b) => b.jw?.workerBlockNo ?? "" };
 
   const readyCols: Col<Block>[] = [
     ...(can ? [{ key: "x", label: "", render: (b: Block) => <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" aria-label={`Pick block ${b.no}`} checked={pick.has(b.id)} onChange={(e) => setPick((s) => { const n = new Set(s); if (e.target.checked) n.add(b.id); else n.delete(b.id); return n; })} onClick={(e) => e.stopPropagation()} /> }] : []),
@@ -59,7 +60,7 @@ export default function JobOut({ ctx }: { ctx: Ctx }) {
   ];
 
   const outCols: Col<Block>[] = [
-    { key: "no", label: "Block", render: blockCell, sort: (b) => b.no },
+    { key: "no", label: "Block", render: blockCell, sort: (b) => b.no }, jwNoCol,
     { key: "jw", label: "Job worker", render: (b) => <div><div>{nameOf(b.jw!.workerId)}</div><div className="text-[0.8rem] text-ink-3">{b.jw!.thicknessMm} mm {b.jw!.finish.toLowerCase()}</div></div>, sort: (b) => nameOf(b.jw!.workerId) },
     { key: "s", label: "Sent", render: (b) => { const d = daysOut(b.jw!); return <div><div className="num whitespace-nowrap">{dmy(b.jw!.sentOn)}</div><div className={`text-[0.8rem] ${d > 30 ? "font-medium text-warn" : "text-ink-3"}`}>{d} days out</div></div>; }, sort: (b) => b.jw!.sentOn },
     { key: "t", label: "Tonnes", align: "right", render: (b) => n2(tonnes(b)), sort: tonnes },
@@ -69,7 +70,7 @@ export default function JobOut({ ctx }: { ctx: Ctx }) {
   ];
 
   const doneCols: Col<Block>[] = [
-    { key: "no", label: "Block", render: blockCell, sort: (b) => b.no },
+    { key: "no", label: "Block", render: blockCell, sort: (b) => b.no }, jwNoCol,
     { key: "jw", label: "Job worker", render: (b) => nameOf(b.jw!.workerId), sort: (b) => nameOf(b.jw!.workerId) },
     { key: "d", label: "Received", render: (b) => <div><div className="num whitespace-nowrap">{dmy(b.jw!.closedOn!)}</div><div className="text-[0.8rem] text-ink-3">{daysOut(b.jw!)} days</div></div>, sort: (b) => b.jw!.closedOn! },
     { key: "q", label: "Good slabs", align: "right", render: (b) => <div><div>{goodSlabs(b.jw!)} · {n0(goodSqft(b.jw!))} sq ft</div>{brokenPcs(b.jw!) > 0 && <div className="text-[0.8rem] text-ink-3">{brokenPcs(b.jw!)} broken</div>}</div>, sort: (b) => goodSqft(b.jw!) },
@@ -98,13 +99,13 @@ export default function JobOut({ ctx }: { ctx: Ctx }) {
 
       <div className="mt-4">
         {tab === "send" && <>
-          <Table rows={ready} cols={readyCols} find="Search block no., quality, godown…" search={(b) => `${b.no} ${b.variety} ${b.godown ?? ""}`} onRow={can ? (b) => setPick((s) => { const n = new Set(s); if (n.has(b.id)) n.delete(b.id); else n.add(b.id); return n; }) : undefined}
+          <Table rows={ready} cols={readyCols} find="Search block no., quality, godown…" search={(b) => `${b.no} ${b.jw?.workerBlockNo ?? ""} ${b.variety} ${b.godown ?? ""}`} onRow={can ? (b) => setPick((s) => { const n = new Set(s); if (n.has(b.id)) n.delete(b.id); else n.add(b.id); return n; }) : undefined}
             empty={<Empty title="No blocks in the godown">Blocks bought under Purchases land here, ready to send to a job worker.</Empty>} />
           {can && ready.length > 0 && <p className="mt-2 text-[0.82rem] text-ink-3">Tick the blocks going on one truck, then Send.</p>}
         </>}
-        {tab === "out" && <Table rows={out} cols={outCols} onRow={(b) => setOpenId(b.id)} find="Search block no., job worker…" search={(b) => `${b.no} ${b.variety} ${nameOf(b.jw!.workerId)}`} initialSort={{ key: "s", dir: 1 }}
+        {tab === "out" && <Table rows={out} cols={outCols} onRow={(b) => setOpenId(b.id)} find="Search block no., job worker…" search={(b) => `${b.no} ${b.jw?.workerBlockNo ?? ""} ${b.variety} ${nameOf(b.jw!.workerId)}`} initialSort={{ key: "s", dir: 1 }}
           empty={<Empty title="No blocks at job workers">Send blocks from Ready to send. They show here until all their slabs are back.</Empty>} />}
-        {tab === "done" && <Table rows={done} cols={doneCols} onRow={(b) => setOpenId(b.id)} find="Search block no., job worker…" search={(b) => `${b.no} ${b.variety} ${nameOf(b.jw!.workerId)}`} initialSort={{ key: "d", dir: -1 }}
+        {tab === "done" && <Table rows={done} cols={doneCols} onRow={(b) => setOpenId(b.id)} find="Search block no., job worker…" search={(b) => `${b.no} ${b.jw?.workerBlockNo ?? ""} ${b.variety} ${nameOf(b.jw!.workerId)}`} initialSort={{ key: "d", dir: -1 }}
           empty={<Empty title="Nothing finished yet">Blocks whose slabs are all back show here with yield and cost per sq ft.</Empty>} />}
       </div>
 
@@ -123,6 +124,7 @@ function SendForm({ ctx, blocks, workers, onClose }: { ctx: Ctx; blocks: Block[]
   const w = workers.find((x) => x.id === workerId);
   const [f, setF] = useState({ sentOn: today(), vehicleNo: "", freight: 0, basis: (first?.jwBasis ?? "sqft") as JwBasis, rate: first?.jwRate ?? 0, thicknessMm: blocks[0]?.stoneType === "granite" ? 17 : 18, finish: "Polished", note: "" });
   const [err, setErr] = useState("");
+  const [nos, setNos] = useState<Record<string, string>>({});
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
   const choose = (id: string) => { setWorkerId(id); const p = workers.find((x) => x.id === id); if (p?.jwBasis) set("basis", p.jwBasis); if (p?.jwRate) set("rate", p.jwRate); };
   const tonnes = blocks.reduce((a, b) => a + (b.tonnes || b.billedTonnes || 0), 0);
@@ -132,6 +134,8 @@ function SendForm({ ctx, blocks, workers, onClose }: { ctx: Ctx; blocks: Block[]
     if (!f.sentOn) return setErr("Enter the date sent.");
     if (f.basis !== "lump" && !f.rate) return setErr(`Enter the cutting rate ${BASIS_LABEL[f.basis]}, or 0 if it is not agreed yet.`);
     if (!f.vehicleNo.trim()) return setErr("Enter the vehicle no.");
+    const miss = blocks.find((b) => !(nos[b.id] ?? "").trim());
+    if (miss) return setErr(`Enter the job worker's block no. for block ${miss.no}.`);
     ctx.update((d) => {
       let id = workerId;
       if (!id) {
@@ -144,7 +148,7 @@ function SendForm({ ctx, blocks, workers, onClose }: { ctx: Ctx; blocks: Block[]
         if (!x || x.status !== "godown") continue;
         // Freight for the truck is shared by tonnes; a lump-sum charge is for each block.
         const share = tonnes ? (f.freight * (x.tonnes || x.billedTonnes || 0)) / tonnes : f.freight / blocks.length;
-        const jw: BlockJobWork = { workerId: id, sentOn: f.sentOn, vehicleNo: f.vehicleNo.trim().toUpperCase(), freightOut: Math.round(share), basis: f.basis, rate: f.rate, thicknessMm: f.thicknessMm, finish: f.finish, costs: [], inwards: [], note: f.note.trim() };
+        const jw: BlockJobWork = { workerId: id, sentOn: f.sentOn, vehicleNo: f.vehicleNo.trim().toUpperCase(), freightOut: Math.round(share), basis: f.basis, rate: f.rate, thicknessMm: f.thicknessMm, finish: f.finish, costs: [], inwards: [], note: f.note.trim(), workerBlockNo: (nos[b.id] ?? "").trim().toUpperCase() };
         x.jw = jw;
         x.status = "processing";
         x.processOn = f.sentOn;
@@ -167,6 +171,11 @@ function SendForm({ ctx, blocks, workers, onClose }: { ctx: Ctx; blocks: Block[]
             <F label="Mobile" hint="Other details later, in Masters → Job workers"><TextIn type="tel" value={newPhone} onChange={setNewPhone} placeholder="10-digit mobile" /></F>
           </Grid></div>
         )}
+      </Section>
+      <Section title="Job worker's block no. *">
+        <div className="grid gap-2 sm:grid-cols-3">
+          {blocks.map((b) => <F key={b.id} label={`Block ${b.no}`}><TextIn value={nos[b.id] ?? ""} onChange={(v) => setNos((x) => ({ ...x, [b.id]: v }))} upper placeholder="Their number" /></F>)}
+        </div>
       </Section>
       <Section title="Truck">
         <Grid cols={3}>
@@ -209,7 +218,7 @@ function JobDrawer({ ctx, block, onTrip, onClose }: { ctx: Ctx; block: Block; on
     ctx.update((d) => {
       const b = d.blocks.find((y) => y.id === block.id);
       if (!b?.jw) return;
-      Object.assign(b.jw, { vehicleNo: jw.vehicleNo, freightOut: jw.freightOut, basis: jw.basis, rate: jw.rate, thicknessMm: jw.thicknessMm, finish: jw.finish, note: jw.note, costs: jw.costs.filter((c) => c.label.trim() || c.amount).map((c) => ({ label: c.label.trim(), amount: c.amount || 0 })) });
+      Object.assign(b.jw, { workerBlockNo: (jw.workerBlockNo ?? "").trim() || undefined, vehicleNo: jw.vehicleNo, freightOut: jw.freightOut, basis: jw.basis, rate: jw.rate, thicknessMm: jw.thicknessMm, finish: jw.finish, note: jw.note, costs: jw.costs.filter((c) => c.label.trim() || c.amount).map((c) => ({ label: c.label.trim(), amount: c.amount || 0 })) });
       extra?.(b.jw, b);
       spreadJobCost(d, b.id);
     });
@@ -256,7 +265,7 @@ function JobDrawer({ ctx, block, onTrip, onClose }: { ctx: Ctx; block: Block; on
                     <td className="pr-3 whitespace-nowrap">{x.thicknessMm} mm {x.finish.toLowerCase()} · {x.grade}</td>
                     <td className="pr-3 text-right">{x.broken || "—"}</td>
                     <td className="pr-3">{x.vehicleNo || "—"}</td>
-                    <td className="text-right">{can && !tripLocked(ctx.db, x.lotId) && <button className="rounded p-1 text-ink-3 hover:text-neg" aria-label="Remove this trip" title="Remove this trip" onClick={() => undoTrip(x.id)}><Trash2 size={14} /></button>}</td>
+                    <td className="text-right">{can && ctx.admin && !tripLocked(ctx.db, x.lotId) && <button className="rounded p-1 text-ink-3 hover:text-neg" aria-label="Remove this trip" title="Remove this trip" onClick={() => undoTrip(x.id)}><Trash2 size={14} /></button>}</td>
                   </tr>
                 ))}
                 <tr className="border-t border-surface-3 font-medium"><td className="py-2 pr-3">Total</td><td /><td className="pr-3 text-right">{goodSlabs(jw)}</td><td className="pr-3 text-right">{n0(sq)}</td><td className="pr-3 text-ink-3">{t ? `${n0(sq / t)} sq ft per tonne` : ""}</td><td className="pr-3 text-right">{brokenPcs(jw) || "—"}</td><td /><td /></tr>
@@ -268,6 +277,7 @@ function JobDrawer({ ctx, block, onTrip, onClose }: { ctx: Ctx; block: Block; on
 
       <Section title="Sent">
         <Grid cols={3}>
+          <F label="Job worker's block no."><TextIn value={jw.workerBlockNo ?? ""} onChange={(v) => set("workerBlockNo", v.toUpperCase())} upper /></F>
           <F label="Vehicle no."><TextIn value={jw.vehicleNo} onChange={(v) => set("vehicleNo", v.toUpperCase())} upper /></F>
           <F label="Thickness asked"><NumIn value={jw.thicknessMm} onChange={(v) => set("thicknessMm", v)} suffix="mm" /></F>
           <F label="Finish asked"><Sel value={jw.finish} onChange={(v) => set("finish", v)} options={FINISHES.map((x) => ({ v: x, l: x }))} /></F>

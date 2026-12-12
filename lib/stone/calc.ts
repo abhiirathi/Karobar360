@@ -187,6 +187,10 @@ export function saleTaxable(s: Sale) {
 export const lineValue = (l: Pick<SaleLine, "sqft" | "rate" | "tonnes">) => (l.tonnes != null ? l.tonnes : l.sqft) * l.rate;
 /** The cash part of one line: (actual rate − billed rate) × quantity, when the actual rate is above the billed one. */
 export const lineCash = (l: Pick<SaleLine, "sqft" | "rate" | "tonnes" | "actualRate">) => (l.actualRate && l.actualRate > l.rate ? (l.actualRate - l.rate) * (l.tonnes != null ? l.tonnes : l.sqft) : 0);
+/** What a line really earns: at the actual rate when one is typed above the billed rate, else the billed value. Margins use this. */
+export const lineEarned = (l: Pick<SaleLine, "sqft" | "rate" | "tonnes" | "actualRate">) => lineValue(l) + lineCash(l);
+/** What the goods on an invoice really earn, without freight: billed value plus the cash part. */
+export const saleEarned = (s: Pick<Sale, "lines">) => s.lines.reduce((a, l) => a + lineEarned(l), 0);
 /** The cash part of an invoice, kept in the customer's cash dues. Never on the bill, in GST or in Tally. */
 export const cashPart = (s: Pick<Sale, "lines">) => Math.round(s.lines.reduce((a, l) => a + lineCash(l), 0));
 /** Weight of slabs: sq ft × thickness × density. */
