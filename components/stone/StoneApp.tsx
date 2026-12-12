@@ -18,7 +18,7 @@ import { PACKS } from "@/lib/license";
 import { LicenseBanner, LockScreen, PlanDrawer, daysText, useLicense } from "./License";
 import OfflineSetup from "./OfflineSetup";
 import OfflineLogin from "./OfflineLogin";
-import { UpdateBanner, useUpdates, type Updates } from "./Updates";
+import { UpdateBanner, WebUpdateBanner, useUpdates, useWebUpdates, type Updates, type WebUpdates } from "./Updates";
 import { offlineAuth } from "@/lib/offline-auth";
 import { usageLog } from "@/lib/usage-offline";
 import Overview from "./Overview";
@@ -72,6 +72,8 @@ export type Ctx = {
   lock?: PackLock | null;
   /** Pen drive EXE: updates (check, install, restart). Off elsewhere. */
   updates?: Updates;
+  /** Website and installed app (Windows, Mac, phones): a newer version is live. Off in the pen drive edition. */
+  web?: WebUpdates;
 };
 
 export type NavChild = { sub: string; label: string; show: boolean };
@@ -154,6 +156,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   useEffect(() => { if (status === "locked" && licOk) reload(); }, [status, licOk, reload]);
   const [plan, setPlan] = useState(false);
   const up = useUpdates();
+  const web = useWebUpdates(mode !== "offline");
   // Pen drive edition: the password is asked once each time Sankhya OS opens.
   const [signedIn, setSignedIn] = useState(false);
   useEffect(() => { if (mode === "offline") setSignedIn(offlineAuth.signedIn()); }, [mode]);
@@ -271,7 +274,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
     fn(d);
     tagNew(before, d, firm.id);
   });
-  const ctx: Ctx = { db: vdb!, update: fUpdate, go, sub, reset, replace, mode, me, perms, can, edit: (a) => can(a) === "edit", costs: perms.costs, mods, say, root: db, firms, firm, setFirm, pack, lock, updates: up };
+  const ctx: Ctx = { db: vdb!, update: fUpdate, go, sub, reset, replace, mode, me, perms, can, edit: (a) => can(a) === "edit", costs: perms.costs, mods, say, root: db, firms, firm, setFirm, pack, lock, updates: up, web };
   const allowed = view === "scan" || nav.some((n) => n.key === view);
   const shown: View = allowed ? view : "overview";
   const current = nav.find((n) => n.key === shown);
@@ -362,6 +365,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
       <main className="min-w-0 px-4 pb-24 pt-5 sm:px-6 lg:px-10 lg:pt-8">
         {mode !== "demo" && <LicenseBanner lic={lic} onOpen={() => setPlan(true)} onContact={() => (nav.some((n) => n.key === "services") ? go("services", "contact") : window.location.assign("/contact"))} />}
         {mode === "offline" && shown !== "settings" && <UpdateBanner up={up} onOpen={() => go("settings")} />}
+        {mode !== "offline" && <WebUpdateBanner web={web} />}
         {lock && pack && <PackBanner lock={lock} pack={pack} firms={firms} firm={firm} onWork={(id) => { setFirm(id); go("overview"); }} onSettings={() => go("settings")} />}
         {plan && <PlanDrawer lic={lic} company={db.settings.company} onClose={() => setPlan(false)} />}
         {mode === "demo" && (
