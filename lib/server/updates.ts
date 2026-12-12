@@ -1,4 +1,4 @@
-// Pen drive updates. Each "Pen drive EXE" build on GitHub also makes the update package (Karobar360-update): the
+// Pen drive updates. Each "Pen drive EXE" build on GitHub also makes the update package (SankhyaOS-update; Karobar360-update before 12 Dec 2026): the
 // app's code and server, without the Windows runtime. Publishing one (from /admin) puts a signed update file in
 // Vercel storage and notes it as the latest; pen drives ask /api/updates/latest, check Sankhya OS's signature and
 // install it themselves (desktop/core.js). The same file can be given to a drive with no internet.
@@ -12,7 +12,7 @@ import { config } from "./config";
 
 const REPO = "abhiirathi/Karobar360";
 const WORKFLOW = "desktop.yml";
-const PACKAGE = "Karobar360-update";
+const PACKAGES = ["SankhyaOS-update", "Karobar360-update"];
 const LATEST = "pendrive/latest.json";
 const TAIL = "K360UPD1";
 
@@ -49,7 +49,7 @@ export async function updateBuilds(): Promise<UpdateBuild[]> {
   for (const run of runs) {
     const a = await gh(`/actions/runs/${run.id}/artifacts`, token);
     if (!a.ok) continue;
-    const art = ((await a.json()) as { artifacts?: { id: number; name: string; expired: boolean; size_in_bytes: number; expires_at: string }[] }).artifacts?.find((x) => x.name === PACKAGE && !x.expired);
+    const art = ((await a.json()) as { artifacts?: { id: number; name: string; expired: boolean; size_in_bytes: number; expires_at: string }[] }).artifacts?.find((x) => PACKAGES.includes(x.name) && !x.expired);
     if (art) out.push({ runId: run.id, version: `1.1.${run.run_number}`, builtAt: run.created_at, commit: run.head_sha.slice(0, 7), title: run.display_title, runUrl: run.html_url, artifactId: art.id, sizeMB: Math.round(art.size_in_bytes / 1e6), expiresAt: art.expires_at });
   }
   return out;

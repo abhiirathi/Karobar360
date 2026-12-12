@@ -45,13 +45,13 @@ jobs:
         run: node desktop/make-update.mjs
       - uses: actions/upload-artifact@v4
         with:
-          name: Karobar360-update
+          name: SankhyaOS-update
           path: desktop/dist/update/*.zip
           if-no-files-found: error
           retention-days: 90
       - uses: actions/upload-artifact@v4
         with:
-          name: Karobar360-pen-drive
+          name: SankhyaOS-pen-drive
           path: |
             desktop/dist/*.exe
             desktop/dist/*.zip

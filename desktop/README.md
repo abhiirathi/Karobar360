@@ -4,7 +4,7 @@ A Windows app that runs the offline edition (`/stone/offline`) from a pen drive.
 
 ## Making the EXE
 
-On GitHub, open **Actions**, choose **Pen drive EXE**, then **Run workflow**. When the run finishes, download **Karobar360-pen-drive** from its Artifacts. It contains:
+On GitHub, open **Actions**, choose **Pen drive EXE**, then **Run workflow**. When the run finishes, download **SankhyaOS-pen-drive** from its Artifacts. It contains:
 
 - `SankhyaOS-<version>-x64.zip`: unzip this onto the pen drive. It starts quickly and is the recommended way.
 - `SankhyaOS-<version>-portable.exe`: a single file. It unpacks itself every time it opens, so it starts more slowly.
