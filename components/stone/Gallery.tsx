@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Camera, ChevronLeft, ChevronRight, ImagePlus, Images, Trash2, Upload, X } from "lucide-react";
 import { blockCost, cbm, dmy, n0, n2, rs, rs2 } from "@/lib/stone/calc";
 import { lotUnit } from "@/lib/stone/costing";
@@ -220,7 +221,7 @@ function Lightbox({ photos, at, title, onMove, onClose }: { photos: string[]; at
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [at, photos.length, onMove, onClose]);
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-[60] grid place-items-center bg-black/85 p-4" role="dialog" aria-modal="true" aria-label={`${title} photo ${at + 1}`} onClick={onClose}>
       <img src={fileSrc(photos[at])} alt={`${title} photo ${at + 1}`} className="max-h-[88vh] max-w-full rounded-xl object-contain" onClick={(e) => e.stopPropagation()} />
       <button className="absolute right-4 top-4 rounded-full bg-white/15 p-2 text-white" aria-label="Close" onClick={onClose}><X size={18} /></button>
@@ -230,7 +231,7 @@ function Lightbox({ photos, at, title, onMove, onClose }: { photos: string[]; at
         <span className="num absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-white/15 px-3 py-1 text-[0.8rem] text-white">{at + 1} / {photos.length}</span>
       </>}
     </div>
-  );
+  , document.body);
 }
 
 type Row = { key: string; name: string; url: string; ref: GRef | null };
