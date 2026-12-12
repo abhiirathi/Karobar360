@@ -1,10 +1,22 @@
-# Builds the Windows pen drive edition (SankhyaOS.exe).
-# Run it from GitHub: Actions → "Pen drive EXE" → Run workflow. The EXE and the zip appear under the run's
-# Artifacts. Pushing a tag such as desktop-v1.0.0 also builds it, and so does any pull request that changes desktop/.
+# Builds the Windows pen drive edition (SankhyaOS.exe) and the update package drives install themselves.
+# Run it from GitHub: Actions → "Pen drive EXE" → Run workflow. Pick what to build:
+#   • update-only (default, ~90s): the app + server update package only — what already-installed drives pick up
+#     when you publish from /admin. Use this for day-to-day feature/fix updates.
+#   • full: also builds SankhyaOS.exe, for putting on a fresh drive. Slower (the EXE packaging takes ~4 min).
+# The EXE and the zips appear under the run's Artifacts. Pushing a tag such as desktop-v1.0.0 builds the full EXE,
+# and so does any pull request that changes desktop/.
 name: Pen drive EXE
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "What to build"
+        type: choice
+        default: update-only
+        options:
+          - update-only
+          - full
   pull_request:
     paths: ["desktop/**", ".github/workflows/desktop.yml", "next.config.ts"]
   push:
@@ -14,6 +26,12 @@ jobs:
   windows:
     name: Build Windows EXE
     runs-on: windows-latest
+    env:
+      # The full EXE is built on tag pushes, on pull requests, and when "full" is chosen by hand.
+      # Everything else (a plain "Run workflow" with the default) builds only the update package.
+      BUILD_EXE: ${{ github.event_name == 'push' || github.event_name == 'pull_request' || inputs.mode == 'full' }}
+      # electron-builder downloads its own Electron; the npm-installed binary is never used in CI, so skip it.
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,6 +41,25 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             desktop/package-lock.json
+      # Reuse Electron, NSIS and 7zip between runs instead of re-downloading ~100 MB each build.
+      - name: Cache electron-builder downloads
+        if: env.BUILD_EXE == 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~\AppData\Local\electron\Cache
+            ~\AppData\Local\electron-builder\Cache
+          key: eb-${{ runner.os }}-${{ hashFiles('desktop/package-lock.json') }}
+          restore-keys: eb-${{ runner.os }}-
+      # Keep Next's build cache so `next build` is incremental, not cold, each run.
+      - name: Cache Next build
+        uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: |
+            next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+            next-${{ runner.os }}-
       - run: npm ci
       - run: npm ci
         working-directory: desktop
@@ -33,6 +70,7 @@ jobs:
       - name: Build and protect the app code
         run: node desktop/pack.mjs
       - name: Package SankhyaOS.exe
+        if: env.BUILD_EXE == 'true'
         working-directory: desktop
         run: npx electron-builder --win --x64 --publish never
         env:
@@ -50,6 +88,7 @@ jobs:
           if-no-files-found: error
           retention-days: 90
       - uses: actions/upload-artifact@v4
+        if: env.BUILD_EXE == 'true'
         with:
           name: SankhyaOS-pen-drive
           path: |
