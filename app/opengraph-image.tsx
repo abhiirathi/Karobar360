@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 
 // The picture shown when a Sankhya OS link is shared on WhatsApp, LinkedIn or X.
-export const alt = "Sankhya OS: software that runs your way";
+export const alt = "Sankhya OS: software for natural stone businesses";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -17,8 +17,8 @@ export default function OpengraphImage() {
           <div style={{ marginLeft: 24, fontSize: 56, fontWeight: 700, letterSpacing: -1.5 }}>Sankhya OS</div>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
-          <div style={{ fontSize: 92, fontWeight: 700, letterSpacing: -3, lineHeight: 1 }}>Software that runs your way.</div>
-          <div style={{ fontSize: 36, color: "rgba(233,237,233,0.7)" }}>Sales, cash, stock, staff, payroll and GST on one screen, in English or Hindi.</div>
+          <div style={{ fontSize: 92, fontWeight: 700, letterSpacing: -3, lineHeight: 1 }}>Every block, from quarry to invoice.</div>
+          <div style={{ fontSize: 36, color: "rgba(233,237,233,0.7)" }}>Software for marble, granite and sandstone businesses, in Hindi and English.</div>
         </div>
       </div>
     ),
