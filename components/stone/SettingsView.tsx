@@ -318,7 +318,7 @@ function PackSection({ ctx }: { ctx: Ctx }) {
           </div>
         </div>
       )}
-      <p className="mt-2 text-[0.8rem] text-ink-3">Silver: 1 firm, 1 type · Gold: 2 firms, 2 types · Platinum: 5 firms, all types.</p>
+      <p className="mt-2 text-[0.8rem] text-ink-3">Silver: 2 firms, 1 type · Gold: 4 firms, 2 types · Platinum: unlimited firms, all types.</p>
     </Section>
   );
 }
