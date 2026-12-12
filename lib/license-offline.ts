@@ -16,7 +16,7 @@ import { K360_API } from "./contact";
 import { usageLog } from "./usage-offline";
 
 /** The pen drive EXE's updater (desktop/preload.js), as the page sees it. */
-export type UpdateProgress = { step: "check" | "download" | "backup" | "unpack" | "done" | "error"; text: string; got?: number; total?: number; version?: string };
+export type UpdateProgress = { step: "check" | "download" | "backup" | "unpack" | "done" | "error"; text: string; got?: number; total?: number; version?: string; /** seconds left for this step */ left?: number | null; /** step n of "of" */ n?: number; of?: number };
 export type DesktopUpdate = {
   info: () => Promise<{ ok: boolean; error?: string; current?: string; installed?: string | null; newer?: boolean; latest?: { version: string; notes: string; size: number; publishedAt: string } | null }>;
   online: () => Promise<{ ok: boolean; error?: string; version?: string }>;

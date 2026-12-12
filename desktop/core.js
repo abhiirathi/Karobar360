@@ -273,31 +273,74 @@ async function backupData(tag) {
   if (!done) throw new Error("Could not back up the data first, so the update was not installed. Check the pen drive has free space.");
 }
 
-const unzip = (zip, to) => new Promise((resolve, reject) => {
+/** Seconds left for a step, from how fast it has gone so far; null until there is enough to judge. */
+const secsLeft = (done, total, since) => {
+  const t = (Date.now() - since) / 1000;
+  return done > 0 && total > done && t >= 2 ? Math.round(((total - done) * t) / done) : null;
+};
+
+/** How many files a zip holds, from its end record (null if it cannot be read). */
+function zipEntries(zip) {
+  try {
+    const fd = fs.openSync(zip, "r");
+    const size = fs.fstatSync(fd).size, len = Math.min(size, 66000), buf = Buffer.alloc(len);
+    fs.readSync(fd, buf, 0, len, size - len); fs.closeSync(fd);
+    for (let i = len - 22; i >= 0; i--) if (buf.readUInt32LE(i) === 0x06054b50) return buf.readUInt16LE(i + 10) || null;
+  } catch {}
+  return null;
+}
+
+const unzip = (zip, to, onFile) => new Promise((resolve, reject) => {
   // Windows 10 and 11 come with tar, which unpacks zip files. -m: keep today's file dates. Most pen drives are FAT32,
   // which cannot take the dates stored in the zip; tar then ends with an error and the update was refused.
-  execFile(winTar(), ["-xmf", zip, "-C", to], { windowsHide: true, timeout: 15 * 60000 }, (err) => (err ? reject(new Error("The update could not be unpacked.")) : resolve()));
+  // -v lists each file as it is written, which drives the progress bar and the time left.
+  const t = spawn(winTar(), ["-xvmf", zip, "-C", to], { windowsHide: true });
+  const kill = setTimeout(() => t.kill(), 15 * 60000);
+  let tail = "";
+  t.stderr.on("data", (d) => { const s = tail + d; const lines = s.split(/\r?\n/); tail = lines.pop(); onFile(lines.filter((l) => l.startsWith("x ")).length); });
+  t.stdout.on("data", () => {});
+  t.on("error", () => { clearTimeout(kill); reject(new Error("The update could not be unpacked.")); });
+  t.on("close", (code) => { clearTimeout(kill); code === 0 ? resolve() : reject(new Error("The update could not be unpacked.")); });
 });
 
 let progress = () => {};
+let steps = 3; // 4 when downloading first
 let installed = null; // version installed this session, waiting for a restart
 
 /** Installs an update file: check, back up, unpack into versions\<version>\, mark ready. */
 async function installFile(file) {
-  progress({ step: "check", text: "Checking the update…" });
+  const n = (step) => ({ download: 1, check: steps - 2, backup: steps - 1, unpack: steps }[step]);
+  const say = (p) => progress({ ...p, n: n(p.step), of: steps });
+  say({ step: "check", text: "Checking the update…" });
   const { man, zipSize } = await readNote(file);
   if (!ctx.newer(man.version, ctx.version)) throw new Error(`This drive already has version ${ctx.version}; the update is ${man.version}.`);
   if (man.size !== zipSize || (await sha256Of(file, zipSize)) !== man.sha256) throw new Error("The update file is damaged or incomplete. Download it again.");
-  progress({ step: "backup", text: "Backing up your data…" });
+  say({ step: "backup", text: "Backing up your data…" });
   await backupData(man.version);
-  progress({ step: "unpack", text: `Installing version ${man.version}…` });
+  say({ step: "unpack", text: `Installing version ${man.version}…` });
   const dir = path.join(updatesDir(), man.version);
   const part = `${dir}.part`;
   await fs.promises.rm(part, { recursive: true, force: true });
   await fs.promises.mkdir(part, { recursive: true });
   const zip = `${part}.zip`;
-  await new Promise((res, rej) => fs.createReadStream(file, { start: 0, end: zipSize - 1 }).pipe(fs.createWriteStream(zip)).on("finish", res).on("error", rej));
-  try { await unzip(zip, part); } finally { await fs.promises.rm(zip, { force: true }).catch(() => {}); }
+  // Copying the update onto the drive comes first; the files it holds count for the rest. Both feed one bar.
+  const files = zipEntries(file) ?? 0;
+  const total = zipSize + files * 40000; // ~40 KB of pen drive writing per file, judged from real drives
+  const since = Date.now();
+  let shown = 0;
+  const tick = (done) => {
+    if (Date.now() - shown < 500) return;
+    shown = Date.now();
+    say({ step: "unpack", text: `Installing version ${man.version}…`, got: done, total, left: secsLeft(done, total, since) });
+  };
+  await new Promise((res, rej) => {
+    let c = 0;
+    const r = fs.createReadStream(file, { start: 0, end: zipSize - 1 });
+    r.on("data", (b) => { c += b.length; tick(c); });
+    r.pipe(fs.createWriteStream(zip)).on("finish", res).on("error", rej);
+  });
+  let done = 0;
+  try { await unzip(zip, part, (k) => { done += k; tick(zipSize + Math.min(done, files) * 40000); }); } finally { await fs.promises.rm(zip, { force: true }).catch(() => {}); }
   const v = (() => { try { return JSON.parse(fs.readFileSync(path.join(part, "version.json"), "utf8")).version; } catch { return null; } })();
   if (v !== man.version || !fs.existsSync(path.join(part, "core.js")) || !fs.existsSync(path.join(part, "server", "server.js"))) {
     await fs.promises.rm(part, { recursive: true, force: true });
@@ -311,6 +354,7 @@ async function installFile(file) {
     if (/^\d/.test(d) && d !== man.version && d !== ctx.version) await fs.promises.rm(path.join(updatesDir(), d), { recursive: true, force: true }).catch(() => {});
   }
   installed = man.version;
+  steps = 3;
   progress({ step: "done", text: `Version ${man.version} is installed. Restart Sankhya OS to use it.`, version: man.version });
   return { ok: true, version: man.version };
 }
@@ -336,14 +380,16 @@ async function installOnline() {
   const total = Number(r.headers.get("content-length")) || 0;
   const out = fs.createWriteStream(file);
   let got = 0, shown = 0;
+  const since = Date.now();
+  steps = 4;
   try {
     for await (const chunk of r.body) {
       got += chunk.length;
       if (!out.write(chunk)) await new Promise((res) => out.once("drain", res));
-      if (Date.now() - shown > 400) { shown = Date.now(); progress({ step: "download", text: `Downloading version ${l.version}…`, got, total }); }
+      if (Date.now() - shown > 400) { shown = Date.now(); progress({ step: "download", text: `Downloading version ${l.version}…`, got, total, left: secsLeft(got, total, since), n: 1, of: 4 }); }
     }
   } finally { await new Promise((res) => out.end(res)); }
-  try { return await installFile(file); } finally { await fs.promises.rm(file, { force: true }).catch(() => {}); }
+  try { return await installFile(file); } finally { steps = 3; await fs.promises.rm(file, { force: true }).catch(() => {}); }
 }
 
 function updates(win) {
