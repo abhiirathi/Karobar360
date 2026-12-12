@@ -11,6 +11,7 @@ import { nextLotNo, slabArea, slabNo, syncLot } from "@/lib/stone/slabs";
 import { lotCost, lotUnit } from "@/lib/stone/costing";
 import { firmOf } from "@/lib/stone/firms";
 import { undoDamage } from "@/lib/stone/defective";
+import { cuttingWhy, deleteCutting } from "@/lib/stone/remove";
 import type { Ctx } from "./StoneApp";
 import { Weighment } from "./Weigh";
 import BlockForm, { STATUS_LABEL } from "./BlockForm";
@@ -179,7 +180,7 @@ export default function Unit({ ctx }: { ctx: Ctx }) {
 
       <div className="mt-4">
         {tab === "yard" && <Table rows={yard} cols={yardCols} onRow={(b) => (b.job ? ctx.go("unit", `jobwork:${b.job.o.id}`) : setEdit(b))} search={(b) => `${b.no} ${b.variety} ${b.vehicleNo} ${b.job ? `job ${db.parties.find((p) => p.id === b.job!.o.customerId)?.company ?? ""} ${b.job.o.no}` : ""}`} empty={only ? "No customer blocks in the yard. Make a job order when a block comes in." : "No blocks in the yard. Blocks dispatched from mines show up here."} />}
-        {tab === "sawing" && <Table rows={[...db.jobs].reverse()} cols={jobCols} search={(j) => `${db.blocks.find((b) => b.id === j.blockId)?.no} ${j.machine}`} empty="No blocks sawn yet." />}
+        {tab === "sawing" && <Table rows={[...db.jobs].reverse()} cols={jobCols} search={(j) => `${db.blocks.find((b) => b.id === j.blockId)?.no} ${j.machine}`} del={ctx.admin ? { name: (j) => `the cutting of block ${db.blocks.find((b) => b.id === j.blockId)?.no ?? ""} and its lots`, why: (j) => cuttingWhy(ctx.root, j.blockId), onYes: (j) => { const no = db.blocks.find((b) => b.id === j.blockId)?.no ?? ""; update((d) => { deleteCutting(d, j.blockId); }); ctx.say(`Cutting of block ${no} deleted; the block is back on the saw list`, "good"); } } : undefined} empty="No blocks sawn yet." />}
         {tab === "damage" && <DamageList ctx={ctx} onOpen={setDmg} />}
         {tab === "weight" && <WeightFlags ctx={ctx} rows={flagged} onOpen={setEdit} />}
       </div>
@@ -264,7 +265,7 @@ function DamageList({ ctx, onOpen }: { ctx: Ctx; onOpen: (e: DamageEvent) => voi
   return (
     <div className="space-y-4">
       <Note>When a block breaks on the trolley or while unloading, its cost doesn’t vanish. Record it here and the loss is added to the other blocks of that load, so their slabs carry the true cost.</Note>
-      <Table rows={[...db.damages].reverse()} cols={cols} onRow={onOpen} empty="No damage recorded." />
+      <Table rows={[...db.damages].reverse()} cols={cols} onRow={onOpen} del={ctx.admin ? { name: (e) => `the damage entry of ${dmy(e.date)}`, onYes: (e) => { ctx.update((d) => { const x = d.damages.find((y) => y.id === e.id); if (x) undoDamage(d, x); }); ctx.say("Damage entry deleted; the loss is taken off the other blocks", "good"); } } : undefined} empty="No damage recorded." />
     </div>
   );
 }
