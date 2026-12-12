@@ -274,8 +274,9 @@ async function backupData(tag) {
 }
 
 const unzip = (zip, to) => new Promise((resolve, reject) => {
-  // Windows 10 and 11 come with tar, which unpacks zip files.
-  execFile(winTar(), ["-xf", zip, "-C", to], { windowsHide: true, timeout: 15 * 60000 }, (err) => (err ? reject(new Error("The update could not be unpacked.")) : resolve()));
+  // Windows 10 and 11 come with tar, which unpacks zip files. -m: keep today's file dates. Most pen drives are FAT32,
+  // which cannot take the dates stored in the zip; tar then ends with an error and the update was refused.
+  execFile(winTar(), ["-xmf", zip, "-C", to], { windowsHide: true, timeout: 15 * 60000 }, (err) => (err ? reject(new Error("The update could not be unpacked.")) : resolve()));
 });
 
 let progress = () => {};
