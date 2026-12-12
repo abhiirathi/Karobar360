@@ -4,8 +4,7 @@ import { usePathname } from "next/navigation";
 import { PIXEL_ID, pixelAllowed, track } from "@/lib/track";
 
 /**
- * Meta Pixel for the ads. Loads only when NEXT_PUBLIC_META_PIXEL_ID is set, and never in the pen drive edition or
- * /admin. Sends PageView on every page change, ViewContent when the demo opens, and Contact when a WhatsApp or call
+ * Meta Pixel for the ads. Loads on the live site (sankhyaos.co.in), never in the pen drive edition or /admin. Sends PageView on every page change, ViewContent when the demo opens, and Contact when a WhatsApp or call
  * link is tapped anywhere. Lead and StartTrial are sent from the sign-up screens (components/stone/Auth.tsx).
  */
 export default function MetaPixel() {
