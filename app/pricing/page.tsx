@@ -4,7 +4,7 @@ import Logo from "@/components/Logo";
 import ThemeToggle from "@/components/ThemeToggle";
 import Pricing from "@/components/Pricing";
 
-export const metadata: Metadata = { title: "Pricing · Sankhya OS", description: "Sankhya OS packages for stone mines, manufacturing units and distributors: Silver, Gold and Platinum, priced per year." };
+export const metadata: Metadata = { title: "Pricing · Sankhya OS", description: "Sankhya OS packages for stone mines, manufacturing units and distributors: Silver, Gold and Platinum, by how many firms you run." };
 
 export default function PricingPage() {
   return (
