@@ -1,9 +1,33 @@
 import type { NextConfig } from "next";
 // Each build's id and time, so installed copies (Windows and Mac apps, browser tabs) can tell a newer version is live.
-const BUILD_ID = (process.env.VERCEL_GIT_COMMIT_SHA || "").slice(0, 7) || `local-${Date.now().toString(36)}`;
-const nextConfig: NextConfig = {
+const SHA = process.env.VERCEL_GIT_COMMIT_SHA || "";
+const BUILD_ID = SHA.slice(0, 7) || `local-${Date.now().toString(36)}`;
+
+/**
+ * The release number shown to people: how many commits main has up to this one. Every change reaches main as one
+ * squashed pull request, so it goes up by one with each release ("Version 1.2.106"). Vercel builds from a shallow
+ * copy, so GitHub counts them. Empty when it can't be counted (local builds, GitHub unreachable): the date and code show then.
+ */
+async function releaseNo(): Promise<string> {
+  if (!SHA) return "";
+  try {
+    const token = process.env.K360_GITHUB_TOKEN;
+    const r = await fetch(`https://api.github.com/repos/abhiirathi/Karobar360/commits?sha=${SHA}&per_page=1`, {
+      headers: { Accept: "application/vnd.github+json", "User-Agent": "sankhyaos-build", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!r.ok) return "";
+    const last = /[?&]page=(\d+)>;\s*rel="last"/.exec(r.headers.get("link") ?? "");
+    const n = last ? Number(last[1]) : ((await r.json()) as unknown[]).length;
+    return n > 0 ? String(n) : "";
+  } catch {
+    return "";
+  }
+}
+
+const nextConfig = async (): Promise<NextConfig> => ({
   reactStrictMode: true,
-  env: { NEXT_PUBLIC_BUILD_ID: BUILD_ID, NEXT_PUBLIC_BUILD_AT: new Date().toISOString() },
+  env: { NEXT_PUBLIC_BUILD_ID: BUILD_ID, NEXT_PUBLIC_BUILD_AT: new Date().toISOString(), NEXT_PUBLIC_BUILD_NO: await releaseNo() },
   // The Windows pen drive edition (desktop/) bundles a self-contained server; the website build is unchanged.
   output: process.env.K360_DESKTOP ? "standalone" : undefined,
   productionBrowserSourceMaps: false,
@@ -11,5 +35,5 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }, { key: "Content-Type", value: "application/javascript; charset=utf-8" }] }];
   },
-};
+});
 export default nextConfig;
