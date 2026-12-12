@@ -228,6 +228,30 @@ export function syncPaid(db: StoneDB, partyId: string) {
   }
 }
 
+/**
+ * Removes ledger entries typed in Accounts (receipts, payments, opening balances, bills, notes). An invoice or job
+ * work bill that a removed receipt had marked fully received is opened again, so its dues come back.
+ */
+export function deletePayments(db: StoneDB, ids: string[]) {
+  const gone = paymentsOf(db).filter((x) => ids.includes(x.id));
+  if (!gone.length) return;
+  db.payments = paymentsOf(db).filter((x) => !ids.includes(x.id));
+  const S = db.settings;
+  for (const x of gone) {
+    if (!x.doc || x.dir !== "in" || bookOf(x) !== "bank") continue;
+    const p = db.parties.find((y) => y.id === x.partyId);
+    const left = paymentsOf(db).filter((y) => y.dir === "in" && bookOf(y) === "bank" && y.doc?.kind === x.doc!.kind && y.doc.id === x.doc!.id).reduce((a, y) => a + y.amount, 0);
+    if (x.doc.kind === "sale") {
+      const s = db.sales.find((y) => y.id === x.doc!.id);
+      if (s?.paid && left < Math.round(saleTotals(s, S.state, p?.state || S.state).total)) { s.paid = false; delete s.paidOn; }
+    } else if (x.doc.kind === "jobbill") {
+      const b = jobsOf(db).flatMap((o) => o.bills).find((y) => y.id === x.doc!.id);
+      if (b?.paid && left < billTotals(b, S.state, p?.state || S.state).total) { b.paid = false; delete b.paidOn; }
+    }
+  }
+  for (const pid of new Set(gone.map((x) => x.partyId))) syncPaid(db, pid);
+}
+
 /** Received so far against one invoice. */
 export const receivedOn = (db: StoneDB, saleId: string) => paymentsOf(db).filter((x) => x.doc?.kind === "sale" && x.doc.id === saleId && bookOf(x) === "bank").reduce((a, x) => a + x.amount, 0);
 
