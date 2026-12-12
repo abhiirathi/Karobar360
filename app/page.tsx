@@ -1,166 +1,124 @@
 import Link from "next/link";
-import { Lock } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import Logo from "@/components/Logo";
-import Reveal from "@/components/Reveal";
 import ThemeToggle from "@/components/ThemeToggle";
-import { ClusterLinks, HeroPreview, ModuleExplorer } from "@/components/Landing";
-import Pricing from "@/components/Pricing";
-import IndustryGrid from "@/components/Industries";
 import TrustedBy from "@/components/TrustedBy";
-import Privacy from "@/components/Privacy";
 import InstallApp from "@/components/InstallApp";
 import HowVideos from "@/components/HowVideos";
+import BlockLabel from "@/components/BlockLabel";
+import { ContactButtons } from "@/components/Pricing";
+import { waLink } from "@/lib/contact";
 
 const d = (ms: number) => ({ ["--d" as string]: `${ms}ms` }) as React.CSSProperties;
 
+// Hero photograph: Unsplash (free licence), credited in the footer.
+const quarry = (w: number) => `https://images.unsplash.com/photo-1551458601-14e8150ece4b?auto=format&fit=crop&w=${w}&q=74`;
+
+const FEATURES = [
+  ["Block register", "Buy by tonne or CBM with royalty, e-Rawanna and freight. Gate weighment flags any block more than 5% off the supplier’s weight."],
+  ["Real cost per sq ft", "Sawing, polishing, power and broken slabs are spread over each lot, so you know the true cost before you quote a rate."],
+  ["A QR label on every block", "Scan at the gate, yard or saw to open the block and update it. Any block can be traced from the quarry to the invoice."],
+  ["Slab stock and GST bills", "Slab-by-slab stock by lot and grade, GST invoices, e-invoice and e-way bill files, and export to Tally."],
+  ["Imported blocks", "Italian and Turkish blocks with FOB or CIF terms, customs and landed cost per CBM."],
+  ["Works on a pen drive", "Run it offline on your own computer, with the data kept on the drive, or online from any phone."],
+];
+
 export default function Home() {
   return (
-    <>
-      <Reveal />
+    <div className="site min-h-screen">
       <header className="mx-auto flex max-w-7xl items-center gap-2 px-5 py-5 sm:gap-8 sm:px-8">
         <Logo />
-        <nav className="hidden items-center gap-7 whitespace-nowrap text-[0.95rem] text-ink-2 xl:flex">
-          <a href="#industries" className="hover:text-ink">Industries</a>
+        <nav className="hidden items-center gap-7 text-[0.95rem] text-ink-2 md:flex">
           <a href="#how" className="hover:text-ink">How it works</a>
-          <a href="#modules" className="hover:text-ink">Modules</a>
-          <a href="#clusters" className="hover:text-ink">Samples</a>
-          <a href="#pricing" className="hover:text-ink">Pricing</a>
-          <a href="#privacy" className="inline-flex items-center gap-1.5 hover:text-ink"><Lock size={14} /> Privacy</a>
+          <a href="#features" className="hover:text-ink">Features</a>
+          <Link href="/pricing" className="hover:text-ink">Pricing</Link>
           <Link href="/contact" className="hover:text-ink">Contact</Link>
         </nav>
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
           <ThemeToggle />
-          <Link href="/stone" className="btn btn-quiet btn-sm max-sm:!px-2.5">Sign in</Link>
+          <Link href="/stone" className="btn btn-quiet btn-sm">Sign in</Link>
         </div>
       </header>
-      {/* Phones: the section links as one scrolling row under the header */}
-      <nav aria-label="Sections" className="mx-auto -mt-2 flex [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-w-7xl gap-5 overflow-x-auto whitespace-nowrap px-5 pb-2 text-[0.92rem] text-ink-2 xl:hidden">
-        <a href="#industries" className="py-1.5 hover:text-ink">Industries</a>
-        <a href="#how" className="py-1.5 hover:text-ink">How it works</a>
-        <a href="#modules" className="py-1.5 hover:text-ink">Modules</a>
-        <a href="#pricing" className="py-1.5 hover:text-ink">Pricing</a>
-        <a href="#privacy" className="inline-flex items-center gap-1 py-1.5 hover:text-ink"><Lock size={13} /> Privacy</a>
-        <Link href="/contact" className="py-1.5 hover:text-ink">Contact</Link>
-      </nav>
 
       <main>
-        <section className="mx-auto grid max-w-7xl items-center gap-14 px-5 pb-16 pt-14 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:pt-20">
-          <div>
-            <h1 className="display reveal text-[3.1rem] font-semibold sm:text-[4.6rem]" style={d(0)}>Software that runs your way.</h1>
-            <p className="reveal mt-7 max-w-[34rem] text-lg leading-relaxed text-ink-2 sm:text-xl" style={d(80)}>
-              Tell us how your factory, godown or trading firm works. Sankhya OS builds a dashboard for your sales, cash, stock, staff, payroll and GST in minutes, in English or Hindi.
-            </p>
-            <div className="reveal mt-10 flex flex-wrap items-center gap-3" style={d(160)}>
-              <Link href="/stone" className="btn btn-quiet !px-6 !py-3.5 text-base">Sign in</Link>
-              <InstallApp className="!px-6 !py-3.5 text-base" />
+        <section className="mx-auto max-w-7xl px-5 pt-8 sm:px-8 lg:pt-14">
+          <div className="grid gap-8 lg:grid-cols-[minmax(0,8fr)_minmax(0,4fr)] lg:items-end lg:gap-14">
+            <h1 className="cond enter text-[3.3rem] sm:text-[5rem] lg:text-[6.2rem]" style={d(0)}>
+              Marble, granite and sandstone, tracked from quarry to invoice.
+            </h1>
+            <div className="enter lg:pb-2" style={d(90)}>
+              <p className="max-w-[44ch] text-[1.08rem] leading-relaxed text-ink-2 sm:text-lg">
+                Count every block at the mine, cost every slab at the saw and bill every sale from the depot. In Hindi and English, online or on a pen drive.
+              </p>
+              <div className="mt-7 flex flex-wrap items-center gap-3">
+                <a href={waLink("Hi, I'd like a demo of Sankhya OS for my stone business.")} target="_blank" rel="noreferrer" className="btn btn-primary !px-5 !py-3 text-base">
+                  <MessageCircle size={18} />Book a demo on WhatsApp
+                </a>
+                <InstallApp className="!px-5 !py-3 text-base" />
+              </div>
             </div>
-            <p className="reveal mt-6 text-sm text-ink-3" style={d(220)}>Works with Tally, Busy, Excel and WhatsApp. No credit card.</p>
           </div>
-          <div className="reveal" style={d(200)}><HeroPreview /></div>
+
+          <figure className="enter relative mt-12 sm:mb-10 lg:mt-16" style={d(180)}>
+            <img
+              src={quarry(1800)}
+              srcSet={`${quarry(900)} 900w, ${quarry(1800)} 1800w, ${quarry(2600)} 2600w`}
+              sizes="(min-width: 1280px) 1216px, 100vw"
+              alt="Terraced white marble quarry with cut blocks and a pool of green water"
+              className="aspect-[4/3] w-full rounded-[18px] bg-surface-3 object-cover sm:aspect-[21/9]"
+              fetchPriority="high"
+            />
+            <div className="-mt-20 flex justify-end pr-3 sm:absolute sm:bottom-0 sm:right-8 sm:mt-0 sm:translate-y-1/3 sm:pr-0">
+              <BlockLabel className="-rotate-[1.5deg]" />
+            </div>
+            <figcaption className="mt-4 max-w-[34ch] text-[0.9rem] text-ink-3 sm:mt-5">
+              The label Sankhya OS prints for each block. Scan it with any phone camera to open the sample company.
+            </figcaption>
+          </figure>
         </section>
 
         <TrustedBy />
 
-        <Privacy />
-
-        <section id="industries" className="mx-auto max-w-7xl px-5 pb-28 sm:px-8 lg:pb-36">
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] lg:items-end lg:gap-16">
-            <h2 className="display reveal text-[2.6rem] font-semibold sm:text-[3.6rem]">Made for Rajasthan’s trades, one industry at a time.</h2>
-            <p className="reveal max-w-[44ch] text-lg text-ink-2" style={d(80)}>Each industry gets its own screens, its own words and its own costing. Natural stones is live today; the next four are being built with units in their clusters.</p>
-          </div>
-          <div className="reveal mt-14" style={d(120)}><IndustryGrid /></div>
-        </section>
-
-        <section className="bg-surface">
-          <div className="mx-auto grid max-w-7xl gap-12 px-5 py-32 sm:px-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-20 lg:py-40">
-            <p className="statement reveal text-[1.6rem] font-medium sm:text-[2.2rem]">
-              Ready-made ERPs expect a Kishangarh marble yard to work like a Pune software company. So most MSMEs go back to Excel, a diary and forty WhatsApp groups.
-            </p>
-            <div className="space-y-8 lg:pt-3">
-              <div className="reveal" style={d(80)}>
-                <div className="font-semibold">Built around your words</div>
-                <p className="mt-1 text-ink-2">Slabs and blocks, looms and takas, karigars and lots. The screens use the terms your team already says out loud.</p>
-              </div>
-              <div className="reveal" style={d(140)}>
-                <div className="font-semibold">Only what you need</div>
-                <p className="mt-1 text-ink-2">Start with three modules or eleven. Add a custom tracker by describing it in one sentence.</p>
-              </div>
-              <div className="reveal" style={d(200)}>
-                <div className="font-semibold">Running in four weeks</div>
-                <p className="mt-1 text-ink-2">We import your Tally history, train your supervisors on the shop floor, and go live in a month.</p>
-              </div>
+        <section id="how" className="scroll-mt-6 bg-surface">
+          <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:py-28">
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-end lg:gap-16">
+              <h2 className="cond text-[2.6rem] sm:text-[3.6rem]">Follow one block from the mine to the depot.</h2>
+              <p className="max-w-[40ch] text-lg text-ink-2">Three short videos in Hindi, one for each step.</p>
             </div>
+            <div className="mt-12"><HowVideos /></div>
           </div>
         </section>
 
-        <section id="how" className="mx-auto max-w-7xl px-5 py-32 sm:px-8 lg:py-40">
-          <h2 className="display reveal max-w-3xl text-[2.6rem] font-semibold sm:text-[3.6rem]">One block, from quarry to customer.</h2>
-          <div className="reveal mt-16" style={d(120)}><HowVideos /></div>
+        <section id="features" className="mx-auto max-w-7xl scroll-mt-6 px-5 py-20 sm:px-8 lg:py-28">
+          <h2 className="cond max-w-[16ch] text-[2.6rem] sm:text-[3.6rem]">Made for the way stone is bought, cut and sold.</h2>
+          <dl className="mt-12 grid gap-x-12 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+            {FEATURES.map(([t, s]) => (
+              <div key={t} className="border-t border-surface-3 pt-5">
+                <dt className="text-[1.08rem] font-semibold">{t}</dt>
+                <dd className="mt-2 text-ink-2">{s}</dd>
+              </div>
+            ))}
+          </dl>
         </section>
 
-        <section id="modules" className="bg-surface-2/60">
-          <div className="mx-auto max-w-7xl px-5 py-32 sm:px-8 lg:py-40">
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
-              <h2 className="display reveal text-[2.6rem] font-semibold sm:text-[3.6rem]">Eleven modules. One screen.</h2>
-              <p className="reveal max-w-[46ch] self-end text-lg text-ink-2" style={d(80)}>Point at a module to see it with real sample data from a marble processor in Kishangarh.</p>
-            </div>
-            <div className="reveal mt-16" style={d(120)}><ModuleExplorer /></div>
-          </div>
-        </section>
-
-        <section className="mx-auto max-w-7xl px-5 py-32 sm:px-8 lg:py-40">
-          <div className="grid gap-16 lg:grid-cols-2 lg:gap-24">
+        <section className="bg-night text-night-ink">
+          <div className="mx-auto grid max-w-7xl gap-10 px-5 py-20 sm:px-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-end lg:gap-16 lg:py-24">
+            <h2 className="cond text-[2.6rem] sm:text-[3.6rem]">Pricing depends on how many mines, units and depots you run.</h2>
             <div>
-              <h2 className="display reveal text-[2.6rem] font-semibold sm:text-[3.6rem]">It does more than show numbers.</h2>
-              <p className="reveal mt-6 max-w-[44ch] text-lg text-ink-2" style={d(80)}>
-                It chases payments, watches due dates and finds money you are leaving on the table.
-              </p>
+              <p className="max-w-[40ch] text-lg text-night-ink/70">Tell us what you run and we will send you a quote.</p>
+              <div className="mt-6"><ContactButtons /></div>
             </div>
-            <dl className="grid gap-x-10 gap-y-10 sm:grid-cols-2">
-              {[
-                ["The 45-day rule, tracked", "MSME supplier bills unpaid past 45 days are flagged before 31 March, so the expense stays tax-deductible."],
-                ["Payment reminders on WhatsApp", "Dealers with overdue bills get a polite reminder and a UPI link every Monday, without anyone having to call."],
-                ["A GST and labour-law calendar", "GSTR-1, GSTR-3B, TDS, PF, ESI, consent-to-operate and factory licence dates, each with an owner."],
-                ["Scheme and credit matching", "RIPS 2024, CGTMSE, TReDS and ZED, matched to your profile with the next step to apply."],
-                ["A copilot that speaks Hindi", "“इस महीने किसका पैसा बाकी है?” The answer comes from your live numbers."],
-                ["Built for every role", "Owners see everything. Accounts and plant managers see their own work. Your CA gets read-only access."],
-              ].map(([t, s], i) => (
-                <div key={t} className="reveal" style={d(i * 60)}>
-                  <dt className="font-semibold">{t}</dt>
-                  <dd className="mt-1.5 text-ink-2">{s}</dd>
-                </div>
-              ))}
-            </dl>
           </div>
-        </section>
-
-        <section id="clusters" className="bg-night text-night-ink">
-          <div className="mx-auto grid max-w-7xl gap-14 px-5 py-32 sm:px-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-20 lg:py-40">
-            <div>
-              <h2 className="display reveal text-[2.6rem] font-semibold sm:text-[3.6rem]">Ready for Rajasthan’s clusters.</h2>
-              <p className="reveal mt-6 max-w-[40ch] text-lg text-night-ink/70" style={d(80)}>Playbooks for marble and stone, textiles, furniture, gems, spices, auto parts, block printing and distribution. Open a sample company to explore it.</p>
-            </div>
-            <div className="reveal" style={d(120)}><ClusterLinks /></div>
-          </div>
-        </section>
-
-        <section id="pricing" className="mx-auto max-w-7xl px-5 py-32 sm:px-8 lg:py-40">
-          <div className="reveal"><Pricing /></div>
-        </section>
-
-        <section className="bg-accent text-accent-ink">
-          <div className="mx-auto flex max-w-7xl flex-col gap-10 px-5 py-28 sm:px-8 lg:flex-row lg:items-end lg:justify-between lg:py-36">
-            <h2 className="display reveal max-w-3xl text-[2.6rem] font-semibold sm:text-[4rem]">See your business on one screen by this afternoon.</h2>
-          </div>
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-6 px-5 pb-10 text-sm opacity-80 sm:px-8">
-            <span className="font-semibold">Sankhya OS</span>
-            <span>Operations software for Indian MSMEs</span>
-            <span>Photographs: Unsplash</span>
-            <Link href="/contact" className="ml-auto hover:underline">Contact us</Link>
-            <Link href="/w" className="hover:underline">My dashboards</Link>
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 border-t border-white/10 px-5 py-8 text-sm text-night-ink/60 sm:px-8">
+            <span className="font-semibold text-night-ink">Sankhya OS</span>
+            <span>Software for natural stone businesses</span>
+            <span>Photograph: Unsplash</span>
+            <Link href="/pricing" className="hover:text-night-ink sm:ml-auto">Pricing</Link>
+            <Link href="/contact" className="hover:text-night-ink">Contact</Link>
+            <Link href="/stone" className="hover:text-night-ink">Sign in</Link>
           </div>
         </section>
       </main>
-    </>
+    </div>
   );
 }
