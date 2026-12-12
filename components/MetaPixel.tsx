@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
-import { PIXEL_ID, pixelAllowed, track } from "@/lib/track";
+import { PIXEL_ID, pageView, pixelAllowed, track } from "@/lib/track";
 
 /**
  * Meta Pixel for the ads. Loads on the live site (sankhyaos.co.in), never in the pen drive edition or /admin. Sends PageView on every page change, ViewContent when the demo opens, and Contact when a WhatsApp or call
@@ -28,7 +28,7 @@ export default function MetaPixel() {
       /* eslint-enable */
       window.fbq?.("init", PIXEL_ID);
     }
-    window.fbq?.("track", "PageView");
+    pageView();
     if (path === "/stone/demo") track("ViewContent", { content_name: "Demo", content_category: "Stone" });
   }, [path]);
 
