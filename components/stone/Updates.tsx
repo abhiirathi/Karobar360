@@ -72,7 +72,8 @@ export function UpdatesSection({ up }: { up: Updates }) {
   if (!up.on) return null;
   const i = up.info;
   const p = up.prog;
-  const pct = p?.step === "download" && p.total ? Math.round(((p.got ?? 0) / p.total) * 100) : null;
+  const pct = (p?.step === "download" || p?.step === "unpack") && p.total ? Math.min(100, Math.round(((p.got ?? 0) / p.total) * 100)) : null;
+  const left = p?.left == null ? null : p.left < 60 ? "less than a minute left" : `about ${Math.round(p.left / 60)} min left`;
   return (
     <Section title="Updates">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl bg-surface px-4 py-3">
@@ -100,7 +101,11 @@ export function UpdatesSection({ up }: { up: Updates }) {
         <div className="mt-3">
           {p.step === "error" ? <Note tone="neg">{p.text}</Note> : (
             <div className="rounded-2xl bg-surface px-4 py-3 text-[0.88rem]">
-              <div>{p.text}{pct !== null ? ` ${pct}%` : ""}</div>
+              <div className="flex flex-wrap items-baseline gap-x-3">
+                <span>{p.n && p.of ? <span className="text-ink-3">Step {p.n} of {p.of} · </span> : null}{p.text}{pct !== null ? ` ${pct}%` : ""}</span>
+                {left && <span className="num ml-auto text-ink-2">{left}</span>}
+              </div>
+              {p.step === "unpack" && <div className="mt-1 text-[0.8rem] text-ink-3">Keep the pen drive in and Sankhya OS open until it says installed.</div>}
               {pct !== null && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2"><div className="h-full bg-accent transition-[width]" style={{ width: `${pct}%` }} /></div>}
             </div>
           )}
