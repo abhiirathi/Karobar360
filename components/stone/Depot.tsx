@@ -18,6 +18,7 @@ import { PaymentForm } from "./Ledgers";
 import { ledgerOf, owed, saleOpen } from "@/lib/stone/ledger";
 import { STATUS_LABEL } from "./BlockForm";
 import { fileSrc } from "./files";
+import { draftScope, readDraft, useDraftSaver } from "@/lib/stone/drafts";
 import { Badge, Drawer, F, Grid, Note, NumIn, Pick, Section, Sel, Seg, Stat, Table, TextIn, Area, readPhoto, setUrlTab, type Col, Filter } from "./ui";
 
 const qtyUnit = (l: { blockId?: string }) => (l.blockId ? "t" : "sq ft");
@@ -173,8 +174,12 @@ export function LotForm({ ctx, lot, onSave, onClose, onSend }: { ctx: Ctx; lot: 
 export function BuyForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   const { db, update } = ctx;
   const suppliers = db.parties.filter((p) => p.kind === "supplier");
-  const [f, setF] = useState({ supplierId: "", invoiceNo: "", date: today(), variety: "", stoneType: "marble" as SlabLot["stoneType"], thicknessMm: 18, finish: "Polished", grade: "A" as SlabLot["grade"], pieces: 0, sqft: 0, rate: 0, freight: 0, freightIncl: false, gstRate: 18, listRate: 0, location: "" });
+  // Keeps a draft as you type (lib/stone/drafts.ts), so leaving this screen loses nothing.
+  const dKey = `${draftScope(ctx.mode, ctx.me?.orgId)}:slabbuy`;
+  const blankBuy = { supplierId: "", invoiceNo: "", date: today(), variety: "", stoneType: "marble" as SlabLot["stoneType"], thicknessMm: 18, finish: "Polished", grade: "A" as SlabLot["grade"], pieces: 0, sqft: 0, rate: 0, freight: 0, freightIncl: false, gstRate: 18, listRate: 0, location: "" };
+  const [f, setF] = useState(() => ({ ...blankBuy, ...(readDraft<typeof blankBuy>(dKey) ?? {}) }));
   const value = f.sqft * f.rate;
+  const discardDraft = useDraftSaver(dKey, { label: "Slabs bought", detail: suppliers.find((p) => p.id === f.supplierId)?.company, view: "purchases", sub: "slabs:new" }, f);
   const C = ctx.costs;
   const err = !f.supplierId ? "Choose the supplier" : !f.invoiceNo.trim() ? "Enter the bill no." : !f.date ? "Enter the bill date" : !f.variety ? "Enter the quality" : !(f.thicknessMm > 0) ? "Enter the thickness" : !(f.pieces > 0) ? "Enter the number of slabs" : !f.sqft ? "Enter sq ft" : C && !(f.rate > 0) ? "Enter the rate on the bill" : C && !f.freightIncl && !(f.freight > 0) ? "Enter the freight, or tick “No separate freight”" : "";
   const save = () => {
@@ -186,13 +191,14 @@ export function BuyForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
         source: "purchase", supplierId: f.supplierId, invoiceNo: f.invoiceNo, gstRate: f.gstRate, buyValue: value, photos: [],
       });
     });
+    discardDraft();
     ctx.say("Slab lot added to stock", "good");
     onClose();
   };
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF({ ...f, [k]: v });
   return (
     <Drawer open wide page title="Slabs bought" sub="Slabs bought from another unit or importer go straight into stock with their cost." onClose={onClose}
-      footer={<><button className="btn btn-primary" disabled={Boolean(err)} onClick={save}>Add to stock</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{err && <span className="text-sm text-ink-3">{err}</span>}</>}>
+      footer={<><button className="btn btn-primary" disabled={Boolean(err)} onClick={save}>Add to stock</button><button className="btn btn-quiet" onClick={() => { discardDraft(); onClose(); }}>Cancel</button>{err && <span className="text-sm text-ink-3">{err}</span>}</>}>
       <Section title="Supplier bill">
         <Grid cols={3}>
           <F label="Supplier *" span={2}><Sel value={f.supplierId} onChange={(v) => set("supplierId", v)} placeholder="Choose supplier" options={suppliers.map((p) => ({ v: p.id, l: `${p.company}${p.city ? ` · ${p.city}` : ""}` }))} /></F>
@@ -322,7 +328,12 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
   ];
   const transporters = db.parties.filter((p) => p.kind === "transporter");
   const nextNo = nextInvoiceNo(db);
-  const [s, setS] = useState<Sale>(() => initial ? structuredClone(initial) : { id: "", invoiceNo: nextNo, date: today(), customerId: billFor, lines: billFor ? reservedLines(db, billFor) : [], freight: 0, vehicleNo: "", ewayBill: "", gstRate: 18, hsn: "6802", paid: false, notes: "" });
+  // A draft's invoice no. may have been used by a sale saved since: then it takes the next free one.
+  const restoreSale = (d: Sale | null) => (d ? { ...d, id: "", invoiceNo: db.sales.some((x) => x.invoiceNo === d.invoiceNo) ? nextNo : d.invoiceNo } : null);
+  // A new sale (not one opened for a customer's reserved slabs or a block) keeps a draft as you type.
+  const dKey = !initial && !billFor && !blockFor ? `${draftScope(ctx.mode, ctx.me?.orgId)}:sale` : null;
+  const [s, setS] = useState<Sale>(() => initial ? structuredClone(initial) : restoreSale(readDraft<Sale>(dKey)) ?? { id: "", invoiceNo: nextNo, date: today(), customerId: billFor, lines: billFor ? reservedLines(db, billFor) : [], freight: 0, vehicleNo: "", ewayBill: "", gstRate: 18, hsn: "6802", paid: false, notes: "" });
+  const discardDraft = useDraftSaver(dKey, { label: "New sale", detail: db.parties.find((p) => p.id === s.customerId)?.company, view: "sales", sub: "new" }, s);
   // Slabs are sold from distribution: lots still at the unit appear once they are sent on.
   const lotsAvail = db.lots.filter((l) => (lotSellable(l, ctx.root) && sellableSqft(l, s.customerId) > 0) || s.lines.some((x) => x.lotId === l.id));
   const heldAtUnit = db.lots.filter((l) => !lotSellable(l, ctx.root) && l.available > 0).length;
@@ -376,6 +387,7 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
       const i = d.sales.findIndex((x) => x.id === out.id);
       if (i >= 0) d.sales[i] = out; else d.sales.push(out);
     });
+    discardDraft();
     onSaved(out);
   };
   const del = () => {
@@ -402,7 +414,7 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
 
   return (
     <Drawer open wide page title={initial ? `Invoice ${initial.invoiceNo}` : "New sale"} sub={C ? "Pick lots or blocks. Prices below cost are flagged before you bill." : "Pick lots or blocks from stock."} onClose={onClose}
-      footer={<><button className="btn btn-primary" disabled={Boolean(err)} onClick={save}>{initial ? "Save" : "Save and view invoice"}</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{err && <span className="text-sm text-ink-3">{err}</span>}{initial && <button className="btn btn-quiet btn-sm ml-auto !text-neg" onClick={del}>Cancel invoice</button>}</>}>
+      footer={<><button className="btn btn-primary" disabled={Boolean(err)} onClick={save}>{initial ? "Save" : "Save and view invoice"}</button><button className="btn btn-quiet" onClick={() => { discardDraft(); onClose(); }}>Cancel</button>{err && <span className="text-sm text-ink-3">{err}</span>}{initial && <button className="btn btn-quiet btn-sm ml-auto !text-neg" onClick={del}>Cancel invoice</button>}</>}>
       {overLimit && <div className="mb-4"><Note tone="warn">{c!.company} already owes {rs(owes)}. With this bill of {rs(t.total)} it comes to {rs(owes + t.total)}, over their credit limit of {rs(c!.creditLimit)} by {rs(owes + t.total - c!.creditLimit)}. Take an advance, or check with the owner before dispatch.</Note></div>}
       <Section title="Bill to">
         <Grid cols={3}>
