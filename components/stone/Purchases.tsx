@@ -44,6 +44,9 @@ export default function Purchases({ ctx }: { ctx: Ctx }) {
   const tab: Tab = allowed.includes(tabRaw) ? tabRaw : allowed[0] ?? "domestic";
   const [open, setOpen] = useState<Bill | "new" | null>(() => act === "new" && tab !== "slabs" && ctx.edit("blocks") ? "new" : act === "bill" ? bills(db.blocks).find((x) => x.id === arg) ?? null : null);
   const [buy, setBuy] = useState(act === "new" && tab === "slabs" && ctx.edit("stock"));
+  // A new purchase whose supplier turned out to be of the other type (import on a domestic bill, or the other way
+  // round): the form opens again as that type with the supplier picked.
+  const [switchTo, setSwitchTo] = useState<{ supplierId: string; imp: boolean } | null>(null);
   useEffect(() => { if (act) setUrlTab(sub0); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const sup = (id: string) => ctx.root.parties.find((p) => p.id === id);
 
@@ -73,7 +76,12 @@ export default function Purchases({ ctx }: { ctx: Ctx }) {
     ...(C ? [{ key: "c", label: "Landed ₹/sq ft", align: "right" as const, render: (l: SlabLot) => rs2(l.sqft ? l.cost / l.sqft : 0) }] : []),
   ];
 
-  if (open) return <PurchaseForm ctx={ctx} bill={open === "new" ? null : open} imp={open === "new" ? tab === "import" : open.imp} onClose={() => setOpen(null)} />;
+  if (open) {
+    const fresh = open === "new";
+    return <PurchaseForm key={fresh && switchTo ? `as-${switchTo.supplierId}` : "form"} ctx={ctx} bill={fresh ? null : open} imp={fresh ? switchTo?.imp ?? tab === "import" : open.imp}
+      startSupplier={fresh ? switchTo?.supplierId : undefined} onSwitch={fresh ? (supplierId, imp) => setSwitchTo({ supplierId, imp }) : undefined}
+      onClose={() => { setOpen(null); setSwitchTo(null); }} />;
+  }
   if (buy) return <BuyForm ctx={ctx} onClose={() => setBuy(false)} />;
   return (
     <div>
@@ -112,12 +120,19 @@ type Head = {
 
 const emptyImp = (): ImportBill => ({ blNo: "", blDate: "", vessel: "", port: "", cif: 0, charges: [] });
 
-function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null; imp: boolean; onClose: () => void }) {
+function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
+  ctx: Ctx; bill: Bill | null; imp: boolean; onClose: () => void;
+  /** A new purchase opened for this supplier. */ startSupplier?: string;
+  /** New purchases only: reopen the form as the other type (domestic or import) for a supplier of that type. */ onSwitch?: (supplierId: string, imp: boolean) => void;
+}) {
   const { db, update } = ctx;
   const C = ctx.costs;
   const S = db.settings;
   const can = ctx.edit("blocks");
   const suppliers = db.parties.filter((p) => p.kind === "supplier" && !!p.intl === imp);
+  // Suppliers of the other type are listed too, below, so a supplier saved as Import is never "missing" on a domestic bill.
+  const otherSuppliers = db.parties.filter((p) => p.kind === "supplier" && !!p.intl !== imp);
+  const started = startSupplier ? db.parties.find((p) => p.id === startSupplier) : undefined;
   const transporters = db.parties.filter((p) => p.kind === "transporter");
   const quals = qualities(db);
   const sum = (k: "royalty" | "dmft" | "freight" | "loading" | "otherCost") => (bill?.blocks ?? []).reduce((a, b) => a + (b[k] || 0), 0);
@@ -125,7 +140,7 @@ function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null
     const f = bill?.blocks[0];
     const old = f?.imp || null;
     return {
-      supplierId: f?.supplierId ?? "", date: f?.date || today(), invoiceNo: f?.invoiceNo ?? "", mine: f?.mine ?? "", leaseNo: f?.leaseNo ?? "", rateBasis: f?.rateBasis ?? (imp ? "cbm" : "tonne"),
+      supplierId: f?.supplierId ?? started?.id ?? "", date: f?.date || today(), invoiceNo: f?.invoiceNo ?? "", mine: f?.mine ?? (started?.mines?.length === 1 ? started.mines[0] : ""), leaseNo: f?.leaseNo ?? "", rateBasis: f?.rateBasis ?? (imp ? "cbm" : "tonne"),
       eRawanna: f?.eRawanna ?? "", royalty: sum("royalty"), dmft: sum("dmft"), ewayBill: f?.ewayBill ?? "",
       vehicleNo: f?.vehicleNo ?? "", driver: f?.driver ?? "", driverPhone: f?.driverPhone ?? "", transporterId: f?.transporterId ?? "", freight: sum("freight"), loading: sum("loading"), otherCost: sum("otherCost"), freightIncl: !!f?.freightIncl,
       godown: f?.godown || godowns(db)[0] || "", receivedOn: f?.receivedOn ?? "", weighSlip: f?.weighSlip ?? "", defects: "", notes: f?.notes ?? "",
@@ -167,7 +182,15 @@ function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null
   const [newSup, setNewSup] = useState<Party | null>(null);
   const canAddSup = ctx.edit("parties");
   const addSupplier = (name: string) => setNewSup({ ...emptyParty("supplier"), company: name, ...(imp ? { intl: true, state: "96", country: "" } : {}) });
+  const OTHER = "other:";
   const pickSupplier = (id: string, made?: Party) => {
+    if (id.startsWith(OTHER)) {
+      const oid = id.slice(OTHER.length);
+      const o = made ?? db.parties.find((x) => x.id === oid);
+      if (onSwitch) { onSwitch(oid, !imp); ctx.say(`${o?.company ?? "This supplier"} is ${imp ? "a domestic" : "an import"} supplier, so this is now ${imp ? "a domestic" : "an import"} purchase`, "good"); }
+      else ctx.say(`${o?.company ?? "This supplier"} is ${imp ? "a domestic" : "an import"} supplier. To use it on this bill, change it to ${imp ? "Import" : "Domestic"} in Masters → Suppliers.`, "neg");
+      return;
+    }
     const p = made ?? db.parties.find((x) => x.id === id);
     const ms = p?.mines ?? [];
     setH((x) => ({ ...x, supplierId: id, mine: ms.length === 1 ? ms[0] : ms.includes(x.mine) ? x.mine : "" }));
@@ -265,7 +288,11 @@ function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null
           {pickFirm && <F label="Bought by *" span={3} hint="The firm whose godown the blocks go into"><Sel value={firmId} onChange={setFirmId} placeholder="Choose firm" options={ctx.firms.map((f) => ({ v: f.id, l: `${f.name} · ${kindLabel(f.kind)}` }))} /></F>}
           <F box label="Supplier *" span={2} hint={!suppliers.length ? (canAddSup ? `No ${imp ? "import" : "domestic"} suppliers yet. Add one from the list.` : `Ask your owner to add ${imp ? "an import" : "a domestic"} supplier under Masters → Suppliers.`) : supplier ? [supplier.city, supplier.intl ? supplier.country : supplier.gstin].filter(Boolean).join(" · ") : undefined}>
             <Pick align="left" onPick={(id) => pickSupplier(id)} placeholder={supplier ? supplier.company : "Choose supplier"} search="Search suppliers, city, mine…" empty="No supplier matches"
-              onAdd={canAddSup ? addSupplier : undefined} addLabel={`Add new ${imp ? "import " : ""}supplier`} options={suppliers.map((p) => ({ v: p.id, l: p.company, sub: [p.city, p.intl ? p.country : (p.mines ?? []).join(", ")].filter(Boolean).join(" · ") }))} />
+              onAdd={canAddSup ? addSupplier : undefined} addLabel={`Add new ${imp ? "import " : ""}supplier`} options={[
+                ...suppliers.map((p) => ({ v: p.id, l: p.company, sub: [p.city, p.intl ? p.country : (p.mines ?? []).join(", ")].filter(Boolean).join(" · ") })),
+                ...otherSuppliers.map((p) => ({ v: OTHER + p.id, l: p.company, find: imp ? "domestic" : "import",
+                  sub: [`${imp ? "Domestic" : "Import"} supplier`, p.intl ? p.country : p.city, onSwitch ? `opens ${imp ? "a domestic" : "an import"} purchase` : `change it in Masters to use here`].filter(Boolean).join(" · ") })),
+              ]} />
           </F>
           <F label="Date *" hint="Today unless you change it"><TextIn type="date" value={h.date} onChange={(v) => setHd("date", v)} /></F>
           {!imp && (mines.length > 1
@@ -414,7 +441,13 @@ function PurchaseForm({ ctx, bill, imp, onClose }: { ctx: Ctx; bill: Bill | null
         </Section>
       )}
       {newSup && <PartyForm initial={newSup} can inUse={false} onClose={() => setNewSup(null)} onDelete={() => setNewSup(null)}
-        onSave={(p) => { update((d) => { d.parties.push(p); }); pickSupplier(p.id, p); setNewSup(null); ctx.say(`${p.company} added to suppliers`, "good"); }} />}
+        onSave={(p) => {
+          update((d) => { d.parties.push(p); });
+          setNewSup(null);
+          // Saved as the other type (e.g. switched to Import from a domestic bill): reopen the bill as that type.
+          if (!!p.intl !== imp) pickSupplier(OTHER + p.id, p);
+          else { pickSupplier(p.id, p); ctx.say(`${p.company} added to suppliers`, "good"); }
+        }} />}
     </Drawer>
   );
 }
