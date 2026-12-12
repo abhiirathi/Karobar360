@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import { PackageCheck, Plus, RotateCcw, Send, Trash2, Truck, Undo2 } from "lucide-react";
 import type { Ctx } from "./StoneApp";
+import { draftScope, readDraft, useDraftSaver } from "@/lib/stone/drafts";
 import { blockCost, dmy, n0, n2, rs, rs2, today, uid } from "@/lib/stone/calc";
 import { whereIs } from "@/lib/stone/godowns";
 import { FINISHES } from "@/lib/stone/jobwork";
@@ -32,10 +33,14 @@ export default function JobOut({ ctx }: { ctx: Ctx }) {
   const done = db.blocks.filter(jwDone);
   const [sub0, , arg] = ctx.sub.split(":");
   const [tab, setTab] = useState<Tab>(sub0 === "send" || sub0 === "done" ? sub0 : sub0 === "out" || out.length || !ready.length ? "out" : "send");
-  const [pick, setPick] = useState<Set<string>>(new Set());
-  const [sending, setSending] = useState(false);
+  // Drafts: "send:draft" reopens a half-filled Send form, "trip:in:<block>" a half-filled Slabs in form.
+  const scope = draftScope(ctx.mode, ctx.me?.orgId);
+  const sendDraft = sub0 === "send" && ctx.sub.endsWith(":draft") ? readDraft<SendDraft>(`${scope}:jwsend`) : null;
+  const [pick, setPick] = useState<Set<string>>(() => new Set((sendDraft?.blockIds ?? []).filter((id) => ready.some((b) => b.id === id))));
+  const [sending, setSending] = useState(() => !!sendDraft?.blockIds.some((id) => ready.some((b) => b.id === id)));
+  const [restore, setRestore] = useState(!!sendDraft);
   const [openId, setOpenId] = useState<string | null>(ctx.sub.startsWith("open:") ? arg ?? ctx.sub.slice(5) : null);
-  const [tripFor, setTripFor] = useState<string | null>(null);
+  const [tripFor, setTripFor] = useState<string | null>(sub0 === "trip" && arg ? arg : null);
   const open = openId ? db.blocks.find((b) => b.id === openId && b.jw) ?? null : null;
   const tripBlock = tripFor ? db.blocks.find((b) => b.id === tripFor && b.jw) ?? null : null;
 
@@ -109,22 +114,27 @@ export default function JobOut({ ctx }: { ctx: Ctx }) {
           empty={<Empty title="Nothing finished yet">Blocks whose slabs are all back show here with yield and cost per sq ft.</Empty>} />}
       </div>
 
-      {sending && <SendForm ctx={ctx} blocks={ready.filter((b) => pick.has(b.id))} workers={workers} onClose={(sent) => { setSending(false); if (sent) { setPick(new Set()); setTab("out"); } }} />}
+      {sending && <SendForm ctx={ctx} restore={restore} blocks={ready.filter((b) => pick.has(b.id))} workers={workers} onClose={(sent) => { setSending(false); setRestore(false); if (sent) { setPick(new Set()); setTab("out"); } }} />}
       {open && <JobDrawer ctx={ctx} block={open} onTrip={() => { setTripFor(open.id); setOpenId(null); }} onClose={() => setOpenId(null)} />}
     </div>
   );
 }
 
 /** Blocks going out on one truck to one job worker. */
-function SendForm({ ctx, blocks, workers, onClose }: { ctx: Ctx; blocks: Block[]; workers: Party[]; onClose: (sent: boolean) => void }) {
+type SendDraft = { blockIds: string[]; workerId: string; newName: string; newPhone: string; f: Record<string, unknown>; nos: Record<string, string> };
+
+function SendForm({ ctx, blocks, workers, restore, onClose }: { ctx: Ctx; blocks: Block[]; workers: Party[]; restore?: boolean; onClose: (sent: boolean) => void }) {
   const first = workers[0];
-  const [workerId, setWorkerId] = useState(first?.id ?? "");
-  const [newName, setNewName] = useState("");
-  const [newPhone, setNewPhone] = useState("");
+  const dKey = `${draftScope(ctx.mode, ctx.me?.orgId)}:jwsend`;
+  const [d0] = useState(() => (restore ? readDraft<SendDraft>(dKey) : null));
+  const [workerId, setWorkerId] = useState(d0?.workerId ?? first?.id ?? "");
+  const [newName, setNewName] = useState(d0?.newName ?? "");
+  const [newPhone, setNewPhone] = useState(d0?.newPhone ?? "");
   const w = workers.find((x) => x.id === workerId);
-  const [f, setF] = useState({ sentOn: today(), vehicleNo: "", freight: 0, basis: (first?.jwBasis ?? "sqft") as JwBasis, rate: first?.jwRate ?? 0, thicknessMm: blocks[0]?.stoneType === "granite" ? 17 : 18, finish: "Polished", note: "" });
+  const [f, setF] = useState({ sentOn: today(), vehicleNo: "", freight: 0, basis: (first?.jwBasis ?? "sqft") as JwBasis, rate: first?.jwRate ?? 0, thicknessMm: blocks[0]?.stoneType === "granite" ? 17 : 18, finish: "Polished", note: "", ...(d0?.f ?? {}) });
   const [err, setErr] = useState("");
-  const [nos, setNos] = useState<Record<string, string>>({});
+  const [nos, setNos] = useState<Record<string, string>>(d0?.nos ?? {});
+  const discardDraft = useDraftSaver<SendDraft>(dKey, { label: "Send to job worker", detail: blocks.map((b) => b.no).join(", "), view: "jobout", sub: "send:draft" }, { blockIds: blocks.map((b) => b.id), workerId, newName, newPhone, f, nos });
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
   const choose = (id: string) => { setWorkerId(id); const p = workers.find((x) => x.id === id); if (p?.jwBasis) set("basis", p.jwBasis); if (p?.jwRate) set("rate", p.jwRate); };
   const tonnes = blocks.reduce((a, b) => a + (b.tonnes || b.billedTonnes || 0), 0);
@@ -155,12 +165,13 @@ function SendForm({ ctx, blocks, workers, onClose }: { ctx: Ctx; blocks: Block[]
       }
     });
     ctx.say(`${blocks.length} block${blocks.length > 1 ? "s" : ""} sent to ${w?.company ?? newName.trim()}`, "good");
+    discardDraft();
     onClose(true);
   };
 
   return (
     <Drawer open title={`Send ${blocks.length} block${blocks.length > 1 ? "s" : ""} for job work`} sub={`${blocks.map((b) => b.no).join(", ")} · ${n2(tonnes)} t`} onClose={() => onClose(false)}
-      footer={<><button className="btn btn-primary" onClick={save}><Truck size={15} />Send</button><button className="btn btn-quiet" onClick={() => onClose(false)}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}</>}>
+      footer={<><button className="btn btn-primary" onClick={save}><Truck size={15} />Send</button><button className="btn btn-quiet" onClick={() => { discardDraft(); onClose(false); }}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}</>}>
       <Section title="Job worker">
         {workers.length > 0 && (
           <F label="Job worker *"><Sel value={workerId} onChange={choose} options={[...workers.map((p) => ({ v: p.id, l: `${p.company}${p.city ? ` · ${p.city}` : ""}` })), { v: "", l: "+ New job worker" }]} /></F>
@@ -324,10 +335,12 @@ function TripForm({ ctx, block, onClose }: { ctx: Ctx; block: Block; onClose: ()
   const [dimU, setDimU] = useDimUnit();
   const jw = block.jw!;
   const C = ctx.costs;
-  const [f, setF] = useState<InwardDraft & { last: boolean; extra: number; extraLabel: string }>({
+  const dKey = `${draftScope(ctx.mode, ctx.me?.orgId)}:jwtrip:${block.id}`;
+  const [f, setF] = useState<InwardDraft & { last: boolean; extra: number; extraLabel: string }>(() => readDraft<InwardDraft & { last: boolean; extra: number; extraLabel: string }>(dKey) ?? {
     date: today(), slabs: 0, sqft: 0, slabL: 0, slabW: 0, thicknessMm: jw.thicknessMm, finish: jw.finish, grade: block.grade, broken: 0, vehicleNo: "", note: "",
     lotNo: nextLotNo(ctx.root), location: "", listRate: 0, last: !jw.inwards.length, extra: 0, extraLabel: "Freight back",
   });
+  const discardDraft = useDraftSaver(dKey, { label: `Slabs in · block ${block.no}`, detail: ctx.root.parties.find((p) => p.id === jw.workerId)?.company, view: "jobout", sub: `trip:in:${block.id}` }, f);
   const [err, setErr] = useState("");
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
   const sq = tripSqft(f);
@@ -346,13 +359,14 @@ function TripForm({ ctx, block, onClose }: { ctx: Ctx; block: Block; onClose: ()
       addInward(d, block.id, f);
       if (f.last) { b.jw.closedOn = f.date; b.status = "processed"; spreadJobCost(d, b.id); }
     });
+    discardDraft();
     ctx.say(`Lot ${lotNo}: ${f.slabs} slabs, ${n0(sq)} sq ft in depot stock${f.last ? `. Block ${block.no} is done.` : ""}`, "good");
     onClose();
   };
 
   return (
     <Drawer open page title={`Slabs in · block ${block.no}`} sub={`${block.variety} · from ${ctx.root.parties.find((p) => p.id === jw.workerId)?.company ?? "job worker"} · ${jw.inwards.length ? `trip ${jw.inwards.length + 1}, ${n0(goodSqft(jw))} sq ft received so far` : "first trip"}`} onClose={onClose}
-      footer={<><button className="btn btn-primary" onClick={save}><PackageCheck size={15} />Add to stock</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}</>}>
+      footer={<><button className="btn btn-primary" onClick={save}><PackageCheck size={15} />Add to stock</button><button className="btn btn-quiet" onClick={() => { discardDraft(); onClose(); }}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}</>}>
       <Section title="Truck">
         <Grid cols={3}>
           <F label="Date received *"><TextIn type="date" value={f.date} onChange={(v) => set("date", v)} /></F>
