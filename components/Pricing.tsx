@@ -4,8 +4,8 @@ import QuoteForm from "@/components/QuoteForm";
 import { PACKS, type Pack } from "@/lib/license";
 import { SALES, mailLink, waLink } from "@/lib/contact";
 
-// Three packages, priced per year by how many firms and types of business (mine, manufacturing, distribution).
-// Limits come from PACKS in lib/license.ts, the same rules the app enforces. Used in the app, on /pricing and on the home page.
+// Three packages, set by how many firms and types of business (mine, manufacturing, distribution).
+// Limits come from PACKS in lib/license.ts, the same rules the app enforces. No prices are shown: customers ask for a quote. Used in the app, on /pricing and on the home page.
 const PACK_LINES: Record<Pack, string[]> = {
   silver: ["Up to 2 firms", "All of one type, e.g. 2 distribution units"],
   gold: ["Up to 4 firms", "Any 2 types, e.g. a mine and 3 distribution units"],
@@ -41,11 +41,7 @@ export default function Pricing({ prefill, title = false }: { prefill?: { name?:
       <div className="mt-10 grid gap-4 md:grid-cols-3">
         {(["silver", "gold", "platinum"] as Pack[]).map((k) => (
           <div key={k} className="flex flex-col rounded-3xl bg-surface p-7 shadow-[0_1px_0_rgba(0,0,0,0.04)]">
-            <div className="text-[0.86rem] font-semibold uppercase tracking-[0.08em] text-ink-3">{PACKS[k].label}</div>
-            <div className="mt-4 flex items-baseline gap-1.5">
-              <span className="num display text-[2.5rem] font-semibold leading-none">₹{PACKS[k].price.toLocaleString("en-IN")}</span>
-              <span className="text-[0.92rem] text-ink-3">/ year</span>
-            </div>
+            <h3 className="display text-[2rem] font-semibold leading-none">{PACKS[k].label}</h3>
             <ul className="mt-6 space-y-2.5 text-[0.95rem]">
               {PACK_LINES[k].map((x) => <li key={x} className="flex gap-2"><Check size={16} className="mt-1 shrink-0 text-accent" />{x}</li>)}
             </ul>
