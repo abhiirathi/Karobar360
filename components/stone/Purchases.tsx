@@ -14,6 +14,7 @@ import { STATUS_LABEL } from "./BlockForm";
 import { godowns, whereIs } from "@/lib/stone/godowns";
 import { BuyForm } from "./Depot";
 import { PartyForm } from "./Parties";
+import { draftScope, readDraft, useDraftSaver } from "@/lib/stone/drafts";
 import { Area, Badge, Drawer, F, Grid, Note, NumIn, Pick, Section, Sel, Seg, Stat, Table, TextIn, setUrlTab, type Col , DimIn, DimScale, DimUnitPick, useDimUnit, PerTonIn, PerTonPick, perTonHint, usePerTonne} from "./ui";
 
 type Tab = "domestic" | "import" | "slabs";
@@ -118,6 +119,9 @@ type Head = {
   godown: string; receivedOn: string; weighSlip: string; defects: string; notes: string; imp: ImportBill;
 };
 
+/** What a new purchase's draft keeps: everything typed in the form. */
+type PDraft = { h: Head; lines: Line[]; firmId: string; atJw: boolean; jw: { workerId: string; newName: string; basis: JwBasis; rate: number; thicknessMm: number; finish: string } };
+
 const emptyImp = (): ImportBill => ({ blNo: "", blDate: "", vessel: "", port: "", cif: 0, charges: [] });
 
 function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
@@ -133,10 +137,15 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
   // Suppliers of the other type are listed too, below, so a supplier saved as Import is never "missing" on a domestic bill.
   const otherSuppliers = db.parties.filter((p) => p.kind === "supplier" && !!p.intl !== imp);
   const started = startSupplier ? db.parties.find((p) => p.id === startSupplier) : undefined;
+  // A new purchase keeps a draft as you type (see lib/stone/drafts.ts); opening it again picks up where you left off.
+  // Opened for a supplier of the other type (startSupplier), it starts fresh with that supplier.
+  const dKey = bill ? null : `${draftScope(ctx.mode, ctx.me?.orgId)}:purchase:${imp ? "import" : "domestic"}`;
+  const [draft] = useState(() => (startSupplier ? null : readDraft<PDraft>(dKey)));
   const transporters = db.parties.filter((p) => p.kind === "transporter");
   const quals = qualities(db);
   const sum = (k: "royalty" | "dmft" | "freight" | "loading" | "otherCost") => (bill?.blocks ?? []).reduce((a, b) => a + (b[k] || 0), 0);
   const [h, setH] = useState<Head>(() => {
+    if (draft?.h) return draft.h;
     const f = bill?.blocks[0];
     const old = f?.imp || null;
     return {
@@ -148,13 +157,13 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
       imp: old ? structuredClone(old) : f && imp ? { ...emptyImp(), charges: [{ label: "Landed cost", amount: bill!.blocks.reduce((a, b) => a + b.importCost, 0), note: "Entered before" }] } : emptyImp(),
     };
   });
-  const [lines, setLines] = useState<Line[]>(() => bill
+  const [lines, setLines] = useState<Line[]>(() => draft?.lines?.length ? draft.lines : bill
     ? bill.blocks.map((b) => ({ id: b.id, quality: b.variety, no: b.no, auto: false, stoneType: b.stoneType, grade: b.grade, billed: b.billedTonnes, received: b.tonnes, l: b.l, w: b.w, h: b.h, rate: b.rate, old: b }))
     : [{ id: uid(), quality: "", no: "", auto: true, stoneType: "marble", grade: "A", billed: 0, received: 0, l: 0, w: 0, h: 0, rate: 0 }]);
   const [err, setErr] = useState("");
   // Bought from the group view: the purchase must go to one firm (default: the unit that keeps blocks).
   const pickFirm = !bill && !ctx.firm && ctx.firms.length > 1;
-  const [firmId, setFirmId] = useState(() => (pickFirm ? defaultFirm(ctx.firms, "blocks")?.id ?? "" : ""));
+  const [firmId, setFirmId] = useState(() => (pickFirm ? (draft?.firmId && ctx.firms.some((f) => f.id === draft.firmId) ? draft.firmId : defaultFirm(ctx.firms, "blocks")?.id ?? "") : ""));
   const [unit, setUnit] = useDimUnit();
   const [perTon, setPerTon] = usePerTonne();
   // A distribution firm that cuts at job workers: a new purchase can go straight from the mine to the job worker
@@ -162,15 +171,16 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
   const buyer = pickFirm ? ctx.firms.find((f) => f.id === firmId) : ctx.firm;
   const direct = !bill && jwOutOn(buyer ? buyer.modules : ctx.mods);
   const workers = db.parties.filter((p) => p.kind === "jobworker");
-  const [atJw, setAtJw] = useState(true);
+  const [atJw, setAtJw] = useState(draft?.atJw ?? true);
   const toJw = direct && atJw;
-  const [jw, setJw] = useState(() => ({ workerId: workers[0]?.id ?? "", newName: "", basis: (workers[0]?.jwBasis ?? "sqft") as JwBasis, rate: workers[0]?.jwRate ?? 0, thicknessMm: 18, finish: "Polished" }));
+  const [jw, setJw] = useState(() => draft?.jw ?? ({ workerId: workers[0]?.id ?? "", newName: "", basis: (workers[0]?.jwBasis ?? "sqft") as JwBasis, rate: workers[0]?.jwRate ?? 0, thicknessMm: 18, finish: "Polished" }));
   const setJ = (p: Partial<typeof jw>) => setJw((x) => ({ ...x, ...p }));
   const pickWorker = (id: string) => { const p = workers.find((x) => x.id === id); setJ({ workerId: id, ...(p?.jwBasis ? { basis: p.jwBasis } : {}), ...(p?.jwRate ? { rate: p.jwRate } : {}) }); };
   const setHd = <K extends keyof Head>(k: K, v: Head[K]) => setH((x) => ({ ...x, [k]: v }));
   const setLine = (i: number, p: Partial<Line>) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const supplier = db.parties.find((p) => p.id === h.supplierId);
   const mines = supplier?.mines ?? [];
+  const discardDraft = useDraftSaver<PDraft>(dKey, { label: imp ? "New import purchase" : "New purchase", detail: supplier?.company, view: "purchases", sub: `${imp ? "import" : "domestic"}:new` }, { h, lines, firmId, atJw, jw });
 
   // Block nos. for lines set to auto, worked out in order so two new lines never get the same one.
   const nos = useMemo(() => {
@@ -187,7 +197,7 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
     if (id.startsWith(OTHER)) {
       const oid = id.slice(OTHER.length);
       const o = made ?? db.parties.find((x) => x.id === oid);
-      if (onSwitch) { onSwitch(oid, !imp); ctx.say(`${o?.company ?? "This supplier"} is ${imp ? "a domestic" : "an import"} supplier, so this is now ${imp ? "a domestic" : "an import"} purchase`, "good"); }
+      if (onSwitch) { discardDraft(); onSwitch(oid, !imp); ctx.say(`${o?.company ?? "This supplier"} is ${imp ? "a domestic" : "an import"} supplier, so this is now ${imp ? "a domestic" : "an import"} purchase`, "good"); }
       else ctx.say(`${o?.company ?? "This supplier"} is ${imp ? "a domestic" : "an import"} supplier. To use it on this bill, change it to ${imp ? "Import" : "Domestic"} in Masters → Suppliers.`, "neg");
       return;
     }
@@ -270,6 +280,7 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
       d.blocks = d.blocks.filter((b) => !gone.includes(b.id));
       for (const b of out) { const i = d.blocks.findIndex((x) => x.id === b.id); if (i >= 0) d.blocks[i] = b; else d.blocks.push(b); }
     });
+    discardDraft();
     ctx.say(bill ? "Purchase saved" : `${out.length} block${out.length > 1 ? "s" : ""} added from ${supplier?.company ?? "the supplier"}${toJw ? `, at ${newWorker?.company ?? workers.find((p) => p.id === workerId)?.company ?? "the job worker"}` : ""}`, "good");
     onClose();
   };
@@ -282,7 +293,7 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
 
   return (
     <Drawer open wide page title={bill ? `${imp ? "Import purchase" : "Purchase"} · ${supplier?.company ?? ""}` : imp ? "New import purchase" : "New purchase"} sub="One bill, one or more blocks. Costing follows the weight received; until then, the billed weight." onClose={onClose}
-      footer={can ? <><button className="btn btn-primary" onClick={save}>{bill ? "Save" : `Add ${lines.length} block${lines.length > 1 ? "s" : ""}`}</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}{canDelete && <button className="btn btn-quiet btn-sm ml-auto !text-neg" onClick={del}><Trash2 size={14} />Delete purchase</button>}</> : <button className="btn btn-quiet" onClick={onClose}>Close</button>}>
+      footer={can ? <><button className="btn btn-primary" onClick={save}>{bill ? "Save" : `Add ${lines.length} block${lines.length > 1 ? "s" : ""}`}</button><button className="btn btn-quiet" onClick={() => { discardDraft(); onClose(); }}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}{canDelete && <button className="btn btn-quiet btn-sm ml-auto !text-neg" onClick={del}><Trash2 size={14} />Delete purchase</button>}</> : <button className="btn btn-quiet" onClick={onClose}>Close</button>}>
       <Section title="Supplier">
         <Grid cols={3}>
           {pickFirm && <F label="Bought by *" span={3} hint="The firm whose godown the blocks go into"><Sel value={firmId} onChange={setFirmId} placeholder="Choose firm" options={ctx.firms.map((f) => ({ v: f.id, l: `${f.name} · ${kindLabel(f.kind)}` }))} /></F>}
