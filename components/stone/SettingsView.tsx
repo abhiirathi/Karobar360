@@ -15,7 +15,7 @@ import { ImportButtons } from "./ImportData";
 import { nextBlockFromFirst, nextInvoiceNo } from "@/lib/stone/numbering";
 import { offlineAuth } from "@/lib/offline-auth";
 import { PACKS } from "@/lib/license";
-import { UpdatesSection } from "./Updates";
+import { UpdatesSection, WebUpdatesSection } from "./Updates";
 import { TYPE_LABEL, TYPE_MODULES, activeChoice, changeFits, overPack, typesOf, usage, type BizType } from "@/lib/stone/pack";
 
 export default function SettingsView({ ctx }: { ctx: Ctx }) {
@@ -82,6 +82,7 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
       {!canEdit && !ctx.lock?.readOnly && <div className="mb-4"><Note>You can view these settings. Only the owner or a manager can change them.</Note></div>}
       {ctx.pack && <PackSection ctx={ctx} />}
       {ctx.updates && <UpdatesSection up={ctx.updates} />}
+      {ctx.web && <WebUpdatesSection web={ctx.web} />}
       {firm && <div className="mb-4"><Note>Settings for <b>{firm.name}</b>. Rates and clean-up apply to every firm.</Note></div>}
       {!firm && ctx.firms.length > 1 && <div className="mb-4"><Note>All firms: pick a firm in the sidebar to change its own details.</Note></div>}
       <MenuSettings ctx={ctx} />

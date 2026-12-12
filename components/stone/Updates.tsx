@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Download, FileUp, RefreshCw, RotateCcw } from "lucide-react";
 import type { UpdateProgress } from "@/lib/license-offline";
+import { BUILD_ID, versionLabel } from "@/lib/build";
 import { Note, Section } from "./ui";
 
 type Info = { current: string; latest: { version: string; notes: string; size: number } | null; newer: boolean; installed: string | null; error?: string };
@@ -106,6 +107,86 @@ export function UpdatesSection({ up }: { up: Updates }) {
         </div>
       )}
       <p className="mt-2 text-[0.8rem] text-ink-3">Only the program changes; your data is backed up first and stays. No internet? Use Update from file.</p>
+    </Section>
+  );
+}
+
+// ─── Website and installed app (Windows, Mac, phones): a newer version is live ───────────────────────────────
+// Pages come from the server, but an open window keeps the version it loaded. Checked on opening, every 30 minutes,
+// when the window comes back to the front and when the internet returns. Updating reloads the window; data is on
+// the server, so nothing is lost except a form not yet saved.
+
+type Live = { id: string; at: string };
+const WEB_SKIP = "k360-web-update-later";
+
+export function useWebUpdates(on: boolean) {
+  const [live, setLive] = useState<Live | null>(null);
+  const [state, setState] = useState<"idle" | "checking" | "error">("idle");
+  const check = useCallback(async () => {
+    if (!on) return;
+    setState("checking");
+    try {
+      const r = await fetch(`/api/version?t=${Date.now()}`, { cache: "no-store" });
+      const j = (await r.json()) as Partial<Live>;
+      if (!r.ok || !j.id) throw new Error();
+      setLive({ id: j.id, at: j.at ?? "" });
+      setState("idle");
+    } catch { setState("error"); }
+  }, [on]);
+  useEffect(() => {
+    if (!on) return;
+    check();
+    const t = setInterval(check, 30 * 60e3);
+    const vis = () => document.visibilityState === "visible" && check();
+    document.addEventListener("visibilitychange", vis);
+    window.addEventListener("online", check);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", vis); window.removeEventListener("online", check); };
+  }, [on, check]);
+  const newer = !!live && !!BUILD_ID && !BUILD_ID.startsWith("local-") && live.id !== BUILD_ID;
+  const apply = async () => {
+    try { await (await navigator.serviceWorker?.getRegistration())?.update(); } catch {}
+    window.location.reload();
+  };
+  return { on, live, newer, state, check, apply };
+}
+export type WebUpdates = ReturnType<typeof useWebUpdates>;
+
+/** A line on top of every page when a newer version is live. "Later" hides it until the next one. */
+export function WebUpdateBanner({ web }: { web: WebUpdates }) {
+  const [later, setLater] = useState<string | null>(null);
+  useEffect(() => { try { setLater(localStorage.getItem(WEB_SKIP)); } catch {} }, []);
+  if (!web.on || !web.newer || !web.live || later === web.live.id) return null;
+  return (
+    <div className="no-print mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-accent-soft px-4 py-3 text-[0.9rem]">
+      <span className="min-w-[220px] flex-1"><b>A new version of Sankhya OS is ready.</b> Save what you are typing, then update. Your data stays as it is.</span>
+      <button className="btn btn-primary btn-sm" onClick={web.apply}><RefreshCw size={14} />Update now</button>
+      <button className="btn btn-quiet btn-sm" onClick={() => { try { localStorage.setItem(WEB_SKIP, web.live!.id); } catch {} setLater(web.live!.id); }}>Later</button>
+    </div>
+  );
+}
+
+/** Settings → Updates for the website and the installed app. */
+export function WebUpdatesSection({ web }: { web: WebUpdates }) {
+  if (!web.on) return null;
+  return (
+    <Section title="Updates">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl bg-surface px-4 py-3">
+        <div className="min-w-[200px] flex-1">
+          <div className="text-[0.84rem] text-ink-3">This app</div>
+          <div className="num text-[1.05rem] font-semibold">Version {versionLabel()}</div>
+        </div>
+        <div className="text-[0.88rem] text-ink-2">
+          {web.state === "checking" && !web.live ? "Checking for updates…"
+            : web.newer && web.live ? <>Version <b className="num text-ink">{versionLabel(web.live.id, web.live.at)}</b> is ready.</>
+            : web.state === "error" ? "Could not check. Check the internet connection."
+            : "You have the newest version."}
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button className="btn btn-primary" disabled={!web.newer} onClick={web.apply}><Download size={15} />Update now</button>
+        <button className="btn btn-quiet" disabled={web.state === "checking"} onClick={web.check}><RefreshCw size={15} />Check for updates</button>
+      </div>
+      <p className="mt-2 text-[0.8rem] text-ink-3">The Windows and Mac apps and the website update together. Updating reloads the window; your data is kept.</p>
     </Section>
   );
 }
