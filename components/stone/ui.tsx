@@ -93,7 +93,14 @@ export function Badge({ children, tone = "plain" }: { children: ReactNode; tone?
 
 export type Col<T> = { key: string; label: string; render: (r: T) => ReactNode; sort?: (r: T) => number | string; align?: "right"; className?: string };
 
-export function Table<T extends { id: string }>({ rows, cols, empty, onRow, search, initialSort, find }: {
+/**
+ * A × at the end of each row of a table (owner / admin only: pass it only to them). Pressing it asks
+ * "Do you want to delete …?" with Yes and No. `why` returns the reason an entry can't go yet (later entries
+ * depend on it); then the box says so instead of offering Yes.
+ */
+export type RowDelete<T> = { name: (r: T) => string; why?: (r: T) => string | null | false; onYes: (r: T) => void };
+
+export function Table<T extends { id: string }>({ rows, cols, empty, onRow, search, initialSort, find, del }: {
   rows: T[];
   cols: Col<T>[];
   empty: ReactNode;
@@ -102,7 +109,10 @@ export function Table<T extends { id: string }>({ rows, cols, empty, onRow, sear
   initialSort?: { key: string; dir: 1 | -1 };
   /** Always show the search box, with this hint (e.g. "Search block no., customer…"). Otherwise it shows past 6 rows. */
   find?: string;
+  /** Adds a delete × to every row. */
+  del?: RowDelete<T>;
 }) {
+  const [ask, setAsk] = useState<T | null>(null);
   const [q, setQ] = useState("");
   const [sort, setSort] = useState(initialSort ?? null);
   const view = useMemo(() => {
@@ -139,6 +149,7 @@ export function Table<T extends { id: string }>({ rows, cols, empty, onRow, sear
                   ) : c.label}
                 </th>
               ))}
+              {del && <th className="w-px px-2 py-2.5 last:pr-3"><span className="sr-only">Delete</span></th>}
             </tr>
           </thead>
           <tbody>
@@ -147,12 +158,20 @@ export function Table<T extends { id: string }>({ rows, cols, empty, onRow, sear
                 {cols.map((c) => (
                   <td key={c.key} className={`px-3 py-2.5 align-top first:pl-4 last:pr-4 ${c.align === "right" ? "num text-right" : ""} ${c.className ?? ""}`}>{c.render(r)}</td>
                 ))}
+                {del && (
+                  <td className="w-px px-2 py-1.5 text-right align-top last:pr-3">
+                    <button type="button" aria-label={`Delete ${del.name(r)}`} title="Delete"
+                      className="rounded-full p-1.5 text-ink-3 transition-colors hover:bg-neg-soft hover:text-neg focus-visible:bg-neg-soft focus-visible:text-neg"
+                      onClick={(e) => { e.stopPropagation(); setAsk(r); }}><X size={15} /></button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
         </table>
         {!view.length && <div className="px-4 py-10 text-center text-ink-3">{empty}</div>}
       </div>
+      {del && ask && <AskDelete name={del.name(ask)} why={del.why?.(ask) || null} onYes={() => { const r = ask; setAsk(null); del.onYes(r); }} onNo={() => setAsk(null)} />}
     </div>
   );
 }
@@ -521,5 +540,35 @@ export function DelButton({ label = "Delete", why, onYes, className = "ml-auto" 
         {step === "ask" ? "Press again to delete" : label}
       </button>
     </span>
+  );
+}
+
+/** The question a row's × asks: "Do you want to delete …?" Yes / No; or, when the entry can't go yet, why. */
+export function AskDelete({ name, why, onYes, onNo }: { name: string; why: string | null; onYes: () => void; onNo: () => void }) {
+  const no = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    no.current?.focus();
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onNo();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onNo]);
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" role="alertdialog" aria-modal="true" aria-labelledby="ask-del-title" aria-describedby="ask-del-text">
+      <button className="fade-in absolute inset-0 bg-black/35" aria-label="Close" tabIndex={-1} onClick={onNo} />
+      <div className="enter relative w-full max-w-sm rounded-[22px] bg-ground p-5 shadow-2xl">
+        <h2 id="ask-del-title" className="text-[1.05rem] font-semibold tracking-tight">{why ? `${name.charAt(0).toUpperCase()}${name.slice(1)} can’t be deleted yet` : `Do you want to delete ${name}?`}</h2>
+        <p id="ask-del-text" className={`mt-1.5 text-sm ${why ? "text-neg" : "text-ink-2"}`}>{why ?? "It is removed for good. This can’t be undone."}</p>
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          {why
+            ? <button ref={no} type="button" className="btn btn-primary" onClick={onNo}>OK</button>
+            : <>
+                <button ref={no} type="button" className="btn btn-quiet" onClick={onNo}>No</button>
+                <button type="button" className="btn btn-primary !bg-neg !text-white" onClick={onYes}>Yes</button>
+              </>}
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }

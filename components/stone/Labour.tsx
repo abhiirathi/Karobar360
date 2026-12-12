@@ -57,7 +57,7 @@ export default function Labour({ ctx }: { ctx: Ctx }) {
       <div className="mt-5">
         {tab === "today" && <MarkDay ctx={ctx} workers={active} can={can} onAdd={() => setForm(emptyWorker())} />}
         {tab === "register" && <Register workers={all} costs={C} />}
-        {tab === "workers" && <Workers workers={all} costs={C} onOpen={setForm} />}
+        {tab === "workers" && <Workers workers={all} costs={C} onOpen={setForm} onDelete={ctx.admin ? (w) => { remove(w.id); ctx.say(`${w.name || "Worker"} deleted`, "good"); } : undefined} />}
       </div>
       {form && <WorkerForm initial={form} can={can} costs={C} onClose={() => setForm(null)}
         onSave={(w) => { save(w); setForm(null); ctx.say(form.id ? "Worker saved" : `${w.name} added to the list`, "good"); }}
@@ -222,7 +222,7 @@ function Register({ workers, costs }: { workers: Worker[]; costs: boolean }) {
   );
 }
 
-function Workers({ workers, costs, onOpen }: { workers: Worker[]; costs: boolean; onOpen: (w: Worker) => void }) {
+function Workers({ workers, costs, onOpen, onDelete }: { workers: Worker[]; costs: boolean; onOpen: (w: Worker) => void; onDelete?: (w: Worker) => void }) {
   const last30 = Array.from({ length: 30 }, (_, i) => shift(ymd(new Date()), -i));
   const cols: Col<Worker>[] = [
     { key: "n", label: "Name", render: (w) => <div><div className="font-medium">{w.name}</div><div className="text-[0.8rem] text-ink-3">{w.phone || "No mobile"}</div></div>, sort: (w) => w.name },
@@ -232,7 +232,7 @@ function Workers({ workers, costs, onOpen }: { workers: Worker[]; costs: boolean
     ...(costs ? [{ key: "w", label: "Wage", align: "right" as const, render: (w: Worker) => w.rate ? `${rs(w.rate)} / ${w.wageType === "month" ? "month" : "day"}` : <span className="text-ink-3">Not set</span>, sort: (w: Worker) => dayRate(w) }] : []),
     { key: "a", label: "", render: (w) => <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>{!w.active && <Badge>Left</Badge>}{w.phone && <a className="btn btn-quiet btn-sm !px-2" href={`tel:${w.phone}`} aria-label={`Call ${w.name}`}><Phone size={14} /></a>}</div> },
   ];
-  return <Table rows={workers} cols={cols} onRow={onOpen} search={(w) => `${w.name} ${w.trade} ${w.site} ${w.phone}`} empty="No workers yet. Use Add worker." />;
+  return <Table rows={workers} cols={cols} onRow={onOpen} search={(w) => `${w.name} ${w.trade} ${w.site} ${w.phone}`} del={onDelete ? { name: (w) => w.name || "this worker", why: (w) => Object.keys(w.att ?? {}).length ? "Attendance is marked for this worker, so the record is kept for wages. Open the worker and switch off “On the attendance list” instead." : null, onYes: onDelete } : undefined} empty="No workers yet. Use Add worker." />;
 }
 
 function WorkerForm({ initial, can, costs, onSave, onDelete, onClose }: { initial: Worker; can: boolean; costs: boolean; onSave: (w: Worker) => void; onDelete?: () => void; onClose: () => void }) {

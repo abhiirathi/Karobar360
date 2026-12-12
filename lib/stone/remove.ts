@@ -2,7 +2,7 @@
 // with the reason, so those are deleted first. Each `…Why` returns null when the entry can go.
 import { paymentsOf } from "./ledger";
 import { removeInward, spreadJobCost, tripLocked } from "./jobout";
-import type { Block, Sale, SlabLot, StoneDB } from "./types";
+import type { Block, JobOrder, Sale, SlabLot, StoneDB } from "./types";
 
 const paidAgainst = (db: StoneDB, kind: string, id: string) => paymentsOf(db).some((x) => x.doc?.kind === kind && x.doc.id === id);
 
@@ -83,4 +83,15 @@ export function deleteCount(d: StoneDB, id: string) {
   d.lots = d.lots.filter((l) => !added.has(l.id));
   d.counts = (d.counts ?? []).filter((x) => x.id !== id);
   return true;
+}
+
+/** A quarry cost entry: refused while payments are recorded against its bill. */
+export function mineCostWhy(db: StoneDB, id: string): string | null {
+  return paidAgainst(db, "minecost", id) ? "Payments are recorded against this quarry bill. Delete them in Accounts → Suppliers first." : null;
+}
+
+/** A job work order: only while nothing has happened on it yet (no cutting, dispatch or bill). */
+export function jobOrderWhy(o: JobOrder): string | null {
+  if (o.bills.length || o.dispatches.length || o.blocks.some((b) => b.status !== "expected" && b.status !== "in_yard")) return "Cutting, dispatch or a bill is recorded on this order. Delete those first.";
+  return null;
 }
