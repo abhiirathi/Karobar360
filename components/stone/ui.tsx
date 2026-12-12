@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Plus, Search, X } from "lucide-react";
 
 export function Stat({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: "warn" | "neg" | "good" }) {
@@ -192,7 +193,11 @@ export function Drawer({ open, title, sub, onClose, children, footer, wide, page
       {footer && <div className="sticky bottom-0 z-10 mt-6 flex flex-wrap items-center gap-2 border-t border-surface-2 bg-ground py-3">{footer}</div>}
     </section>
   );
-  return (
+  // Rendered into <body>: a parent page's entrance animation (.enter) would otherwise make this "fixed" panel
+  // as tall as the page instead of the window, so its lower fields could not be scrolled to (new supplier
+  // from a purchase, and any panel opened from a full-page form).
+  if (typeof document === "undefined") return null;
+  return createPortal(
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={title}>
       <button className="fade-in absolute inset-0 bg-black/35" aria-label="Close" onClick={onClose} />
       <div className={`slidein relative flex h-full w-full flex-col bg-ground shadow-2xl ${wide ? "max-w-3xl" : "max-w-xl"}`}>
@@ -206,7 +211,8 @@ export function Drawer({ open, title, sub, onClose, children, footer, wide, page
         <div className="scroll-thin flex-1 overflow-y-auto px-5 pb-6 sm:px-6">{children}</div>
         {footer && <div className="flex flex-wrap items-center gap-2 border-t border-surface-2 bg-surface px-5 py-3 sm:px-6">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
