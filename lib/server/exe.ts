@@ -7,7 +7,8 @@ import { config } from "./config";
 
 const REPO = "abhiirathi/Karobar360";
 const WORKFLOW = "desktop.yml";
-const ARTIFACT = "Karobar360-pen-drive";
+// Builds before 12 Dec 2026 were named Karobar360-pen-drive.
+const ARTIFACTS = ["SankhyaOS-pen-drive", "Karobar360-pen-drive"];
 
 export type ExeBuild = {
   artifactId: number; runId: number; runUrl: string; builtAt: string; commit: string; title: string;
@@ -31,7 +32,7 @@ export async function latestExe(): Promise<ExeBuild | null> {
   for (const run of runs) {
     const a = await gh(`/actions/runs/${run.id}/artifacts`, token);
     if (!a.ok) continue;
-    const art = ((await a.json()) as { artifacts?: { id: number; name: string; expired: boolean; size_in_bytes: number; expires_at: string }[] }).artifacts?.find((x) => x.name === ARTIFACT && !x.expired);
+    const art = ((await a.json()) as { artifacts?: { id: number; name: string; expired: boolean; size_in_bytes: number; expires_at: string }[] }).artifacts?.find((x) => ARTIFACTS.includes(x.name) && !x.expired);
     if (art) {
       return {
         artifactId: art.id, runId: run.id, runUrl: run.html_url, builtAt: run.created_at, commit: run.head_sha.slice(0, 7), title: run.display_title,
