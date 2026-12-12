@@ -18,7 +18,8 @@ fs.mkdirSync(stage, { recursive: true });
 fs.mkdirSync(outDir, { recursive: true });
 for (const f of ["core.js", "preload.js"]) fs.copyFileSync(path.join(here, f), path.join(stage, f));
 fs.writeFileSync(path.join(stage, "version.json"), JSON.stringify({ version }));
-fs.cpSync(server, path.join(stage, "server"), { recursive: true });
+// Links become real folders and files: FAT32 pen drives cannot hold links, and tar then refused the whole update.
+fs.cpSync(server, path.join(stage, "server"), { recursive: true, dereference: true });
 
 const zip = path.join(outDir, `karobar360-update-${version}.zip`);
 fs.rmSync(zip, { force: true });
