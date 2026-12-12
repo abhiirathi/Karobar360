@@ -3,6 +3,7 @@ import { GeistSans } from "geist/font/sans";
 import "./globals.css";
 import { SITE_URL } from "@/lib/site";
 import { AppSetup } from "@/components/InstallApp";
+import MetaPixel from "@/components/MetaPixel";
 
 const description = "Describe how your factory, warehouse or trading business runs. Sankhya OS builds a dashboard for sales, finance, stock, production, staff, payroll and GST, in English or Hindi.";
 
@@ -34,7 +35,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: boot }} />
       </head>
-      <body className="min-h-screen bg-ground text-ink"><AppSetup />{children}</body>
+      <body className="min-h-screen bg-ground text-ink"><AppSetup /><MetaPixel />{children}</body>
     </html>
   );
 }

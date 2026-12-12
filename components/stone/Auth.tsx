@@ -7,6 +7,7 @@ import { STATE_LIST } from "@/lib/stone/calc";
 import { REF_KEY, TRIAL_DAYS, refCode, savedRef } from "@/lib/license";
 import { waLink } from "@/lib/contact";
 import StartScreen from "./StartScreen";
+import { track, trackOnce } from "@/lib/track";
 
 type AuthInfo = { pending: { email: string; name: string } | null; google: boolean; email: boolean };
 
@@ -174,7 +175,7 @@ function Profile({ onDone, verified, onRestart }: { onDone: () => void; verified
   const [picked, setPicked] = useState<Biz[]>(["distribution"]);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setF((x) => ({ ...x, ref: savedRef() })); }, []);
+  useEffect(() => { setF((x) => ({ ...x, ref: savedRef() })); trackOnce("lead", "Lead", { content_name: "Sign-up" }); }, []);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   const toggle = (k: Biz) => setPicked((p) => (p.includes(k) ? p.filter((x) => x !== k) : [...p, k]));
 
@@ -199,7 +200,7 @@ function Profile({ onDone, verified, onRestart }: { onDone: () => void; verified
     }).catch(() => null);
     const j = await r?.json().catch(() => ({}));
     setBusy(false);
-    if (r?.ok) onDone();
+    if (r?.ok) { track("StartTrial", { currency: "INR", value: 0, content_name: "Web edition" }); onDone(); }
     else setErr(j?.error ?? "Could not create the account. Check the connection.");
   };
 
