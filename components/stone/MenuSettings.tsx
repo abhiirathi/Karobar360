@@ -1,4 +1,5 @@
 "use client";
+import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
 import type { Ctx } from "./StoneApp";
 import { MENU_FIXED, navFor } from "./StoneApp";
@@ -75,11 +76,17 @@ export default function MenuSettings({ ctx }: { ctx: Ctx }) {
   );
 }
 
+/**
+ * The app's on/off switch. It flips the moment it is pressed, while a company account saves in the background, and
+ * follows the saved value when that changes. The knob slides; the whole switch is the target.
+ */
 export function Switch({ on, onChange, disabled, label }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string }) {
+  const [v, setV] = useState(on);
+  useEffect(() => { setV(on); }, [on]);
   return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)}
-      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors duration-200 disabled:opacity-50 ${on ? "bg-[var(--accent)]" : "bg-ink-3/30"}`}>
-      <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${on ? "translate-x-5" : "translate-x-0"}`} />
+    <button type="button" role="switch" aria-checked={v} aria-label={label} disabled={disabled} onClick={() => { const n = !v; setV(n); onChange(n); }}
+      className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer touch-manipulation select-none items-center rounded-full outline-none transition-colors duration-200 ease-out focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 ${v ? "bg-accent" : "bg-surface-3 hover:bg-[color-mix(in_srgb,var(--surface-3)_85%,var(--ink))]"}`}>
+      <span aria-hidden className={`pointer-events-none h-5 w-5 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] transition-transform duration-200 ease-[cubic-bezier(0.3,1.4,0.5,1)] motion-reduce:transition-none ${v ? "translate-x-6" : "translate-x-1"}`} />
     </button>
   );
 }
