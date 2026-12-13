@@ -1,6 +1,6 @@
 // Sankhya OS service worker: lets the app install and open fast.
 // Business data is never cached here; every screen loads live numbers from the server.
-const CACHE = "k360-static-v1";
+const CACHE = "k360-static-v2";
 
 const OFFLINE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline · Sankhya OS</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#d3d8d0;color:#111412;font-family:system-ui,sans-serif;text-align:center;padding:24px}
