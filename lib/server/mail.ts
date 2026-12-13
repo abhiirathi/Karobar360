@@ -47,3 +47,20 @@ export async function sendInvite(to: string, opts: { name: string; company: stri
     return false;
   }
 }
+
+/** Sends an email update (lib/stone/reminders.ts) to the owner. */
+export async function sendUpdate(to: string, m: { subject: string; text: string; html: string }): Promise<{ ok: boolean; reason?: string }> {
+  const c = await config();
+  if (!c.smtpUser || !c.smtpPass) {
+    if (process.env.K360_LOCAL === "1") { console.log(`[update for ${to}] ${m.subject}\n${m.text}`); return { ok: true }; }
+    return { ok: false, reason: "not_configured" };
+  }
+  const t = nodemailer.createTransport({ host: c.smtpHost, port: 465, secure: true, auth: { user: c.smtpUser, pass: c.smtpPass } });
+  try {
+    await t.sendMail({ from: c.smtpFrom || `Sankhya OS <${c.smtpUser}>`, to, subject: m.subject, text: m.text, html: m.html });
+    return { ok: true };
+  } catch (e) {
+    console.error("update mail", e);
+    return { ok: false, reason: "send_failed" };
+  }
+}

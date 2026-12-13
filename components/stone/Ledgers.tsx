@@ -1,4 +1,5 @@
 "use client";
+import { EmailUpdates } from "./Reminders";
 import { useMemo, useState } from "react";
 import { Download, HandCoins, Plus, Printer, Trash2, X } from "lucide-react";
 import { downloadCsv, downloadXlsx, type Sheet } from "@/lib/stone/sheetExport";
@@ -108,6 +109,7 @@ export default function Ledgers({ ctx, tab }: { ctx: Ctx; tab: LedgerTab }) {
         {tab === "jobwork" && <Seg value={side} onChange={setSide} tabs={[{ key: "out", label: "Job workers you owe" }, { key: "in", label: "Job work customers who owe you" }]} />}
         <Filter label="Show" value={show} onChange={setShow} options={[{ key: "open", label: "Dues", count: all.filter((l) => Math.abs(l.balance) >= 1).length }, { key: "all", label: "Everyone", count: everyone.length }]} />
         <div className="ml-auto flex flex-wrap gap-2">
+          {tab === "customer" && <EmailUpdates ctx={ctx} label="Dues reminders" />}
           <ExportMenu label="Export to Excel" items={[
             { label: "Excel: balances and every entry", run: () => downloadXlsx(fileName(ctx, kind, book), [balancesSheet(rows, kind), entriesSheet(ctx, rows, kind)]) },
             { label: "CSV: balances", run: () => downloadCsv(`${fileName(ctx, kind, book)}-balances`, balancesSheet(rows, kind)) },
