@@ -43,7 +43,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ action: 
   // Pen drive updates: what is published now, and the builds that can be published.
   if (action === "updates") {
     const [current, builds] = await Promise.all([published().catch(() => null), updateBuilds().catch(() => null)]);
-    return json({ current: current ? { version: current.version, notes: current.notes, publishedAt: current.publishedAt, url: current.url, size: current.size } : null, builds, storage: !!process.env.BLOB_READ_WRITE_TOKEN, token: !!(await config()).githubToken });
+    return json({ current: current ? { version: current.version, notes: current.notes, publishedAt: current.publishedAt, url: current.url, size: current.size } : null, builds, storage: true, token: !!(await config()).githubToken });
   }
   // The pen drive EXE: the latest build, and a one-time link to download it from GitHub.
   if (action === "exe") {
