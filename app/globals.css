@@ -487,7 +487,11 @@ body {
   @keyframes parallax { from { transform: translateY(-9%) scale(1.18); } to { transform: translateY(9%) scale(1.18); } }
 }
 
+.stage-progress { animation: stage-progress linear both; }
+@keyframes stage-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
 @media (prefers-reduced-motion: reduce) {
+  .stage-progress { display: none; }
   .block-cut, .slab, .slab::after, .cut-line, .saw, .parallax-img { animation: none !important; }
   .slab { transform: translateX(calc(var(--o) * clamp(4px, 0.9vw, 12px))) scale(0.92); border-radius: 4px; }
   .cut-line, .saw { opacity: 0; }
