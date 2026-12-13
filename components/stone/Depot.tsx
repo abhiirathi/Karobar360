@@ -102,7 +102,7 @@ export default function Depot({ ctx }: { ctx: Ctx }) {
       </div>
 
       <div className="mt-8 flex flex-wrap items-center gap-3">
-        {(ctx.mods.exports || db.parties.some((p) => p.intl) || market !== "all") && <Filter label="Market" value={market} onChange={setMarket} options={[{ key: "all", label: "India and export", count: db.sales.length }, { key: "india", label: "India", count: db.sales.filter((x) => !exp(x)).length }, { key: "export", label: "Export", count: db.sales.filter(exp).length }]} />}
+        {(ctx.mods.exports || db.parties.some((p) => p.intl) || market !== "all") && <Filter label="Market" value={market} onChange={setMarket} options={[{ key: "india", label: "India", count: db.sales.filter((x) => !exp(x)).length }, { key: "export", label: "Export", count: db.sales.filter(exp).length }, { key: "all", label: "Total", count: db.sales.length }]} />}
         <Filter label="Payment" value={pay} onChange={setPay} options={[{ key: "all", label: "Any" }, { key: "due", label: "Due", count: marketSales.filter(unpaid).length }, { key: "overdue", label: "Overdue", count: marketSales.filter(late).length }, { key: "paid", label: "Received" }]} />
         <div className="ml-auto flex flex-wrap gap-2">
           {ctx.edit("sales") && <button className="btn btn-primary btn-sm" onClick={() => setSale("new")}><Plus size={15} />{market === "export" ? "New export sale" : "New sale"}</button>}
