@@ -318,6 +318,7 @@ const unzip = (zip, to, onFile) => new Promise((resolve, reject) => {
 let progress = () => {};
 let steps = 3; // 4 when downloading first
 let installed = null; // version installed this session, waiting for a restart
+let installing = false; // an update is being downloaded or installed: closing the window asks first
 
 /** Installs an update file: check, back up, unpack into versions\<version>\, mark ready. */
 async function installFile(file) {
@@ -411,13 +412,14 @@ function updates(win) {
     const l = await latest();
     return { ok: true, current: ctx.version, installed, latest: l ? { version: l.version, notes: l.notes ?? "", size: l.size, publishedAt: l.publishedAt } : null, newer: !!l && ctx.newer(l.version, installed || ctx.version) };
   }));
-  ipcMain.handle("k360-update-online", safe(() => installOnline()));
+  const guarded = (fn) => async (...a) => { installing = true; try { return await fn(...a); } finally { installing = false; } };
+  ipcMain.handle("k360-update-online", safe(guarded(() => installOnline())));
   ipcMain.handle("k360-update-file", safe(async () => {
     // Robots pass a file directly; a person picks it.
     const given = process.env.K360_UPDATE_TEST_FILE;
     const pick = given ? { canceled: false, filePaths: [given] } : await dialog.showOpenDialog(win, { title: "Choose the Sankhya OS update file", filters: [{ name: "Sankhya OS update", extensions: ["k360"] }], properties: ["openFile"] });
     if (pick.canceled || !pick.filePaths[0]) return { ok: false, canceled: true };
-    return installFile(pick.filePaths[0]);
+    return guarded(() => installFile(pick.filePaths[0]))();
   }));
   ipcMain.handle("k360-update-restart", async () => { await recordsDone(); app.relaunch(); app.exit(0); });
 }
@@ -454,6 +456,16 @@ async function main() {
   });
   win.removeMenu();
   win.once("ready-to-show", () => win.show());
+  // Closing in the middle of an update leaves it half installed: ask first.
+  win.on("close", (e) => {
+    if (!installing) return;
+    const c = dialog.showMessageBoxSync(win, {
+      type: "warning", buttons: ["Keep updating", "Close anyway"], defaultId: 0, cancelId: 0, noLink: true,
+      title: "Update in progress", message: "Sankhya OS is installing an update.",
+      detail: "It can take up to 5 to 10 minutes. Please don't close in between, and keep the pen drive in. Your data is safe either way.",
+    });
+    if (c === 0) e.preventDefault();
+  });
   // Links to WhatsApp, phone calls and the website open outside the app.
   const outside = (url) => !url.startsWith(`${ctx.scheme}://`);
   win.webContents.setWindowOpenHandler(({ url }) => { if (outside(url)) shell.openExternal(url); return { action: "deny" }; });
