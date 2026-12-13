@@ -27,10 +27,9 @@
     "asar": true,
     "electronLanguages": ["en-US"],
     "win": {
-      "target": [{ "target": "portable", "arch": ["x64"] }, { "target": "zip", "arch": ["x64"] }],
+      "target": [{ "target": "dir", "arch": ["x64"] }],
       "icon": "assets/icon.png",
       "artifactName": "SankhyaOS-${version}-${arch}.${ext}"
-    },
-    "portable": { "artifactName": "SankhyaOS-${version}-portable.exe", "unpackDirName": "SankhyaOS" }
+    }
   }
 }

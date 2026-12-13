@@ -2,8 +2,8 @@
 # Run it from GitHub: Actions → "Pen drive EXE" → Run workflow. Pick what to build:
 #   • update-only (default, ~90s): the app + server update package only — what already-installed drives pick up
 #     when you publish from /admin. Use this for day-to-day feature/fix updates.
-#   • full: also builds SankhyaOS.exe, for putting on a fresh drive. Slower (the EXE packaging takes ~4 min).
-# The EXE and the zips appear under the run's Artifacts. Pushing a tag such as desktop-v1.0.0 builds the full EXE,
+#   • full: also builds the SankhyaOS app folder, for putting on a fresh drive. Slower (the EXE packaging takes ~4 min).
+# The app folder and the update zip appear under the run's Artifacts. Pushing a tag such as desktop-v1.0.0 builds the full EXE,
 # and so does any pull request that changes desktop/.
 name: Pen drive EXE
 
@@ -79,6 +79,18 @@ jobs:
           # WIN_CSC_LINK and WIN_CSC_KEY_PASSWORD, and the EXE is signed, so Windows stops showing "Run anyway".
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+      # One folder per build, so the download from /admin is a single zip: unzip it and copy the folder's files onto
+      # the drive. (Before, the download held a zip and a portable EXE of the same app, which doubled its size.)
+      - name: Put the app in its download folder
+        if: env.BUILD_EXE == 'true'
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          New-Item -ItemType Directory -Force dist/pen-drive | Out-Null
+          Move-Item dist/win-unpacked "dist/pen-drive/SankhyaOS-$v"
+          "Copy everything inside the SankhyaOS-$v folder onto the pen drive, then open SankhyaOS.exe from the drive." | Set-Content "dist/pen-drive/How to install.txt"
+          "{0:N0} MB" -f ((Get-ChildItem dist/pen-drive -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
       - name: Make the update package (for drives that already have Sankhya OS)
         run: node desktop/make-update.mjs
       - uses: actions/upload-artifact@v4
@@ -91,8 +103,6 @@ jobs:
         if: env.BUILD_EXE == 'true'
         with:
           name: SankhyaOS-pen-drive
-          path: |
-            desktop/dist/*.exe
-            desktop/dist/*.zip
+          path: desktop/dist/pen-drive/
           if-no-files-found: error
           retention-days: 90
