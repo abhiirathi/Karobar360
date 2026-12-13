@@ -5,6 +5,7 @@ import { rpc } from "@/lib/server/db";
 import { infoWithPack, makeCodes, signInfo, type InstallRow } from "@/lib/server/license";
 import { exeDownloadUrl, latestExe } from "@/lib/server/exe";
 import { publish, published, updateBuilds } from "@/lib/server/updates";
+import { listPoints, restorePoint, savePoint } from "@/lib/server/backup";
 
 // Publishing an update fetches the build from GitHub and stores it: allow it time.
 export const maxDuration = 300;
@@ -55,6 +56,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ action: 
     if (!url) return json({ error: exe ? "Downloading needs a GitHub token (K360_GITHUB_TOKEN)." : "No pen drive EXE build found." }, 404);
     return new Response(null, { status: 302, headers: { Location: url, "Cache-Control": "no-store" } });
   }
+  // Restore points (db/2026-12-13-backups.sql): every company, or one company's points with ?org=.
+  if (action === "backups") {
+    const org = new URL(req.url).searchParams.get("org");
+    try { return json(org ? { points: await listPoints(org) } : { orgs: await rpc("k_backup_orgs", {}) }); } catch { return json({ error: "setup" }, 501); }
+  }
   return json({ error: "unknown" }, 404);
 }
 
@@ -71,6 +77,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
   if (!u) return json({ error: "forbidden" }, 403);
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const s = (k: string) => (b[k] == null ? null : String(b[k]));
+  if (action === "backup-save" || action === "backup-restore") {
+    const org = s("org");
+    if (!org) return json({ error: "org needed" }, 400);
+    try {
+      if (action === "backup-save") return json({ ok: true, id: await savePoint(org, "manual", `admin ${u.me.login}`) });
+      const id = s("id");
+      if (!id) return json({ error: "id needed" }, 400);
+      return json({ ok: true, ...(await restorePoint(org, id, `admin ${u.me.login}`, null)) });
+    } catch (e) { return json({ error: e instanceof Error ? e.message : "Could not do that." }, 500); }
+  }
   switch (action) {
     case "install": {
       const row = await rpc<InstallRow>("k_admin_install_save", { p_id: s("id"), p_trial_ends: s("trial_ends"), p_license_until: s("license_until") || null, p_status: s("status"), p_notes: s("notes") ?? "", p_company: s("company"), p_email: s("email"), p_phone: s("phone") });

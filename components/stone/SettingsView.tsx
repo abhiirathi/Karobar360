@@ -1,4 +1,5 @@
 "use client";
+import RestorePoints from "./RestorePoints";
 import { useState } from "react";
 import { PURGE_DEFAULT, STATES, STATE_LIST, checkGstin, purgePlan } from "@/lib/stone/calc";
 import type { StoneDB, StoneSettings } from "@/lib/stone/types";
@@ -166,6 +167,7 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
           {ctx.mode !== "offline" && <button className="btn btn-quiet btn-sm" onClick={() => { if (confirm !== "sample") { setConfirm("sample"); setMsg("This replaces the blocks, lots, invoices, customers and stores here with sample ones. Click again to confirm."); return; } setConfirm(false); reset(false); setMsg("Sample data loaded in every section."); }}>{confirm === "sample" ? "Yes, load sample data" : "Load sample data"}</button>}
           <button className="btn btn-quiet btn-sm !text-neg" onClick={() => { if (confirm !== true) { setConfirm(true); setMsg("This clears every block, lot, invoice and customer here. Click again to confirm."); return; } setConfirm(false); reset(true); setMsg("Started fresh. Add your company details above."); }}>{confirm === true ? "Yes, clear everything" : "Start with my own data"}</button></>}
         </div>
+      {owner && (ctx.mode === "cloud" || ctx.mode === "offline") && <RestorePoints mode={ctx.mode} replace={replace} />}
       </Section>
       {ctx.mode === "offline" && <PasswordSection />}
     </div>

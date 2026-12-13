@@ -2,6 +2,7 @@ import { rpc } from "@/lib/server/db";
 import { currentUser, json } from "@/lib/server/auth";
 import { ALL_SECTIONS, COST_FIELDS, permsOf, sectionAccess, type Me, type Section } from "@/lib/stone/perm";
 import { accountLicense } from "@/lib/server/license";
+import { dailyPointBeforeSave } from "@/lib/server/backup";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -121,6 +122,8 @@ export async function PUT(req: Request) {
   } catch {
     return json({ error: "A photo or file is too large. Use one under 3 MB." }, 413);
   }
+  // A copy of the whole company before the first change of the day (restore points, lib/server/backup.ts).
+  await dailyPointBeforeSave(u.me.orgId);
   const r = await rpc<{ ok: boolean; versions?: Record<string, number>; conflict?: string[] }>("k_data_put_many", { p_org: u.me.orgId, p_user: u.me.id, p_items: items });
   if (!r.ok) return json({ ok: false, conflict: r.conflict }, 409);
   // Send back what was stored when files were extracted, so the browser drops the heavy data URLs.
