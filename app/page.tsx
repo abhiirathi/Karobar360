@@ -52,7 +52,7 @@ export default function Home() {
             </h1>
             <div className="enter lg:pb-2" style={d(90)}>
               <p className="max-w-[44ch] text-[1.08rem] leading-relaxed text-ink-2 sm:text-lg">
-                Count every block at the mine, cost every slab at the saw and bill every sale from the depot. In Hindi and English, and it works both online and offline on a pen drive.
+                Count every block at the mine, cost every slab at the saw and bill every sale from the depot. Works both online/offline.
               </p>
               <div className="mt-7 flex flex-wrap items-center gap-3">
                 <a href="#demo" className="btn btn-primary !px-5 !py-3 text-base">
