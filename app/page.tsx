@@ -17,10 +17,8 @@ const d = (ms: number) => ({ ["--d" as string]: `${ms}ms` }) as React.CSSPropert
 const FEATURES = [
   ["Block register", "Buy by tonne or CBM with royalty, e-Rawanna and freight. Gate weighment flags any block more than 5% off the supplier’s weight."],
   ["Real cost per sq ft", "Sawing, polishing, power and broken slabs are spread over each lot, so you know the true cost before you quote a rate."],
-  ["A QR label on every block", "Scan at the gate, yard or saw to open the block and update it. Any block can be traced from the quarry to the invoice."],
   ["Slab stock and GST bills", "Slab-by-slab stock by lot and grade, GST invoices, e-invoice and e-way bill files, and export to Tally."],
   ["Imported blocks", "Italian and Turkish blocks with FOB or CIF terms, customs and landed cost per CBM."],
-  ["Works on a pen drive", "Run it offline on your own computer, with the data kept on the drive, or online from any phone."],
 ];
 
 // The chosen stone's texture as --stone-tex, for the small stone strips further down the page.
@@ -72,14 +70,14 @@ export default function Home() {
 
         <section id="how" className="scroll-mt-6 bg-surface">
           <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:py-28">
-            <h2 className="cond max-w-[18ch] text-[2.6rem] sm:text-[3.6rem]">Follow one block from the mine to the depot.</h2>
+            <h2 className="cond text-[2.6rem] sm:text-[3.6rem] lg:text-[clamp(3.2rem,4.6vw,4.4rem)] lg:[text-wrap:nowrap]!">Follow one block from the mine to the depot.</h2>
             <div className="mt-12"><HowVideos /></div>
           </div>
         </section>
 
         <section id="features" className="mx-auto max-w-7xl scroll-mt-6 px-5 py-20 sm:px-8 lg:py-28">
           <h2 className="cond max-w-[16ch] text-[2.6rem] sm:text-[3.6rem]">Made for the way stone is bought, cut and sold.</h2>
-          <dl className="mt-12 grid gap-x-12 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+          <dl className="mt-12 grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
             {FEATURES.map(([t, s]) => (
               <div key={t}>
                 <dt className="text-[1.08rem] font-semibold">{t}</dt>
@@ -94,7 +92,7 @@ export default function Home() {
             <div>
               <h2 className="cond text-[2.6rem] sm:text-[3.6rem]">See it running on your own mine, unit or depot.</h2>
               <p className="mt-5 max-w-[40ch] text-lg text-night-ink/70">Pricing depends on how many mines, units and depots you run. Book a demo and we will send you a quote.</p>
-              <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-[0.95rem] text-night-ink/70">
+              <div className="mt-8 flex flex-col items-start gap-3 text-[0.95rem] text-night-ink/70">
                 <span>Prefer to talk now?</span>
                 <a href={waLink("Hi, I'd like a demo of Sankhya OS for my stone business.")} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-night-ink underline-offset-4 hover:underline"><MessageCircle size={15} />WhatsApp</a>
                 {CALL_PHONES.map((p) => <a key={p.whatsapp} href={`tel:+${p.whatsapp}`} className="num inline-flex items-center gap-1.5 text-night-ink underline-offset-4 hover:underline"><Phone size={15} />{p.phoneLabel}</a>)}

@@ -306,12 +306,15 @@ function PersonForm({ ctx, person, areas, demo, onClose, onSaved, onRemoved, onD
 }
 
 /** A switch whose state reads at a glance: knob left + grey + "Off", or knob right + green + tick + "On". The whole card is the switch. */
-function Toggle({ on, onChange, label, hint, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; hint?: string; disabled?: boolean }) {
+function Toggle({ on: saved, onChange, label, hint, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; hint?: string; disabled?: boolean }) {
+  // Flips the moment it is pressed, and follows the saved value when that changes.
+  const [on, setOn] = useState(saved);
+  useEffect(() => { setOn(saved); }, [saved]);
   return (
-    <button type="button" role="switch" aria-checked={on} disabled={disabled} onClick={() => onChange(!on)}
+    <button type="button" role="switch" aria-checked={on} disabled={disabled} onClick={() => { const n = !on; setOn(n); onChange(n); }}
       className={`focusable flex w-full items-start gap-3 rounded-xl px-4 py-3 text-left transition-colors ${on ? "bg-accent-soft ring-1 ring-accent/30" : "bg-surface hover:bg-surface-2"} ${disabled ? "cursor-not-allowed opacity-50" : ""}`}>
       <span aria-hidden className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors ${on ? "bg-accent" : "bg-ink/20"}`}>
-        <span className={`absolute left-0.5 top-0.5 grid h-5 w-5 place-items-center rounded-full bg-white shadow-sm transition-transform ${on ? "translate-x-5" : "translate-x-0"}`}>
+        <span className={`absolute left-0.5 top-0.5 grid h-5 w-5 place-items-center rounded-full bg-white shadow-sm transition-transform duration-200 ease-[cubic-bezier(0.3,1.4,0.5,1)] motion-reduce:transition-none ${on ? "translate-x-5" : "translate-x-0"}`}>
           {on && <Check size={12} strokeWidth={3} className="text-accent" />}
         </span>
       </span>
