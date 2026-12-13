@@ -8,8 +8,8 @@ export const metadata: Metadata = { title: "Pricing · Sankhya OS", description:
 
 export default function PricingPage() {
   return (
-    <div className="site min-h-screen">
-      <header className="mx-auto flex max-w-7xl items-center gap-2 px-5 py-5 sm:gap-8 sm:px-8">
+    <div className="site flex min-h-svh flex-col">
+      <header className="mx-auto flex w-full max-w-7xl items-center gap-2 px-5 py-5 sm:gap-8 sm:px-8">
         <Logo />
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
           <ThemeToggle />
@@ -17,7 +17,8 @@ export default function PricingPage() {
           <Link href="/stone" className="btn btn-primary btn-sm max-sm:!px-2.5">Sign in</Link>
         </div>
       </header>
-      <main className="mx-auto max-w-7xl px-5 pb-28 pt-8 sm:px-8 lg:pt-12">
+      {/* The pricing hero fills the first screen under the header; on a phone it simply stacks. */}
+      <main className="mx-auto flex w-full max-w-7xl flex-1 items-center px-5 pb-16 pt-6 sm:px-8 lg:pb-12 lg:pt-4">
         <Pricing title />
       </main>
     </div>

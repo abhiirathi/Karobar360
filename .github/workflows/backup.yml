@@ -1,0 +1,63 @@
+# Nightly backup kept outside the database: every company's data, encrypted, kept as a GitHub artifact for 90 days.
+# Needs two repository secrets (Settings → Secrets and variables → Actions):
+#   K360_SECRET        the same value as K360_SECRET on Vercel
+#   BACKUP_PASSPHRASE  a long passphrase you keep safe; without it the backups cannot be opened
+# Optional: SUPABASE_DB_URL (Supabase → Connect → Session pooler URI) adds a full database dump: schema, photos, licences.
+# Restore: see docs/BACKUPS.md.
+name: Nightly backup
+
+on:
+  schedule:
+    - cron: "37 20 * * *" # 02:07 India time
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    name: Back up every company
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SITE: https://www.sankhyaos.co.in
+      K360_SECRET: ${{ secrets.K360_SECRET }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - name: Check the secrets are set
+        run: |
+          if [ -z "$K360_SECRET" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::error::Add the K360_SECRET and BACKUP_PASSPHRASE repository secrets (see docs/BACKUPS.md)."; exit 1
+          fi
+      - name: Download every company's data
+        run: |
+          set -euo pipefail
+          day=$(TZ=Asia/Kolkata date +%F)
+          mkdir -p "out/$day"
+          curl -fsS -H "x-k360-secret: $K360_SECRET" "$SITE/api/backup?orgs=1" -o "out/$day/orgs.json"
+          for org in $(jq -r '.orgs[].id' "out/$day/orgs.json"); do
+            mkdir -p "out/$day/$org"
+            for s in $(jq -r '.sections[]' "out/$day/orgs.json"); do
+              curl -fsS --retry 3 -H "x-k360-secret: $K360_SECRET" "$SITE/api/backup?org=$org&section=$s" -o "out/$day/$org/$s.json"
+            done
+          done
+          echo "companies: $(jq '.orgs | length' "out/$day/orgs.json")"
+          echo "DAY=$day" >> "$GITHUB_ENV"
+      - name: Full database dump (when SUPABASE_DB_URL is set)
+        if: env.SUPABASE_DB_URL != ''
+        run: |
+          sudo apt-get -qq update && sudo apt-get -qq install -y postgresql-client >/dev/null
+          pg_dump "$SUPABASE_DB_URL" --no-owner --no-privileges --schema=public -f "out/$DAY/database.sql"
+          pg_dump "$SUPABASE_DB_URL" --no-owner --no-privileges --schema=public --schema-only -f "out/$DAY/schema.sql"
+      - name: Encrypt
+        run: |
+          tar -czf backup.tgz -C out .
+          openssl enc -aes-256-cbc -pbkdf2 -iter 300000 -salt -in backup.tgz -out "sankhyaos-backup-$DAY.tgz.enc" -pass env:BACKUP_PASSPHRASE
+          rm -rf out backup.tgz
+          ls -la sankhyaos-backup-*.enc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sankhyaos-backup-${{ env.DAY }}
+          path: sankhyaos-backup-*.tgz.enc
+          retention-days: 90
