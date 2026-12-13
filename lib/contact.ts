@@ -11,8 +11,11 @@ export const K360_API = process.env.NEXT_PUBLIC_K360_API || "https://www.sankhya
 /** The pen drive edition's provider: shown on its trial, lock and activation screens. */
 export const PEN_DRIVE = {
   whatsapp: "917728070898",
-  phoneLabel: "+91 7728070898",
+  phoneLabel: "+91 77280 70898",
 };
+
+/** The numbers the website shows to call: Sankhya OS sales (Abhishek), then Vedant. */
+export const CALL_PHONES = [SALES, PEN_DRIVE];
 
 /** Both numbers the pen drive edition shows: the provider's, then Sankhya OS sales. */
 export const PEN_DRIVE_PHONES = [PEN_DRIVE, SALES];

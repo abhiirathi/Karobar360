@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
 // Photo carousel under "Trusted by": one slide per business line, always mine → manufacturing unit → distribution.
 // Photographs: Unsplash (quarry) and Pexels (unit, depot), both free licences, credited in the footer.
@@ -27,6 +28,30 @@ export default function StageCarousel() {
 
 function StagePhotos({ i, setI }: { i: number; setI: React.Dispatch<React.SetStateAction<number>> }) {
   const [paused, setPaused] = useState(false);
+  // Drag or swipe the photos: the one on screen follows the pointer, and letting go past 60 px moves to the next or previous.
+  const [dx, setDx] = useState(0);
+  const start = useRef<{ x: number; y: number; id: number } | null>(null);
+  const go = (step: number) => setI((n) => (n + step + SLIDES.length) % SLIDES.length);
+  const onDown = (e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest("button")) return;
+    start.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    setPaused(true);
+  };
+  const onMove = (e: React.PointerEvent) => {
+    const s = start.current;
+    if (!s || s.id !== e.pointerId) return;
+    const x = e.clientX - s.x;
+    if (Math.abs(x) > 6 && Math.abs(x) > Math.abs(e.clientY - s.y)) { (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); setDx(x); }
+  };
+  const onUp = (e: React.PointerEvent) => {
+    const s = start.current;
+    start.current = null;
+    if (!s || s.id !== e.pointerId) return;
+    const x = e.clientX - s.x;
+    if (Math.abs(x) > 60) go(x < 0 ? 1 : -1);
+    setDx(0);
+    if (e.pointerType !== "mouse") setPaused(false);
+  };
 
   useEffect(() => {
     const still = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -39,7 +64,14 @@ function StagePhotos({ i, setI }: { i: number; setI: React.Dispatch<React.SetSta
     <section
       aria-roledescription="carousel"
       aria-label="Mines, manufacturing units and distribution"
-      className="relative h-[480px] overflow-hidden bg-night text-white sm:h-[580px]"
+      className="focusable relative h-[480px] select-none overflow-hidden bg-night text-white sm:h-[580px]"
+      tabIndex={0}
+      onKeyDown={(e) => { if (e.key === "ArrowLeft") go(-1); if (e.key === "ArrowRight") go(1); }}
+      onPointerDown={onDown}
+      onPointerMove={onMove}
+      onPointerUp={onUp}
+      onPointerCancel={onUp}
+      style={{ touchAction: "pan-y", cursor: dx ? "grabbing" : "grab" }}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
@@ -52,7 +84,8 @@ function StagePhotos({ i, setI }: { i: number; setI: React.Dispatch<React.SetSta
           aria-roledescription="slide"
           aria-label={`${n + 1} of ${SLIDES.length}: ${s.label}`}
           aria-hidden={n !== i}
-          className={`absolute inset-0 transition-opacity duration-1000 ease-out motion-reduce:transition-none ${n === i ? "opacity-100" : "opacity-0"}`}
+          className={`absolute inset-0 ${dx ? "" : "transition-[opacity,transform] duration-700 ease-out"} motion-reduce:transition-none ${n === i ? "opacity-100" : "opacity-0"}`}
+          style={n === i && dx ? { transform: `translateX(${dx * 0.6}px)`, opacity: Math.max(0.55, 1 - Math.abs(dx) / 900) } : undefined}
         >
           <img
             src={s.src(1800)}
@@ -60,6 +93,7 @@ function StagePhotos({ i, setI }: { i: number; setI: React.Dispatch<React.SetSta
             sizes="100vw"
             alt={s.alt}
             loading="lazy"
+            draggable={false}
             className="parallax-img absolute inset-0 h-full w-full object-cover"
           />
         </div>
@@ -70,13 +104,21 @@ function StagePhotos({ i, setI }: { i: number; setI: React.Dispatch<React.SetSta
         <p aria-live="polite" className="max-w-[44ch] text-base text-white/90 sm:text-lg">
           <span className="mr-3 font-mono text-sm text-white/60">0{i + 1} / 0{SLIDES.length}</span>{SLIDES[i].line}
         </p>
-        <div className="flex shrink-0 gap-1.5" aria-hidden>
-          {SLIDES.map((s, n) => (
-            <span key={s.key} className="relative h-[3px] w-8 overflow-hidden rounded-full bg-white/30 sm:w-12">
-              {n < i && <span className="absolute inset-0 bg-white" />}
-              {n === i && <span key={i} className={`absolute inset-0 origin-left bg-white ${paused ? "" : "stage-progress"}`} style={{ animationDuration: `${EVERY}ms` }} />}
-            </span>
-          ))}
+        <div className="flex shrink-0 items-center gap-3">
+          <div className="flex gap-1.5">
+            {SLIDES.map((s, n) => (
+              <button key={s.key} type="button" onClick={() => setI(n)} aria-label={`Show ${s.label}`} aria-current={n === i} className="grid h-8 place-items-center">
+                <span className="relative block h-[3px] w-8 overflow-hidden rounded-full bg-white/30 sm:w-12">
+                  {n < i && <span className="absolute inset-0 bg-white" />}
+                  {n === i && <span key={i} className={`absolute inset-0 origin-left bg-white ${paused ? "" : "stage-progress"}`} style={{ animationDuration: `${EVERY}ms` }} />}
+                </span>
+              </button>
+            ))}
+          </div>
+          <div className="hidden gap-1.5 sm:flex">
+            <button type="button" onClick={() => go(-1)} aria-label="Previous photo" className="grid h-10 w-10 place-items-center rounded-full bg-white/15 backdrop-blur transition-colors hover:bg-white/25 active:scale-95"><ChevronLeft size={18} /></button>
+            <button type="button" onClick={() => go(1)} aria-label="Next photo" className="grid h-10 w-10 place-items-center rounded-full bg-white/15 backdrop-blur transition-colors hover:bg-white/25 active:scale-95"><ChevronRight size={18} /></button>
+          </div>
         </div>
       </div>
     </section>
@@ -106,9 +148,9 @@ export function StageHeadline({ i, setI }: { i: number; setI: (n: number) => voi
         <span className="h-px w-10 bg-current" aria-hidden />Quarry to invoice, one system
       </p>
       <h2 className="cond text-[1.9rem] leading-[1.1] sm:text-[2.2rem] lg:whitespace-nowrap lg:text-[clamp(1.9rem,2.8vw,2.6rem)]">
-        For {word(0, "mines")}, {word(1, "manufacturing units")} and {word(2, "distribution")} across{" "}
+        For {word(0, "mines")}, {word(1, "manufacturing units")} and {word(2, "distribution")},{" "}
         <span className="relative whitespace-nowrap">
-          Rajasthan.
+          anywhere.
           <svg aria-hidden viewBox="0 0 200 12" preserveAspectRatio="none" className="absolute -bottom-2 left-0 h-3 w-full text-accent/60 sm:-bottom-3">
             <path d="M2 8 C 50 2, 120 2, 198 7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
           </svg>
