@@ -24,8 +24,8 @@ let ctx = null; // from the starter: version, appDir, serverDir, exeDir, version
 const exeDir = () => ctx.exeDir;
 
 const clean = (s) => String(s || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
-const ps = (cmd) => {
-  try { return execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", cmd], { timeout: 8000, windowsHide: true, encoding: "utf8" }).trim(); } catch { return ""; }
+const ps = (cmd, timeout = 8000) => {
+  try { return execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", cmd], { timeout, windowsHide: true, encoding: "utf8" }).trim(); } catch { return ""; }
 };
 const hash = (s) => crypto.createHash("sha256").update(s).digest("hex").slice(0, 16).toUpperCase();
 /**
@@ -35,16 +35,74 @@ const hash = (s) => crypto.createHash("sha256").update(s).digest("hex").slice(0,
  */
 const weakSerial = (s) => s.length < 6 || !/[1-9]/.test(s) || new Set(s).size < 4;
 
-/** The pen drive's own serial number (stays the same after formatting), else the volume serial, else this computer. */
+/** The drive's volume serial from `vol` (plain cmd, no PowerShell or WMI, so it answers fast and reliably), or "". */
+function volCmd(letter) {
+  try {
+    const out = execFileSync("cmd.exe", ["/d", "/c", "vol", `${letter}:`], { timeout: 8000, windowsHide: true, encoding: "utf8" });
+    const m = out.match(/([0-9A-F]{4})-([0-9A-F]{4})\s*$/im);
+    return m ? `${m[1]}${m[2]}`.toUpperCase() : "";
+  } catch { return ""; }
+}
+
+/**
+ * Where the drive keeps the ID it registered under, next to the trial start (hidden ".karobar360" at the drive root).
+ * It is saved with the volume serial, so a copy of the drive's files on another drive (a new volume serial) does not
+ * carry it over: that drive reads its own ID.
+ */
+const savedIdFile = () => path.join(path.parse(exeDir()).root, ".karobar360", "drive-id");
+const validId = (s) => /^(PD|VOL)-[A-Z0-9]{6,100}$/.test(s);
+function readSavedId(vol) {
+  try {
+    const [v, id] = fs.readFileSync(savedIdFile(), "utf8").trim().split("|");
+    return vol && v === vol && validId(id) ? id : "";
+  } catch { return ""; }
+}
+function saveId(vol, id) {
+  if (!vol) return;
+  try {
+    const f = savedIdFile();
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, `${vol}|${id}`);
+    execFileSync("attrib", ["+h", path.dirname(f)], { windowsHide: true, timeout: 5000 });
+  } catch { /* read-only drive: the ID is worked out again next time */ }
+}
+/** When this ID's trial began on this drive or computer, or Infinity if it never ran here. */
+function trialSeen(id) {
+  const seen = trialFiles(id).map((f) => { try { return Number(fs.readFileSync(f, "utf8").trim()) || 0; } catch { return 0; } }).filter((x) => x > 1.5e12);
+  return seen.length ? Math.min(...seen) : Infinity;
+}
+
+/**
+ * The ID the licence and trial are tied to: the pen drive's own serial number (PD-, stays the same after formatting),
+ * else its volume serial (VOL-), else this computer (PC-).
+ *
+ * It must not change from one start to the next, or the server sees a new drive: a new install row and a fresh trial,
+ * apart from the drive's real record and licence. Reading the hardware serial goes through PowerShell and can fail or
+ * time out (a slow start right after an update, antivirus scanning the drive), which used to drop the drive to its
+ * VOL- ID. So the ID is worked out once and saved on the drive; later starts reuse it. A drive that has run under both
+ * IDs (before this was saved) keeps the one whose trial began first: the record it was first registered with.
+ */
 function driveSerial() {
   if (process.env.K360_SERIAL) return process.env.K360_SERIAL; // testing only
   if (process.platform === "win32") {
     const letter = path.parse(exeDir()).root.replace(/[:\\/]/g, "");
     if (/^[A-Za-z]$/.test(letter)) {
-      const disk = clean(ps(`(Get-Partition -DriveLetter ${letter} -ErrorAction SilentlyContinue | Get-Disk -ErrorAction SilentlyContinue).SerialNumber`));
-      if (!weakSerial(disk)) return `PD-${disk}`.slice(0, 100);
-      const vol = clean(ps(`(Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='${letter}:'").VolumeSerialNumber`));
-      if (!weakSerial(vol)) return `VOL-${vol}`;
+      const volume = volCmd(letter);
+      const saved = readSavedId(volume);
+      if (saved) return saved;
+      let pd = "";
+      for (let i = 0; i < 2 && !pd; i++) {
+        const disk = clean(ps(`(Get-Partition -DriveLetter ${letter} -ErrorAction SilentlyContinue | Get-Disk -ErrorAction SilentlyContinue).SerialNumber`, 20000));
+        if (!weakSerial(disk)) pd = `PD-${disk}`.slice(0, 100);
+      }
+      let vol = clean(ps(`(Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='${letter}:'").VolumeSerialNumber`)) || volume;
+      vol = weakSerial(vol) ? "" : `VOL-${vol}`;
+      const ids = [pd, vol].filter(Boolean);
+      if (ids.length) {
+        const id = ids.reduce((a, b) => (trialSeen(b) < trialSeen(a) ? b : a));
+        saveId(volume, id);
+        return id;
+      }
     }
   }
   return `PC-${hash(`${os.hostname()}|${os.userInfo().username}|${os.cpus()[0]?.model ?? ""}`)}`;
