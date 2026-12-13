@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { MessageCircle } from "lucide-react";
+import { CalendarCheck, MessageCircle, Phone } from "lucide-react";
 import Logo from "@/components/Logo";
 import ThemeToggle from "@/components/ThemeToggle";
 import TrustedBy from "@/components/TrustedBy";
@@ -7,8 +7,8 @@ import InstallApp from "@/components/InstallApp";
 import HowVideos from "@/components/HowVideos";
 import StoneHero from "@/components/StoneHero";
 import { DEFAULT_STONE, STONES, stoneTexture } from "@/lib/stones";
-import { ContactButtons } from "@/components/Pricing";
-import { waLink } from "@/lib/contact";
+import QuoteForm from "@/components/QuoteForm";
+import { SALES, waLink } from "@/lib/contact";
 
 const d = (ms: number) => ({ ["--d" as string]: `${ms}ms` }) as React.CSSProperties;
 
@@ -56,8 +56,8 @@ export default function Home() {
                 Count every block at the mine, cost every slab at the saw and bill every sale from the depot. In Hindi and English, online or on a pen drive.
               </p>
               <div className="mt-7 flex flex-wrap items-center gap-3">
-                <a href={waLink("Hi, I'd like a demo of Sankhya OS for my stone business.")} target="_blank" rel="noreferrer" className="btn btn-primary !px-5 !py-3 text-base">
-                  <MessageCircle size={18} />Book a demo on WhatsApp
+                <a href="#demo" className="btn btn-primary !px-5 !py-3 text-base">
+                  <CalendarCheck size={18} />Contact us for demo
                 </a>
                 <InstallApp className="!px-5 !py-3 text-base" />
               </div>
@@ -108,12 +108,17 @@ export default function Home() {
         </section>
 
         <section className="relative bg-night text-night-ink" style={{ backgroundImage: `linear-gradient(rgba(10,11,11,0.55), rgba(10,11,11,0.55)), ${stoneTexture("galaxy")}`, backgroundSize: "auto, 1200px 600px" }}>
-          <div className="mx-auto grid max-w-7xl gap-10 px-5 py-20 sm:px-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-end lg:gap-16 lg:py-24">
-            <h2 className="cond text-[2.6rem] sm:text-[3.6rem]">Pricing depends on how many mines, units and depots you run.</h2>
+          <div id="demo" className="mx-auto grid max-w-7xl scroll-mt-6 gap-10 px-5 py-20 sm:px-8 lg:grid-cols-[minmax(0,6fr)_minmax(0,6fr)] lg:items-center lg:gap-16 lg:py-24">
             <div>
-              <p className="max-w-[40ch] text-lg text-night-ink/70">Tell us what you run and we will send you a quote.</p>
-              <div className="mt-6"><ContactButtons /></div>
+              <h2 className="cond text-[2.6rem] sm:text-[3.6rem]">See it running on your own mine, unit or depot.</h2>
+              <p className="mt-5 max-w-[40ch] text-lg text-night-ink/70">Pricing depends on how many mines, units and depots you run. Book a demo and we will send you a quote.</p>
+              <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-[0.95rem] text-night-ink/70">
+                <span>Prefer to talk now?</span>
+                <a href={waLink("Hi, I'd like a demo of Sankhya OS for my stone business.")} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-night-ink underline-offset-4 hover:underline"><MessageCircle size={15} />WhatsApp</a>
+                <a href={`tel:+${SALES.whatsapp}`} className="num inline-flex items-center gap-1.5 text-night-ink underline-offset-4 hover:underline"><Phone size={15} />{SALES.phoneLabel}</a>
+              </div>
             </div>
+            <div className="text-ink"><QuoteForm kind="demo" /></div>
           </div>
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 border-t border-white/10 px-5 py-8 text-sm text-night-ink/60 sm:px-8">
             <span className="font-semibold text-night-ink">Sankhya OS</span>

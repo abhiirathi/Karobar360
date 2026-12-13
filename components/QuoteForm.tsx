@@ -7,7 +7,13 @@ const BUSINESS = ["Mine / quarry", "Manufacturing unit", "Distribution / depot",
 const TEAM = ["1 to 5", "6 to 20", "21 to 50", "More than 50"];
 
 /** "Ask for a quote" card: books a free demo. The request is saved and emailed to the Sankhya OS team. */
-export default function QuoteForm({ prefill }: { prefill?: { name?: string; company?: string; phone?: string; email?: string } }) {
+const COPY = {
+  quote: { title: "Ask for a quote", intro: "Tell us about your stone business. We will call you with a quote and show you Sankhya OS.", button: "Book my free demo" },
+  demo: { title: "Contact us for a demo", intro: "Tell us about your stone business. We will call you to fix a time and show you Sankhya OS on your own stock.", button: "Request a demo" },
+};
+
+export default function QuoteForm({ prefill, kind = "quote" }: { prefill?: { name?: string; company?: string; phone?: string; email?: string }; kind?: "quote" | "demo" }) {
+  const copy = COPY[kind];
   const [f, setF] = useState({ name: prefill?.name ?? "", company: prefill?.company ?? "", email: prefill?.email ?? "", phone: (prefill?.phone ?? "").replace(/^\+?91/, ""), business: "", team: "6 to 20", website_url: "" });
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
   const [err, setErr] = useState<{ field?: string; text: string } | null>(null);
@@ -27,7 +33,7 @@ export default function QuoteForm({ prefill }: { prefill?: { name?: string; comp
     setState("busy");
     const r = await fetch("/api/request", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind: "quote", name: f.name.trim(), company: f.company.trim(), email: f.email.trim(), phone: `+91 ${phone}`, website_url: f.website_url, t: Date.now() - shownAt.current, details: { Business: f.business, "People who will use it": f.team, "Referral code": savedRef(), Page: typeof window !== "undefined" ? window.location.pathname : "" } }),
+      body: JSON.stringify({ kind, name: f.name.trim(), company: f.company.trim(), email: f.email.trim(), phone: `+91 ${phone}`, website_url: f.website_url, t: Date.now() - shownAt.current, details: { Business: f.business, "People who will use it": f.team, "Referral code": savedRef(), Page: typeof window !== "undefined" ? window.location.pathname : "" } }),
     }).catch(() => null);
     const j = r ? await r.json().catch(() => ({})) : {};
     if (r?.ok) setState("done");
@@ -42,12 +48,12 @@ export default function QuoteForm({ prefill }: { prefill?: { name?: string; comp
         <div className="py-6">
           <CheckCircle2 size={28} className="text-accent" />
           <h2 className="mt-4 text-[1.6rem] font-semibold tracking-tight">Thank you, {f.name.split(" ")[0]}.</h2>
-          <p className="mt-2 text-ink-2">We have your request. We will call you on +91 {f.phone.replace(/\D/g, "")} to fix a time for the demo and send the quote to {f.email}.</p>
+          <p className="mt-2 text-ink-2">We have your request. We will call you on +91 {f.phone.replace(/\D/g, "")} to fix a time for the demo{kind === "quote" ? ` and send the quote to ${f.email}` : ""}.</p>
         </div>
       ) : (
         <form onSubmit={send} noValidate>
-          <h2 className="text-[1.75rem] font-semibold tracking-tight sm:text-[2rem]">Ask for a quote</h2>
-          <p className="mt-2 text-ink-2">Tell us about your stone business. We will call you with a quote and show you Sankhya OS.</p>
+          <h2 className="text-[1.75rem] font-semibold tracking-tight sm:text-[2rem]">{copy.title}</h2>
+          <p className="mt-2 text-ink-2">{copy.intro}</p>
           <div className="mt-6 grid gap-4 sm:grid-cols-2">
             <label className="block"><span className={label}>Your name</span><input className={`field ${bad("name")}`} value={f.name} onChange={(e) => set("name", e.target.value)} autoComplete="name" /></label>
             <label className="block"><span className={label}>Company</span><input className={`field ${bad("company")}`} value={f.company} onChange={(e) => set("company", e.target.value)} autoComplete="organization" /></label>
@@ -63,7 +69,7 @@ export default function QuoteForm({ prefill }: { prefill?: { name?: string; comp
             </label>
           </div>
           <input type="text" name="website_url" tabIndex={-1} autoComplete="off" aria-hidden className="hidden" value={f.website_url} onChange={(e) => set("website_url", e.target.value)} />
-          <button type="submit" disabled={state === "busy"} className="btn btn-primary mt-6 w-full !py-3.5 text-[1.02rem]"><CalendarCheck size={17} />{state === "busy" ? "Sending…" : "Book my free demo"}</button>
+          <button type="submit" disabled={state === "busy"} className="btn btn-primary mt-6 w-full !py-3.5 text-[1.02rem]"><CalendarCheck size={17} />{state === "busy" ? "Sending…" : copy.button}</button>
           {err && <p className="mt-3 text-sm text-neg" role="alert">{err.text}</p>}
           <p className="mt-3 text-center text-[0.8rem] text-ink-3">No payment needed. We reply within one working day.</p>
         </form>
