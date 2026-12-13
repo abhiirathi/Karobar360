@@ -5,6 +5,7 @@ import "./globals.css";
 import { SITE_URL } from "@/lib/site";
 import { AppSetup } from "@/components/InstallApp";
 import MetaPixel from "@/components/MetaPixel";
+import ErrorReporter from "@/components/ErrorReporter";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
@@ -42,7 +43,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: boot }} />
       </head>
-      <body className="min-h-screen bg-ground text-ink"><AppSetup /><MetaPixel />{children}
+      <body className="min-h-screen bg-ground text-ink"><AppSetup /><MetaPixel /><ErrorReporter />{children}
         {/* Vercel Analytics and Speed Insights: page views and load speed on the website and installed app. Left out of the pen drive edition, which sends nothing to the cloud. */}
         {!process.env.NEXT_PUBLIC_K360_DESKTOP && <><Analytics /><SpeedInsights /></>}
       </body>

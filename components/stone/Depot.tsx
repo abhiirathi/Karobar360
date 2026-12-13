@@ -1,4 +1,5 @@
 "use client";
+import { SendInvoiceWhatsApp } from "./WhatsApp";
 import { saleWhy } from "@/lib/stone/remove";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRightLeft, Camera, ChevronDown, Download, HandCoins, Plus, Printer, Trash2 } from "lucide-react";
@@ -583,7 +584,7 @@ function Invoice({ ctx, sale, onClose }: { ctx: Ctx; sale: Sale; onClose: () => 
   const t = saleTotals(sale, S.state, c?.state ?? S.state);
   return (
     <Drawer open wide title={isInternal(sale) ? `Delivery challan ${sale.invoiceNo}` : `${c?.intl ? "Export" : "Tax"} invoice ${sale.invoiceNo}`} onClose={onClose}
-      footer={<><button className="btn btn-primary" onClick={() => window.print()}><Printer size={15} />Print or save PDF</button><button className="btn btn-quiet" onClick={onClose}>Close</button></>}>
+      footer={<><button className="btn btn-primary" onClick={() => window.print()}><Printer size={15} />Print or save PDF</button>{!isInternal(sale) && <SendInvoiceWhatsApp ctx={ctx} sale={sale} total={Math.round(t.total)} area={() => document.querySelector<HTMLElement>(".print-area")} />}<button className="btn btn-quiet" onClick={onClose}>Close</button></>}>
       <EDocs ctx={ctx} sale={sale} />
       <div className="print-area rounded-2xl bg-white p-6 text-[13px] text-black">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-black/15 pb-4">

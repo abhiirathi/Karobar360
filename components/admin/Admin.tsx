@@ -7,6 +7,7 @@ import { PACKS, packOfCode, stateOf, type LicenseInfo, type Pack } from "@/lib/l
 import { inWords } from "@/lib/stone/calc";
 import { hm, summarize, type UsageLog } from "@/lib/usage";
 import Website from "./Website";
+import Errors from "./Errors";
 import Backups from "./Backups";
 import { Badge, Drawer, F, Filter, Grid, Note, NumIn, Seg, Stat, Table, TextIn, type Col } from "@/components/stone/ui";
 
@@ -62,7 +63,7 @@ async function post(action: string, body: unknown) {
 export default function Admin({ me }: { me: string }) {
   const [data, setData] = useState<Data | null>(null);
   const [err, setErr] = useState("");
-  const [tab, setTab] = useState<"installs" | "website" | "ledgers" | "codes" | "referrals" | "requests" | "backups">("installs");
+  const [tab, setTab] = useState<"installs" | "website" | "ledgers" | "codes" | "referrals" | "requests" | "errors" | "backups">("installs");
   const load = useCallback(async () => {
     const r = await fetch("/api/admin/all", { cache: "no-store" }).catch(() => null);
     if (!r?.ok) { setErr("Could not load. Refresh the page."); return; }
@@ -85,7 +86,7 @@ export default function Admin({ me }: { me: string }) {
           <Summary data={data} />
           <ExeCard />
           <UpdatesCard />
-          <div className="mt-8"><Seg value={tab} onChange={setTab} tabs={[{ key: "installs", label: "Master sheet", count: data.installs.length }, { key: "website", label: "Website" }, { key: "ledgers", label: "Ledgers" }, { key: "codes", label: "Activation codes", count: data.codes.filter((c) => c.status === "new").length }, { key: "referrals", label: "Referrals", count: data.referrals.length }, { key: "requests", label: "Requests" }, { key: "backups", label: "Backups" }]} /></div>
+          <div className="mt-8"><Seg value={tab} onChange={setTab} tabs={[{ key: "installs", label: "Master sheet", count: data.installs.length }, { key: "website", label: "Website" }, { key: "ledgers", label: "Ledgers" }, { key: "codes", label: "Activation codes", count: data.codes.filter((c) => c.status === "new").length }, { key: "referrals", label: "Referrals", count: data.referrals.length }, { key: "requests", label: "Requests" }, { key: "errors", label: "Errors" }, { key: "backups", label: "Backups" }]} /></div>
           <div className="mt-4">
             {tab === "installs" && <Installs data={data} reload={load} />}
             {tab === "website" && <Website />}
@@ -93,6 +94,7 @@ export default function Admin({ me }: { me: string }) {
             {tab === "codes" && <Codes data={data} reload={load} />}
             {tab === "referrals" && <Referrals data={data} reload={load} />}
             {tab === "requests" && <Requests />}
+            {tab === "errors" && <Errors />}
             {tab === "backups" && <Backups />}
           </div>
         </>
