@@ -6,6 +6,7 @@ import { AFTER, DUES_DEFAULT, EVERY, SALES_DEFAULT, digestParts, dueSince, overd
 import { LICENSE_API, driveSerial } from "@/lib/license-offline";
 import { Drawer, Seg } from "./ui";
 import { Switch } from "./MenuSettings";
+import { useLater } from "@/lib/useLater";
 import type { Ctx } from "./StoneApp";
 
 /** Only the owner sets the email updates (any admin on the pen drive, which has one owner). Not in the sample company. */
@@ -37,6 +38,9 @@ export function EmailUpdates({ ctx, label = "Email updates" }: { ctx: Ctx; label
   const savedKey = JSON.stringify(saved);
   const mine = useRef(savedKey);
   useEffect(() => { if (savedKey !== mine.current) { mine.current = savedKey; setR(JSON.parse(savedKey)); } }, [savedKey]);
+  // The switch paints first; the save (which redraws the whole dashboard behind) waits until clicking stops, then
+  // goes once with the last state. Closing the panel saves straight away.
+  const later = useLater<Reminders>((x) => ctx.update((d) => { d.settings.reminders = structuredClone(x); }));
   if (!canSet(ctx)) return null;
   const dues = { ...DUES_DEFAULT, ...r.dues };
   const sales = { ...SALES_DEFAULT, ...r.sales };
@@ -48,7 +52,7 @@ export function EmailUpdates({ ctx, label = "Email updates" }: { ctx: Ctx; label
     fn(x);
     setR(x);
     mine.current = JSON.stringify(x);
-    ctx.update((d) => { d.settings.reminders = structuredClone(x); });
+    later.set(x);
   };
   const setDues = (p: Partial<typeof dues>) => save((x) => {
     x.dues = { ...DUES_DEFAULT, ...x.dues, ...p };
@@ -60,6 +64,7 @@ export function EmailUpdates({ ctx, label = "Email updates" }: { ctx: Ctx; label
     if (offline && p.on) x.sent = { ...x.sent, sales: todayIST() };
   });
   const now = async () => {
+    later.flush();
     setBusy(true);
     const keys: ReminderKey[] = [...(dues.on ? ["dues" as const] : []), ...(sales.on ? ["sales" as const] : [])];
     const res = await send(ctx, keys.length ? keys : ["dues", "sales"]);
@@ -73,9 +78,9 @@ export function EmailUpdates({ ctx, label = "Email updates" }: { ctx: Ctx; label
         <Mail size={14} />{label}{on > 0 && <span className="num ml-0.5 rounded-full bg-accent px-1.5 text-[0.7rem] font-semibold leading-[1.15rem] text-accent-ink">{on}</span>}
       </button>
       {open && (
-        <Drawer open title="Email updates" onClose={() => setOpen(false)}
+        <Drawer open title="Email updates" onClose={() => { later.flush(); setOpen(false); }}
           sub={offline ? "Sent to the email registered for this pen drive, whenever it is online on or after the day." : `Sent to ${ctx.me?.login ?? "your email"} at 9 in the morning.`}
-          footer={<><button className="btn btn-primary" onClick={() => setOpen(false)}>Done</button><button className="btn btn-quiet" onClick={now} disabled={busy}><Send size={15} />{busy ? "Sending…" : "Send me one now"}</button></>}>
+          footer={<><button className="btn btn-primary" onClick={() => { later.flush(); setOpen(false); }}>Done</button><button className="btn btn-quiet" onClick={now} disabled={busy}><Send size={15} />{busy ? "Sending…" : "Send me one now"}</button></>}>
           <div className="space-y-3">
             <Row title="Customers to call" on={dues.on} onToggle={(v) => setDues({ on: v })}
               hint="Who is past their credit days, how much and since when, with their phone numbers."
@@ -107,7 +112,7 @@ function Row({ title, hint, on, onToggle, preview, children }: { title: string; 
           <div className="font-semibold">{title}</div>
           <p className="mt-0.5 text-[0.86rem] text-ink-2">{hint}</p>
         </div>
-        <Switch on={on} label={title} onChange={onToggle} />
+        <Switch on={on} label={title} onChange={onToggle} instant />
       </div>
       {/* The options open and close smoothly; closed, they are out of the tab order. */}
       <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${on ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`} inert={!on}>
