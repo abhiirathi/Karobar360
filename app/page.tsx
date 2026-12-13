@@ -9,7 +9,7 @@ import StoneHero from "@/components/StoneHero";
 import StageCarousel from "@/components/StageCarousel";
 import { DEFAULT_STONE, STONES, stoneTexture } from "@/lib/stones";
 import QuoteForm from "@/components/QuoteForm";
-import { SALES, waLink } from "@/lib/contact";
+import { SALES, CALL_PHONES, waLink } from "@/lib/contact";
 
 const d = (ms: number) => ({ ["--d" as string]: `${ms}ms` }) as React.CSSProperties;
 
@@ -52,7 +52,7 @@ export default function Home() {
             </h1>
             <div className="enter lg:pb-2" style={d(90)}>
               <p className="max-w-[44ch] text-[1.08rem] leading-relaxed text-ink-2 sm:text-lg">
-                Count every block at the mine, cost every slab at the saw and bill every sale from the depot. In Hindi and English, online or on a pen drive.
+                Count every block at the mine, cost every slab at the saw and bill every sale from the depot. In Hindi and English, and it works both online and offline on a pen drive.
               </p>
               <div className="mt-7 flex flex-wrap items-center gap-3">
                 <a href="#demo" className="btn btn-primary !px-5 !py-3 text-base">
@@ -72,10 +72,7 @@ export default function Home() {
 
         <section id="how" className="scroll-mt-6 bg-surface">
           <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:py-28">
-            <div className="grid gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-end lg:gap-16">
-              <h2 className="cond text-[2.6rem] sm:text-[3.6rem]">Follow one block from the mine to the depot.</h2>
-              <p className="max-w-[40ch] text-lg text-ink-2">Three short videos in Hindi, one for each step.</p>
-            </div>
+            <h2 className="cond max-w-[18ch] text-[2.6rem] sm:text-[3.6rem]">Follow one block from the mine to the depot.</h2>
             <div className="mt-12"><HowVideos /></div>
           </div>
         </section>
@@ -83,9 +80,8 @@ export default function Home() {
         <section id="features" className="mx-auto max-w-7xl scroll-mt-6 px-5 py-20 sm:px-8 lg:py-28">
           <h2 className="cond max-w-[16ch] text-[2.6rem] sm:text-[3.6rem]">Made for the way stone is bought, cut and sold.</h2>
           <dl className="mt-12 grid gap-x-12 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
-            {FEATURES.map(([t, s], i) => (
+            {FEATURES.map(([t, s]) => (
               <div key={t}>
-                <div className="mb-5 h-2 rounded-full" style={{ backgroundImage: "var(--stone-tex)", backgroundSize: "1200px 600px", backgroundPosition: `${-i * 190}px ${-60 - i * 70}px` }} aria-hidden />
                 <dt className="text-[1.08rem] font-semibold">{t}</dt>
                 <dd className="mt-2 text-ink-2">{s}</dd>
               </div>
@@ -101,7 +97,7 @@ export default function Home() {
               <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-[0.95rem] text-night-ink/70">
                 <span>Prefer to talk now?</span>
                 <a href={waLink("Hi, I'd like a demo of Sankhya OS for my stone business.")} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-night-ink underline-offset-4 hover:underline"><MessageCircle size={15} />WhatsApp</a>
-                <a href={`tel:+${SALES.whatsapp}`} className="num inline-flex items-center gap-1.5 text-night-ink underline-offset-4 hover:underline"><Phone size={15} />{SALES.phoneLabel}</a>
+                {CALL_PHONES.map((p) => <a key={p.whatsapp} href={`tel:+${p.whatsapp}`} className="num inline-flex items-center gap-1.5 text-night-ink underline-offset-4 hover:underline"><Phone size={15} />{p.phoneLabel}</a>)}
               </div>
             </div>
             <div className="text-ink"><QuoteForm kind="demo" /></div>

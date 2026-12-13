@@ -35,9 +35,10 @@ function Player({ only }: { only?: VideoKey[] }) {
   };
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)] lg:gap-10">
+        // On a wide screen the three chapters fill the height of the video, so their top and bottom edges meet the frame's.
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)] lg:items-stretch lg:gap-8">
       <div className="flex min-w-0 flex-col">
-        <div role="tablist" aria-label="Walkthrough videos" className="flex flex-col gap-1.5">
+        <div role="tablist" aria-label="Walkthrough videos" className="flex flex-col gap-1.5 lg:grid lg:flex-1 lg:grid-rows-3 lg:gap-2.5">
           {list.map((x, n) => (
             <button
               key={x.key}
@@ -45,7 +46,7 @@ function Player({ only }: { only?: VideoKey[] }) {
               aria-selected={n === i}
               aria-controls="how-video"
               onClick={() => pick(n)}
-              className={`focusable group flex min-h-[52px] w-full items-center gap-4 rounded-2xl px-4 py-3 text-left transition-[background-color,color,transform] active:scale-[0.99] ${n === i ? "bg-surface text-ink" : "text-ink-2 hover:bg-surface/60 hover:text-ink"}`}
+              className={`focusable group flex min-h-[52px] w-full items-center gap-4 rounded-[22px] px-5 py-3 text-left transition-[background-color,color,transform] active:scale-[0.99] lg:h-full ${n === i ? "bg-ground text-ink" : "text-ink-2 hover:bg-ground/60 hover:text-ink"}`}
             >
               <span className={`num grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-semibold transition-colors ${n === i ? "bg-accent text-accent-ink" : "bg-surface-2 text-ink-2 group-hover:text-ink"}`}>{list.length === VIDEOS.length ? x.step : n + 1}</span>
               <span className="min-w-0 flex-1">
@@ -58,11 +59,11 @@ function Player({ only }: { only?: VideoKey[] }) {
         </div>
       </div>
 
-      <div id="how-video" role="tabpanel" aria-label={v.label} className="rounded-[28px] bg-surface p-2 shadow-[0_30px_80px_-30px_rgba(15,20,18,0.35)] sm:p-2.5">
+      <div id="how-video" role="tabpanel" aria-label={v.label} className="self-start overflow-hidden rounded-[22px] bg-night shadow-[0_30px_80px_-30px_rgba(15,20,18,0.35)]">
         <video
           key={v.key}
           ref={ref}
-          className="aspect-video w-full rounded-[22px] bg-night"
+          className="block aspect-video w-full bg-night"
           src={`/videos/${v.key}.mp4`}
           poster={`/videos/${v.key}.webp`}
           controls

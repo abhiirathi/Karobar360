@@ -1,7 +1,7 @@
 "use client";
 import { Check, Mail, MessageCircle, Phone } from "lucide-react";
 import QuoteForm from "@/components/QuoteForm";
-import { SALES, mailLink, waLink } from "@/lib/contact";
+import { SALES, CALL_PHONES, mailLink, waLink } from "@/lib/contact";
 
 // Pricing section: no packages or prices are shown publicly; customers contact us for a quote.
 // Used in the app, on /pricing and on the home page.
@@ -20,7 +20,7 @@ export function ContactButtons({ topic = "pricing", company }: { topic?: string;
   return (
     <div className="flex flex-wrap gap-2">
       <a href={waLink(hello)} target="_blank" rel="noreferrer" className="btn btn-primary"><MessageCircle size={16} />WhatsApp us</a>
-      <a href={`tel:+${SALES.whatsapp}`} className="btn btn-quiet"><Phone size={16} /><span className="num">{SALES.phoneLabel}</span></a>
+      {CALL_PHONES.map((p) => <a key={p.whatsapp} href={`tel:+${p.whatsapp}`} className="btn btn-quiet"><Phone size={16} /><span className="num">{p.phoneLabel}</span></a>)}
       <a href={mailLink("Sankhya OS pricing", hello)} className="btn btn-quiet"><Mail size={16} />Email us</a>
     </div>
   );
