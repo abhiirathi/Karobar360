@@ -136,7 +136,7 @@
   --color-neg-soft: var(--neg-soft);
   --color-night: var(--night);
   --color-night-ink: var(--night-ink);
-  --font-sans: var(--font-geist-sans), "Noto Sans Devanagari", "Mangal", system-ui, sans-serif;
+  --font-sans: var(--font-geist-sans), "Noto Sans Devanagari", "Nirmala UI", "Mangal", system-ui, sans-serif;
 }
 
 html {

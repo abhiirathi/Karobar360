@@ -13,7 +13,7 @@ export function savedLang(): Lang {
 }
 
 type Dict = { exact: Record<string, string>; patterns: Record<string, string> };
-type Pat = { re: RegExp; out: string; key: string };
+type Pat = { re: RegExp; out: string; key: string; plural: boolean[] };
 let dict: Dict | null = null;
 let pats: Pat[] = [];
 const cache = new Map<string, string | null>();
@@ -28,9 +28,30 @@ function compile(d: Dict) {
     for (let i = 1; i < parts.length; i++) re += "(.*?)" + esc(parts[i]);
     const key = parts.reduce((a, p) => (p.trim().length > a.length ? p.trim() : a), "");
     const remap = out.replace(/\{(\d+)\}/g, (_, n) => `{${order.indexOf(Number(n))}}`);
-    return { re: new RegExp(re + "$", "s"), out: remap, key };
+    // "block{1}" is a plural ending: it may only stand for "", "s" or "es".
+    const plural = parts.slice(0, -1).map((p, i) => /[A-Za-z]$/.test(p) && !/^[A-Za-z]/.test(parts[i + 1]));
+    return { re: new RegExp(re + "$", "s"), out: remap, key, plural };
   }).sort((a, b) => b.key.length - a.key.length);
 }
+
+// A hole stands for data (a number, a name, a code), never for ordinary English words: a short pattern like
+// "Block {0}" must not swallow a sentence such as "Block to slab, at the real cost".
+const UNITS = new Set(["sq", "ft", "mm", "cm", "kg", "km", "cbm", "t", "m", "in"]);
+const PHRASE = /^[a-z]+(?:[ ,'’-]+[a-z]+)+[.,:;]?$/;
+function fits(p: Pat, m: RegExpExecArray) {
+  for (let i = 1; i < m.length; i++) {
+    const v = m[i] ?? "";
+    if (p.plural[i - 1]) { if (!/^(s|es)?$/.test(v)) return false; continue; }
+    if (PHRASE.test(v.trim()) && !(dict!.exact[v.trim()])) return false;
+    if (/^[A-Z][a-z]+(?: [a-z]+){2,}/.test(v.trim())) return false;
+    // Ordinary English words in a hole (units like sq ft or mm aside) mean the pattern caught a sentence.
+    if ((v.match(/\b[a-z]{2,}\b/g) ?? []).filter((w) => !UNITS.has(w)).length >= 1 && /\s/.test(v.trim()) && !dict!.exact[v.trim()]) return false;
+  }
+  return true;
+}
+
+/** Loads the list without a page (tests). */
+export function loadDict(d: Dict) { dict = d; compile(d); cache.clear(); }
 
 /** The Hindi for a piece of English text, or null when there is none. Keeps the spaces around it. */
 export function hi(text: string): string | null {
@@ -44,7 +65,7 @@ export function hi(text: string): string | null {
       for (const p of pats) {
         if (p.key && !t.includes(p.key)) continue;
         const m = p.re.exec(t);
-        if (!m) continue;
+        if (!m || !fits(p, m)) continue;
         out = p.out.replace(/\{(\d+)\}/g, (_, i) => { const v = m[Number(i) + 1] ?? ""; return dict!.exact[v.trim()] ?? v; });
         break;
       }
