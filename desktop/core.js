@@ -24,9 +24,11 @@ let ctx = null; // from the starter: version, appDir, serverDir, exeDir, version
 const exeDir = () => ctx.exeDir;
 
 const clean = (s) => String(s || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
-const ps = (cmd, timeout = 8000) => {
-  try { return execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", cmd], { timeout, windowsHide: true, encoding: "utf8" }).trim(); } catch { return ""; }
+/** PowerShell's answer, or null when it failed or timed out (so "no answer" can be told apart from an empty one). */
+const psTry = (cmd, timeout = 8000) => {
+  try { return execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", cmd], { timeout, windowsHide: true, encoding: "utf8" }).trim(); } catch { return null; }
 };
+const ps = (cmd, timeout) => psTry(cmd, timeout) ?? "";
 const hash = (s) => crypto.createHash("sha256").update(s).digest("hex").slice(0, 16).toUpperCase();
 /**
  * A disk "serial" some makers fill with a placeholder, the same on every unit: too short ("6"), no digit but 0
@@ -81,6 +83,10 @@ function trialSeen(id) {
  * time out (a slow start right after an update, antivirus scanning the drive), which used to drop the drive to its
  * VOL- ID. So the ID is worked out once and saved on the drive; later starts reuse it. A drive that has run under both
  * IDs (before this was saved) keeps the one whose trial began first: the record it was first registered with.
+ *
+ * The ID is saved only once the hardware serial has been read, or PowerShell has answered that the drive has none.
+ * If PowerShell fails or times out, this start uses the VOL- ID but saves nothing, so the next start tries again;
+ * otherwise one bad start would tie the drive to its VOL- ID for good, away from the PD- record and licence.
  */
 function driveSerial() {
   if (process.env.K360_SERIAL) return process.env.K360_SERIAL; // testing only
@@ -91,8 +97,12 @@ function driveSerial() {
       const saved = readSavedId(volume);
       if (saved) return saved;
       let pd = "";
-      for (let i = 0; i < 2 && !pd; i++) {
-        const disk = clean(ps(`(Get-Partition -DriveLetter ${letter} -ErrorAction SilentlyContinue | Get-Disk -ErrorAction SilentlyContinue).SerialNumber`, 20000));
+      let answered = false; // PowerShell answered at least once (with a serial or without one)
+      for (let i = 0; i < 3 && !pd; i++) {
+        const out = psTry(`(Get-Partition -DriveLetter ${letter} -ErrorAction SilentlyContinue | Get-Disk -ErrorAction SilentlyContinue).SerialNumber`, 20000);
+        if (out === null) continue;
+        answered = true;
+        const disk = clean(out);
         if (!weakSerial(disk)) pd = `PD-${disk}`.slice(0, 100);
       }
       let vol = clean(ps(`(Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='${letter}:'").VolumeSerialNumber`)) || volume;
@@ -100,7 +110,7 @@ function driveSerial() {
       const ids = [pd, vol].filter(Boolean);
       if (ids.length) {
         const id = ids.reduce((a, b) => (trialSeen(b) < trialSeen(a) ? b : a));
-        saveId(volume, id);
+        if (pd || answered) saveId(volume, id);
         return id;
       }
     }
