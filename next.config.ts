@@ -33,6 +33,9 @@ const nextConfig = async (): Promise<NextConfig> => ({
   productionBrowserSourceMaps: false,
   // The pen drive app serves its few local images as they are, so it needs no image resizing library (sharp, ~10 MB).
   images: { unoptimized: !!process.env.K360_DESKTOP },
+  // Desktop: load each page's code when it is first opened, not every page at start. The pen drive app opens one
+  // page, and reading all of them from a USB stick made the start several times slower.
+  ...(process.env.K360_DESKTOP ? { experimental: { preloadEntriesOnStart: false } } : {}),
   // The service worker must never be cached, so app updates reach installed copies at once.
   async headers() {
     return [{ source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }, { key: "Content-Type", value: "application/javascript; charset=utf-8" }] }];
