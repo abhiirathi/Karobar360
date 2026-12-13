@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import * as Sentry from "@sentry/nextjs";
 import { applyPurge } from "./calc";
 import { DEFAULT_SETTINGS, seed, seedLabour } from "./seed";
 import { ALL_SECTIONS, permsOf, type Me, type Perms, type Section } from "./perm";
@@ -216,6 +217,7 @@ export function useStone(mode: StoneMode) {
       }
       if (r.status === 401) { setStatus("signedout"); return; }
       if (r.status === 402) { lockOut(j); return; }
+      Sentry.captureMessage(`Save refused: HTTP ${r.status}`, { level: "error", tags: { area: "save" }, extra: { status: r.status, sections: changed, error: j.error } });
       const fresh = await fetchCloud().catch(() => null);
       if (fresh) set(fresh);
       say(j.error ?? "Could not save. Check the connection and try again.", "neg");

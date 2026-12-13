@@ -1,4 +1,5 @@
 // Sends the sign-in link. Uses the mailbox set in config (a Gmail address with an app password).
+import * as Sentry from "@sentry/nextjs";
 import nodemailer from "nodemailer";
 import { config } from "./config";
 
@@ -61,6 +62,7 @@ export async function sendUpdate(to: string, m: { subject: string; text: string;
     return { ok: true };
   } catch (e) {
     console.error("update mail", e);
+    Sentry.captureException(e, { tags: { mail: "update" } });
     return { ok: false, reason: "send_failed" };
   }
 }

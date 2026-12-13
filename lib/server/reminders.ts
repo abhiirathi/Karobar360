@@ -1,5 +1,6 @@
 // Email updates from the server: reads a company's data, works out the update (lib/stone/reminders.ts) and emails
 // the owner. Used by the daily job (app/api/cron/reminders) and by "Send me one now" (app/api/stone/remind).
+import * as Sentry from "@sentry/nextjs";
 import { rpc } from "./db";
 import { sendUpdate } from "./mail";
 import type { InstallRow } from "./license";
@@ -54,6 +55,7 @@ export async function runDaily(now = new Date()) {
       if (r.ok) sent++; else failed++;
     } catch (e) {
       console.error("reminders", org, e);
+      Sentry.captureException(e, { tags: { job: "email-updates" } });
       failed++;
     }
   }

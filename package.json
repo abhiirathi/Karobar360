@@ -10,6 +10,7 @@
   "dependencies": {
     "@noble/ed25519": "^2.3.0",
     "@noble/hashes": "^1.8.0",
+    "@sentry/nextjs": "^11.27.0",
     "@types/qrcode": "^1.5.5",
     "@vercel/analytics": "^2.0.1",
     "@vercel/blob": "^0.27.3",
