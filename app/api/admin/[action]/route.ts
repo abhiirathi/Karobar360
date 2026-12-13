@@ -55,6 +55,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ action: 
     if (!url) return json({ error: exe ? "Downloading needs a GitHub token (K360_GITHUB_TOKEN)." : "No pen drive EXE build found." }, 404);
     return new Response(null, { status: 302, headers: { Location: url, "Cache-Control": "no-store" } });
   }
+  // Error log (db/2026-12-13-errors.sql).
+  if (action === "errors") {
+    const days = Math.min(90, Math.max(1, Number(new URL(req.url).searchParams.get("days")) || 30));
+    try { return json({ errors: (await rpc("k_admin_errors", { p_days: days })) ?? [] }); } catch { return json({ error: "setup" }, 501); }
+  }
   return json({ error: "unknown" }, 404);
 }
 
@@ -71,6 +76,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
   if (!u) return json({ error: "forbidden" }, 403);
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const s = (k: string) => (b[k] == null ? null : String(b[k]));
+  if (action === "error-resolve") {
+    try { return json(await rpc("k_admin_error_resolve", { p_fp: s("fp") })); } catch { return json({ error: "setup" }, 501); }
+  }
   switch (action) {
     case "install": {
       const row = await rpc<InstallRow>("k_admin_install_save", { p_id: s("id"), p_trial_ends: s("trial_ends"), p_license_until: s("license_until") || null, p_status: s("status"), p_notes: s("notes") ?? "", p_company: s("company"), p_email: s("email"), p_phone: s("phone") });

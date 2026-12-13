@@ -1,0 +1,46 @@
+# Checks every 15 minutes that the website, sign-in and the database answer. When something is down it opens a
+# GitHub issue labelled "site-down" (GitHub emails you), and closes it when everything answers again.
+name: Uptime check
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SITE: https://www.sankhyaos.co.in
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check the site
+        id: c
+        run: |
+          fail=""
+          for path in "/" "/api/status" "/stone" "/api/version"; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 25 --retry 2 --retry-delay 10 "$SITE$path" || echo 000)
+            echo "$path → $code"
+            if [ "$code" -ge 500 ] || [ "$code" = "000" ]; then fail="$fail $path ($code)"; fi
+          done
+          echo "fail=$fail" >> "$GITHUB_OUTPUT"
+      - name: Open or close the alert
+        run: |
+          gh label create site-down --color B60205 --description "Uptime check failed" 2>/dev/null || true
+          open=$(gh issue list --label site-down --state open --json number --jq '.[0].number')
+          if [ -n "${{ steps.c.outputs.fail }}" ]; then
+            if [ -z "$open" ]; then
+              gh issue create --label site-down --title "Sankhya OS is down: ${{ steps.c.outputs.fail }}" --body "The uptime check at $(TZ=Asia/Kolkata date '+%d %b %H:%M IST') could not reach:${{ steps.c.outputs.fail }}. It is checked again every 15 minutes, and this issue closes itself when the site answers. Vercel: https://vercel.com/dashboard"
+            else
+              gh issue comment "$open" --body "Still down at $(TZ=Asia/Kolkata date '+%H:%M IST'):${{ steps.c.outputs.fail }}"
+            fi
+            exit 1
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --comment "Back up at $(TZ=Asia/Kolkata date '+%d %b %H:%M IST')."
+          fi
