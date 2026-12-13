@@ -3,9 +3,9 @@ import { useEffect, useState } from "react";
 import { versionLabel } from "@/lib/build";
 
 /**
- * The start screen of the web and installed app, the same as the pen drive's (desktop/core.js): the window in the
- * app's indigo, the logo bars and name, a moving bar, how long it has been, and short tips. It fades in after a
- * moment, so a fast load never flashes it. The version shows at the top right, as on the pen drive's.
+ * The start screen of the web and installed app, the same as the pen drive's (desktop/core.js): the marble cube logo
+ * with the name, a moving bar, how long it has been, and short tips, on the app's own ground (light or dark, as the
+ * app is). The version sits at the top right. It fades in after a moment, so a fast load never flashes it.
  */
 const TIPS = [
   "New sale and New purchase are one click away on the Dashboard.",
@@ -13,28 +13,26 @@ const TIPS = [
   "Ledgers: Record receipt or Record payment straight from any party.",
   "Masters: bring in customers, suppliers and more with Import from Excel.",
   "Add your inventory managers, sales team and munim by email from the Team page.",
-  "Your free trial shows the days left at the top of the Dashboard.",
+  "The bell at the top right holds alerts, unsaved forms and new versions.",
 ];
 
 const CSS = `
-.ss{position:fixed;inset:0;z-index:60;color:#fff;overflow:hidden;user-select:none;font-family:inherit;
-  background:radial-gradient(1200px 760px at 18% 8%,#2e3a8f 0%,#1b2350 52%,#111735 100%);animation:ss-in .35s ease-out .25s both}
-.ss-wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px;text-align:center;padding:24px}
-.ss-logo{display:flex;align-items:flex-end;gap:12px;height:96px}
-.ss-bar{display:block;width:30px;border-radius:8px;background:#fff;transform-origin:bottom;animation:ss-rise 1.8s ease-in-out infinite}
-.ss-b1{height:50px;opacity:.95}.ss-b2{height:74px;opacity:.75;animation-delay:.18s}.ss-b3{height:96px;background:#818cf8;animation-delay:.36s}
-.ss h1{font-size:clamp(40px,6vw,80px);line-height:1;margin:0;letter-spacing:-.025em;font-weight:700}
-.ss-tag{margin-top:12px;font-size:clamp(17px,2vw,24px);color:#c9cdf6}
-.ss-track{width:min(560px,82vw);height:10px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}
-.ss-fill{height:100%;width:34%;border-radius:99px;background:linear-gradient(90deg,#818cf8,#fff);animation:ss-slide 1.5s ease-in-out infinite}
-.ss-status{font-size:clamp(19px,2.2vw,28px);font-weight:600}
-.ss-sub{margin-top:8px;font-size:clamp(15px,1.5vw,18px);color:#c9cdf6;min-height:26px;max-width:720px}
-.ss-ver{position:absolute;top:18px;right:26px;font-size:15px;color:#8f97d8;font-variant-numeric:tabular-nums}
-.ss-tip{position:absolute;left:0;right:0;bottom:40px;padding:0 24px;text-align:center;font-size:clamp(15px,1.5vw,19px);color:#aab1ec;transition:opacity .5s}
+.ss{position:fixed;inset:0;z-index:60;color:var(--ink);overflow:hidden;user-select:none;font-family:inherit;
+  background:radial-gradient(1100px 720px at 50% 30%,var(--surface) 0%,var(--ground) 70%);animation:ss-in .35s ease-out .25s both}
+.ss-wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:30px;text-align:center;padding:24px}
+.ss-mark{width:clamp(120px,14vw,168px);height:auto;filter:drop-shadow(0 18px 28px rgba(13,107,78,.22));animation:ss-float 2.8s ease-in-out infinite}
+.ss h1{font-size:clamp(40px,6vw,76px);line-height:1;margin:0;letter-spacing:-.025em;font-weight:700}
+.ss-tag{margin-top:12px;font-size:clamp(17px,2vw,22px);color:var(--ink-2)}
+.ss-track{width:min(520px,82vw);height:8px;border-radius:99px;background:var(--surface-2);overflow:hidden}
+.ss-fill{height:100%;width:34%;border-radius:99px;background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent) 45%,var(--surface)));animation:ss-slide 1.5s ease-in-out infinite}
+.ss-status{font-size:clamp(18px,2vw,24px);font-weight:600}
+.ss-sub{margin-top:8px;font-size:clamp(15px,1.5vw,17px);color:var(--ink-2);min-height:26px;max-width:720px}
+.ss-ver{position:absolute;top:18px;right:26px;font-size:14px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.ss-tip{position:absolute;left:0;right:0;bottom:40px;padding:0 24px;text-align:center;font-size:clamp(14px,1.4vw,17px);color:var(--ink-3);transition:opacity .5s}
 @keyframes ss-in{from{opacity:0}to{opacity:1}}
-@keyframes ss-rise{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.78)}}
+@keyframes ss-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
 @keyframes ss-slide{0%{transform:translateX(-110%)}100%{transform:translateX(310%)}}
-@media (prefers-reduced-motion:reduce){.ss-bar,.ss-fill{animation:none}}
+@media (prefers-reduced-motion:reduce){.ss-mark,.ss-fill{animation:none}}
 `;
 
 export default function StartScreen({ status = "Starting Sankhya OS…" }: { status?: string }) {
@@ -58,7 +56,8 @@ export default function StartScreen({ status = "Starting Sankhya OS…" }: { sta
       <style>{CSS}</style>
       {ver && ver !== "—" && <div className="ss-ver">Version {ver}</div>}
       <div className="ss-wrap">
-        <div className="ss-logo" aria-hidden="true"><span className="ss-bar ss-b1" /><span className="ss-bar ss-b2" /><span className="ss-bar ss-b3" /></div>
+        {/* eslint-disable-next-line @next/next/no-img-element -- a plain img shows at once, before the image optimiser answers */}
+        <img className="ss-mark" src="/brand/sankhyaos-mark.png" width={341} height={271} alt="" aria-hidden="true" />
         <div><h1>Sankhya OS</h1><div className="ss-tag">Your stone business, in one place</div></div>
         <div className="ss-track" aria-hidden="true"><div className="ss-fill" /></div>
         <div><div className="ss-status">{status}</div><div className="ss-sub">{sub || " "}</div></div>

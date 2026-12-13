@@ -62,7 +62,7 @@ export function useUpdates() {
 export type Updates = ReturnType<typeof useUpdates>;
 
 /** A line on top of every page when a newer version is out. "Later" hides it until the next version. */
-export function UpdateBanner({ up, onOpen }: { up: Updates; onOpen: () => void }) {
+export function UpdateBanner({ up, onOpen, active }: { up: Updates; onOpen: () => void; /** only an update under way or waiting for a restart: a new version alone goes to the notifications */ active?: boolean }) {
   const [later, setLater] = useState<string | null>(null);
   useEffect(() => { try { setLater(localStorage.getItem(SKIP)); } catch {} }, []);
   const secs = useElapsed(up.since);
@@ -86,7 +86,7 @@ export function UpdateBanner({ up, onOpen }: { up: Updates; onOpen: () => void }
       </div>
     );
   }
-  if (!i.newer || !i.latest || later === i.latest.version) return null;
+  if (active || !i.newer || !i.latest || later === i.latest.version) return null;
   return (
     <div className="no-print mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-accent-soft px-4 py-3 text-[0.9rem]">
       <span className="min-w-[220px] flex-1"><b>Version {i.latest.version} is available.</b> {i.latest.notes || "A newer Sankhya OS."} Your data stays as it is.</span>
