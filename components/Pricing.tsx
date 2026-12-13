@@ -1,18 +1,19 @@
 "use client";
 import { Check, Mail, MessageCircle, Phone } from "lucide-react";
 import QuoteForm from "@/components/QuoteForm";
-import { SALES, CALL_PHONES, mailLink, waLink } from "@/lib/contact";
+import { CALL_PHONES, mailLink, waLink } from "@/lib/contact";
 
 // Pricing section: no packages or prices are shown publicly; customers contact us for a quote.
-// Used in the app, on /pricing and on the home page.
+// One screen: the offer and what every plan includes on the left, the quote form on the right.
+// Used on /pricing (as the page's hero) and in the app's Pricing tab.
 
 const ALL = [
-  "Works on phone and computer, as a website or an installed app",
-  "Trace any block from quarry to invoice",
-  "GST invoices, e-invoice and e-way bill files",
+  "Website, phone and desktop app",
+  "Block tracing, quarry to invoice",
+  "GST invoice and e-way bill files",
   "QR labels for every block",
-  "Team logins by email, each seeing only their part",
-  "Download a backup of your data any time",
+  "Team logins by role",
+  "Data backup any time",
 ];
 
 export function ContactButtons({ topic = "pricing", company }: { topic?: string; company?: string }) {
@@ -27,27 +28,36 @@ export function ContactButtons({ topic = "pricing", company }: { topic?: string;
 }
 
 export default function Pricing({ prefill, title = false }: { prefill?: { name?: string; company?: string; phone?: string }; title?: boolean }) {
+  const hello = `Hi, I'd like to know about Sankhya OS pricing${prefill?.company ? ` for ${prefill.company}` : ""}.`;
+  const Heading = title ? "h1" : "h2";
   return (
-    <div className="max-w-[1180px]">
-      {title ? <h1 className="display text-[3rem] font-semibold leading-none sm:text-[4.4rem]">Pricing</h1> : <h2 className="display text-[2.6rem] font-semibold leading-none sm:text-[3.6rem]">Pricing</h2>}
-      <p className="mt-5 max-w-[52ch] text-[1.12rem] leading-relaxed text-ink-2 sm:text-[1.22rem]">Contact us for pricing.</p>
+    <div className="grid w-full items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)] lg:gap-12 xl:grid-cols-[minmax(0,1fr)_minmax(0,500px)] xl:gap-24">
+      <div>
+        <p className="text-[0.9rem] font-medium text-accent">Pricing</p>
+        <Heading className="display mt-3 max-w-[15ch] text-[2.5rem] font-semibold sm:text-[3.3rem] lg:text-[3rem] xl:text-[3.7rem]">One yearly price, quoted for your stone business</Heading>
+        <p className="mt-5 max-w-[50ch] text-[1.05rem] leading-relaxed text-ink-2 lg:text-[1.02rem] xl:text-[1.12rem]">
+          Tell us which firms you run, your quarry, unit or depot, and how many people will use it. The quote covers setup: opening stock, old records from Excel or Tally, and training at your unit.
+        </p>
 
-      <div className="mt-10 grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,520px)] lg:gap-16">
-        <div className="lg:pt-6">
-          <h2 className="text-[1.6rem] font-semibold leading-tight">Get a quote</h2>
-          <p className="mt-3 max-w-[46ch] text-[1.02rem] leading-relaxed text-ink-2">Tell us about your firms and we will send you a price, and help with opening stock, old records from Excel or Tally, and training at your unit.</p>
-          <div className="mt-7">
-            <div className="mb-3 text-[0.86rem] text-ink-3">Prefer to talk now?</div>
-            <ContactButtons company={prefill?.company} />
+        <div className="mt-7 border-t border-surface-2 pt-5 xl:mt-8 xl:pt-6">
+          <p className="text-[0.86rem] font-medium text-ink">Every plan includes</p>
+          <ul className="mt-3.5 grid gap-x-6 gap-y-2.5 text-[0.93rem] text-ink-2 sm:grid-cols-2">
+            {ALL.map((x) => <li key={x} className="flex gap-2.5"><Check size={16} className="mt-[3px] shrink-0 text-accent" />{x}</li>)}
+          </ul>
+        </div>
+
+        <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-1 xl:mt-8">
+          <a href={waLink(hello)} target="_blank" rel="noreferrer" className="btn btn-quiet"><MessageCircle size={16} />WhatsApp us</a>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[0.92rem] text-ink-2">
+            {CALL_PHONES.map((p) => (
+              <a key={p.whatsapp} href={`tel:+${p.whatsapp}`} className="focusable inline-flex min-h-11 items-center gap-1.5 rounded-md underline-offset-4 transition-colors hover:text-ink hover:underline"><Phone size={15} /><span className="num">{p.phoneLabel}</span></a>
+            ))}
+            <a href={mailLink("Sankhya OS pricing", hello)} className="focusable inline-flex min-h-11 items-center gap-1.5 rounded-md underline-offset-4 transition-colors hover:text-ink hover:underline"><Mail size={15} />Email</a>
           </div>
         </div>
-        <QuoteForm prefill={prefill} />
       </div>
 
-      <div className="mt-14">
-        <h2 className="font-semibold">Always included</h2>
-        <ul className="mt-3 grid gap-2 text-[0.92rem] text-ink-2 sm:grid-cols-2 lg:grid-cols-3">{ALL.map((x) => <li key={x} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-accent" />{x}</li>)}</ul>
-      </div>
+      <QuoteForm prefill={prefill} compact />
     </div>
   );
 }
