@@ -17,6 +17,15 @@ const EVERY = 5500;
 
 export default function StageCarousel() {
   const [i, setI] = useState(0);
+  return (
+    <>
+      <StagePhotos i={i} setI={setI} />
+      <StageHeadline i={i} setI={setI} />
+    </>
+  );
+}
+
+function StagePhotos({ i, setI }: { i: number; setI: React.Dispatch<React.SetStateAction<number>> }) {
   const [paused, setPaused] = useState(false);
 
   useEffect(() => {
@@ -55,30 +64,56 @@ export default function StageCarousel() {
           />
         </div>
       ))}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-black/0" aria-hidden />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-black/0" aria-hidden />
 
-      <div className="relative mx-auto flex h-full max-w-7xl flex-col justify-end px-5 pb-10 sm:px-8 sm:pb-14">
-        <h2 className="cond max-w-[20ch] text-[2.4rem] sm:text-[4rem]">For mines, manufacturing units and distribution across Rajasthan.</h2>
-        <p aria-live="polite" className="mt-4 min-h-[1.6em] max-w-[46ch] text-base text-white/80 sm:text-lg">{SLIDES[i].line}</p>
-
-        <div className="mt-6 flex flex-wrap gap-2" role="tablist" aria-label="Choose a photo">
+      <div className="relative mx-auto flex h-full max-w-7xl items-end justify-between gap-6 px-5 pb-8 sm:px-8 sm:pb-10">
+        <p aria-live="polite" className="max-w-[44ch] text-base text-white/90 sm:text-lg">
+          <span className="mr-3 font-mono text-sm text-white/60">0{i + 1} / 0{SLIDES.length}</span>{SLIDES[i].line}
+        </p>
+        <div className="flex shrink-0 gap-1.5" aria-hidden>
           {SLIDES.map((s, n) => (
-            <button
-              key={s.key}
-              type="button"
-              role="tab"
-              aria-selected={n === i}
-              onClick={() => setI(n)}
-              className={`relative overflow-hidden rounded-full border px-4 py-2 text-sm font-medium backdrop-blur transition-colors ${n === i ? "border-white bg-white text-night" : "border-white/35 bg-white/10 text-white hover:bg-white/20"}`}
-            >
-              {s.label}
-              {n === i && !paused && (
-                <span key={i} className="stage-progress absolute inset-x-0 bottom-0 h-[2px] origin-left bg-night/40" style={{ animationDuration: `${EVERY}ms` }} aria-hidden />
-              )}
-            </button>
+            <span key={s.key} className="relative h-[3px] w-8 overflow-hidden rounded-full bg-white/30 sm:w-12">
+              {n < i && <span className="absolute inset-0 bg-white" />}
+              {n === i && <span key={i} className={`absolute inset-0 origin-left bg-white ${paused ? "" : "stage-progress"}`} style={{ animationDuration: `${EVERY}ms` }} />}
+            </span>
           ))}
         </div>
       </div>
     </section>
+  );
+}
+
+/** The line under the photos. Its three businesses are the carousel's controls: the one on screen is lit in stone. */
+export function StageHeadline({ i, setI }: { i: number; setI: (n: number) => void }) {
+  const word = (n: number, text: string) => (
+    <button
+      type="button"
+      onClick={() => setI(n)}
+      aria-pressed={n === i}
+      className={`stage-word relative inline-block whitespace-nowrap transition-colors duration-500 ${n === i ? "text-accent" : "text-ink hover:text-accent"}`}
+    >
+      {text}
+      <span
+        aria-hidden
+        className={`absolute inset-x-0 -bottom-1 h-[0.14em] rounded-full transition-transform duration-700 ease-out sm:-bottom-2 ${n === i ? "scale-x-100" : "scale-x-0"} origin-left`}
+        style={{ backgroundImage: "var(--stone-tex)", backgroundSize: "1200px 600px", backgroundPosition: `${-n * 260}px -120px` }}
+      />
+    </button>
+  );
+  return (
+    <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8 lg:py-24">
+      <p className="mb-6 flex items-center gap-3 text-sm font-medium uppercase tracking-[0.18em] text-ink-3">
+        <span className="h-px w-10 bg-current" aria-hidden />Quarry to invoice, one system
+      </p>
+      <h2 className="cond max-w-[30ch] text-[2.6rem] leading-[1.02] sm:text-[4.4rem] lg:text-[5rem]">
+        For {word(0, "mines")}, {word(1, "manufacturing units")} and {word(2, "distribution")} across{" "}
+        <span className="relative whitespace-nowrap">
+          Rajasthan.
+          <svg aria-hidden viewBox="0 0 200 12" preserveAspectRatio="none" className="absolute -bottom-2 left-0 h-3 w-full text-accent/60 sm:-bottom-3">
+            <path d="M2 8 C 50 2, 120 2, 198 7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+          </svg>
+        </span>
+      </h2>
+    </div>
   );
 }
