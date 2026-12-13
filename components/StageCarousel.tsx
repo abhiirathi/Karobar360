@@ -105,7 +105,7 @@ export function StageHeadline({ i, setI }: { i: number; setI: (n: number) => voi
       <p className="mb-6 flex items-center gap-3 text-sm font-medium uppercase tracking-[0.18em] text-ink-3">
         <span className="h-px w-10 bg-current" aria-hidden />Quarry to invoice, one system
       </p>
-      <h2 className="cond max-w-[22ch] text-[2.6rem] leading-[1.02] sm:text-[4.4rem]">
+      <h2 className="cond max-w-[30ch] text-[2.6rem] leading-[1.02] sm:text-[4.4rem] lg:text-[5rem]">
         For {word(0, "mines")}, {word(1, "manufacturing units")} and {word(2, "distribution")} across{" "}
         <span className="relative whitespace-nowrap">
           Rajasthan.
