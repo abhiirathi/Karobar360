@@ -2,5 +2,5 @@
 export const dynamic = "force-dynamic";
 
 export function GET() {
-  return Response.json({ id: process.env.NEXT_PUBLIC_BUILD_ID, at: process.env.NEXT_PUBLIC_BUILD_AT }, { headers: { "Cache-Control": "no-store" } });
+  return Response.json({ id: process.env.NEXT_PUBLIC_BUILD_ID, at: process.env.NEXT_PUBLIC_BUILD_AT, no: process.env.NEXT_PUBLIC_BUILD_NO ?? "" }, { headers: { "Cache-Control": "no-store" } });
 }

@@ -8,18 +8,18 @@ export const metadata: Metadata = { title: "Contact us · Sankhya OS", descripti
 
 export default function Contact() {
   return (
-    <>
+    <div className="site min-h-screen">
       <header className="mx-auto flex max-w-7xl items-center gap-2 px-5 py-5 sm:gap-8 sm:px-8">
         <Logo />
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
           <ThemeToggle />
-          <Link href="/stone" className="btn btn-quiet btn-sm max-sm:!px-2.5">Sign in</Link>
+          <Link href="/pricing" className="btn btn-quiet btn-sm max-sm:!px-2.5">Pricing</Link>
           <Link href="/stone" className="btn btn-primary btn-sm max-sm:!px-2.5">Sign in</Link>
         </div>
       </header>
       <main className="mx-auto grid max-w-7xl gap-12 px-5 pb-28 pt-10 sm:px-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-20 lg:pt-16">
         <div>
-          <h1 className="display text-[2.6rem] font-semibold sm:text-[3.4rem]">Talk to us.</h1>
+          <h1 className="cond text-[3.2rem] sm:text-[4.4rem]">Talk to us.</h1>
           <p className="mt-5 max-w-[40ch] text-lg text-ink-2">Want a demo for your unit, help moving from Excel or Tally, or a website for your company? Leave a message and we will call or WhatsApp you back.</p>
           <dl className="mt-10 space-y-6">
             <div><dt className="font-semibold">Book a demo</dt><dd className="mt-1 text-ink-2">We show the tool with your own blocks, slabs and invoices.</dd></div>
@@ -32,6 +32,6 @@ export default function Contact() {
             messagePlaceholder="Tell us a little about your business" submit="Send message" done="Thank you. We have your message and will call or WhatsApp you back soon." />
         </div>
       </main>
-    </>
+    </div>
   );
 }

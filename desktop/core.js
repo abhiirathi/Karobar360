@@ -85,7 +85,7 @@ function waitFor(port, ms = 240000) {
  * and name, a moving bar, how long it has been (so a slow first start doesn't look stuck) and short tips.
  */
 const SPLASH_BG = "#1b2350";
-const splash = (version) => `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><meta charset="utf-8"><style>
+const splash = (version, expect) => `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><meta charset="utf-8"><style>
 html,body{margin:0;height:100%;font-family:"Segoe UI",system-ui,sans-serif;color:#fff;overflow:hidden;user-select:none;
   background:radial-gradient(1200px 760px at 18% 8%,#2e3a8f 0%,#1b2350 52%,#111735 100%)}
 .wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px;text-align:center;padding:24px;box-sizing:border-box}
@@ -96,8 +96,8 @@ html,body{margin:0;height:100%;font-family:"Segoe UI",system-ui,sans-serif;color
 h1{font-size:clamp(48px,6.4vw,88px);line-height:1;margin:0;letter-spacing:-.025em;font-weight:700}
 .tag{margin-top:14px;font-size:clamp(19px,2.1vw,28px);color:#c9cdf6}
 .track{width:min(620px,82vw);height:12px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}
-.fill{height:100%;width:34%;border-radius:99px;background:linear-gradient(90deg,#818cf8,#ffffff);animation:slide 1.5s ease-in-out infinite}
-@keyframes slide{0%{transform:translateX(-110%)}100%{transform:translateX(310%)}}
+.fill{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#818cf8,#ffffff);transition:width .9s linear}
+.pct{margin-top:12px;font-size:clamp(16px,1.6vw,20px);color:#c9cdf6;font-variant-numeric:tabular-nums}
 .status{font-size:clamp(22px,2.4vw,32px);font-weight:600}
 .sub{margin-top:10px;font-size:clamp(16px,1.6vw,20px);color:#c9cdf6;min-height:28px;max-width:760px}
 .tip{position:fixed;left:0;right:0;bottom:44px;padding:0 24px;text-align:center;font-size:clamp(16px,1.6vw,21px);color:#aab1ec;transition:opacity .5s}
@@ -107,7 +107,7 @@ h1{font-size:clamp(48px,6.4vw,88px);line-height:1;margin:0;letter-spacing:-.025e
 <div class="wrap">
   <div class="logo" aria-hidden="true"><span class="bar b1"></span><span class="bar b2"></span><span class="bar b3"></span></div>
   <div><h1>Sankhya OS</h1><div class="tag">Your stone business, on this pen drive</div></div>
-  <div class="track"><div class="fill"></div></div>
+  <div><div class="track"><div class="fill" id="fill"></div></div><div class="pct" id="pct">&nbsp;</div></div>
   <div><div class="status">Starting Sankhya OS&#8230;</div><div class="sub" id="sub">&nbsp;</div></div>
 </div>
 <div class="tip" id="tip"></div>
@@ -120,11 +120,23 @@ var tips = ["Your records stay on this pen drive. Keep it safe, and take a backu
   "Updates never touch your data: it is backed up before anything is installed.",
   "Forgot the password? Contact the provider."];
 var i = Math.floor(Math.random() * tips.length), tip = document.getElementById("tip"), sub = document.getElementById("sub"), t0 = Date.now();
+// The bar follows how long the last start took on this computer (${expect} ms): 90% at that time, then it creeps
+// towards 99% until the app is ready, when done() fills it.
+var expect = ${expect}, fill = document.getElementById("fill"), pct = document.getElementById("pct"), over = false;
+function bar() {
+  var t = Date.now() - t0, p = t < expect ? 90 * t / expect : 90 + 9 * (1 - Math.exp(-(t - expect) / expect));
+  fill.style.width = p.toFixed(1) + "%";
+  var left = Math.ceil((expect - t) / 1000);
+  over = left <= 0;
+  pct.textContent = Math.floor(p) + "%" + (left > 0 ? " \u00b7 about " + (left >= 60 ? Math.round(left / 60) + " min" : left + " s") + " left" : " \u00b7 almost ready");
+}
+function done() { clearInterval(timer); fill.style.transition = "width .25s"; fill.style.width = "100%"; pct.textContent = "100%"; }
+bar(); var timer = setInterval(bar, 500);
 function next() { tip.style.opacity = 0; setTimeout(function () { tip.textContent = "Tip: " + tips[i++ % tips.length]; tip.style.opacity = 1; }, 500); }
 next(); setInterval(next, 5000);
 setInterval(function () {
   var s = Math.round((Date.now() - t0) / 1000);
-  sub.textContent = s < 6 ? "" : s < 25 ? "Opening your records… " + s + " s" : "The first start on a computer can take a minute or two (" + s + " s). Please keep the pen drive plugged in.";
+  sub.textContent = !over || s < 25 ? "" : "The first start on a computer can take a minute or two (" + s + " s). Please keep the pen drive plugged in.";
 }, 1000);
 </script></body></html>`)}`;
 
@@ -273,31 +285,74 @@ async function backupData(tag) {
   if (!done) throw new Error("Could not back up the data first, so the update was not installed. Check the pen drive has free space.");
 }
 
-const unzip = (zip, to) => new Promise((resolve, reject) => {
+/** Seconds left for a step, from how fast it has gone so far; null until there is enough to judge. */
+const secsLeft = (done, total, since) => {
+  const t = (Date.now() - since) / 1000;
+  return done > 0 && total > done && t >= 2 ? Math.round(((total - done) * t) / done) : null;
+};
+
+/** How many files a zip holds, from its end record (null if it cannot be read). */
+function zipEntries(zip) {
+  try {
+    const fd = fs.openSync(zip, "r");
+    const size = fs.fstatSync(fd).size, len = Math.min(size, 66000), buf = Buffer.alloc(len);
+    fs.readSync(fd, buf, 0, len, size - len); fs.closeSync(fd);
+    for (let i = len - 22; i >= 0; i--) if (buf.readUInt32LE(i) === 0x06054b50) return buf.readUInt16LE(i + 10) || null;
+  } catch {}
+  return null;
+}
+
+const unzip = (zip, to, onFile) => new Promise((resolve, reject) => {
   // Windows 10 and 11 come with tar, which unpacks zip files. -m: keep today's file dates. Most pen drives are FAT32,
   // which cannot take the dates stored in the zip; tar then ends with an error and the update was refused.
-  execFile(winTar(), ["-xmf", zip, "-C", to], { windowsHide: true, timeout: 15 * 60000 }, (err) => (err ? reject(new Error("The update could not be unpacked.")) : resolve()));
+  // -v lists each file as it is written, which drives the progress bar and the time left.
+  const t = spawn(winTar(), ["-xvmf", zip, "-C", to], { windowsHide: true });
+  const kill = setTimeout(() => t.kill(), 15 * 60000);
+  let tail = "";
+  t.stderr.on("data", (d) => { const s = tail + d; const lines = s.split(/\r?\n/); tail = lines.pop(); onFile(lines.filter((l) => l.startsWith("x ")).length); });
+  t.stdout.on("data", () => {});
+  t.on("error", () => { clearTimeout(kill); reject(new Error("The update could not be unpacked.")); });
+  t.on("close", (code) => { clearTimeout(kill); code === 0 ? resolve() : reject(new Error("The update could not be unpacked.")); });
 });
 
 let progress = () => {};
+let steps = 3; // 4 when downloading first
 let installed = null; // version installed this session, waiting for a restart
 
 /** Installs an update file: check, back up, unpack into versions\<version>\, mark ready. */
 async function installFile(file) {
-  progress({ step: "check", text: "Checking the update…" });
+  const n = (step) => ({ download: 1, check: steps - 2, backup: steps - 1, unpack: steps }[step]);
+  const say = (p) => progress({ ...p, n: n(p.step), of: steps });
+  say({ step: "check", text: "Checking the update…" });
   const { man, zipSize } = await readNote(file);
   if (!ctx.newer(man.version, ctx.version)) throw new Error(`This drive already has version ${ctx.version}; the update is ${man.version}.`);
   if (man.size !== zipSize || (await sha256Of(file, zipSize)) !== man.sha256) throw new Error("The update file is damaged or incomplete. Download it again.");
-  progress({ step: "backup", text: "Backing up your data…" });
+  say({ step: "backup", text: "Backing up your data…" });
   await backupData(man.version);
-  progress({ step: "unpack", text: `Installing version ${man.version}…` });
+  say({ step: "unpack", text: `Installing version ${man.version}…` });
   const dir = path.join(updatesDir(), man.version);
   const part = `${dir}.part`;
   await fs.promises.rm(part, { recursive: true, force: true });
   await fs.promises.mkdir(part, { recursive: true });
   const zip = `${part}.zip`;
-  await new Promise((res, rej) => fs.createReadStream(file, { start: 0, end: zipSize - 1 }).pipe(fs.createWriteStream(zip)).on("finish", res).on("error", rej));
-  try { await unzip(zip, part); } finally { await fs.promises.rm(zip, { force: true }).catch(() => {}); }
+  // Copying the update onto the drive comes first; the files it holds count for the rest. Both feed one bar.
+  const files = zipEntries(file) ?? 0;
+  const total = zipSize + files * 40000; // ~40 KB of pen drive writing per file, judged from real drives
+  const since = Date.now();
+  let shown = 0;
+  const tick = (done) => {
+    if (Date.now() - shown < 500) return;
+    shown = Date.now();
+    say({ step: "unpack", text: `Installing version ${man.version}…`, got: done, total, left: secsLeft(done, total, since) });
+  };
+  await new Promise((res, rej) => {
+    let c = 0;
+    const r = fs.createReadStream(file, { start: 0, end: zipSize - 1 });
+    r.on("data", (b) => { c += b.length; tick(c); });
+    r.pipe(fs.createWriteStream(zip)).on("finish", res).on("error", rej);
+  });
+  let done = 0;
+  try { await unzip(zip, part, (k) => { done += k; tick(zipSize + Math.min(done, files) * 40000); }); } finally { await fs.promises.rm(zip, { force: true }).catch(() => {}); }
   const v = (() => { try { return JSON.parse(fs.readFileSync(path.join(part, "version.json"), "utf8")).version; } catch { return null; } })();
   if (v !== man.version || !fs.existsSync(path.join(part, "core.js")) || !fs.existsSync(path.join(part, "server", "server.js"))) {
     await fs.promises.rm(part, { recursive: true, force: true });
@@ -311,6 +366,7 @@ async function installFile(file) {
     if (/^\d/.test(d) && d !== man.version && d !== ctx.version) await fs.promises.rm(path.join(updatesDir(), d), { recursive: true, force: true }).catch(() => {});
   }
   installed = man.version;
+  steps = 3;
   progress({ step: "done", text: `Version ${man.version} is installed. Restart Sankhya OS to use it.`, version: man.version });
   return { ok: true, version: man.version };
 }
@@ -336,14 +392,16 @@ async function installOnline() {
   const total = Number(r.headers.get("content-length")) || 0;
   const out = fs.createWriteStream(file);
   let got = 0, shown = 0;
+  const since = Date.now();
+  steps = 4;
   try {
     for await (const chunk of r.body) {
       got += chunk.length;
       if (!out.write(chunk)) await new Promise((res) => out.once("drain", res));
-      if (Date.now() - shown > 400) { shown = Date.now(); progress({ step: "download", text: `Downloading version ${l.version}…`, got, total }); }
+      if (Date.now() - shown > 400) { shown = Date.now(); progress({ step: "download", text: `Downloading version ${l.version}…`, got, total, left: secsLeft(got, total, since), n: 1, of: 4 }); }
     }
   } finally { await new Promise((res) => out.end(res)); }
-  try { return await installFile(file); } finally { await fs.promises.rm(file, { force: true }).catch(() => {}); }
+  try { return await installFile(file); } finally { steps = 3; await fs.promises.rm(file, { force: true }).catch(() => {}); }
 }
 
 function updates(win) {
@@ -401,12 +459,20 @@ async function main() {
   win.webContents.setWindowOpenHandler(({ url }) => { if (outside(url)) shell.openExternal(url); return { action: "deny" }; });
   win.webContents.on("will-navigate", (e, url) => { if (outside(url)) { e.preventDefault(); shell.openExternal(url); } });
   updates(win);
-  // Something on screen at once, while the app server starts.
-  await win.loadURL(splash(ctx.version));
+  // Something on screen at once, while the app server starts. The bar is timed on the last start on this computer.
+  const timesFile = path.join(app.getPath("userData"), "start-times.json");
+  let times = {};
+  try { times = JSON.parse(fs.readFileSync(timesFile, "utf8")) || {}; } catch {}
+  const host = os.hostname();
+  const expect = Math.min(240000, Math.max(4000, Number(times[host]) || 25000));
+  const t0 = Date.now();
+  await win.loadURL(splash(ctx.version, expect));
   win.show();
 
   let port;
   try { port = await startServer(); } catch (e) { if (ctx.fail()) return; throw e; } // a new version that won't start: back to the one before
+  try { times[host] = Date.now() - t0; fs.writeFileSync(timesFile, JSON.stringify(times)); } catch {}
+  try { await win.webContents.executeJavaScript("done()"); await new Promise((r) => setTimeout(r, 300)); } catch {}
   protocol.handle(ctx.scheme, (req) => {
     const u = new URL(req.url);
     const init = { method: req.method, headers: req.headers, redirect: "manual" };

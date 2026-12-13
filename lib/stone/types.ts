@@ -123,6 +123,7 @@ export interface JwCost {
 
 export interface BlockJobWork {
   workerId: string; // Masters → Job workers
+  workerBlockNo?: string; // the job worker's own number for this block (required when sending since Dec 2026)
   sentOn: string;
   vehicleNo: string;
   freightOut: number; // ₹, depot to job worker

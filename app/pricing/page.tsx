@@ -4,11 +4,11 @@ import Logo from "@/components/Logo";
 import ThemeToggle from "@/components/ThemeToggle";
 import Pricing from "@/components/Pricing";
 
-export const metadata: Metadata = { title: "Pricing · Sankhya OS", description: "Sankhya OS packages for stone mines, manufacturing units and distributors: Silver, Gold and Platinum, by how many firms you run." };
+export const metadata: Metadata = { title: "Pricing · Sankhya OS", description: "Sankhya OS pricing for marble and granite mines, processing units and depots. Tell us what you run and we will send a quote." };
 
 export default function PricingPage() {
   return (
-    <>
+    <div className="site min-h-screen">
       <header className="mx-auto flex max-w-7xl items-center gap-2 px-5 py-5 sm:gap-8 sm:px-8">
         <Logo />
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
@@ -20,6 +20,6 @@ export default function PricingPage() {
       <main className="mx-auto max-w-7xl px-5 pb-28 pt-8 sm:px-8 lg:pt-12">
         <Pricing title />
       </main>
-    </>
+    </div>
   );
 }

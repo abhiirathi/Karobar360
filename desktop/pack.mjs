@@ -14,7 +14,10 @@ const out = path.join(root, "desktop", "build", "server");
 const sh = (cmd, env = {}) => execSync(cmd, { cwd: root, stdio: "inherit", env: { ...process.env, ...env } });
 
 if (!process.argv.includes("--skip-build")) {
-  fs.rmSync(path.join(root, ".next"), { recursive: true, force: true });
+  // Clear the previous build but keep .next/cache, so next build is incremental (much faster) when CI
+  // restores that cache between runs.
+  const dotNext = path.join(root, ".next");
+  if (fs.existsSync(dotNext)) for (const e of fs.readdirSync(dotNext)) if (e !== "cache") fs.rmSync(path.join(dotNext, e), { recursive: true, force: true });
   // No server secrets in the desktop build: it only serves the offline edition, which talks to the
   // public licence API over the internet.
   sh("npx next build", { K360_DESKTOP: "1", K360_SECRET: "", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", K360_LICENSE_KEY: "" });

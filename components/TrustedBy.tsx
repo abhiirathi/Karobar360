@@ -1,6 +1,6 @@
 import Image from "next/image";
 
-// "Trusted by" strip under the hero: customer logos in their own colours, scrolling slowly and pausing on hover.
+// Customer logos under the hero, in their own colours. Three logos sit still; no scrolling strip.
 const LOGOS = [
   { name: "World Class", src: "/logos/world-class.png", w: 403 },
   { name: "Vaid Stonex", src: "/logos/vaid-stonex.png", w: 427 },
@@ -8,25 +8,18 @@ const LOGOS = [
 ];
 
 export default function TrustedBy() {
-  // Enough copies to fill a wide screen; the second half repeats the first so the loop is seamless.
-  const set = Array.from({ length: 4 }, () => LOGOS).flat();
-  const H = 48;
+  const H = 36;
   return (
-    <section aria-label="Trusted by" className="mx-auto max-w-7xl px-5 pb-24 sm:px-8 lg:pb-32">
-      <div className="flex flex-col gap-6 md:flex-row md:items-center md:gap-10">
-        <p className="shrink-0 text-sm font-medium uppercase tracking-[0.14em] text-ink-3">Trusted by</p>
-        <div className="marquee relative min-w-0 flex-1 overflow-hidden">
-          <ul className="sr-only">{LOGOS.map((l) => <li key={l.name}>{l.name}</li>)}</ul>
-          <div className="marquee-track flex w-max items-center" aria-hidden>
-            {[...set, ...set].map((l, i) => (
-              // next/image serves small WebP copies of the logo PNGs
-              <Image key={i} src={l.src} alt="" title={l.name} height={H} width={Math.round((l.w / 160) * H)} sizes="160px" loading="lazy" draggable={false}
-                className={`mx-10 block shrink-0 select-none opacity-90 transition-opacity hover:opacity-100 sm:mx-14 ${l.darkInvert ? "dark:invert" : ""}`}
-                style={{ height: H, width: Math.round((l.w / 160) * H) }} />
-            ))}
-          </div>
-        </div>
-      </div>
+    <section aria-label="Customers" className="mx-auto flex max-w-7xl flex-col gap-5 px-5 py-14 sm:flex-row sm:items-center sm:gap-12 sm:px-8 lg:py-16">
+      <p className="shrink-0 text-[0.95rem] text-ink-2">Used by stone firms in Kishangarh</p>
+      <ul className="flex flex-wrap items-center gap-x-8 gap-y-5 sm:gap-x-12">
+        {LOGOS.map((l) => (
+          <li key={l.name}>
+            <Image src={l.src} alt={l.name} height={H} width={Math.round((l.w / 160) * H)} sizes="160px" draggable={false}
+              className={`block select-none ${l.darkInvert ? "dark:invert" : ""}`} style={{ height: H, width: Math.round((l.w / 160) * H) }} />
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

@@ -19,6 +19,7 @@ import { PACKS } from "@/lib/license";
 import { LicenseBanner, LockScreen, PlanDrawer, daysText, useLicense } from "./License";
 import OfflineSetup from "./OfflineSetup";
 import OfflineLogin from "./OfflineLogin";
+import StartScreen from "./StartScreen";
 import { UpdateBanner, WebUpdateBanner, useUpdates, useWebUpdates, type Updates, type WebUpdates } from "./Updates";
 import { offlineAuth } from "@/lib/offline-auth";
 import { usageLog } from "@/lib/usage-offline";
@@ -56,6 +57,8 @@ export type Ctx = {
   replace: (db: StoneDB) => void;
   mode: StoneMode;
   me: Me | null;
+  /** Owner / admin: the pen drive and installed app, the account owner, or the Manager / partner role. Only they may delete entries. */
+  admin: boolean;
   perms: Perms;
   can: (a: AreaKey) => Level;
   edit: (a: AreaKey) => boolean;
@@ -254,10 +257,10 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
     return <LockScreen lic={lic} company={me?.orgName ?? ""} onBackup={async () => { const d = await backupCloud(); if (d) download(d); else say("Could not download the backup. Try again.", "neg"); }} />;
   }
   if (!db || status === "loading") {
-    return <div className="grid min-h-screen place-items-center text-ink-3">Loading your stone workspace…</div>;
+    return <StartScreen />;
   }
   if (mode === "offline" && !signedIn) return <OfflineLogin company={db.settings.company} onDone={() => setSignedIn(true)} />;
-  if (mode !== "demo" && !lic.state) return <div className="grid min-h-screen place-items-center text-ink-3">Loading your stone workspace…</div>;
+  if (mode !== "demo" && !lic.state) return <StartScreen />;
   if (mode !== "demo" && lic.state && !usable(lic.state)) return <LockScreen lic={lic} company={db.settings.company} onBackup={() => download(db)} />;
 
   const fUpdate = (fn: (d: StoneDB) => void) => {
@@ -275,7 +278,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
     fn(d);
     tagNew(before, d, firm.id);
   });
-  const ctx: Ctx = { db: vdb!, update: fUpdate, go, sub, reset, replace, mode, me, perms, can, edit: (a) => can(a) === "edit", costs: perms.costs, mods, say, root: db, firms, firm, setFirm, pack, lock, updates: up, web };
+  const ctx: Ctx = { db: vdb!, update: fUpdate, go, sub, reset, replace, mode, me, admin: mode !== "cloud" || !!me?.isOwner || me?.role === "manager", perms, can, edit: (a) => can(a) === "edit", costs: perms.costs, mods, say, root: db, firms, firm, setFirm, pack, lock, updates: up, web };
   const allowed = view === "scan" || nav.some((n) => n.key === view);
   const shown: View = allowed ? view : "overview";
   const current = nav.find((n) => n.key === shown);

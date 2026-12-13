@@ -1,4 +1,5 @@
 "use client";
+import { blockWhy } from "@/lib/stone/remove";
 import { useMemo, useState } from "react";
 import { ArrowRightLeft, Camera, Trash2, Truck } from "lucide-react";
 import { baseCost, cbm, mineMonth, mineWindow, months, n2, purchaseValue, rs, today, uid, weightCheck } from "@/lib/stone/calc";
@@ -9,7 +10,7 @@ import type { Block, Firm, StoneDB } from "@/lib/stone/types";
 import { STATUS_LABEL, godowns } from "@/lib/stone/godowns";
 import { blockProblems, type BlockProblem } from "@/lib/stone/required";
 import { nextBlockNoOffered } from "@/lib/stone/numbering";
-import { Area, DimIn, DimScale, DimUnitPick, Drawer, F, Grid, Note, NumIn, PerTonIn, PerTonPick, Section, Sel, TextIn, perTonHint, readPhoto, useDimUnit, usePerTonne } from "./ui";
+import { Area, DimIn, DimScale, DimUnitPick, Drawer, F, Grid, Note, NumIn, PerTonIn, PerTonPick, Section, Sel, TextIn, perTonHint, readPhoto, useDimUnit, usePerTonne, DelButton } from "./ui";
 import { fileSrc } from "./files";
 
 export { STATUS_LABEL };
@@ -135,7 +136,7 @@ export default function BlockForm({ db, group, rateDb, initial, mode, onSave, on
         <button className="btn btn-quiet" onClick={onClose}>Cancel</button>
         {tried && problems.length > 0 ? <span className="text-sm text-neg" role="alert">{problems.length > 1 ? `${problems.length} things to fix, marked in red.` : problems[0].msg}</span> : err && <span className="text-sm text-neg" role="alert">{err}</span>}
         {initial && onTransfer && <button className="btn btn-quiet btn-sm ml-auto" onClick={onTransfer}><ArrowRightLeft size={14} />Send to firm</button>}
-        {initial && onDelete && <button className={`btn btn-quiet btn-sm !text-neg ${onTransfer ? "" : "ml-auto"}`} onClick={() => onDelete(initial.id)}><Trash2 size={14} />Delete</button>}
+        {initial && onDelete && <DelButton className={onTransfer ? "" : "ml-auto"} why={blockWhy(db, initial)} onYes={() => onDelete(initial.id)} />}
       </>}>
       {pickFirm && (
         <Section title="Firm">

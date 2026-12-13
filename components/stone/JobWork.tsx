@@ -1,4 +1,6 @@
 "use client";
+import { paymentsOf } from "@/lib/stone/ledger";
+import { jobOrderWhy } from "@/lib/stone/remove";
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Play, Plus, Printer, ReceiptText, Scissors, Trash2, Truck } from "lucide-react";
 import { STATES, cbm, daysSince, dmy, inWords, lakh, n0, n2, r2, rs, rs2, today, uid } from "@/lib/stone/calc";
@@ -6,7 +8,7 @@ import { qualities, qualityOf } from "@/lib/stone/costing";
 import { EXTRA_LABELS, FINISHES, JOB_STATUS, autoLines, billTotals, billedIds, emptyJobBlock, holdReason, isCut, jobSettings, jobsOf, leftOf, lineAmount, nextBillNo, nextChallanNo, nextOrderNo, orderDone, sentOf, unbilled } from "@/lib/stone/jobwork";
 import type { JobBill, JobBillLine, JobBlock, JobCut, JobDispatch, JobExtra, JobOrder, Party, StoneType } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
-import { Area, Badge, Drawer, F, Grid, Note, NumIn, Pick, Section, Sel, Seg, Stat, Table, TextIn, readPhoto, setUrlTab, type Col, DimIn, DimScale, DimUnitPick, useDimUnit } from "./ui";
+import { Area, Badge, Drawer, F, Grid, Note, NumIn, Pick, Section, Sel, Seg, Stat, Table, TextIn, readPhoto, setUrlTab, type Col, DimIn, DimScale, DimUnitPick, useDimUnit, DelButton } from "./ui";
 
 type Tab = "open" | "ready" | "bills" | "all";
 type Page = { kind: "order"; id: string } | { kind: "edit"; id: string | null } | { kind: "dispatch"; id: string } | { kind: "bill"; id: string };
@@ -103,9 +105,9 @@ export default function JobWork({ ctx }: { ctx: Ctx }) {
         </div>
       </div>
       <div className="mt-4">
-        {(tab === "open" || tab === "all") && <Table rows={[...(tab === "open" ? open : orders)].reverse()} cols={orderCols} onRow={(o) => setPage({ kind: "order", id: o.id })} find="Search block no., order no., customer…" search={(o) => `${o.no} ${cust(o.customerId)?.company ?? ""} ${o.blocks.map((b) => `${b.no} ${b.variety} ${b.vehicleNo}`).join(" ")}`} empty={tab === "open" ? "No open job orders. When a customer sends a block to cut, make a job order for it." : "No job orders yet."} />}
+        {(tab === "open" || tab === "all") && <Table rows={[...(tab === "open" ? open : orders)].reverse()} cols={orderCols} onRow={(o) => setPage({ kind: "order", id: o.id })} find="Search block no., order no., customer…" search={(o) => `${o.no} ${cust(o.customerId)?.company ?? ""} ${o.blocks.map((b) => `${b.no} ${b.variety} ${b.vehicleNo}`).join(" ")}`} del={ctx.admin ? { name: (o) => `job order ${o.no}`, why: jobOrderWhy, onYes: (o) => { ctx.update((d) => { d.jobwork = jobsOf(d).filter((x) => x.id !== o.id); }); ctx.say(`${o.no} deleted`, "good"); } } : undefined} empty={tab === "open" ? "No open job orders. When a customer sends a block to cut, make a job order for it." : "No job orders yet."} />}
         {tab === "ready" && <Table rows={ready} cols={readyCols} onRow={(x) => setPage({ kind: "order", id: x.o.id })} find="Search block no., order no., customer…" search={(x) => `${x.b.no} ${x.b.variety} ${x.o.no} ${cust(x.o.customerId)?.company ?? ""}`} empty="Nothing waiting. Slabs show here once they come off the saw." />}
-        {tab === "bills" && <Table rows={[...bills].reverse()} cols={billCols} find="Search block no., bill no., customer…" search={(x) => `${x.b.invoiceNo} ${x.o.no} ${cust(x.o.customerId)?.company ?? ""} ${x.o.blocks.filter((b) => x.b.blockIds.includes(b.id)).map((b) => b.no).join(" ")}`} empty="No job work bills yet." />}
+        {tab === "bills" && <Table rows={[...bills].reverse()} cols={billCols} find="Search block no., bill no., customer…" search={(x) => `${x.b.invoiceNo} ${x.o.no} ${cust(x.o.customerId)?.company ?? ""} ${x.o.blocks.filter((b) => x.b.blockIds.includes(b.id)).map((b) => b.no).join(" ")}`} del={ctx.admin ? { name: (x) => `bill ${x.b.invoiceNo}`, why: (x) => paymentsOf(ctx.root).some((y) => y.doc?.kind === "jobbill" && y.doc.id === x.b.id) ? "Receipts are recorded against this bill. Delete them in Accounts first." : null, onYes: (x) => { ctx.update((d) => { const ord = jobsOf(d).find((y) => y.id === x.o.id); if (ord) ord.bills = ord.bills.filter((z) => z.id !== x.b.id); }); ctx.say(`Bill ${x.b.invoiceNo} deleted`, "good"); } } : undefined} empty="No job work bills yet." />}
       </div>
       {printBill && <BillPrint ctx={ctx} order={orders.find((o) => o.id === printBill.o)!} bill={orders.find((o) => o.id === printBill.o)!.bills.find((b) => b.id === printBill.b)!} onClose={() => setPrintBill(null)} />}
     </div>
@@ -262,16 +264,16 @@ function OrderForm({ ctx, initial, onClose }: { ctx: Ctx; initial: JobOrder | nu
     onClose(id);
   };
   const del = () => {
-    if (!initial || initial.blocks.some((b) => b.status !== "expected" && b.status !== "in_yard") || initial.bills.length || initial.dispatches.length) return;
+    if (!initial || jobOrderWhy(initial)) return;
     update((d) => { d.jobwork = jobsOf(d).filter((x) => x.id !== initial.id); });
     ctx.say(`${initial.no} deleted`);
     onClose();
   };
-  const canDelete = !!initial && !initial.bills.length && !initial.dispatches.length && initial.blocks.every((b) => b.status === "expected" || b.status === "in_yard");
+  const canDelete = !!initial && !jobOrderWhy(initial);
 
   return (
     <Drawer open page wide title={initial ? `Job order ${o.no}` : "New job order"} sub="The customer's own block: it stays theirs. Only the cutting and the agreed extras are billed." onClose={() => onClose()}
-      footer={<><button className="btn btn-primary" onClick={save}>{initial ? "Save" : "Make job order"}</button><button className="btn btn-quiet" onClick={() => onClose()}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}{canDelete && <button className="btn btn-quiet btn-sm ml-auto !text-neg" onClick={del}><Trash2 size={14} />Delete order</button>}</>}>
+      footer={<><button className="btn btn-primary" onClick={save}>{initial ? "Save" : "Make job order"}</button><button className="btn btn-quiet" onClick={() => onClose()}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}{initial && ctx.admin && <DelButton label="Delete order" why={canDelete ? null : "Cutting, dispatch or a bill is recorded on this order. Delete those first."} onYes={del} />}</>}>
       <Section title="Customer and terms">
         <Grid cols={3}>
           <F box span={2} label="Customer *" hint={!customers.length ? "Add the customer under Masters → Customers first" : c ? [c.city, c.gstin || "Unregistered", c.creditDays ? `${c.creditDays} credit days` : ""].filter(Boolean).join(" · ") : undefined}>
@@ -632,7 +634,17 @@ function ChallanPrint({ ctx, order: o, d, onClose }: { ctx: Ctx; order: JobOrder
   const tr = ctx.root.parties.find((p) => p.id === d.transporterId);
   return (
     <Drawer open wide title={`Delivery challan ${d.no}`} onClose={onClose}
-      footer={<><button className="btn btn-primary" onClick={() => window.print()}><Printer size={15} />Print or save PDF</button><button className="btn btn-quiet" onClick={onClose}>Close</button></>}>
+      footer={<><button className="btn btn-primary" onClick={() => window.print()}><Printer size={15} />Print or save PDF</button><button className="btn btn-quiet" onClick={onClose}>Close</button>{ctx.admin && <DelButton label="Delete challan" onYes={() => {
+        ctx.update((x) => {
+          const ord = jobsOf(x).find((y) => y.id === o.id);
+          if (!ord) return;
+          ord.dispatches = ord.dispatches.filter((z) => z.id !== d.id);
+          // Slabs on this challan are back with us: blocks that now have slabs left go back to "cut".
+          for (const b of ord.blocks) { const l = leftOf(ord, b); if (b.status === "returned" && !(l.slabs === 0 && (l.broken === 0 || ord.waste === "keep"))) b.status = "cut"; }
+        });
+        ctx.say(`Challan ${d.no} deleted`, "good");
+        onClose();
+      }} />}</>}>
       <div className="print-area rounded-2xl bg-white p-6 text-[13px] text-black">
         <Head ctx={ctx} title="DELIVERY CHALLAN · JOB WORK" no={d.no} date={d.date} />
         <div className="border-b border-black/15 py-2">Return of processed goods to the principal after job work (Rule 55 of the CGST Rules). Not a sale.</div>
@@ -673,7 +685,7 @@ function BillPrint({ ctx, order: o, bill: b, onClose }: { ctx: Ctx; order: JobOr
   const t = billTotals(b, S.state, c?.state || S.state);
   return (
     <Drawer open wide title={`Bill ${b.invoiceNo}`} onClose={onClose}
-      footer={<><button className="btn btn-primary" onClick={() => window.print()}><Printer size={15} />Print or save PDF</button><button className="btn btn-quiet" onClick={onClose}>Close</button>{b.paid && <span className="inline-flex items-center gap-1 text-sm text-accent"><CheckCircle2 size={15} />Payment received</span>}</>}>
+      footer={<><button className="btn btn-primary" onClick={() => window.print()}><Printer size={15} />Print or save PDF</button><button className="btn btn-quiet" onClick={onClose}>Close</button>{ctx.admin && <DelButton label="Delete bill" why={paymentsOf(ctx.root).some((x) => x.doc?.kind === "jobbill" && x.doc.id === b.id) ? "Receipts are recorded against this bill. Delete them in Accounts first." : null} onYes={() => { ctx.update((x) => { const ord = jobsOf(x).find((y) => y.id === o.id); if (ord) ord.bills = ord.bills.filter((z) => z.id !== b.id); }); ctx.say(`Bill ${b.invoiceNo} deleted`, "good"); onClose(); }} />}{b.paid && <span className="inline-flex items-center gap-1 text-sm text-accent"><CheckCircle2 size={15} />Payment received</span>}</>}>
       <div className="print-area rounded-2xl bg-white p-6 text-[13px] text-black">
         <Head ctx={ctx} title="TAX INVOICE · JOB WORK" no={b.invoiceNo} date={b.date} />
         <div className="grid gap-4 border-b border-black/15 py-4 sm:grid-cols-2">

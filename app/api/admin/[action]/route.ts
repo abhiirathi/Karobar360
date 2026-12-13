@@ -18,13 +18,18 @@ async function admin() {
 }
 
 /** Master sheet data for /admin: installs, activation codes, referrals and the referral rules. */
-export async function GET(_req: Request, { params }: { params: Promise<{ action: string }> }) {
+export async function GET(req: Request, { params }: { params: Promise<{ action: string }> }) {
   const u = await admin();
   if (!u) return json({ error: "forbidden" }, 403);
   const { action } = await params;
   if (action === "all") {
     const [installs, codes, referrals, c] = await Promise.all([rpc("k_admin_installs", {}), rpc("k_admin_codes", {}), rpc("k_admin_referrals", {}), config()]);
     return json({ installs, codes, referrals, rules: { refereePct: c.refRefereePct, referrerPct: c.refReferrerPct, cashback: c.refCashback, cashbackAfter: c.refCashbackAfter }, me: u.me.login });
+  }
+  // Website visitors, WhatsApp taps, sign-ups and trials (the Meta Pixel events, kept in our database). Needs db/2026-12-12-web-events.sql.
+  if (action === "web") {
+    const days = Math.min(365, Math.max(1, Number(new URL(req.url).searchParams.get("days")) || 30));
+    try { return json(await rpc("k_admin_web_stats", { p_days: days })); } catch { return json({ error: "setup" }, 501); }
   }
   // Contact and service requests (website, accounts, pen drives). Needs k_admin_requests (db/2026-11-30-admin-requests.sql).
   if (action === "requests") {

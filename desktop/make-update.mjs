@@ -20,6 +20,22 @@ for (const f of ["core.js", "preload.js"]) fs.copyFileSync(path.join(here, f), p
 fs.writeFileSync(path.join(stage, "version.json"), JSON.stringify({ version }));
 // Links become real folders and files: FAT32 pen drives cannot hold links, and tar then refused the whole update.
 fs.cpSync(server, path.join(stage, "server"), { recursive: true, dereference: true });
+// cpSync leaves links deeper in the tree (Next.js puts one under .next/node_modules), so swap each for a real copy.
+const unlink = (dir) => {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isSymbolicLink()) {
+      let target = "";
+      try { target = fs.realpathSync(p); } catch {}
+      // A link to the build machine's standalone folder: the same package sits in server/node_modules.
+      if (!target || !fs.existsSync(target)) { const name = e.name.replace(/-[0-9a-f]{16}$/, ""); target = path.join(stage, "server", "node_modules", name); }
+      fs.rmSync(p, { recursive: true, force: true });
+      if (fs.existsSync(target)) fs.cpSync(target, p, { recursive: true, dereference: true });
+      console.log(`make-update: link ${path.relative(stage, p)} -> real copy${fs.existsSync(p) ? "" : " (target missing, left out)"}`);
+    } else if (e.isDirectory()) unlink(p);
+  }
+};
+unlink(stage);
 
 const zip = path.join(outDir, `karobar360-update-${version}.zip`);
 fs.rmSync(zip, { force: true });

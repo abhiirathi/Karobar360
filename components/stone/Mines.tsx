@@ -1,11 +1,12 @@
 "use client";
+import { mineCostWhy } from "@/lib/stone/remove";
 import { useMemo, useState } from "react";
 import { dmy, lakh, mineMonth, mineWindow, months, n0, n2, rs, today, uid } from "@/lib/stone/calc";
 import { ownMines } from "@/lib/stone/costing";
 import { quarryDb } from "@/lib/stone/flow";
 import type { MineCost, MineCostCat } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
-import { Area, Drawer, F, Grid, Note, NumIn, Sel, Stat, Table, TextIn, type Col } from "./ui";
+import { Area, Drawer, F, Grid, Note, NumIn, Sel, Stat, Table, TextIn, type Col, DelButton } from "./ui";
 
 export const CAT: Record<MineCostCat, { label: string; unit: string; rate: number }> = {
   diesel: { label: "Diesel", unit: "L", rate: 94 },
@@ -64,7 +65,7 @@ export function MineCostList({ ctx, onOpen }: { ctx: Ctx; onOpen: (c: MineCost) 
   return (
     <>
       <div className="mb-3"><Note>Enter every cost from cutting the block to loading it on the truck. Items issued to a mine from Stores are added on their own, as “Issued from stores”.</Note></div>
-      <Table rows={[...db.mineCosts].reverse()} cols={cols} onRow={onOpen} search={(c) => `${CAT[c.cat]?.label} ${c.machine} ${c.note} ${vendor(c.vendorId) ?? ""} ${c.mine}`} empty="Log machine hire, diesel, wire, consumables, labour and loading to see your cost per tonne." />
+      <Table rows={[...db.mineCosts].reverse()} cols={cols} onRow={onOpen} search={(c) => `${CAT[c.cat]?.label} ${c.machine} ${c.note} ${vendor(c.vendorId) ?? ""} ${c.mine}`} del={ctx.admin ? { name: (c) => `the ${(CAT[c.cat]?.label ?? "cost").toLowerCase()} entry of ${dmy(c.date)} (${rs(c.amount)})`, why: (c) => mineCostWhy(ctx.root, c.id), onYes: (c) => { ctx.update((d) => { d.mineCosts = d.mineCosts.filter((x) => x.id !== c.id); }); ctx.say("Cost entry deleted", "good"); } } : undefined} empty="Log machine hire, diesel, wire, consumables, labour and loading to see your cost per tonne." />
     </>
   );
 }
@@ -124,7 +125,7 @@ export function CostForm({ ctx, initial, onClose }: { ctx: Ctx; initial: MineCos
       footer={<>
         <button className="btn btn-primary" onClick={save}>Save</button>
         <button className="btn btn-quiet" onClick={onClose}>Cancel</button>
-        {initial && <button className="btn btn-quiet btn-sm ml-auto !text-neg" onClick={del}>Delete</button>}
+        {initial && ctx.admin && <DelButton why={mineCostWhy(ctx.root, initial.id)} onYes={del} />}
       </>}>
       <Grid>
         <F label="Date"><TextIn type="date" value={c.date} onChange={(v) => set("date", v)} /></F>

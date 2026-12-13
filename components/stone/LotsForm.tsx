@@ -1,4 +1,5 @@
 "use client";
+import { cuttingWhy, deleteCutting } from "@/lib/stone/remove";
 import { useMemo, useState } from "react";
 import { Lock, Plus, Trash2 } from "lucide-react";
 import { blockCost, jobCost, n0, n2, r2, rs, rs2, theoreticalSlabs, today, uid } from "@/lib/stone/calc";
@@ -7,7 +8,7 @@ import { STATUS_LABEL } from "@/lib/stone/godowns";
 import { nextLotNo, slabArea, slabNo, syncLot } from "@/lib/stone/slabs";
 import type { Block, Grade, SawJob, Slab, SlabLot } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
-import { F, Grid, Note, NumIn, Pick, Section, Sel, TextIn, Drawer, DimIn, DimScale, DimUnitPick, useDimUnit } from "./ui";
+import { F, Grid, Note, NumIn, Pick, Section, Sel, TextIn, Drawer, DimIn, DimScale, DimUnitPick, useDimUnit, DelButton } from "./ui";
 
 const FINISHES = ["Polished", "Honed", "Leather", "Flamed", "Unpolished"];
 const GRADES: Grade[] = ["A", "B", "C", "Commercial"];
@@ -203,7 +204,7 @@ export default function LotsForm({ ctx, blockId, onClose }: { ctx: Ctx; blockId?
   const taken = lots.map((d) => d.lotNo);
   return (
     <Drawer open page wide title={block?.status === "processed" ? `Lots of block ${block.no}` : "Lots from a processed block"} sub="Pick the block, then add its lots one by one. The slabs go into slab inventory and the block moves to Processed." onClose={() => onClose()}
-      footer={<><button className="btn btn-primary" disabled={!block} onClick={save}>Save lots{good ? ` · ${n0(good)} sq ft` : ""}</button><button className="btn btn-quiet" onClick={() => onClose()}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}</>}>
+      footer={<><button className="btn btn-primary" disabled={!block} onClick={save}>Save lots{good ? ` · ${n0(good)} sq ft` : ""}</button><button className="btn btn-quiet" onClick={() => onClose()}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}{ctx.admin && block && oldLots.length > 0 && <DelButton label="Delete cutting entry" why={cuttingWhy(ctx.root, block.id)} onYes={() => { ctx.update((d) => { deleteCutting(d, block.id); }); ctx.say(`Cutting of block ${block.no} deleted; the block is back on the saw list`, "good"); onClose(); }} />}</>}>
       <Section title="Block">
         <div className="max-w-xl">
           <F box label="Block *" hint={block ? `${block.variety} · ${n2(block.tonnes || block.billedTonnes)} t · ${block.l}×${block.w}×${block.h} cm · ${STATUS_LABEL[block.status]}` : !choosable.length ? "No block is in Processing. Click Processing on a block under Inventory → Blocks first." : "Blocks issued for processing, and processed blocks to add lots to"}>

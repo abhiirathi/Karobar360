@@ -1,7 +1,8 @@
 "use client";
+import { blockWhy, deleteLot, lotWhy } from "@/lib/stone/remove";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowRight, ArrowRightLeft, Bookmark, ClipboardCheck, Factory, Images, Layers, Pencil, Plus, QrCode, SlidersHorizontal, Truck, TriangleAlert, Undo2 } from "lucide-react";
-import { lineValue, baseCost, blockCost, cbm, daysSince, dmy, lakh, n0, n2, perTonne, purchaseValue, rs, rs2, today } from "@/lib/stone/calc";
+import { lineValue, lineEarned, baseCost, blockCost, cbm, daysSince, dmy, lakh, n0, n2, perTonne, purchaseValue, rs, rs2, today } from "@/lib/stone/calc";
 import { IN_STOCK, godowns, inTransit, readyToProcess, unitBlocks, whereIs } from "@/lib/stone/godowns";
 import IssueButton from "./IssueButton";
 import { lotCost, lotUnit, storesPerSqft, storesShare } from "@/lib/stone/costing";
@@ -29,7 +30,7 @@ import LotsForm from "./LotsForm";
 import Gallery from "./Gallery";
 import { AdjustForm, CountList } from "./StockCount";
 import { countsOf } from "@/lib/stone/stockcount";
-import { Badge, Drawer, F, Note, Seg, Sel, Stat, Table, TextIn, setUrlTab, type Col, Filter } from "./ui";
+import { Badge, Drawer, F, Note, Seg, Sel, Stat, Table, TextIn, setUrlTab, type Col, Filter, DelButton } from "./ui";
 import { canBeDefective, defectEntry, markDefective, sharers, undoDamage } from "@/lib/stone/defective";
 
 export default function Inventory({ ctx, page }: { ctx: Ctx; page: "blocks" | "slabs" | "gallery" }) {
@@ -151,7 +152,7 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
       <div className="mt-4">
         {tab === "blocks" && (
           <>
-            <Table rows={[...blocks].reverse()} cols={cols} onRow={setOpen} search={(b) => `${b.no} ${b.variety} ${from(b)} ${b.vehicleNo} ${b.eRawanna}`} empty={status === "stock" ? "No blocks in stock. Bought and imported blocks are entered under Purchases." : status === "processing" ? "No block is being processed. Click Processing on a block in stock when it goes to the saw." : status === "processed" ? "No processed blocks yet. They show here once their lots are created." : "No blocks here."} />
+            <Table rows={[...blocks].reverse()} cols={cols} onRow={setOpen} search={(b) => `${b.no} ${b.variety} ${from(b)} ${b.vehicleNo} ${b.eRawanna}`} del={ctx.admin ? { name: (b) => `block ${b.no}`, why: (b) => blockWhy(ctx.root, b), onYes: (b) => { update((d) => { d.blocks = d.blocks.filter((x) => x.id !== b.id); }); ctx.say(`Block ${b.no} deleted`, "good"); } } : undefined} empty={status === "stock" ? "No blocks in stock. Bought and imported blocks are entered under Purchases." : status === "processing" ? "No block is being processed. Click Processing on a block in stock when it goes to the saw." : status === "processed" ? "No processed blocks yet. They show here once their lots are created." : "No blocks here."} />
             {(ctx.mods.buyBlocks || ctx.mods.imports || ctx.mods.processing) && <p className="mt-2 text-[0.8rem] text-ink-3">Click a block to see its full history and costs. Bought and imported blocks are entered under <button className="underline" onClick={() => ctx.go("purchases")}>Purchases</button>.</p>}
           </>
         )}
@@ -161,7 +162,7 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
 
       {open && <BlockHistory ctx={ctx} block={db.blocks.find((x) => x.id === open.id) ?? open} onLots={canProcess ? (b) => { setOpen(null); setLotsFor(b.id); } : undefined} onClose={() => setOpen(null)} onEdit={(b) => { setOpen(null); setForm({ b, mode: "edit" }); }} onSend={sendable(open) ? (b) => { setOpen(null); setSend(b); } : undefined} />}
       {form && <BlockForm costs={C} db={db} group={ctx.root} rateDb={quarryDb(ctx.root, db, ctx.firm?.id ?? null)} firms={!ctx.firm && ctx.firms.length > 1 ? ctx.firms : undefined} initial={form.b?.id ? form.b : null} mode={form.mode} key={form.b?.id ?? form.mode} onClose={() => setForm(null)} onSave={save}
-        onSaveSend={form.mode === "own" && canSend ? (b) => setSend(save(b)) : undefined} onDelete={(id) => { update((d) => { d.blocks = d.blocks.filter((x) => x.id !== id); }); setForm(null); }} />}
+        onSaveSend={form.mode === "own" && canSend ? (b) => setSend(save(b)) : undefined} onDelete={ctx.admin ? (id) => { update((d) => { d.blocks = d.blocks.filter((x) => x.id !== id); }); setForm(null); } : undefined} />}
       {labels && <QrLabels ctx={ctx} blocks={blocks} onClose={() => setLabels(false)} />}
       {send && <Dispatch ctx={ctx} block={send} onClose={() => setSend(null)} />}
       {cost && <CostForm ctx={ctx} initial={cost === "new" ? null : cost} onClose={() => setCost(null)} />}
@@ -371,7 +372,7 @@ function SlabInventory({ ctx }: { ctx: Ctx }) {
       <div className="mt-4">
         {view === "count" ? <CountList ctx={ctx} /> : view === "reserved" ? <ReservedList ctx={ctx} onEdit={(lot, r) => setReserve({ lot, r })} /> : view === "slabs" ? <SlabsView ctx={ctx} /> : (
           <>
-            <Table rows={lots} cols={cols} onRow={setOpen} search={(l) => `${l.lotNo} ${src(l)} ${l.variety} ${l.location} ${l.finish}`} empty="No slabs in stock." initialSort={{ key: "age", dir: -1 }} />
+            <Table rows={lots} cols={cols} onRow={setOpen} search={(l) => `${l.lotNo} ${src(l)} ${l.variety} ${l.location} ${l.finish}`} del={ctx.admin ? { name: (l) => `lot ${l.lotNo}`, why: (l) => lotWhy(ctx.root, ctx.root.lots.find((x) => x.id === l.id) ?? l), onYes: (l) => { ctx.update((d) => { deleteLot(d, l.id); }); ctx.say(`Lot ${l.lotNo} deleted`, "good"); } } : undefined} empty="No slabs in stock." initialSort={{ key: "age", dir: -1 }} />
             <p className="mt-2 text-[0.8rem] text-ink-3">Click a lot to see its history: opening, every sale, its cost so far and the margin on what is sold. Slabs and sq ft show what is free to sell; reserved slabs are under Reserved.{C ? " Stores issued each month are spread over the sq ft cut that month." : ""}</p>
           </>
         )}
@@ -406,7 +407,7 @@ function LotHistory({ ctx, lot: l, onClose, onEdit, onSend, onMove, onAdjust }: 
   const broken = l.slabs?.filter((x) => x.status === "broken").length ?? 0;
   const sales = useMemo(() => R.sales.filter((s) => s.lines.some((x) => x.lotId === l.id)).sort((a, b) => a.date.localeCompare(b.date)).map((s) => {
     const ln = s.lines.find((x) => x.lotId === l.id)!;
-    const amount = lineValue(ln);
+    const amount = lineEarned(ln); // at the actual rate when one is typed
     const cost = unit * ln.sqft;
     return { s, ln, amount, cost, margin: amount - cost };
   }), [R.sales, l.id, unit]);
@@ -421,6 +422,7 @@ function LotHistory({ ctx, lot: l, onClose, onEdit, onSend, onMove, onAdjust }: 
   return (
     <Drawer open wide title={`Lot ${l.lotNo}`} sub={`${l.variety} · ${l.thicknessMm} mm ${l.finish} · grade ${l.grade} · ${l.site === "depot" ? "depot" : "unit"} ${l.location}`} onClose={onClose}
       footer={<>{onEdit && <button className="btn btn-primary" onClick={() => onEdit(l)}><Pencil size={14} />Price, rack and photos</button>}{onAdjust && <button className="btn btn-quiet" onClick={() => onAdjust(l)}><SlidersHorizontal size={14} />Adjust stock</button>}<button className="btn btn-quiet" onClick={onClose}>Close</button>
+        {ctx.admin && <DelButton label="Delete lot" className={onSend ? "" : "ml-auto"} why={lotWhy(ctx.root, l)} onYes={() => { ctx.update((d) => { deleteLot(d, l.id); }); ctx.say(`Lot ${l.lotNo} deleted`, "good"); onClose(); }} />}
         {onSend && <button className="btn btn-primary btn-sm ml-auto" onClick={() => onSend(l)}><ArrowRight size={14} />Send to distribution</button>}
         {onMove && l.site === "unit" && <button className="btn btn-primary btn-sm ml-auto" onClick={() => onMove(l)}><ArrowRight size={14} />Send to distribution</button>}</>}>
       {C && (

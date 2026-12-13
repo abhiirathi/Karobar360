@@ -10,7 +10,7 @@ import type { Party, PartyKind, StoneDB } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
 import { ImportMaster } from "./ImportData";
 import { PaymentForm, canPay } from "./Ledgers";
-import { Area, Badge, Drawer, F, Grid, NumIn, Section, Sel, Seg, Table, TextIn, setUrlTab, type Col, Filter } from "./ui";
+import { Area, Badge, Drawer, F, Grid, NumIn, Section, Sel, Seg, Table, TextIn, setUrlTab, type Col, Filter, DelButton } from "./ui";
 
 const COUNTRIES = ["United Arab Emirates", "Saudi Arabia", "Qatar", "Oman", "Kuwait", "Bahrain", "Nepal", "Bangladesh", "Sri Lanka", "Maldives", "Mauritius", "United States", "United Kingdom", "Australia", "Canada", "Singapore", "Malaysia", "Vietnam", "Italy", "Turkey", "Greece", "Spain", "Egypt", "Kenya", "South Africa", "Brazil", "Portugal", "Iran", "China"];
 const LABEL: Record<PartyKind, string> = { customer: "Customers", supplier: "Suppliers", vendor: "Vendors", transporter: "Transporters", quality: "Quality", mine: "Mines", godown: "Godowns", jobworker: "Job workers" };
@@ -133,17 +133,17 @@ export default function Parties({ ctx, kind }: { ctx: Ctx; kind: PartyKind }) {
         {twoWay && <Filter label="Show" value={where} onChange={setWhere} options={[{ key: "all", label: "All", count: ofKind.length }, { key: "india", label: indiaWord, count: ofKind.filter((p) => !p.intl).length }, { key: "intl", label: intlWord, count: ofKind.filter((p) => p.intl).length }]} />}
         {can && <div className="ml-auto flex flex-wrap gap-2"><ImportMaster ctx={ctx} kind={kind} label={LABEL[kind]} /><button className="btn btn-primary btn-sm" onClick={() => setForm({ ...emptyParty(kind), ...(where === "intl" && twoWay ? { intl: true, state: "96", country: "" } : {}), ...(kind === "quality" ? { stoneType: "marble" as const } : {}) })}><Plus size={15} />Add {where === "intl" && twoWay ? `${intlWord.toLowerCase()} ${ONE[kind]}` : ONE[kind]}</button></div>}
       </div>
-      <div className="mt-4"><Table rows={rows} cols={cols} onRow={setForm} find={`Search name, city, GSTIN or block no.`} search={(p) => `${p.company} ${p.name} ${p.city} ${p.country ?? ""} ${p.gstin} ${p.phone} ${(p.mines ?? []).join(" ")} ${noOf(p)}`} empty={`No ${LABEL[kind].toLowerCase()} yet.`} /></div>
+      <div className="mt-4"><Table rows={rows} cols={cols} onRow={setForm} find={`Search name, city, GSTIN or block no.`} search={(p) => `${p.company} ${p.name} ${p.city} ${p.country ?? ""} ${p.gstin} ${p.phone} ${(p.mines ?? []).join(" ")} ${noOf(p)}`} del={ctx.admin ? { name: (p) => p.company || p.name || `this ${ONE[kind]}`, why: (p) => usedBy(ctx.root, p) ? "This is on entries (bills, invoices, payments or blocks). Delete those first." : null, onYes: (p) => { update((d) => { d.parties = d.parties.filter((x) => x.id !== p.id); }); ctx.say(`${p.company || p.name || ONE[kind]} deleted`, "good"); } } : undefined} empty={`No ${LABEL[kind].toLowerCase()} yet.`} /></div>
       {pay && lk && <PaymentForm ctx={ctx} party={pay} kind={lk} entry="payment" onClose={() => setPay(null)} />}
       {form && <PartyForm initial={form} can={can} onClose={() => setForm(null)}
         onSave={(p) => { update((d) => { const i = d.parties.findIndex((x) => x.id === p.id); if (i >= 0) d.parties[i] = p; else d.parties.push(p); }); setForm(null); }}
-        onDelete={(id) => { update((d) => { d.parties = d.parties.filter((x) => x.id !== id); }); setForm(null); }}
+        onDelete={ctx.admin ? (id) => { update((d) => { d.parties = d.parties.filter((x) => x.id !== id); }); setForm(null); } : undefined}
         inUse={!!form.id && usedBy(ctx.root, form)} />}
     </div>
   );
 }
 
-export function PartyForm({ initial, onSave, onDelete, onClose, inUse, can }: { initial: Party; onSave: (p: Party) => void; onDelete: (id: string) => void; onClose: () => void; inUse: boolean; can: boolean }) {
+export function PartyForm({ initial, onSave, onDelete, onClose, inUse, can }: { initial: Party; onSave: (p: Party) => void; onDelete?: (id: string) => void; onClose: () => void; inUse: boolean; can: boolean }) {
   const [p, setP] = useState<Party>({ ...initial, mines: [...(initial.mines ?? [])] });
   const [same, setSame] = useState(!initial.shipping);
   const [err, setErr] = useState("");
@@ -166,7 +166,7 @@ export function PartyForm({ initial, onSave, onDelete, onClose, inUse, can }: { 
   };
   const who = ONE[p.kind];
   const footer = can
-    ? <><button className="btn btn-primary" onClick={save}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}{initial.id && !inUse && <button className="btn btn-quiet btn-sm ml-auto !text-neg" onClick={() => onDelete(initial.id)}>Delete</button>}{initial.id && inUse && <span className="ml-auto text-[0.8rem] text-ink-3">In use, so it can’t be deleted</span>}</>
+    ? <><button className="btn btn-primary" onClick={save}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}{initial.id && onDelete && <DelButton why={inUse ? "This party is on entries (bills, invoices, payments or blocks). Delete those first." : null} onYes={() => onDelete(initial.id)} />}{initial.id && inUse && <span className="ml-auto text-[0.8rem] text-ink-3">In use, so it can’t be deleted</span>}</>
     : <button className="btn btn-quiet" onClick={onClose}>Close</button>;
 
   if (simple) {

@@ -11,6 +11,7 @@ import { nextLotNo, slabArea, slabNo, syncLot } from "@/lib/stone/slabs";
 import { lotCost, lotUnit } from "@/lib/stone/costing";
 import { firmOf } from "@/lib/stone/firms";
 import { undoDamage } from "@/lib/stone/defective";
+import { cuttingWhy, deleteCutting } from "@/lib/stone/remove";
 import type { Ctx } from "./StoneApp";
 import { Weighment } from "./Weigh";
 import BlockForm, { STATUS_LABEL } from "./BlockForm";
@@ -19,7 +20,7 @@ import { JobCutForm, ReceiveJobBlock } from "./JobWork";
 import LotsForm from "./LotsForm";
 import { inTransit, readyToProcess, unitBlocks, whereIs } from "@/lib/stone/godowns";
 import IssueButton from "./IssueButton";
-import { Badge, Drawer, F, Grid, Note, NumIn, Section, Sel, Stat, Table, TextIn, Area, type Col, DimIn, DimScale, DimUnitPick, useDimUnit } from "./ui";
+import { Badge, Drawer, F, Grid, Note, NumIn, Section, Sel, Stat, Table, TextIn, Area, type Col, DimIn, DimScale, DimUnitPick, useDimUnit, DelButton } from "./ui";
 
 /** "slabs" and "lots" are steps on the chain that open Inventory → Slabs. */
 type Tab = "yard" | "sawing" | "slabs" | "lots" | "damage" | "weight";
@@ -179,13 +180,13 @@ export default function Unit({ ctx }: { ctx: Ctx }) {
 
       <div className="mt-4">
         {tab === "yard" && <Table rows={yard} cols={yardCols} onRow={(b) => (b.job ? ctx.go("unit", `jobwork:${b.job.o.id}`) : setEdit(b))} search={(b) => `${b.no} ${b.variety} ${b.vehicleNo} ${b.job ? `job ${db.parties.find((p) => p.id === b.job!.o.customerId)?.company ?? ""} ${b.job.o.no}` : ""}`} empty={only ? "No customer blocks in the yard. Make a job order when a block comes in." : "No blocks in the yard. Blocks dispatched from mines show up here."} />}
-        {tab === "sawing" && <Table rows={[...db.jobs].reverse()} cols={jobCols} search={(j) => `${db.blocks.find((b) => b.id === j.blockId)?.no} ${j.machine}`} empty="No blocks sawn yet." />}
+        {tab === "sawing" && <Table rows={[...db.jobs].reverse()} cols={jobCols} search={(j) => `${db.blocks.find((b) => b.id === j.blockId)?.no} ${j.machine}`} del={ctx.admin ? { name: (j) => `the cutting of block ${db.blocks.find((b) => b.id === j.blockId)?.no ?? ""} and its lots`, why: (j) => cuttingWhy(ctx.root, j.blockId), onYes: (j) => { const no = db.blocks.find((b) => b.id === j.blockId)?.no ?? ""; update((d) => { deleteCutting(d, j.blockId); }); ctx.say(`Cutting of block ${no} deleted; the block is back on the saw list`, "good"); } } : undefined} empty="No blocks sawn yet." />}
         {tab === "damage" && <DamageList ctx={ctx} onOpen={setDmg} />}
         {tab === "weight" && <WeightFlags ctx={ctx} rows={flagged} onOpen={setEdit} />}
       </div>
 
       {labels && <QrLabels ctx={ctx} blocks={yard.filter((b) => !b.job)} onClose={() => setLabels(false)} />}
-      {edit && <BlockForm costs={C} db={db} initial={edit} mode="edit" onClose={() => setEdit(null)} onSave={(b) => { putBlock(b); setEdit(null); }} onDelete={(id) => { update((d) => { d.blocks = d.blocks.filter((x) => x.id !== id); }); setEdit(null); }} />}
+      {edit && <BlockForm costs={C} db={db} initial={edit} mode="edit" onClose={() => setEdit(null)} onSave={(b) => { putBlock(b); setEdit(null); }} onDelete={!ctx.admin ? undefined : (id) => { update((d) => { d.blocks = d.blocks.filter((x) => x.id !== id); }); setEdit(null); }} />}
       {receive && <ReceiveForm ctx={ctx} block={receive} density={db.settings.density} onClose={() => setReceive(null)} onSave={(b, damaged) => { putBlock(b); setReceive(null); if (damaged) { setTab("damage"); setDmg("new"); } }} />}
       {jobRecv && <ReceiveJobBlock ctx={ctx} order={jobRecv.o} block={jobRecv.b} onClose={() => setJobRecv(null)} />}
       {jobCut && <JobCutForm ctx={ctx} order={jobCut.o} block={jobCut.b} onClose={() => setJobCut(null)} />}
@@ -264,7 +265,7 @@ function DamageList({ ctx, onOpen }: { ctx: Ctx; onOpen: (e: DamageEvent) => voi
   return (
     <div className="space-y-4">
       <Note>When a block breaks on the trolley or while unloading, its cost doesn’t vanish. Record it here and the loss is added to the other blocks of that load, so their slabs carry the true cost.</Note>
-      <Table rows={[...db.damages].reverse()} cols={cols} onRow={onOpen} empty="No damage recorded." />
+      <Table rows={[...db.damages].reverse()} cols={cols} onRow={onOpen} del={ctx.admin ? { name: (e) => `the damage entry of ${dmy(e.date)}`, onYes: (e) => { ctx.update((d) => { const x = d.damages.find((y) => y.id === e.id); if (x) undoDamage(d, x); }); ctx.say("Damage entry deleted; the loss is taken off the other blocks", "good"); } } : undefined} empty="No damage recorded." />
     </div>
   );
 }
@@ -324,7 +325,7 @@ function DamageForm({ ctx, initial, onClose }: { ctx: Ctx; initial: DamageEvent 
 
   return (
     <Drawer open wide title={locked ? `Damage on ${e.vehicleNo}` : "Record transit or unloading damage"} sub="The loss is spread over the blocks that survived, so their cost per tonne rises." onClose={onClose}
-      footer={locked ? <><button className="btn btn-quiet" onClick={onClose}>Close</button><button className="btn btn-quiet btn-sm ml-auto !text-neg" onClick={undo}>Undo this spread</button></> : <><button className="btn btn-primary" disabled={Boolean(err)} onClick={save}>Spread {rs(net)} and save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{err && <span className="text-sm text-ink-3">{err}</span>}</>}>
+      footer={locked ? <><button className="btn btn-quiet" onClick={onClose}>Close</button>{ctx.admin && <DelButton label="Undo this spread" onYes={undo} />}</> : <><button className="btn btn-primary" disabled={Boolean(err)} onClick={save}>Spread {rs(net)} and save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{err && <span className="text-sm text-ink-3">{err}</span>}</>}>
       <Section title="Which load">
         <Grid>
           <F label="Vehicle and dispatch date">{locked ? <div className="field">{e.vehicleNo}</div> : <Sel value={loadKey} onChange={pickVehicle} placeholder="Choose the load" options={[...vehicles.entries()].map(([k, bs]) => ({ v: k, l: `${bs[0].vehicleNo} · ${dmy(bs[0].date)} · ${bs.map((b) => b.no).join(", ")}` }))} />}</F>
