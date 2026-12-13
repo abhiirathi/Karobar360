@@ -545,6 +545,8 @@ export interface StoneSettings {
   /** Settings → Ledgers: keep balances bill by bill, per kind of ledger. Off unless switched on. */
   billWise?: { customer?: boolean; supplier?: boolean; vendor?: boolean; transporter?: boolean; jobworker?: boolean };
   jobwork?: JobSettings;
+  /** Email updates to the owner: overdue customers and a sales summary, each on its own schedule (lib/stone/reminders.ts). */
+  reminders?: import("./reminders").Reminders;
   /** Optional clean-up of settled data. Off unless the owner switches it on. */
   purge?: {
     enabled: boolean;
