@@ -366,6 +366,51 @@ async function backupData(tag) {
   if (!done) throw new Error("Could not back up the data first, so the update was not installed. Check the pen drive has free space.");
 }
 
+/**
+ * Daily copies of the records: once a day (at start and on closing), the records file is copied to backups\daily on
+ * the drive and on this computer. The last 7 days are kept in each place. Settings → Your data lists them to restore.
+ */
+const DAILY_DIRS = () => [
+  { where: "drive", dir: path.join(exeDir(), "backups", "daily") },
+  { where: "computer", dir: path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "Karobar360", "backups", "daily") },
+];
+const DAILY_NAME = /^records-(\d{4}-\d{2}-\d{2})\.json$/;
+async function dailyBackup() {
+  const text = readRecords();
+  if (!text) return;
+  const day = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  for (const { dir } of DAILY_DIRS()) {
+    try {
+      await fs.promises.mkdir(dir, { recursive: true });
+      const file = path.join(dir, `records-${day}.json`);
+      const tmp = `${file}.new`;
+      await fs.promises.writeFile(tmp, text, "utf8");
+      await fs.promises.rename(tmp, file);
+      const old = fs.readdirSync(dir).filter((f) => DAILY_NAME.test(f)).sort().reverse().slice(7);
+      for (const o of old) await fs.promises.rm(path.join(dir, o), { force: true }).catch(() => {});
+    } catch { /* full or read-only: the other place still gets its copy */ }
+  }
+}
+function listDailyBackups() {
+  const out = [];
+  for (const { where, dir } of DAILY_DIRS()) {
+    try {
+      for (const f of fs.readdirSync(dir)) {
+        const m = DAILY_NAME.exec(f);
+        if (!m) continue;
+        const st = fs.statSync(path.join(dir, f));
+        out.push({ where, day: m[1], name: f, bytes: st.size, at: st.mtime.toISOString() });
+      }
+    } catch { /* no copies there yet */ }
+  }
+  return out.sort((a, b) => (b.day + b.where).localeCompare(a.day + a.where));
+}
+function readDailyBackup(where, name) {
+  const place = DAILY_DIRS().find((d) => d.where === where);
+  if (!place || !DAILY_NAME.test(String(name))) return null;
+  try { return goodJson(fs.readFileSync(path.join(place.dir, name), "utf8")); } catch { return null; }
+}
+
 /** Seconds left for a step, from how fast it has gone so far; null until there is enough to judge. */
 const secsLeft = (done, total, since) => {
   const t = (Date.now() - since) / 1000;
@@ -516,14 +561,18 @@ async function main() {
   // every save and every 2 seconds, so a pen drive pulled out or a power cut loses as little as possible.
   const flush = () => { try { session.defaultSession.flushStorageData(); } catch {} };
   ipcMain.handle("k360-flush", async () => { flush(); return recordsDone(); });
+  ipcMain.handle("k360-backups-list", () => listDailyBackups());
+  ipcMain.handle("k360-backups-read", (_e, where, name) => readDailyBackup(String(where), String(name)));
+  dailyBackup().catch(() => {});
   setInterval(flush, 2000).unref?.();
   // Closing: finish the last save of the records first.
   let closing = false;
   app.on("before-quit", (e) => {
     flush();
-    if (closing || (!recBusy && recNext === null)) return;
+    if (closing) return;
     e.preventDefault(); closing = true;
-    recordsDone().finally(() => app.quit());
+    // Finish the last save, then keep today's copy, then close.
+    recordsDone().then(() => dailyBackup()).catch(() => {}).finally(() => app.quit());
   });
 
   const win = new BrowserWindow({
