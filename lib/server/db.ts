@@ -34,6 +34,7 @@ type LDB = {
   data: { org_id: string; section: string; data: unknown; version: number; at: string }[];
   files: { id: string; org_id: string; mime: string; data: string }[];
 };
+type LBackup = { id: string; org_id: string; kind: string; day: string; data: unknown; bytes: number; by: string | null; at: string };
 const FILE = "/tmp/k360-local.json";
 const ld = (): LDB => (existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf8")) : { orgs: [], users: [], sessions: [], data: [], files: [] });
 const ls = (d: LDB) => writeFileSync(FILE, JSON.stringify(d));
@@ -126,6 +127,16 @@ function local(fn: string, a: Record<string, unknown>): unknown {
       out = { ok: true, versions };
       break;
     }
+    case "k_backup_has_today": { const b = ((d as unknown as { backups?: LBackup[] }).backups ??= []); const day = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10); out = b.some((x) => x.org_id === a.p_org && x.kind === "daily" && x.day === day); break; }
+    case "k_backup_save": {
+      const b = ((d as unknown as { backups?: LBackup[] }).backups ??= []);
+      const day = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+      if (a.p_kind === "daily" && b.some((x) => x.org_id === a.p_org && x.kind === "daily" && x.day === day)) { out = null; break; }
+      const id = randomUUID(); b.push({ id, org_id: s("p_org"), kind: s("p_kind"), day, data: a.p_data, bytes: JSON.stringify(a.p_data).length, by: (a.p_by as string) ?? null, at: new Date().toISOString() }); out = id; break;
+    }
+    case "k_backup_list": { const b = (d as unknown as { backups?: LBackup[] }).backups ?? []; out = b.filter((x) => x.org_id === a.p_org).reverse().map(({ data: _d, org_id: _o, ...x }) => x); break; }
+    case "k_backup_get": { const b = (d as unknown as { backups?: LBackup[] }).backups ?? []; out = b.find((x) => x.id === a.p_id && x.org_id === a.p_org)?.data ?? null; break; }
+    case "k_backup_orgs": { const b = (d as unknown as { backups?: LBackup[] }).backups ?? []; out = d.orgs.map((o) => ({ id: o.id, name: o.name, points: b.filter((x) => x.org_id === o.id).length })); break; }
     case "k_file_put": { const id = randomUUID(); d.files.push({ id, org_id: s("p_org"), mime: s("p_mime"), data: s("p_data") }); out = id; break; }
     case "k_file_get": { const f = d.files.find((x) => x.id === a.p_id && x.org_id === a.p_org); out = f ? { mime: f.mime, data: f.data } : null; break; }
     case "k_org_keys": {

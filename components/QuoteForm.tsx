@@ -12,7 +12,7 @@ const COPY = {
   demo: { title: "Contact us for a demo", intro: "Tell us about your stone business. We will call you to fix a time and show you Sankhya OS on your own stock.", button: "Request a demo" },
 };
 
-export default function QuoteForm({ prefill, kind = "quote" }: { prefill?: { name?: string; company?: string; phone?: string; email?: string }; kind?: "quote" | "demo" }) {
+export default function QuoteForm({ prefill, kind = "quote", compact = false }: { prefill?: { name?: string; company?: string; phone?: string; email?: string }; kind?: "quote" | "demo"; compact?: boolean }) {
   const copy = COPY[kind];
   const [f, setF] = useState({ name: prefill?.name ?? "", company: prefill?.company ?? "", email: prefill?.email ?? "", phone: (prefill?.phone ?? "").replace(/^\+?91/, ""), business: "", team: "6 to 20", website_url: "" });
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
@@ -43,7 +43,7 @@ export default function QuoteForm({ prefill, kind = "quote" }: { prefill?: { nam
   const label = "mb-1.5 block text-[0.86rem] font-medium text-ink";
   const bad = (k: string) => (err?.field === k ? "!border-neg" : "");
   return (
-    <div className="rounded-[28px] border border-surface-2 bg-surface p-6 shadow-[0_24px_60px_-30px_rgba(0,0,0,0.25)] sm:p-8">
+    <div className={`rounded-[28px] border border-surface-2 bg-surface p-6 shadow-[0_24px_60px_-30px_rgba(0,0,0,0.25)] ${compact ? "sm:p-7" : "sm:p-8"}`}>
       {state === "done" ? (
         <div className="py-6">
           <CheckCircle2 size={28} className="text-accent" />
@@ -52,13 +52,13 @@ export default function QuoteForm({ prefill, kind = "quote" }: { prefill?: { nam
         </div>
       ) : (
         <form onSubmit={send} noValidate>
-          <h2 className="text-[1.75rem] font-semibold tracking-tight sm:text-[2rem]">{copy.title}</h2>
+          <h2 className={`font-semibold tracking-tight ${compact ? "text-[1.5rem] sm:text-[1.65rem]" : "text-[1.75rem] sm:text-[2rem]"}`}>{copy.title}</h2>
           <p className="mt-2 text-ink-2">{copy.intro}</p>
-          <div className="mt-6 grid gap-4 sm:grid-cols-2">
+          <div className={`grid sm:grid-cols-2 ${compact ? "mt-5 items-end gap-3.5" : "mt-6 gap-4"}`}>
             <label className="block"><span className={label}>Your name</span><input className={`field ${bad("name")}`} value={f.name} onChange={(e) => set("name", e.target.value)} autoComplete="name" /></label>
             <label className="block"><span className={label}>Company</span><input className={`field ${bad("company")}`} value={f.company} onChange={(e) => set("company", e.target.value)} autoComplete="organization" /></label>
-            <label className="block sm:col-span-2"><span className={label}>Work email</span><input className={`field ${bad("email")}`} type="email" inputMode="email" value={f.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" /></label>
-            <label className="block sm:col-span-2"><span className={label}>Phone</span>
+            <label className={`block ${compact ? "" : "sm:col-span-2"}`}><span className={label}>Work email</span><input className={`field ${bad("email")}`} type="email" inputMode="email" value={f.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" /></label>
+            <label className={`block ${compact ? "" : "sm:col-span-2"}`}><span className={label}>Phone</span>
               <div className="relative"><span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-3">+91</span><input className={`field num !pl-12 ${bad("phone")}`} type="tel" inputMode="tel" value={f.phone} onChange={(e) => set("phone", e.target.value.replace(/[^\d ]/g, "").slice(0, 12))} autoComplete="tel-national" /></div>
             </label>
             <label className="block"><span className={label}>What does your business do?</span>
@@ -69,7 +69,7 @@ export default function QuoteForm({ prefill, kind = "quote" }: { prefill?: { nam
             </label>
           </div>
           <input type="text" name="website_url" tabIndex={-1} autoComplete="off" aria-hidden className="hidden" value={f.website_url} onChange={(e) => set("website_url", e.target.value)} />
-          <button type="submit" disabled={state === "busy"} className="btn btn-primary mt-6 w-full !py-3.5 text-[1.02rem]"><CalendarCheck size={17} />{state === "busy" ? "Sending…" : copy.button}</button>
+          <button type="submit" disabled={state === "busy"} className={`btn btn-primary w-full !py-3.5 text-[1.02rem] ${compact ? "mt-5" : "mt-6"}`}><CalendarCheck size={17} />{state === "busy" ? "Sending…" : copy.button}</button>
           {err && <p className="mt-3 text-sm text-neg" role="alert">{err.text}</p>}
           <p className="mt-3 text-center text-[0.8rem] text-ink-3">No payment needed. We reply within one working day.</p>
         </form>
