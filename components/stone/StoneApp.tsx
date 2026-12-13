@@ -1,5 +1,5 @@
 "use client";
-import { DraftBar } from "./Drafts";
+import { HeaderTools } from "./Inbox";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { BookOpenCheck, Boxes, Building2, Check, ChevronDown, ChevronsUpDown, Globe, IndianRupee, LifeBuoy, Factory, ReceiptText, HardHat, LayoutDashboard, LogOut, Mountain, Package, Scissors, Settings, ShoppingCart, UserCog, Users, Wallet } from "lucide-react";
@@ -16,11 +16,11 @@ import { packOf, usable, type Pack } from "@/lib/license";
 import type { PackLock } from "@/lib/stone/pack";
 import { codeFits, onlyPackChanges, packLock } from "@/lib/stone/pack";
 import { PACKS } from "@/lib/license";
-import { LicenseBanner, LockScreen, PlanDrawer, daysText, useLicense } from "./License";
+import { LockScreen, PlanDrawer, useLicense } from "./License";
 import OfflineSetup from "./OfflineSetup";
 import OfflineLogin from "./OfflineLogin";
 import StartScreen from "./StartScreen";
-import { UpdateBanner, WebUpdateBanner, useUpdates, useWebUpdates, type Updates, type WebUpdates } from "./Updates";
+import { UpdateBanner, useUpdates, useWebUpdates, type Updates, type WebUpdates } from "./Updates";
 import { offlineAuth } from "@/lib/offline-auth";
 import { usageLog } from "@/lib/usage-offline";
 import Overview from "./Overview";
@@ -286,6 +286,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   // A section with sub-items shows the one asked for, else its first; inner tabs (Extraction costs) belong to Blocks.
   const child = current?.children ? kids(current).find((c) => c.sub === sub.split(":")[0]) ?? (current.key === "inventory" && ["costs", "pertonne"].includes(sub) ? kids(current).find((c) => c.sub === "blocks") : undefined) ?? kids(current)[0] : undefined;
   const childSub = child?.sub ?? "";
+  const tools = <HeaderTools ctx={ctx} lic={mode === "demo" ? null : lic} onPlan={() => setPlan(true)} />;
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[272px_minmax(0,1fr)]">
@@ -360,17 +361,16 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
               <button onClick={signOut} className="mt-1.5 inline-flex items-center gap-1.5 text-ink-2 hover:text-ink"><LogOut size={13} />Sign out</button>
             </div>
           )}
-          {mode !== "demo" && lic.state && <button onClick={() => setPlan(true)} className="block text-ink-2 hover:text-ink">{lic.state.phase === "trial" ? `Free trial · ${daysText(lic.state.daysLeft)} left` : "Plan and referrals"}</button>}
+          {mode !== "demo" && lic.state?.phase === "paid" && <button onClick={() => setPlan(true)} className="block text-ink-2 hover:text-ink">Plan and referrals</button>}
           <InstallApp variant="link" className="text-ink-2" />
           <div className="flex items-center gap-3"><ThemeToggle />{nav.some((n) => n.key === "services") ? <button onClick={() => go("services", "contact")} className="hover:text-ink">Contact us</button> : <Link href="/contact" className="hover:text-ink">Contact us</Link>}{mode !== "offline" && <Link href="/" className="hover:text-ink">All industries</Link>}</div>
         </div>
       </aside>
 
       <main className="min-w-0 px-4 pb-24 pt-5 sm:px-6 lg:px-10 lg:pt-8">
-        {mode !== "demo" && <LicenseBanner lic={lic} onOpen={() => setPlan(true)} onContact={() => (nav.some((n) => n.key === "services") ? go("services", "contact") : window.location.assign("/contact"))} />}
-        {mode === "offline" && shown !== "settings" && <UpdateBanner up={up} onOpen={() => go("settings")} />}
-        {mode !== "offline" && <WebUpdateBanner web={web} />}
-        {db && <DraftBar ctx={ctx} />}
+        {/* Trial, new versions, unsaved forms and alerts live in the header's pill and bell (Inbox.tsx), not as banners.
+            Only an update under way, or one waiting for a restart, stays on the page. */}
+        {mode === "offline" && shown !== "settings" && <UpdateBanner up={up} onOpen={() => go("settings")} active />}
         {lock && pack && <PackBanner lock={lock} pack={pack} firms={firms} firm={firm} onWork={(id) => { setFirm(id); go("overview"); }} onSettings={() => go("settings")} />}
         {plan && <PlanDrawer lic={lic} company={db.settings.company} onClose={() => setPlan(false)} />}
         {mode === "demo" && (
@@ -381,13 +381,14 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
           </div>
         )}
         {shown !== "overview" && shown !== "scan" && shown !== "pricing" && current && (
-          <div className="no-print mb-6 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h1 className="text-[1.75rem] font-semibold tracking-tight sm:text-[2rem]">{child ? <><span className="text-ink-3">{current.label} · </span>{child.label}</> : current.label}</h1>
+          <div className="no-print mb-6 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h1 className="text-[1.75rem] font-semibold tracking-tight sm:text-[2rem]">{child ? <><span className="text-ink-3">{current.label} / </span>{child.label}</> : current.label}</h1>
             {saving && <span className="text-sm text-ink-3">Saving…</span>}
+            <div className="ml-auto">{tools}</div>
           </div>
         )}
         {saveError && mode !== "cloud" && <div className="no-print mb-4 rounded-full bg-neg-soft px-3 py-1 text-sm text-neg">{mode === "offline" && typeof window !== "undefined" && window.k360Desktop?.records ? "Could not save to the pen drive. Check it is still plugged in and has free space, then make the change again." : "Browser storage is full. Remove photos or export a backup."}</div>}
-        {shown === "overview" && <Overview ctx={ctx} />}
+        {shown === "overview" && <Overview ctx={ctx} tools={tools} />}
         {shown === "inventory" && <Inventory ctx={ctx} page={childSub === "slabs" ? "slabs" : childSub === "gallery" ? "gallery" : "blocks"} key={sub || childSub} />}
         {shown === "unit" && (childSub === "jobwork" ? <JobWork ctx={ctx} key={navN} /> : <Unit ctx={ctx} />)}
         {shown === "stores" && <StoresView ctx={ctx} />}

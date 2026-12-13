@@ -9,7 +9,7 @@ import { expired, reservations } from "@/lib/stone/reserve";
 import { MAX_BLOCK_T } from "@/lib/stone/required";
 import { saleTotals, cbm, isInternal } from "@/lib/stone/calc";
 import { THEMES, applyTheme, isTheme, myTheme, setMyTheme, type ThemeKey, DEFAULT_THEME } from "@/lib/stone/themes";
-import { ImportBanner } from "./ImportData";
+import { ImportButtons } from "./ImportData";
 import { navFor, withMenu, type Ctx, type View } from "./StoneApp";
 import { jobOnly, jwOutOn } from "@/lib/stone/modules";
 import { Drawer } from "./ui";
@@ -17,11 +17,11 @@ import Dashboard from "./Dashboard";
 
 type Alert = { tone: "neg" | "warn"; text: ReactNode; go: [View, string?] };
 
-export default function Overview({ ctx }: { ctx: Ctx }) {
-  const { db, go } = ctx;
+/** Everything that needs someone's attention, worst first, limited to the sections this person can open. */
+export function useAlerts(ctx: Ctx): Alert[] {
+  const { db } = ctx;
   const sales = db.sales.filter((x) => !isInternal(x)); // challans to our own unit move stock, they are not sales
   const S = db.settings;
-  const [sure, setSure] = useState(false);
   const b = db.blocks;
   const party = (id: string) => db.parties.find((p) => p.id === id);
   const unit = (l: (typeof db.lots)[number]) => lotUnit(ctx.root, l);
@@ -96,7 +96,14 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
   }, [db]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const nav = navFor(ctx.mods, ctx.can, ctx.perms).filter((n) => n.show).map((n) => n.key);
-  const myAlerts = alerts.filter((a) => nav.includes(a.go[0]));
+  return alerts.filter((a) => nav.includes(a.go[0]));
+}
+
+export default function Overview({ ctx, tools }: { ctx: Ctx; tools?: ReactNode }) {
+  const { db, go } = ctx;
+  const S = db.settings;
+  const [sure, setSure] = useState(false);
+  const myAlerts = useAlerts(ctx);
   // Shortcuts to the two forms used most: a new purchase and a new sale.
   const menu = withMenu(navFor(ctx.mods, ctx.can, ctx.perms), S.hiddenNav).filter((n) => n.show).map((n) => n.key);
   const M = ctx.mods;
@@ -121,20 +128,18 @@ export default function Overview({ ctx }: { ctx: Ctx }) {
   const importBanner = ctx.edit("settings") && (ctx.mode === "demo" ? fewRecords : !started || daysSince(started) <= 30);
   return (
     <div className="space-y-4">
-      {importBanner && <ImportBanner ctx={ctx} />}
-      {owner && fewRecords && ctx.mode !== "offline" && (
-        <div className="no-print flex flex-wrap items-center gap-4 rounded-[22px] bg-accent-soft p-5">
-          <div className="min-w-[240px] flex-1">
-            <div className="font-semibold">New here? See every section filled in.</div>
-            <p className="mt-0.5 text-[0.9rem] text-ink-2">{sure ? "Sample data replaces the few records here. Your company name and team stay." : "Load a sample stone business to try the tool, or read the step-by-step guide first."}</p>
+      <Dashboard ctx={ctx} alerts={myAlerts} actions={shortcuts} extra={<ThemePick ctx={ctx} />} tools={tools}
+        lead={fewRecords && (importBanner || (owner && ctx.mode !== "offline")) ? (
+          // A new company: one quiet line with the first steps. After that they live under the bell, then Settings.
+          <div className="no-print flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-surface px-4 py-3 text-[0.9rem]">
+            <span className="min-w-[220px] flex-1 text-ink-2"><b className="font-semibold text-ink">Start with your own data</b>, or try the tool on a sample stone business first.</span>
+            <span className="flex flex-wrap gap-2">
+              {importBanner && <ImportButtons ctx={ctx} />}
+              {owner && ctx.mode !== "offline" && <button className="btn btn-quiet btn-sm" onClick={() => { if (anyRecords && !sure) { setSure(true); return; } setSure(false); ctx.reset(false); ctx.say("Sample data loaded in every section", "good"); }}>{sure ? "Yes, replace with sample data" : "Load sample data"}</button>}
+              <button className="btn btn-quiet btn-sm" onClick={() => go("help")}>How to use</button>
+            </span>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button className="btn btn-primary" onClick={() => { if (anyRecords && !sure) { setSure(true); return; } setSure(false); ctx.reset(false); ctx.say("Sample data loaded in every section", "good"); }}>{sure ? "Yes, load sample data" : "Load sample data"}</button>
-            <button className="btn btn-quiet" onClick={() => go("help")}>How to use</button>
-          </div>
-        </div>
-      )}
-      <Dashboard ctx={ctx} alerts={myAlerts} actions={shortcuts} extra={<ThemePick ctx={ctx} />} />
+        ) : null} />
     </div>
   );
 }
@@ -164,7 +169,7 @@ function ThemePick({ ctx }: { ctx: Ctx }) {
   const pick = (k: ThemeKey | null) => { setMyTheme(k); setMine(k); applyTheme(k ?? company); };
   return (
     <>
-      <button className="btn btn-quiet btn-sm" onClick={() => setOpen(true)}><Palette size={14} />Theme</button>
+      <button className="btn btn-quiet btn-sm !px-2.5" onClick={() => setOpen(true)} aria-label="Theme" title="Theme"><Palette size={15} /></button>
       {open && (
         <Drawer open title="Theme" sub="Colours for this device. Light or dark follows the moon button." onClose={() => setOpen(false)}
           footer={<><button className="btn btn-primary" onClick={() => setOpen(false)}>Done</button>{mine && <button className="btn btn-quiet" onClick={() => pick(null)}>Use the company theme</button>}</>}>

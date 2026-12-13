@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ArrowRight, ChevronDown } from "lucide-react";
+import { openInbox } from "./Inbox";
 import { lakh, n0, n2, rs } from "@/lib/stone/calc";
 import { RANGES, dashFigures, isRange, type DashFigures, type Range } from "@/lib/stone/dash";
 import { firmStage, quarryDb } from "@/lib/stone/flow";
@@ -23,7 +23,7 @@ const pct = (d?: number) => (d === undefined || !isFinite(d) ? null : `${d >= 0 
  * (blocks at the mine, slabs produced, sq ft to sell), revenue and profit against the range before,
  * top customers, and the stone in flight from the quarry to the depot.
  */
-export default function Dashboard({ ctx, alerts, extra, actions }: { ctx: Ctx; alerts: DashAlert[]; extra?: ReactNode; actions?: ReactNode }) {
+export default function Dashboard({ ctx, alerts, extra, actions, tools, lead }: { ctx: Ctx; alerts: DashAlert[]; extra?: ReactNode; actions?: ReactNode; tools?: ReactNode; lead?: ReactNode }) {
   const { db, go } = ctx;
   const [range, setRange] = useState<Range>("30d");
   useEffect(() => { try { const r = localStorage.getItem(RANGE_KEY); if (isRange(r)) setRange(r); } catch {} }, []);
@@ -84,45 +84,29 @@ export default function Dashboard({ ctx, alerts, extra, actions }: { ctx: Ctx; a
     ...(!jobOnly(M) && (see("blocks") || see("stock") || see("stores")) ? [{ key: "buy", label: `Purchases, ${r.short}`, value: lakh(f.cash.bought), sub: <>blocks, slabs and stores, before GST</>, go: ["purchases"] } as Card] : []),
   ];
 
-  const top = alerts[0];
-  const [allAlerts, setAllAlerts] = useState(false);
   const h = new Date().getHours();
   const hello = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 
   return (
     <div className="space-y-5">
-      {top && (
-        <div className={`no-print overflow-hidden rounded-2xl ${top.tone === "neg" ? "bg-neg-soft" : "bg-warn-soft"}`}>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 text-[0.92rem]">
-            <span className={`min-w-0 flex-1 basis-full sm:basis-auto ${top.tone === "neg" ? "text-neg" : "text-warn"} [&_b]:font-semibold`}>{top.text}</span>
-            {alerts.length > 1 && <button className={`inline-flex items-center gap-1 text-[0.86rem] ${top.tone === "neg" ? "text-neg" : "text-warn"} opacity-80 hover:opacity-100`} onClick={() => setAllAlerts((v) => !v)}>{allAlerts ? "Fewer" : `${alerts.length - 1} more`}<ChevronDown size={14} className={allAlerts ? "rotate-180" : ""} /></button>}
-            <button className={`font-medium underline-offset-4 hover:underline ${top.tone === "neg" ? "text-neg" : "text-warn"}`} onClick={() => go(...top.go)}>Open the record</button>
-          </div>
-          {allAlerts && (
-            <ul className="divide-y divide-black/5 border-t border-black/5 bg-surface/60">
-              {alerts.slice(1, 12).map((a, i) => (
-                <li key={i}><button onClick={() => go(...a.go)} className="group flex w-full items-start gap-3 px-5 py-2.5 text-left text-[0.88rem]">
-                  <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${a.tone === "neg" ? "bg-neg" : "bg-warn"}`} />
-                  <span className="flex-1 text-ink-2 group-hover:text-ink [&_b]:font-semibold [&_b]:text-ink">{a.text}</span>
-                  <ArrowRight size={14} className="mt-1 shrink-0 text-ink-3 transition-transform group-hover:translate-x-0.5" />
-                </button></li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
           <h2 className="text-[1.9rem] font-semibold leading-tight tracking-tight sm:text-[2.15rem]">{hello}{ctx.me ? `, ${ctx.me.name.split(" ")[0]}` : ""}</h2>
-          <p className="mt-1 text-ink-2">{n0(f.liveRecords)} live records{alerts.length ? `, ${alerts.length} thing${alerts.length === 1 ? "" : "s"} need${alerts.length === 1 ? "s" : ""} you` : ", nothing needs you"}{ctx.firm ? ` · ${ctx.firm.name}` : ctx.firms.length > 1 ? " · all firms" : ""}</p>
+          <p className="mt-1 text-ink-2">
+            {ctx.firm ? `${ctx.firm.name}, ` : ctx.firms.length > 1 ? "All firms, " : ""}{n0(f.liveRecords)} live records.{" "}
+            {alerts.length
+              ? <button type="button" onClick={openInbox} className={`no-print font-medium underline-offset-4 hover:underline ${alerts.some((a) => a.tone === "neg") ? "text-neg" : "text-warn"}`}>{alerts.length} thing{alerts.length === 1 ? " needs" : "s need"} you</button>
+              : <span className="text-ink-3">Nothing needs you.</span>}
+          </p>
         </div>
-        <div className="no-print flex flex-wrap items-center gap-2">
-          {actions}
-          <Filter label="Range" value={range} onChange={pick} options={RANGES.map((x) => ({ key: x.key, label: x.label }))} />
-          {extra}
-        </div>
+        <div className="shrink-0 pt-1">{tools}</div>
       </div>
+      <div className="no-print -mt-1 flex flex-wrap items-center gap-2">
+        {actions}
+        <span className="flex items-center gap-2 sm:ml-auto"><Filter label="Range" value={range} onChange={pick} options={RANGES.map((x) => ({ key: x.key, label: x.label }))} />{extra}</span>
+      </div>
+
+      {lead}
 
       {cards.length > 0 && (
         <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${cards.length >= 4 ? "xl:grid-cols-4" : cards.length === 3 ? "xl:grid-cols-3" : ""}`}>
@@ -135,7 +119,7 @@ export default function Dashboard({ ctx, alerts, extra, actions }: { ctx: Ctx; a
           {cash.map((c) => (
             <button key={c.key} type="button" onClick={() => go(...c.go!)} className="focusable flex items-center gap-4 rounded-2xl bg-surface px-5 py-3.5 text-left transition-colors hover:bg-surface-2">
               <span className="min-w-0 flex-1">
-                <span className="block text-[0.74rem] font-medium uppercase tracking-[0.08em] text-ink-3">{c.label}</span>
+                <span className="block text-[0.86rem] font-medium text-ink-2">{c.label}</span>
                 {c.sub && <span className="mt-0.5 block truncate text-[0.82rem] text-ink-2">{c.sub}</span>}
               </span>
               <span className="num text-[1.35rem] font-semibold tracking-tight">{c.value}</span>
@@ -167,12 +151,12 @@ function Chip({ d }: { d: number }) {
 
 /** A headline number. The first one is filled with the accent colour. */
 function KeyCard({ c, lead, onOpen }: { c: Card; lead: boolean; onOpen?: () => void }) {
-  const base = "focusable group flex min-h-[148px] flex-col rounded-[22px] p-5 text-left transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5";
+  const base = "focusable group flex min-h-[136px] flex-col rounded-[22px] p-5 text-left transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5";
   return (
     <button type="button" onClick={onOpen} disabled={!onOpen}
       className={`${base} ${lead ? "bg-accent text-accent-ink shadow-[0_18px_40px_-18px_var(--accent)]" : "bg-surface shadow-[0_10px_30px_-22px_rgba(20,24,60,0.35)] hover:shadow-[0_16px_34px_-20px_rgba(20,24,60,0.4)]"}`}>
-      <span className={`text-[0.74rem] font-medium uppercase tracking-[0.08em] ${lead ? "opacity-80" : "text-ink-3"}`}>{c.label}</span>
-      <span className="num mt-3 text-[1.85rem] font-semibold leading-none tracking-tight sm:text-[2rem]">{c.value}</span>
+      <span className={`text-[0.86rem] font-medium ${lead ? "opacity-85" : "text-ink-2"}`}>{c.label}</span>
+      <span className="num mt-2.5 text-[1.85rem] font-semibold leading-none tracking-tight sm:text-[2rem]">{c.value}</span>
       {c.sub && <span className={`mt-auto pt-3 text-[0.84rem] leading-snug ${lead ? "opacity-85" : "text-ink-2"}`}>{c.sub}</span>}
     </button>
   );
