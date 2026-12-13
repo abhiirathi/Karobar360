@@ -5,6 +5,10 @@ export const SALES = {
   email: "iamabhirathi@gmail.com",
 };
 
+/** Where the website's chat bubble (components/ChatBot.tsx) sends visitors: Abhishek's own WhatsApp for now.
+ *  When the WhatsApp Business account is ready, put its number here. */
+export const CHAT = { whatsapp: SALES.whatsapp };
+
 /** The Sankhya OS website, which the pen drive edition calls for its licence and for requests (it has no server of its own). */
 export const K360_API = process.env.NEXT_PUBLIC_K360_API || "https://www.sankhyaos.co.in";
 
