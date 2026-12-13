@@ -27,7 +27,7 @@ async function releaseNo(): Promise<string> {
 
 const nextConfig = async (): Promise<NextConfig> => ({
   reactStrictMode: true,
-  env: { NEXT_PUBLIC_BUILD_ID: BUILD_ID, NEXT_PUBLIC_BUILD_AT: new Date().toISOString(), NEXT_PUBLIC_BUILD_NO: await releaseNo() },
+  env: { NEXT_PUBLIC_K360_DESKTOP: process.env.K360_DESKTOP ? "1" : "", NEXT_PUBLIC_BUILD_ID: BUILD_ID, NEXT_PUBLIC_BUILD_AT: new Date().toISOString(), NEXT_PUBLIC_BUILD_NO: await releaseNo() },
   // The Windows pen drive edition (desktop/) bundles a self-contained server; the website build is unchanged.
   output: process.env.K360_DESKTOP ? "standalone" : undefined,
   productionBrowserSourceMaps: false,

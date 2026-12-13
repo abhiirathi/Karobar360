@@ -11,9 +11,15 @@ const VIDEOS = [
 ] as const;
 
 export type VideoKey = (typeof VIDEOS)[number]["key"];
+/** The pen drive app is built without the videos (desktop/pack.mjs leaves them out to keep the download small). */
+export const HAS_VIDEOS = !process.env.NEXT_PUBLIC_K360_DESKTOP;
 
 /** `only` limits the chapters to the businesses a company runs; with none left, all three show. */
-export default function HowVideos({ only }: { only?: VideoKey[] } = {}) {
+export default function HowVideos(props: { only?: VideoKey[] } = {}) {
+  return HAS_VIDEOS ? <Player {...props} /> : null;
+}
+
+function Player({ only }: { only?: VideoKey[] }) {
   const list = only?.length ? VIDEOS.filter((x) => only.includes(x.key)) : VIDEOS;
   const [pickI, setI] = useState(0);
   const [started, setStarted] = useState(false);
