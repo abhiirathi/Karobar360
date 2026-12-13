@@ -95,17 +95,17 @@ export function StageHeadline({ i, setI }: { i: number; setI: (n: number) => voi
       {text}
       <span
         aria-hidden
-        className={`absolute inset-x-0 -bottom-1 h-[0.14em] rounded-full transition-transform duration-700 ease-out sm:-bottom-2 ${n === i ? "scale-x-100" : "scale-x-0"} origin-left`}
+        className={`absolute inset-x-0 -bottom-0.5 h-[0.1em] rounded-full transition-transform duration-700 ease-out ${n === i ? "scale-x-100" : "scale-x-0"} origin-left`}
         style={{ backgroundImage: "var(--stone-tex)", backgroundSize: "1200px 600px", backgroundPosition: `${-n * 260}px -120px` }}
       />
     </button>
   );
   return (
-    <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8 lg:py-24">
-      <p className="mb-6 flex items-center gap-3 text-sm font-medium uppercase tracking-[0.18em] text-ink-3">
+    <div className="mx-auto max-w-7xl px-5 py-12 sm:px-8 lg:py-16">
+      <p className="mb-4 flex items-center gap-3 text-xs font-medium uppercase tracking-[0.18em] text-ink-3">
         <span className="h-px w-10 bg-current" aria-hidden />Quarry to invoice, one system
       </p>
-      <h2 className="cond max-w-[30ch] text-[2.6rem] leading-[1.02] sm:text-[4.4rem] lg:text-[5rem]">
+      <h2 className="cond text-[1.9rem] leading-[1.1] sm:text-[2.2rem] lg:whitespace-nowrap lg:text-[clamp(1.9rem,2.8vw,2.6rem)]">
         For {word(0, "mines")}, {word(1, "manufacturing units")} and {word(2, "distribution")} across{" "}
         <span className="relative whitespace-nowrap">
           Rajasthan.
