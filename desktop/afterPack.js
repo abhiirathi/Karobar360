@@ -11,4 +11,7 @@ exports.default = async function afterPack(context) {
   fs.cpSync(from, to, { recursive: true });
   if (!fs.existsSync(path.join(to, "next", "package.json")) && fs.existsSync(path.join(from, "next"))) throw new Error("afterPack: next was not copied into resources/server/node_modules");
   console.log(`  • afterPack: server node_modules copied (${fs.readdirSync(to).length} packages)`);
+  // Chromium files Sankhya OS never uses (~31 MB): the WebGPU shader compiler and the Vulkan software renderer for
+  // WebGL. The app draws with HTML, SVG charts and 2D canvas only. The build's smoke test opens the app without them.
+  for (const f of ["dxcompiler.dll", "dxil.dll", "vk_swiftshader.dll", "vk_swiftshader_icd.json", "vulkan-1.dll"]) fs.rmSync(path.join(context.appOutDir, f), { force: true });
 };

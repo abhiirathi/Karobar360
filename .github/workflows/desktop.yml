@@ -91,6 +91,31 @@ jobs:
           Move-Item dist/win-unpacked "dist/pen-drive/SankhyaOS-$v"
           "Copy everything inside the SankhyaOS-$v folder onto the pen drive, then open SankhyaOS.exe from the drive." | Set-Content "dist/pen-drive/How to install.txt"
           "{0:N0} MB" -f ((Get-ChildItem dist/pen-drive -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
+      # Smoke test: open the real app from a copy, with its internet blocked (no update check or sign-up reaches the
+      # live site), and check the window, the app server and the offline page all come up.
+      - name: Open the app once
+        if: env.BUILD_EXE == 'true'
+        shell: pwsh
+        run: |
+          $src = Get-ChildItem desktop/dist/pen-drive -Directory | Select-Object -First 1
+          $dir = Join-Path $env:RUNNER_TEMP "smoke"
+          Copy-Item $src.FullName $dir -Recurse
+          $exe = Join-Path $dir "SankhyaOS.exe"
+          New-NetFirewallRule -DisplayName "smoke" -Direction Outbound -Program $exe -Action Block | Out-Null
+          $p = Start-Process $exe -PassThru
+          $port = $null
+          for ($i = 0; $i -lt 90 -and -not $port; $i++) {
+            Start-Sleep 2
+            if ($p.HasExited) { throw "SankhyaOS.exe closed by itself (exit code $($p.ExitCode))" }
+            $ids = (Get-Process SankhyaOS -ErrorAction SilentlyContinue).Id
+            $port = (Get-NetTCPConnection -State Listen -LocalAddress 127.0.0.1 -ErrorAction SilentlyContinue | Where-Object { $ids -contains $_.OwningProcess } | Select-Object -First 1).LocalPort
+          }
+          if (-not $port) { throw "The app server did not start in 3 minutes" }
+          $r = Invoke-WebRequest "http://127.0.0.1:$port/stone/offline" -UseBasicParsing
+          Start-Sleep 5
+          if ($p.HasExited) { throw "SankhyaOS.exe closed after the server started" }
+          "App opened; offline page answered $($r.StatusCode) on port $port; $((Get-Process SankhyaOS).Count) processes running"
+          Get-Process SankhyaOS | Stop-Process -Force
       - name: Make the update package (for drives that already have Sankhya OS)
         run: node desktop/make-update.mjs
       - uses: actions/upload-artifact@v4

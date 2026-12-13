@@ -209,12 +209,18 @@ setInterval(function () {
 </script></body></html>`)}`;
 
 let server = null;
+function compileCache() {
+  const local = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
+  return path.join(local, "Karobar360", "code-cache", String(ctx.version));
+}
 async function startServer() {
   const dir = ctx.serverDir;
   const port = await freePort();
   server = spawn(process.execPath, [path.join(dir, "server.js")], {
     cwd: dir,
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", NODE_ENV: "production", PORT: String(port), HOSTNAME: "127.0.0.1", NEXT_TELEMETRY_DISABLED: "1" },
+    // NODE_COMPILE_CACHE: the server's compiled code is kept on this computer's own disk (not the pen drive), so later
+    // starts skip compiling it again. A computer without room for it simply compiles as before.
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", NODE_ENV: "production", PORT: String(port), HOSTNAME: "127.0.0.1", NEXT_TELEMETRY_DISABLED: "1", NODE_COMPILE_CACHE: compileCache() },
     windowsHide: true,
     stdio: "ignore",
   });

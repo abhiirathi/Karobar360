@@ -42,6 +42,16 @@ for (const f of walk(out)) {
 // The image resizer (sharp and its Windows and WebAssembly builds, ~10 MB): the desktop build serves images
 // unoptimized (next.config.ts), so Next never loads it.
 for (const dir of ["sharp", "@img"]) fs.rmSync(path.join(out, "node_modules", dir), { recursive: true, force: true });
+// Only what runs the app and keeps its data: sharp's helper packages (when nothing left needs them), the social-share
+// image renderer (the website's link previews), and docs and type files. Licence files stay.
+const mods = path.join(out, "node_modules");
+const needed = new Set(walk(mods).filter((f) => path.basename(f) === "package.json").flatMap((f) => {
+  try { const j = JSON.parse(fs.readFileSync(f, "utf8")); return Object.keys({ ...j.dependencies, ...j.optionalDependencies, ...j.peerDependencies }); } catch { return []; }
+}));
+for (const dep of ["@emnapi/runtime", "detect-libc", "semver"]) if (!needed.has(dep)) fs.rmSync(path.join(mods, dep), { recursive: true, force: true });
+if (fs.existsSync(path.join(mods, "@emnapi")) && !fs.readdirSync(path.join(mods, "@emnapi")).length) fs.rmSync(path.join(mods, "@emnapi"), { recursive: true });
+fs.rmSync(path.join(mods, "next", "dist", "compiled", "@vercel", "og"), { recursive: true, force: true });
+for (const f of walk(out)) if (/\.(md|markdown|d\.ts|d\.mts|d\.cts)$/i.test(f) || /^CHANGELOG/i.test(path.basename(f))) fs.rmSync(f);
 const leaks = walk(out).filter((f) => !f.includes(`${path.sep}node_modules${path.sep}`) && /\.(js|json|html|rsc|body)$/.test(f))
   .filter((f) => /-----BEGIN [A-Z ]*PRIVATE KEY-----|service_role|sb_secret_/.test(fs.readFileSync(f, "utf8")));
 if (leaks.length) { console.error("Refusing to package: possible secret in", leaks.map((f) => path.relative(out, f))); process.exit(1); }
