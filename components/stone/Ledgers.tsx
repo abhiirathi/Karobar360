@@ -1,5 +1,6 @@
 "use client";
 import { EmailUpdates } from "./Reminders";
+import { RemindWhatsApp } from "./WhatsApp";
 import { useMemo, useState } from "react";
 import { Download, HandCoins, Plus, Printer, Trash2, X } from "lucide-react";
 import { downloadCsv, downloadXlsx, type Sheet } from "@/lib/stone/sheetExport";
@@ -92,7 +93,7 @@ export default function Ledgers({ ctx, tab }: { ctx: Ctx; tab: LedgerTab }) {
     { key: "bal", label: T.owes, align: "right", render: (l) => <span className={`font-semibold ${l.balance < 0 ? "text-accent" : ""}`}>{l.balance < 0 ? `${rs(-l.balance)} advance` : rs(l.balance)}</span>, sort: (l) => l.balance },
     { key: "o", label: "Past due", align: "right", render: (l) => (l.overdue >= 1 ? <span className="text-neg">{rs(l.overdue)}</span> : <span className="text-ink-3">—</span>), sort: (l) => l.overdue },
     { key: "lp", label: kind === "customer" ? "Last receipt" : "Last payment", render: (l) => (l.lastPay ? <span className="num whitespace-nowrap">{dmy(l.lastPay)}</span> : <span className="text-ink-3">—</span>), sort: (l) => l.lastPay ?? "" },
-    ...(can ? [{ key: "a", label: "", render: (l: Ledger) => <div className="flex justify-end" onClick={(e) => e.stopPropagation()}><button className="btn btn-quiet btn-sm" onClick={() => setPay({ p: l.party, k: kind, entry: "payment" })}><HandCoins size={13} />{kind === "customer" ? "Receipt" : "Pay"}</button></div> }] : []),
+    ...(can ? [{ key: "a", label: "", render: (l: Ledger) => <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>{kind === "customer" && l.balance >= 1 && <RemindWhatsApp ctx={ctx} party={l.party} small />}<button className="btn btn-quiet btn-sm" onClick={() => setPay({ p: l.party, k: kind, entry: "payment" })}><HandCoins size={13} />{kind === "customer" ? "Receipt" : "Pay"}</button></div> }] : []),
   ];
 
   return (
@@ -148,6 +149,7 @@ function CombinedList({ ctx, show, onOpen }: { ctx: Ctx; show: "open" | "all"; o
     { key: "c", label: "Cash dues", align: "right", render: (r) => amt(r.cash), sort: (r) => r.cash },
     { key: "t", label: "Total dues", align: "right", render: (r) => <span className="font-semibold">{amt(r.total)}</span>, sort: (r) => r.total },
     { key: "o", label: "Past due", align: "right", render: (r) => (r.overdue >= 1 ? <span className="text-neg">{rs(r.overdue)}</span> : <span className="text-ink-3">—</span>), sort: (r) => r.overdue },
+    { key: "w", label: "", render: (r) => (r.total >= 1 ? <div className="flex justify-end"><RemindWhatsApp ctx={ctx} party={r.p} small /></div> : null) },
   ];
   const sum = (k: "bank" | "cash" | "total") => rows.reduce((a, r) => a + Math.max(0, r[k]), 0);
   return (
