@@ -11,7 +11,8 @@ export function useHindi() {
 /** हिंदी / English: shows the other language, switches the whole app on this device. */
 export function LangSwitch({ className = "" }: { className?: string }) {
   const [lang, set] = useState<Lang>("en");
-  useEffect(() => set(savedLang()), []);
+  // Wherever the switch is shown, the page follows the language chosen on this device.
+  useEffect(() => { const l = savedLang(); set(l); if (l === "hi") void startHindi(); }, []);
   const other: Lang = lang === "hi" ? "en" : "hi";
   return (
     <button translate="no" type="button" className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.84rem] font-medium hover:bg-surface-2 ${className}`}

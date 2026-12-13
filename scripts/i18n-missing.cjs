@@ -5,6 +5,7 @@ const ts = require("typescript");
 const fs = require("fs"), path = require("path");
 const root = process.env.ROOT || require("path").resolve(__dirname, "..");
 const files = [
+  "app/page.tsx", "app/pricing/page.tsx", "app/contact/page.tsx", ...["StoneHero", "StageCarousel", "HowVideos", "TrustedBy", "QuoteForm", "Pricing", "RequestForm"].map((f) => `components/${f}.tsx`), "lib/stones.ts",
   ...fs.readdirSync(`${root}/components/stone`).filter((f) => f.endsWith(".tsx")).map((f) => `components/stone/${f}`),
   ...["modules", "perm", "reminders", "dashboard", "dash", "firms", "required", "ledger", "calc", "gst", "whatsapp", "stockcount", "jobwork", "jobout", "godowns", "stores", "flow", "drafts", "defective", "search", "reserve", "remove", "account", "gallery", "breakup", "slabs", "costing", "numbering", "themes", "sheetExport"].map((f) => `lib/stone/${f}.ts`),
   "lib/license.ts", "lib/usage.ts", "components/Logo.tsx", "components/InstallApp.tsx", "components/Charts.tsx", "components/ThemeToggle.tsx",

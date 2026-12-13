@@ -2,6 +2,7 @@ import Link from "next/link";
 import { CalendarCheck, MessageCircle, Phone } from "lucide-react";
 import Logo from "@/components/Logo";
 import ThemeToggle from "@/components/ThemeToggle";
+import { LangSwitch } from "@/components/stone/LangSwitch";
 import TrustedBy from "@/components/TrustedBy";
 import InstallApp from "@/components/InstallApp";
 import HowVideos from "@/components/HowVideos";
@@ -37,7 +38,7 @@ export default function Home() {
           <Link href="/contact" className="hover:text-ink">Contact</Link>
         </nav>
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
-          <ThemeToggle />
+          <LangSwitch /><ThemeToggle />
           <Link href="/stone" className="btn btn-quiet btn-sm">Sign in</Link>
         </div>
       </header>
