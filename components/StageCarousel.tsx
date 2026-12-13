@@ -9,7 +9,7 @@ const pexels = (id: string) => (w: number) => `https://images.pexels.com/photos/
 
 const SLIDES = [
   { key: "mine", label: "Mines", line: "Every block counted at the quarry: tonnes, royalty and e-Rawanna.", src: unsplash("photo-1551458601-14e8150ece4b"), alt: "Terraced white marble quarry with cut blocks and a pool of green water" },
-  { key: "unit", label: "Manufacturing units", line: "Blocks cut into slabs, at the real cost per sq ft.", src: pexels("30112375"), alt: "Bridge saw cutting a white marble slab inside a stone factory" },
+  { key: "unit", label: "Manufacturing unit", line: "Blocks cut into slabs, at the real cost per sq ft.", src: pexels("30112375"), alt: "Bridge saw cutting a white marble slab inside a stone factory" },
   { key: "depot", label: "Distribution", line: "Slab stock, reservations and invoices at the depot.", src: pexels("30112371"), alt: "Polished marble slabs standing in racks at a stone depot" },
 ] as const;
 
