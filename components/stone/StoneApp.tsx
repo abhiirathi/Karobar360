@@ -1,5 +1,6 @@
 "use client";
 import { HeaderTools } from "./Inbox";
+import { ReminderSender } from "./Reminders";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { BookOpenCheck, Boxes, Building2, Check, ChevronDown, ChevronsUpDown, Globe, IndianRupee, LifeBuoy, Factory, ReceiptText, HardHat, LayoutDashboard, LogOut, Mountain, Package, Scissors, Settings, ShoppingCart, UserCog, Users, Wallet } from "lucide-react";
@@ -371,6 +372,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
         {/* Trial, new versions, unsaved forms and alerts live in the header's pill and bell (Inbox.tsx), not as banners.
             Only an update under way, or one waiting for a restart, stays on the page. */}
         {mode === "offline" && shown !== "settings" && <UpdateBanner up={up} onOpen={() => go("settings")} active />}
+        {mode === "offline" && <ReminderSender ctx={ctx} />}
         {lock && pack && <PackBanner lock={lock} pack={pack} firms={firms} firm={firm} onWork={(id) => { setFirm(id); go("overview"); }} onSettings={() => go("settings")} />}
         {plan && <PlanDrawer lic={lic} company={db.settings.company} onClose={() => setPlan(false)} />}
         {mode === "demo" && (
