@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { Download, FileUp, RefreshCw, RotateCcw } from "lucide-react";
+import { Clock, Download, FileUp, RefreshCw, RotateCcw, TriangleAlert } from "lucide-react";
 import type { UpdateProgress } from "@/lib/license-offline";
 import { BUILD_ID, BUILD_NO, buildLabel, versionLabel } from "@/lib/build";
 import { Note, Section } from "./ui";
@@ -8,6 +8,20 @@ import { Note, Section } from "./ui";
 type Info = { current: string; latest: { version: string; notes: string; size: number } | null; newer: boolean; installed: string | null; error?: string };
 const updater = () => (typeof window !== "undefined" ? window.k360Desktop?.update : undefined);
 const SKIP = "k360-update-later";
+const WAIT = "It can take up to 5 to 10 minutes. Please don't close Sankhya OS or remove the pen drive in between.";
+
+/** Seconds since `from`, ticking every second while `from` is set. */
+function useElapsed(from: number | null) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!from) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [from]);
+  return from ? Math.max(0, Math.floor((now - from) / 1000)) : 0;
+}
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 /**
  * Pen drive EXE: is a newer version out? Checked when the app opens (and every 6 hours), only when online.
@@ -18,6 +32,7 @@ export function useUpdates() {
   const [info, setInfo] = useState<Info | null>(null);
   const [prog, setProg] = useState<UpdateProgress | null>(null);
   const [busy, setBusy] = useState(false);
+  const [since, setSince] = useState<number | null>(null);
   const check = useCallback(async () => {
     if (!u) return;
     if (typeof navigator !== "undefined" && !navigator.onLine) { setInfo((i) => i ?? { current: window.k360Desktop?.version ?? "", latest: null, newer: false, installed: null, error: "offline" }); return; }
@@ -27,19 +42,22 @@ export function useUpdates() {
   }, [u]);
   useEffect(() => {
     if (!u) return;
-    const stop = u.onProgress((p) => { setProg(p); if (p.step === "done") setInfo((i) => (i ? { ...i, installed: p.version ?? i.installed, newer: false } : i)); });
+    const stop = u.onProgress((p) => {
+      setProg(p);
+      if (p.step === "done" || p.step === "error") setSince(null); else setSince((t) => t ?? Date.now());
+      if (p.step === "done") setInfo((i) => (i ? { ...i, installed: p.version ?? i.installed, newer: false } : i)); });
     check();
     const t = setInterval(check, 6 * 3600e3);
     return () => { stop(); clearInterval(t); };
   }, [u, check]);
   const run = async (how: "online" | "file") => {
     if (!u || busy) return;
-    setBusy(true); setProg(null);
+    setBusy(true); setProg(null); setSince(Date.now());
     const r = await (how === "online" ? u.online() : u.fromFile()).catch((e) => ({ ok: false, error: String(e) }));
-    setBusy(false);
+    setBusy(false); setSince(null);
     if (!r.ok && !("canceled" in r && r.canceled)) setProg({ step: "error", text: r.error ?? "The update did not install." });
   };
-  return { on: !!u, info, prog, busy, check, online: () => run("online"), fromFile: () => run("file"), restart: () => u?.restart() };
+  return { on: !!u, info, prog, busy, since, check, online: () => run("online"), fromFile: () => run("file"), restart: () => u?.restart() };
 }
 export type Updates = ReturnType<typeof useUpdates>;
 
@@ -47,8 +65,19 @@ export type Updates = ReturnType<typeof useUpdates>;
 export function UpdateBanner({ up, onOpen }: { up: Updates; onOpen: () => void }) {
   const [later, setLater] = useState<string | null>(null);
   useEffect(() => { try { setLater(localStorage.getItem(SKIP)); } catch {} }, []);
+  const secs = useElapsed(up.since);
   const i = up.info;
-  if (!up.on || !i) return null;
+  if (!up.on) return null;
+  if (up.since && up.prog?.step !== "error") {
+    return (
+      <div className="no-print mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl bg-warn-soft px-4 py-3 text-[0.9rem]">
+        <span className="min-w-[220px] flex-1"><b>Updating Sankhya OS…</b> {WAIT}</span>
+        <span className="num inline-flex items-center gap-1.5 font-semibold"><Clock size={14} />{clock(secs)}</span>
+        <button className="btn btn-quiet btn-sm" onClick={onOpen}>See progress</button>
+      </div>
+    );
+  }
+  if (!i) return null;
   if (i.installed && up.prog?.step === "done") {
     return (
       <div className="no-print mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-accent-soft px-4 py-3 text-[0.9rem]">
@@ -74,6 +103,8 @@ export function UpdatesSection({ up }: { up: Updates }) {
   const p = up.prog;
   const pct = (p?.step === "download" || p?.step === "unpack") && p.total ? Math.min(100, Math.round(((p.got ?? 0) / p.total) * 100)) : null;
   const left = p?.left == null ? null : p.left < 60 ? "less than a minute left" : `about ${Math.round(p.left / 60)} min left`;
+  const secs = useElapsed(up.since);
+  const running = !!up.since && p?.step !== "error" && p?.step !== "done";
   return (
     <Section title="Updates">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl bg-surface px-4 py-3">
@@ -97,20 +128,22 @@ export function UpdatesSection({ up }: { up: Updates }) {
         <button className="btn btn-quiet" disabled={up.busy} onClick={up.fromFile}><FileUp size={15} />Update from file</button>
         <button className="btn btn-quiet" disabled={up.busy} onClick={up.check}><RefreshCw size={15} />Check again</button>
       </div>
-      {p && p.step !== "done" && (
-        <div className="mt-3">
-          {p.step === "error" ? <Note tone="neg">{p.text}</Note> : (
-            <div className="rounded-2xl bg-surface px-4 py-3 text-[0.88rem]">
-              <div className="flex flex-wrap items-baseline gap-x-3">
-                <span>{p.n && p.of ? <span className="text-ink-3">Step {p.n} of {p.of} · </span> : null}{p.text}{pct !== null ? ` ${pct}%` : ""}</span>
-                {left && <span className="num ml-auto text-ink-2">{left}</span>}
-              </div>
-              {p.step === "unpack" && <div className="mt-1 text-[0.8rem] text-ink-3">Keep the pen drive in and Sankhya OS open until it says installed.</div>}
-              {pct !== null && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2"><div className="h-full bg-accent transition-[width]" style={{ width: `${pct}%` }} /></div>}
-            </div>
-          )}
+      {running && (
+        <div className="mt-3 rounded-2xl bg-surface px-4 py-3 text-[0.88rem]">
+          <div className="flex items-start gap-2 rounded-xl bg-warn-soft px-3 py-2.5 text-ink">
+            <TriangleAlert size={16} className="mt-0.5 shrink-0 text-warn" />
+            <span><b>Installing the update.</b> {WAIT}</span>
+          </div>
+          <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span>{p?.n && p.of ? <span className="text-ink-3">Step {p.n} of {p.of} · </span> : null}{p?.text ?? "Starting the update…"}{pct !== null ? ` ${pct}%` : ""}</span>
+            <span className="num ml-auto inline-flex items-center gap-1.5 text-ink-2"><Clock size={14} /><span className="font-semibold text-ink">{clock(secs)}</span>{left ? ` · ${left}` : " · working out time left"}</span>
+          </div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2">
+            {pct !== null ? <div className="h-full bg-accent transition-[width]" style={{ width: `${pct}%` }} /> : <div className="h-full w-1/3 animate-pulse rounded-full bg-accent/60" />}
+          </div>
         </div>
       )}
+      {p?.step === "error" && <div className="mt-3"><Note tone="neg">{p.text}</Note></div>}
       <p className="mt-2 text-[0.8rem] text-ink-3">Only the program changes; your data is backed up first and stays. No internet? Use Update from file.</p>
     </Section>
   );
