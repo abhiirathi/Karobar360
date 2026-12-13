@@ -1,10 +1,11 @@
 "use client";
+import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
 import { reportError } from "@/components/ErrorReporter";
 
-// A screen crashed: tell the team (error log) and offer a way back instead of a blank page.
+// A screen crashed: tell the team (error log and Sentry) and offer a way back instead of a blank page.
 export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
-  useEffect(() => { reportError(error, "screen"); }, [error]);
+  useEffect(() => { reportError(error, "screen"); Sentry.captureException(error); }, [error]);
   return (
     <div className="grid min-h-[60vh] place-items-center px-6">
       <div className="max-w-md text-center">
