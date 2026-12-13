@@ -76,7 +76,7 @@ export default function Home() {
         </section>
 
         <section id="features" className="mx-auto max-w-7xl scroll-mt-6 px-5 py-20 sm:px-8 lg:py-28">
-          <h2 className="cond max-w-[16ch] text-[2.6rem] sm:text-[3.6rem]">Made for the way stone is bought, cut and sold.</h2>
+          <h2 className="cond text-[2.6rem] sm:text-[3.6rem] lg:text-[clamp(3.2rem,4.6vw,4.4rem)] lg:[text-wrap:nowrap]!">Made for the way stone is bought, cut and sold.</h2>
           <dl className="mt-12 grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
             {FEATURES.map(([t, s]) => (
               <div key={t}>
