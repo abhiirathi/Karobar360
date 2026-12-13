@@ -56,6 +56,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ action: 
     if (!url) return json({ error: exe ? "Downloading needs a GitHub token (K360_GITHUB_TOKEN)." : "No pen drive EXE build found." }, 404);
     return new Response(null, { status: 302, headers: { Location: url, "Cache-Control": "no-store" } });
   }
+  // Error log (db/2026-12-13-errors.sql).
+  if (action === "errors") {
+    const days = Math.min(90, Math.max(1, Number(new URL(req.url).searchParams.get("days")) || 30));
+    try { return json({ errors: (await rpc("k_admin_errors", { p_days: days })) ?? [] }); } catch { return json({ error: "setup" }, 501); }
+  }
   // Restore points (db/2026-12-13-backups.sql): every company, or one company's points with ?org=.
   if (action === "backups") {
     const org = new URL(req.url).searchParams.get("org");
@@ -77,6 +82,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
   if (!u) return json({ error: "forbidden" }, 403);
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const s = (k: string) => (b[k] == null ? null : String(b[k]));
+  if (action === "error-resolve") {
+    try { return json(await rpc("k_admin_error_resolve", { p_fp: s("fp") })); } catch { return json({ error: "setup" }, 501); }
+  }
   if (action === "backup-save" || action === "backup-restore") {
     const org = s("org");
     if (!org) return json({ error: "org needed" }, 400);
