@@ -100,7 +100,7 @@ export default function Admin({ me }: { me: string }) {
   );
 }
 
-type Exe = { runUrl: string; builtAt: string; commit: string; title: string; sizeMB: number; expiresAt: string; canDownload: boolean };
+type Exe = { version: string; runUrl: string; builtAt: string; commit: string; title: string; sizeMB: number; expiresAt: string; canDownload: boolean };
 
 /** The latest pen drive EXE built on GitHub, to download and put on clients' pen drives. */
 function ExeCard() {
@@ -122,8 +122,8 @@ function ExeCard() {
         {exe === null && <div className="text-[0.9rem] text-ink-2">No build to download. On GitHub, run Actions → Pen drive EXE.</div>}
         {exe && (
           <div className="text-[0.9rem] text-ink-2">
-            Built {d(exe.builtAt)} at {tm(exe.builtAt)} from version <span className="num">{exe.commit}</span> · {exe.sizeMB} MB · available till {d(exe.expiresAt)}
-            <span className="block text-[0.82rem] text-ink-3">Inside: SankhyaOS-<span className="block text-[0.82rem] text-ink-3">Inside: SankhyaOS-1.0.0-x64.zip. Unzip it onto the client&apos;s pen drive; they open SankhyaOS.exe.</span>lt;version<span className="block text-[0.82rem] text-ink-3">Inside: SankhyaOS-1.0.0-x64.zip. Unzip it onto the client&apos;s pen drive; they open SankhyaOS.exe.</span>gt;-x64.zip. Unzip it onto a new client&apos;s pen drive; they open SankhyaOS.exe. Drives that already have it update themselves (below).</span>
+            Version <span className="num">{exe.version}</span> · built {d(exe.builtAt)} at {tm(exe.builtAt)} from <span className="num">{exe.commit}</span> · {exe.sizeMB} MB · available till {d(exe.expiresAt)}
+            <span className="block text-[0.82rem] text-ink-3">Inside: SankhyaOS-{exe.version}-x64.zip. Unzip it onto a new client&apos;s pen drive; they open SankhyaOS.exe. Drives that already have it update themselves (below).</span>
           </div>
         )}
       </div>
