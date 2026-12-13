@@ -152,28 +152,35 @@ function waitFor(port, ms = 240000) {
  * The start screen, shown at once while the app server starts: the whole window in the app's indigo, a large logo
  * and name, a moving bar, how long it has been (so a slow first start doesn't look stuck) and short tips.
  */
-const SPLASH_BG = "#1b2350";
+const SPLASH_BG = "#dfe3dc";
+// The marble cube logo, read once from the app's own files (desktop/pack.mjs copies public/ beside the server).
+let markData = null;
+function mark() {
+  if (markData !== null) return markData;
+  try { markData = "data:image/png;base64," + fs.readFileSync(path.join(ctx.serverDir, "public", "brand", "sankhyaos-mark.png")).toString("base64"); }
+  catch { markData = ""; }
+  return markData;
+}
 const splash = (version, expect) => `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><meta charset="utf-8"><style>
-html,body{margin:0;height:100%;font-family:"Segoe UI",system-ui,sans-serif;color:#fff;overflow:hidden;user-select:none;
-  background:radial-gradient(1200px 760px at 18% 8%,#2e3a8f 0%,#1b2350 52%,#111735 100%)}
+html,body{margin:0;height:100%;font-family:"Segoe UI",system-ui,sans-serif;color:#111412;overflow:hidden;user-select:none;
+  background:radial-gradient(1100px 720px at 50% 30%,#ffffff 0%,#d3d8d0 70%)}
 .wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px;text-align:center;padding:24px;box-sizing:border-box}
-.logo{display:flex;align-items:flex-end;gap:14px;height:120px}
-.bar{display:block;width:38px;border-radius:10px;background:#fff;transform-origin:bottom;animation:rise 1.8s ease-in-out infinite}
-.b1{height:62px;opacity:.95}.b2{height:92px;opacity:.75;animation-delay:.18s}.b3{height:120px;background:#818cf8;animation-delay:.36s}
-@keyframes rise{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.78)}}
+.mark{width:clamp(130px,14vw,180px);height:auto;filter:drop-shadow(0 18px 28px rgba(13,107,78,.22));animation:float 2.8s ease-in-out infinite}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+@media (prefers-reduced-motion:reduce){.mark{animation:none}}
 h1{font-size:clamp(48px,6.4vw,88px);line-height:1;margin:0;letter-spacing:-.025em;font-weight:700}
-.tag{margin-top:14px;font-size:clamp(19px,2.1vw,28px);color:#c9cdf6}
-.track{width:min(620px,82vw);height:12px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}
-.fill{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#818cf8,#ffffff);transition:width .9s linear}
-.pct{margin-top:12px;font-size:clamp(16px,1.6vw,20px);color:#c9cdf6;font-variant-numeric:tabular-nums}
+.tag{margin-top:14px;font-size:clamp(19px,2.1vw,26px);color:#4a514c}
+.track{width:min(620px,82vw);height:10px;border-radius:99px;background:#e4e7e1;overflow:hidden}
+.fill{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#0d6b4e,#5fae8c);transition:width .9s linear}
+.pct{margin-top:12px;font-size:clamp(16px,1.6vw,20px);color:#4a514c;font-variant-numeric:tabular-nums}
 .status{font-size:clamp(22px,2.4vw,32px);font-weight:600}
-.sub{margin-top:10px;font-size:clamp(16px,1.6vw,20px);color:#c9cdf6;min-height:28px;max-width:760px}
-.tip{position:fixed;left:0;right:0;bottom:44px;padding:0 24px;text-align:center;font-size:clamp(16px,1.6vw,21px);color:#aab1ec;transition:opacity .5s}
-.ver{position:fixed;top:18px;right:26px;font-size:15px;color:#8f97d8}
+.sub{margin-top:10px;font-size:clamp(16px,1.6vw,20px);color:#4a514c;min-height:28px;max-width:760px}
+.tip{position:fixed;left:0;right:0;bottom:44px;padding:0 24px;text-align:center;font-size:clamp(16px,1.6vw,20px);color:#7a827c;transition:opacity .5s}
+.ver{position:fixed;top:18px;right:26px;font-size:15px;color:#7a827c}
 </style></head><body>
 <div class="ver">Version ${version}</div>
 <div class="wrap">
-  <div class="logo" aria-hidden="true"><span class="bar b1"></span><span class="bar b2"></span><span class="bar b3"></span></div>
+  ${mark() ? `<img class="mark" src="${mark()}" alt="" aria-hidden="true">` : ""}
   <div><h1>Sankhya OS</h1><div class="tag">Your stone business, on this pen drive</div></div>
   <div><div class="track"><div class="fill" id="fill"></div></div><div class="pct" id="pct">&nbsp;</div></div>
   <div><div class="status">Starting Sankhya OS&#8230;</div><div class="sub" id="sub">&nbsp;</div></div>
