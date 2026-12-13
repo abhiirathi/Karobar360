@@ -13,6 +13,7 @@
     "@types/qrcode": "^1.5.5",
     "@vercel/analytics": "^2.0.1",
     "@vercel/blob": "^0.27.3",
+    "@vercel/speed-insights": "^2.1.1",
     "exceljs": "4.4.0",
     "fflate": "^0.8.2",
     "geist": "1.9.0",

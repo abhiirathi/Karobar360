@@ -6,6 +6,7 @@ import { SITE_URL } from "@/lib/site";
 import { AppSetup } from "@/components/InstallApp";
 import MetaPixel from "@/components/MetaPixel";
 import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 
 // Website headlines (.cond in globals.css). Variable width, so one file covers the narrow cut.
 const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-archivo", display: "swap" });
@@ -42,8 +43,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: boot }} />
       </head>
       <body className="min-h-screen bg-ground text-ink"><AppSetup /><MetaPixel />{children}
-        {/* Vercel Analytics: page views on the website and installed app. Left out of the pen drive edition, which sends nothing to the cloud. */}
-        {!process.env.NEXT_PUBLIC_K360_DESKTOP && <Analytics />}
+        {/* Vercel Analytics and Speed Insights: page views and load speed on the website and installed app. Left out of the pen drive edition, which sends nothing to the cloud. */}
+        {!process.env.NEXT_PUBLIC_K360_DESKTOP && <><Analytics /><SpeedInsights /></>}
       </body>
     </html>
   );
