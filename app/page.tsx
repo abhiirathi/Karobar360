@@ -6,14 +6,13 @@ import TrustedBy from "@/components/TrustedBy";
 import InstallApp from "@/components/InstallApp";
 import HowVideos from "@/components/HowVideos";
 import StoneHero from "@/components/StoneHero";
+import StageCarousel from "@/components/StageCarousel";
 import { DEFAULT_STONE, STONES, stoneTexture } from "@/lib/stones";
 import QuoteForm from "@/components/QuoteForm";
 import { SALES, waLink } from "@/lib/contact";
 
 const d = (ms: number) => ({ ["--d" as string]: `${ms}ms` }) as React.CSSProperties;
 
-// Quarry photograph: Unsplash (free licence), credited in the footer.
-const quarry = (w: number) => `https://images.unsplash.com/photo-1551458601-14e8150ece4b?auto=format&fit=crop&w=${w}&q=74`;
 
 const FEATURES = [
   ["Block register", "Buy by tonne or CBM with royalty, e-Rawanna and freight. Gate weighment flags any block more than 5% off the supplier’s weight."],
@@ -69,20 +68,7 @@ export default function Home() {
 
         <TrustedBy />
 
-        <section aria-label="A marble quarry" className="relative h-[440px] overflow-hidden bg-night text-white sm:h-[560px]">
-          <img
-            src={quarry(1800)}
-            srcSet={`${quarry(900)} 900w, ${quarry(1800)} 1800w, ${quarry(2600)} 2600w`}
-            sizes="100vw"
-            alt="Terraced white marble quarry with cut blocks and a pool of green water"
-            loading="lazy"
-            className="parallax-img absolute inset-0 h-full w-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-black/0" aria-hidden />
-          <div className="relative mx-auto flex h-full max-w-7xl flex-col justify-end px-5 pb-12 sm:px-8 sm:pb-16">
-            <h2 className="cond max-w-[18ch] text-[2.6rem] sm:text-[4rem]">For quarries, gang-saw units and depots across Rajasthan.</h2>
-          </div>
-        </section>
+        <StageCarousel />
 
         <section id="how" className="scroll-mt-6 bg-surface">
           <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:py-28">
@@ -123,7 +109,7 @@ export default function Home() {
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 border-t border-white/10 px-5 py-8 text-sm text-night-ink/60 sm:px-8">
             <span className="font-semibold text-night-ink">Sankhya OS</span>
             <span>Software for natural stone businesses</span>
-            <span>Photograph: Unsplash</span>
+            <span>Photographs: Unsplash, Pexels</span>
             <Link href="/pricing" className="hover:text-night-ink sm:ml-auto">Pricing</Link>
             <Link href="/contact" className="hover:text-night-ink">Contact</Link>
             <Link href="/stone" className="hover:text-night-ink">Sign in</Link>
