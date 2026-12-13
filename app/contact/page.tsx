@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Logo from "@/components/Logo";
 import ThemeToggle from "@/components/ThemeToggle";
+import { LangSwitch } from "@/components/stone/LangSwitch";
 import RequestForm from "@/components/RequestForm";
 
 export const metadata: Metadata = { title: "Contact us · Sankhya OS", description: "Ask about Sankhya OS, book a demo, or request a website for your company." };
@@ -12,7 +13,7 @@ export default function Contact() {
       <header className="mx-auto flex max-w-7xl items-center gap-2 px-5 py-5 sm:gap-8 sm:px-8">
         <Logo />
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
-          <ThemeToggle />
+          <LangSwitch /><ThemeToggle />
           <Link href="/pricing" className="btn btn-quiet btn-sm max-sm:!px-2.5">Pricing</Link>
           <Link href="/stone" className="btn btn-primary btn-sm max-sm:!px-2.5">Sign in</Link>
         </div>

@@ -31,4 +31,5 @@ If the change is not finished when the conversation ends, still commit and push 
 ## Product notes
 
 - Stone always moves mine → processing unit → distribution; keep firms, lists and flows in that order.
+- The stone app shows in English or Hindi (sidebar → हिंदी). New screen text needs its Hindi in `lib/i18n/hi.json`; `node scripts/i18n-missing.cjs` lists what is missing. Invoices and other printed documents (`.print-area`) stay in English.
 - Frontend work follows the Taste Skill framework (taste-skill; redesign-skill when revamping an existing screen).
