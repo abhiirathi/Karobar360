@@ -509,8 +509,7 @@ function UpdatesCard() {
         </div>
         {info?.current && <a className="btn btn-quiet btn-sm" href={info.current.url}><Download size={14} />Update file for offline drives ({Math.round(info.current.size / 1e6)} MB)</a>}
       </div>
-      {info && !info.storage && <div className="mt-3"><Note tone="warn">Vercel storage is not connected to this project yet, so updates can&apos;t be published.</Note></div>}
-      {info && info.storage && !info.token && <div className="mt-3"><Note tone="warn">Add K360_GITHUB_TOKEN (GitHub token, Actions: read) on Vercel: publishing fetches the build from GitHub.</Note></div>}
+      {info && !info.token && <div className="mt-3"><Note tone="warn">Add K360_GITHUB_TOKEN on Vercel (GitHub token with Actions: Read and Contents: Read and write): publishing fetches the build from GitHub and saves the update as a GitHub release.</Note></div>}
       {info?.builds && info.builds.length > 0 && (
         <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] sm:items-end">
           <div className="text-sm"><span className="mb-1 block font-medium">Latest build</span><div className="field num">{info.builds[0].version} · {d(info.builds[0].builtAt)} · {info.builds[0].commit}</div></div>
