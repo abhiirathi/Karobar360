@@ -10,6 +10,7 @@ export const maxDuration = 30;
 const KINDS: Record<string, string> = {
   contact: "Contact form",
   quote: "Quote and free demo",
+  demo: "Demo request",
   website: "Website request",
   gbp: "Google Business Profile",
   photos: "Slab photo shoot and catalogue",
