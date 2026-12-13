@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useState } from "react";
+import { versionLabel } from "@/lib/build";
 
 /**
  * The start screen of the web and installed app, the same as the pen drive's (desktop/core.js): the window in the
  * app's indigo, the logo bars and name, a moving bar, how long it has been, and short tips. It fades in after a
- * moment, so a fast load never flashes it.
+ * moment, so a fast load never flashes it. The version shows at the top right, as on the pen drive's.
  */
 const TIPS = [
   "New sale and New purchase are one click away on the Dashboard.",
@@ -28,6 +29,7 @@ const CSS = `
 .ss-fill{height:100%;width:34%;border-radius:99px;background:linear-gradient(90deg,#818cf8,#fff);animation:ss-slide 1.5s ease-in-out infinite}
 .ss-status{font-size:clamp(19px,2.2vw,28px);font-weight:600}
 .ss-sub{margin-top:8px;font-size:clamp(15px,1.5vw,18px);color:#c9cdf6;min-height:26px;max-width:720px}
+.ss-ver{position:absolute;top:18px;right:26px;font-size:15px;color:#8f97d8;font-variant-numeric:tabular-nums}
 .ss-tip{position:absolute;left:0;right:0;bottom:40px;padding:0 24px;text-align:center;font-size:clamp(15px,1.5vw,19px);color:#aab1ec;transition:opacity .5s}
 @keyframes ss-in{from{opacity:0}to{opacity:1}}
 @keyframes ss-rise{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.78)}}
@@ -39,8 +41,12 @@ export default function StartScreen({ status = "Starting Sankhya OS…" }: { sta
   const [s, setS] = useState(0);
   const [tip, setTip] = useState(0);
   const [shown, setShown] = useState(true);
+  // The web build's number, or the pen drive app's own (1.1.x) when running there; read after mount so the page matches the server's.
+  const [ver, setVer] = useState(versionLabel());
   useEffect(() => {
     const t0 = Date.now();
+    const d = window.k360Desktop?.version;
+    if (d) setVer(d);
     setTip(Math.floor(Math.random() * TIPS.length));
     const a = setInterval(() => setS(Math.round((Date.now() - t0) / 1000)), 1000);
     const b = setInterval(() => { setShown(false); setTimeout(() => { setTip((i) => (i + 1) % TIPS.length); setShown(true); }, 500); }, 5000);
@@ -50,6 +56,7 @@ export default function StartScreen({ status = "Starting Sankhya OS…" }: { sta
   return (
     <div className="ss" role="status" aria-live="polite">
       <style>{CSS}</style>
+      {ver && ver !== "—" && <div className="ss-ver">Version {ver}</div>}
       <div className="ss-wrap">
         <div className="ss-logo" aria-hidden="true"><span className="ss-bar ss-b1" /><span className="ss-bar ss-b2" /><span className="ss-bar ss-b3" /></div>
         <div><h1>Sankhya OS</h1><div className="ss-tag">Your stone business, in one place</div></div>
