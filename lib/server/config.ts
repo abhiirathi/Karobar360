@@ -32,6 +32,15 @@ let cache: { at: number; cfg: Cfg } | null = null;
 /** Forget the cached settings, so a change made in /admin shows straight away. */
 export const freshConfig = () => { cache = null; };
 
+/**
+ * Who emails come from: always named "Sankhya OS". The address is the one in SMTP_FROM (a bare address or
+ * "Name <address>"), else the SMTP login, so an old name left in the setting (such as "Karobar360") is not shown.
+ */
+function sender(from: string, user: string) {
+  const addr = (from.match(/<([^>]+)>/)?.[1] ?? from).trim() || user.trim();
+  return addr ? `Sankhya OS <${addr}>` : "";
+}
+
 export async function config(): Promise<Cfg> {
   if (cache && Date.now() - cache.at < 60_000) return cache.cfg;
   let db: Record<string, string> = {};
@@ -45,7 +54,7 @@ export async function config(): Promise<Cfg> {
     smtpUser: e.SMTP_USER || db.smtp_user || "",
     smtpPass: (e.SMTP_PASS || db.smtp_pass || "").replace(/\s+/g, ""),
     smtpHost: e.SMTP_HOST || db.smtp_host || "smtp.gmail.com",
-    smtpFrom: e.SMTP_FROM || db.smtp_from || "",
+    smtpFrom: sender(e.SMTP_FROM || db.smtp_from || "", e.SMTP_USER || db.smtp_user || ""),
     licenseKey: e.K360_LICENSE_KEY || db.license_key || "",
     admins: (e.K360_ADMINS || db.admins || "iamabhirathi@gmail.com").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean),
     adminUser: (e.K360_ADMIN_USER || db.admin_user || "admin").trim().toLowerCase(),
