@@ -25,8 +25,11 @@ export type DesktopUpdate = {
   onProgress: (fn: (p: UpdateProgress) => void) => () => void;
 };
 
+/** A daily copy of the pen drive records (desktop/core.js): on the drive or on this computer. */
+export type DriveBackup = { where: "drive" | "computer"; day: string; name: string; bytes: number; at: string };
+
 declare global {
-  interface Window { k360Desktop?: { serial: string; machine?: string; version?: string; drive?: string; trialStart?: (ms: number) => Promise<number>; flush?: () => Promise<unknown>; records?: { read: () => string | null; save: (json: string) => Promise<boolean> }; update?: DesktopUpdate } }
+  interface Window { k360Desktop?: { serial: string; machine?: string; version?: string; drive?: string; trialStart?: (ms: number) => Promise<number>; flush?: () => Promise<unknown>; records?: { read: () => string | null; save: (json: string) => Promise<boolean> }; backups?: { list: () => Promise<DriveBackup[]>; read: (where: string, name: string) => Promise<string | null> }; update?: DesktopUpdate } }
 }
 
 export const LICENSE_API = K360_API;

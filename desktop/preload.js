@@ -13,6 +13,11 @@ contextBridge.exposeInMainWorld("k360Desktop", Object.freeze({
     read: () => ipcRenderer.sendSync("k360-records-read"),
     save: (json) => ipcRenderer.invoke("k360-records-save", String(json)),
   }),
+  /** Daily copies of the records (last 7, on the drive and on this computer): list them, and read one to restore. */
+  backups: Object.freeze({
+    list: () => ipcRenderer.invoke("k360-backups-list"),
+    read: (where, name) => ipcRenderer.invoke("k360-backups-read", String(where), String(name)),
+  }),
   /** Updates: what the website offers, install it (online or from a file), restart into it. */
   update: Object.freeze({
     info: () => ipcRenderer.invoke("k360-update-info"),
