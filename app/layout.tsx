@@ -6,6 +6,7 @@ import { SITE_URL } from "@/lib/site";
 import { AppSetup } from "@/components/InstallApp";
 import MetaPixel from "@/components/MetaPixel";
 import ChatBot from "@/components/ChatBot";
+import ErrorReporter from "@/components/ErrorReporter";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
@@ -43,7 +44,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: boot }} />
       </head>
-      <body className="min-h-screen bg-ground text-ink"><AppSetup /><MetaPixel />{children}
+      <body className="min-h-screen bg-ground text-ink"><AppSetup /><MetaPixel /><ErrorReporter />{children}
         {/* WhatsApp chat bubble: shows on the public website pages only (see SHOW_ON in the component). */}
         <ChatBot />
         {/* Vercel Analytics and Speed Insights: page views and load speed on the website and installed app. Left out of the pen drive edition, which sends nothing to the cloud. */}

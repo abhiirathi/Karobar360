@@ -1,11 +1,13 @@
 "use client";
 import { HeaderTools } from "./Inbox";
 import { ReminderSender } from "./Reminders";
+import { WhatsAppSender } from "./WhatsApp";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { BookOpenCheck, Boxes, Building2, Check, ChevronDown, ChevronsUpDown, Globe, IndianRupee, LifeBuoy, Factory, ReceiptText, HardHat, LayoutDashboard, LogOut, Mountain, Package, Scissors, Settings, ShoppingCart, UserCog, Users, Wallet } from "lucide-react";
 import Logo from "@/components/Logo";
 import ThemeToggle from "@/components/ThemeToggle";
+import { LangCorner, LangSwitch, useHindi } from "./LangSwitch";
 import InstallApp from "@/components/InstallApp";
 import { useStone, type StoneMode } from "@/lib/stone/store";
 import { level, roleLabel, type AreaKey, type Level, type Me, type Perms } from "@/lib/stone/perm";
@@ -150,6 +152,7 @@ export function withMenu(items: NavItem[], hidden?: string[]): NavItem[] {
 
 export default function StoneApp({ mode, initialView, initialSub }: { mode: StoneMode; initialView?: View; initialSub?: string }) {
   const store = useStone(mode);
+  useHindi();
   const { db, update, reset, replace, saveError, saving, status, me, perms, notice, say, signOut, reload, createOffline, backupCloud } = store;
   // Licence of this account or pen drive: trial, subscription, or locked. Never for the sample company.
   // A company account's licence arrives with its data and is enforced by the server on every read and save.
@@ -237,8 +240,8 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
     parties: new Set<string>((nav.find((n) => n.key === "parties")?.children ?? []).filter((c) => c.show).map((c) => c.sub)),
   };
 
-  if (status === "signedout") return <Auth onDone={reload} />;
-  if (status === "setup") return <OfflineSetup onDone={(s) => { setSignedIn(true); createOffline(s); }} />;
+  if (status === "signedout") return <><Auth onDone={reload} /><LangCorner /></>;
+  if (status === "setup") return <><OfflineSetup onDone={(s) => { setSignedIn(true); createOffline(s); }} /><LangCorner /></>;
   if (status === "error") {
     return (
       <div className="grid min-h-screen place-items-center px-6 text-center">
@@ -260,7 +263,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   if (!db || status === "loading") {
     return <StartScreen />;
   }
-  if (mode === "offline" && !signedIn) return <OfflineLogin company={db.settings.company} onDone={() => setSignedIn(true)} />;
+  if (mode === "offline" && !signedIn) return <><OfflineLogin company={db.settings.company} onDone={() => setSignedIn(true)} /><LangCorner /></>;
   if (mode !== "demo" && !lic.state) return <StartScreen />;
   if (mode !== "demo" && lic.state && !usable(lic.state)) return <LockScreen lic={lic} company={db.settings.company} onBackup={() => download(db)} />;
 
@@ -296,6 +299,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
           <Logo href={mode === "offline" ? "/stone/offline" : "/"} />
           <div className="ml-auto flex items-center gap-2 lg:hidden">
             <InstallApp variant="icon" />
+            <LangSwitch />
             <ThemeToggle />
             {mode === "cloud" && <button onClick={signOut} className="btn btn-quiet btn-sm" aria-label="Sign out"><LogOut size={14} /></button>}
           </div>
@@ -364,7 +368,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
           )}
           {mode !== "demo" && lic.state?.phase === "paid" && <button onClick={() => setPlan(true)} className="block text-ink-2 hover:text-ink">Plan and referrals</button>}
           <InstallApp variant="link" className="text-ink-2" />
-          <div className="flex items-center gap-3"><ThemeToggle />{nav.some((n) => n.key === "services") ? <button onClick={() => go("services", "contact")} className="hover:text-ink">Contact us</button> : <Link href="/contact" className="hover:text-ink">Contact us</Link>}{mode !== "offline" && <Link href="/" className="hover:text-ink">All industries</Link>}</div>
+          <div className="flex items-center gap-3"><ThemeToggle /><LangSwitch className="-ml-1" />{nav.some((n) => n.key === "services") ? <button onClick={() => go("services", "contact")} className="hover:text-ink">Contact us</button> : <Link href="/contact" className="hover:text-ink">Contact us</Link>}{mode !== "offline" && <Link href="/" className="hover:text-ink">All industries</Link>}</div>
         </div>
       </aside>
 
@@ -372,7 +376,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
         {/* Trial, new versions, unsaved forms and alerts live in the header's pill and bell (Inbox.tsx), not as banners.
             Only an update under way, or one waiting for a restart, stays on the page. */}
         {mode === "offline" && shown !== "settings" && <UpdateBanner up={up} onOpen={() => go("settings")} active />}
-        {mode === "offline" && <ReminderSender ctx={ctx} />}
+        {mode === "offline" && <><ReminderSender ctx={ctx} /><WhatsAppSender ctx={ctx} /></>}
         {lock && pack && <PackBanner lock={lock} pack={pack} firms={firms} firm={firm} onWork={(id) => { setFirm(id); go("overview"); }} onSettings={() => go("settings")} />}
         {plan && <PlanDrawer lic={lic} company={db.settings.company} onClose={() => setPlan(false)} />}
         {mode === "demo" && (

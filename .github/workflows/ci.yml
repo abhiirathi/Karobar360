@@ -24,5 +24,7 @@ jobs:
       - run: npm ci
       - name: Type check
         run: npx tsc --noEmit
+      - name: Tests (costing, GST, ledgers, permissions)
+        run: npm test
       - name: Build
         run: npm run build
