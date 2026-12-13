@@ -1,6 +1,6 @@
 // electron-builder always leaves node_modules out of extraResources, and the bundled Next server cannot start
-// without them ("Cannot find module 'next'"). This runs after packing, before the zip and the portable EXE are
-// made, and puts the server's node_modules back. The build stops if they are still missing.
+// without them ("Cannot find module 'next'"). This runs after packing
+// and puts the server's node_modules back. The build stops if they are still missing.
 const fs = require("node:fs");
 const path = require("node:path");
 

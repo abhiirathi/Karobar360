@@ -123,7 +123,7 @@ function ExeCard() {
         {exe && (
           <div className="text-[0.9rem] text-ink-2">
             Built {d(exe.builtAt)} at {tm(exe.builtAt)} from version <span className="num">{exe.commit}</span> · {exe.sizeMB} MB · available till {d(exe.expiresAt)}
-            <span className="block text-[0.82rem] text-ink-3">Inside: SankhyaOS-<span className="block text-[0.82rem] text-ink-3">Inside: SankhyaOS-1.0.0-x64.zip. Unzip it onto the client&apos;s pen drive; they open SankhyaOS.exe.</span>lt;version<span className="block text-[0.82rem] text-ink-3">Inside: SankhyaOS-1.0.0-x64.zip. Unzip it onto the client&apos;s pen drive; they open SankhyaOS.exe.</span>gt;-x64.zip. Unzip it onto a new client&apos;s pen drive; they open SankhyaOS.exe. Drives that already have it update themselves (below).</span>
+            <span className="block text-[0.82rem] text-ink-3">Inside: a SankhyaOS-&lt;version&gt; folder. Copy what is in it onto a new client&apos;s pen drive; they open SankhyaOS.exe. Drives that already have it update themselves (below).</span>
           </div>
         )}
       </div>

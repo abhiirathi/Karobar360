@@ -38,6 +38,9 @@ for (const f of walk(out)) {
   const name = path.basename(f);
   if (name.endsWith(".map") || /^\.env/.test(name)) fs.rmSync(f);
 }
+// The image resizer (sharp and its Windows and WebAssembly builds, ~10 MB): the desktop build serves images
+// unoptimized (next.config.ts), so Next never loads it.
+for (const dir of ["sharp", "@img"]) fs.rmSync(path.join(out, "node_modules", dir), { recursive: true, force: true });
 const leaks = walk(out).filter((f) => !f.includes(`${path.sep}node_modules${path.sep}`) && /\.(js|json|html|rsc|body)$/.test(f))
   .filter((f) => /-----BEGIN [A-Z ]*PRIVATE KEY-----|service_role|sb_secret_/.test(fs.readFileSync(f, "utf8")));
 if (leaks.length) { console.error("Refusing to package: possible secret in", leaks.map((f) => path.relative(out, f))); process.exit(1); }
