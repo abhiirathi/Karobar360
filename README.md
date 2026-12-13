@@ -33,7 +33,6 @@ The demo company at `/stone/demo` runs fully in the browser with sample data.
 | `K360_SUPABASE_URL` | Supabase project URL |
 | `K360_SUPABASE_KEY` | Supabase publishable key |
 | `K360_SECRET` | Server secret checked by the database RPCs; never commit it |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | Optional, for reading bills of lading |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional; Google sign-in. If unset, read from the database's `k_config` table |
 | `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_HOST` | Optional; mailbox for sign-in links, codes and team invites (Gmail + app password). If unset, read from `k_config` |
 | `K360_LOCAL` | Set to `1` to run against local storage instead of Supabase |
