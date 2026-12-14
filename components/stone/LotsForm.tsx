@@ -217,6 +217,7 @@ export default function LotsForm({ ctx, blockId, onClose }: { ctx: Ctx; blockId?
         <Section title="Processing">
           <Grid cols={3}>
             <F label="Machine"><Sel value={job.machine} onChange={(v) => setJ("machine", v)} options={[...new Set([...S.machines, job.machine])].filter(Boolean).map((m) => ({ v: m, l: m }))} /></F>
+            <F label="Operator" hint="Who ran the saw"><TextIn value={job.operator ?? ""} onChange={(v) => setJ("operator", v)} list="saw-operators" placeholder="Name" /><datalist id="saw-operators">{(ctx.root.labour ?? []).filter((w) => w.active).map((w) => <option key={w.id} value={w.name} />)}</datalist></F>
             <F label="Issued on"><TextIn type="date" value={job.startedOn} onChange={(v) => setJ("startedOn", v)} /></F>
             <F label="Finished on"><TextIn type="date" value={job.finishedOn} onChange={(v) => setJ("finishedOn", v)} /></F>
             <F label="Saw hours"><NumIn value={job.hours} onChange={(v) => setJ("hours", v)} suffix="h" /></F>
