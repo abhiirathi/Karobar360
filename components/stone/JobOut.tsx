@@ -10,7 +10,7 @@ import { nextLotNo, slabArea } from "@/lib/stone/slabs";
 import { emptyParty } from "@/lib/stone/seed";
 import {
   BASIS_LABEL, COST_PRESETS, addInward, atWorker, brokenPcs, cuttingCharge, daysOut, goodSlabs, goodSqft, jobTotal, jwDone,
-  otherCosts, removeInward, slabCostPerSqft, spreadJobCost, tripLocked, tripSqft, type InwardDraft,
+  otherCosts, removeInward, slabCostPerSqft, spreadJobCost, tripCount, tripLocked, tripSqft, type InwardDraft,
 } from "@/lib/stone/jobout";
 import type { Block, BlockJobWork, Grade, JwBasis, Party } from "@/lib/stone/types";
 import { Area, Badge, Drawer, Empty, F, Grid, Note, NumIn, Section, Seg, Sel, Stat, Table, TextIn, type Col, DimIn, DimUnitPick, useDimUnit, dimText } from "./ui";
@@ -90,7 +90,7 @@ export default function JobOut({ ctx }: { ctx: Ctx }) {
     <div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="At job workers" value={`${out.length} block${out.length === 1 ? "" : "s"}`} sub={`${n0(out.reduce((a, b) => a + tonnes(b), 0))} t${out.some((b) => daysOut(b.jw!) > 30) ? ` · ${out.filter((b) => daysOut(b.jw!) > 30).length} over 30 days` : ""}`} tone={out.some((b) => daysOut(b.jw!) > 30) ? "warn" : undefined} />
-        <Stat label="Slabs back, last 30 days" value={`${n0(month.reduce((a, x) => a + x.sqft, 0))} sq ft`} sub={`${month.reduce((a, x) => a + x.slabs, 0)} slabs · ${month.length} trips`} />
+        <Stat label="Slabs back, last 30 days" value={`${n0(month.reduce((a, x) => a + x.sqft, 0))} sq ft`} sub={`${month.reduce((a, x) => a + x.slabs, 0)} slabs · ${tripCount(month)} trips`} />
         <Stat label="Average yield" value={doneT ? `${n0(doneSq / doneT)} sq ft/t` : "—"} sub={`${done.length} block${done.length === 1 ? "" : "s"} finished`} />
         {C ? <Stat label="Job cost per sq ft" value={doneSq ? rs2(doneJobCost / doneSq) : "—"} sub="Cutting, freight and extras, finished blocks" /> : <Stat label="Ready to send" value={`${ready.length}`} sub="Blocks in godown" />}
       </div>
@@ -330,64 +330,111 @@ function JobDrawer({ ctx, block, onTrip, onClose }: { ctx: Ctx; block: Block; on
 }
 
 /** One truck of slabs back from the job worker; becomes a lot in depot stock. */
+/** One size of slab on the truck: its own lot. */
+type SizeRow = { lotNo: string; slabs: number; slabL: number; slabW: number; sqft: number; grade: Grade; listRate: number };
+type TripDraft = Omit<InwardDraft, "lotNo" | "slabs" | "slabL" | "slabW" | "sqft" | "grade" | "listRate"> & { rows: SizeRow[]; last: boolean; extra: number; extraLabel: string };
+
+/**
+ * Slabs in: one truck back from the job worker. It can carry several slab sizes from the block; each size is its own
+ * row and becomes its own lot (sold by lot no.), all under the same block. Block + job cost spreads over every lot by sq ft.
+ */
 function TripForm({ ctx, block, onClose }: { ctx: Ctx; block: Block; onClose: () => void }) {
   const [dimU, setDimU] = useDimUnit();
   const jw = block.jw!;
   const C = ctx.costs;
   const dKey = `${draftScope(ctx.mode, ctx.me?.orgId)}:jwtrip:${block.id}`;
-  const [f, setF] = useState<InwardDraft & { last: boolean; extra: number; extraLabel: string }>(() => readDraft<InwardDraft & { last: boolean; extra: number; extraLabel: string }>(dKey) ?? {
-    date: today(), slabs: 0, sqft: 0, slabL: 0, slabW: 0, thicknessMm: jw.thicknessMm, finish: jw.finish, grade: block.grade, broken: 0, vehicleNo: "", note: "",
-    lotNo: nextLotNo(ctx.root), location: "", listRate: 0, last: !jw.inwards.length, extra: 0, extraLabel: "Freight back",
+  const blank = (lotNo: string): SizeRow => ({ lotNo, slabs: 0, slabL: 0, slabW: 0, sqft: 0, grade: block.grade, listRate: 0 });
+  const [f, setF] = useState<TripDraft>(() => {
+    const d = readDraft<TripDraft>(dKey);
+    if (d?.rows?.length) return d;
+    return { date: today(), thicknessMm: jw.thicknessMm, finish: jw.finish, broken: 0, vehicleNo: "", note: "", location: "", rows: [blank(nextLotNo(ctx.root))], last: !jw.inwards.length, extra: 0, extraLabel: "Freight back" };
   });
   const discardDraft = useDraftSaver(dKey, { label: `Slabs in · block ${block.no}`, detail: ctx.root.parties.find((p) => p.id === jw.workerId)?.company, view: "jobout", sub: `trip:in:${block.id}` }, f);
   const [err, setErr] = useState("");
-  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
-  const sq = tripSqft(f);
+  const set = <K extends keyof TripDraft>(k: K, v: TripDraft[K]) => setF((x) => ({ ...x, [k]: v }));
+  const setRow = <K extends keyof SizeRow>(i: number, k: K, v: SizeRow[K]) => setF((x) => ({ ...x, rows: x.rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)) }));
+  const addRow = () => setF((x) => ({ ...x, rows: [...x.rows, { ...blank(nextLotNo(ctx.root, x.rows.map((r) => r.lotNo))), grade: x.rows[x.rows.length - 1]?.grade ?? block.grade }] }));
+  const dropRow = (i: number) => setF((x) => ({ ...x, rows: x.rows.filter((_, j) => j !== i) }));
+  const sqOf = (r: SizeRow) => tripSqft(r);
+  const totSlabs = f.rows.reduce((a, r) => a + r.slabs, 0);
+  const totSq = f.rows.reduce((a, r) => a + sqOf(r), 0);
+  const trips = tripCount(jw.inwards);
 
   const save = () => {
     if (!f.date) return setErr("Enter the date received.");
-    if (!f.slabs) return setErr("Enter the number of good slabs.");
-    if (!sq) return setErr("Enter the average slab size, or the total sq ft.");
-    if (!f.lotNo.trim()) return setErr("Enter a lot no.");
-    if (ctx.db.lots.some((l) => l.lotNo.trim().toUpperCase() === f.lotNo.trim().toUpperCase())) return setErr(`Lot ${f.lotNo} is already used. Pick another lot no.`);
-    const lotNo = f.lotNo.trim();
+    const seen = new Set<string>();
+    for (const [i, r] of f.rows.entries()) {
+      const which = f.rows.length > 1 ? `Size ${i + 1}: ` : "";
+      if (!r.slabs) return setErr(`${which}enter the number of good slabs.`);
+      if (!sqOf(r)) return setErr(`${which}enter the slab size, or the total sq ft.`);
+      const no = r.lotNo.trim().toUpperCase();
+      if (!no) return setErr(`${which}enter a lot no.`);
+      if (seen.has(no)) return setErr(`Lot ${r.lotNo} is used twice. Each size needs its own lot no.`);
+      seen.add(no);
+      if (ctx.db.lots.some((l) => l.lotNo.trim().toUpperCase() === no)) return setErr(`Lot ${r.lotNo} is already used. Pick another lot no.`);
+    }
+    const truckId = f.rows.length > 1 ? uid() : undefined;
     ctx.update((d) => {
       const b = d.blocks.find((y) => y.id === block.id);
       if (!b?.jw) return;
       if (f.extra) b.jw.costs.push({ label: f.extraLabel.trim() || "Other", amount: f.extra });
-      addInward(d, block.id, f);
+      f.rows.forEach((r, i) => addInward(d, block.id, { date: f.date, thicknessMm: f.thicknessMm, finish: f.finish, vehicleNo: f.vehicleNo, location: f.location, note: f.note, broken: i === 0 ? f.broken : 0, ...r }, truckId));
       if (f.last) { b.jw.closedOn = f.date; b.status = "processed"; spreadJobCost(d, b.id); }
     });
     discardDraft();
-    ctx.say(`Lot ${lotNo}: ${f.slabs} slabs, ${n0(sq)} sq ft in depot stock${f.last ? `. Block ${block.no} is done.` : ""}`, "good");
+    const lots = f.rows.map((r) => r.lotNo.trim()).join(", ");
+    ctx.say(`${f.rows.length > 1 ? `Lots ${lots}` : `Lot ${lots}`}: ${totSlabs} slabs, ${n0(totSq)} sq ft in depot stock${f.last ? `. Block ${block.no} is done.` : ""}`, "good");
     onClose();
   };
 
   return (
-    <Drawer open page title={`Slabs in · block ${block.no}`} sub={`${block.variety} · from ${ctx.root.parties.find((p) => p.id === jw.workerId)?.company ?? "job worker"} · ${jw.inwards.length ? `trip ${jw.inwards.length + 1}, ${n0(goodSqft(jw))} sq ft received so far` : "first trip"}`} onClose={onClose}
+    <Drawer open page title={`Slabs in · block ${block.no}`} sub={`${block.variety} · from ${ctx.root.parties.find((p) => p.id === jw.workerId)?.company ?? "job worker"} · ${trips ? `truck ${trips + 1}, ${n0(goodSqft(jw))} sq ft received so far` : "first truck"}`} onClose={onClose}
       footer={<><button className="btn btn-primary" onClick={save}><PackageCheck size={15} />Add to stock</button><button className="btn btn-quiet" onClick={() => { discardDraft(); onClose(); }}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}</>}>
       <Section title="Truck">
         <Grid cols={3}>
           <F label="Date received *"><TextIn type="date" value={f.date} onChange={(v) => set("date", v)} /></F>
           <F label="Vehicle no."><TextIn value={f.vehicleNo} onChange={(v) => set("vehicleNo", v)} upper placeholder="RJ01 GA 1234" /></F>
-          <F label="Lot no. *"><TextIn value={f.lotNo} onChange={(v) => set("lotNo", v)} upper /></F>
+          <F label="Rack / location"><TextIn value={f.location} onChange={(v) => set("location", v)} placeholder="A-frame 4" /></F>
         </Grid>
       </Section>
-      <Section title="Slabs">
+      <Section title="Slabs, by size">
+        <p className="mb-2 text-[0.85rem] text-ink-3">One row for each slab size from this block. Each size becomes its own lot, sold by lot no.; all stay under the block, and its cost is shared by sq ft.</p>
+        <div className="mb-2"><DimUnitPick unit={dimU} onChange={setDimU} /></div>
+        <div className="space-y-3">
+          {f.rows.map((r, i) => {
+            const sq = sqOf(r);
+            return (
+              <div key={i} className="rounded-2xl bg-surface-2/60 p-3">
+                <div className="mb-2 flex items-center gap-2 text-[0.9rem] font-semibold">
+                  {f.rows.length > 1 ? `Size ${i + 1}` : "Slabs"}
+                  {f.rows.length > 1 && <button type="button" className="btn btn-quiet btn-sm ml-auto" onClick={() => dropRow(i)} aria-label={`Remove size ${i + 1}`}><Trash2 size={14} />Remove</button>}
+                </div>
+                <Grid cols={3}>
+                  <F label="Lot no. *"><TextIn value={r.lotNo} onChange={(v) => setRow(i, "lotNo", v)} upper /></F>
+                  <F label="Good slabs *"><NumIn value={r.slabs} onChange={(v) => setRow(i, "slabs", Math.max(0, Math.round(v)))} suffix="slabs" /></F>
+                  <F label="Slab size" hint={r.slabL && r.slabW ? `${n2(slabArea(r.slabL, r.slabW))} sq ft each · ${dimText(r.slabL, "in")} × ${dimText(r.slabW, "in")}` : "L × W"}>
+                    <div className="flex items-center gap-1.5"><DimIn value={r.slabL} onChange={(v) => setRow(i, "slabL", v)} placeholder="L" unit={dimU} /><span className="text-ink-3">×</span><DimIn value={r.slabW} onChange={(v) => setRow(i, "slabW", v)} placeholder="W" unit={dimU} /></div>
+                  </F>
+                  <F label={r.slabL && r.slabW ? "Total sq ft" : "Total sq ft *"} hint={r.slabL && r.slabW ? "From the size" : "As on the job worker's measurement"}>
+                    {r.slabL && r.slabW ? <div className="field num">{n0(sq)}</div> : <NumIn value={r.sqft} onChange={(v) => setRow(i, "sqft", v)} suffix="sq ft" />}
+                  </F>
+                  <F label="Grade"><Sel value={r.grade} onChange={(v) => setRow(i, "grade", v as Grade)} options={GRADES.map((g) => ({ v: g, l: g }))} /></F>
+                  {C && <F label="List rate" hint="Optional"><NumIn value={r.listRate} onChange={(v) => setRow(i, "listRate", v)} suffix="₹/sq ft" /></F>}
+                </Grid>
+              </div>
+            );
+          })}
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <button type="button" className="btn btn-quiet btn-sm" onClick={addRow}><Plus size={14} />Add another size</button>
+          {f.rows.length > 1 && <span className="num ml-auto text-[0.9rem] text-ink-2">{f.rows.length} lots · {totSlabs} slabs · {n0(totSq)} sq ft</span>}
+        </div>
+      </Section>
+      <Section title="All sizes">
         <Grid cols={3}>
-          <F label="Good slabs *"><NumIn value={f.slabs} onChange={(v) => set("slabs", Math.max(0, Math.round(v)))} suffix="slabs" /></F>
-          <F label="Average slab size" hint={f.slabL && f.slabW ? `${n2(slabArea(f.slabL, f.slabW))} sq ft each · ${dimText(f.slabL, "in")} × ${dimText(f.slabW, "in")}` : <DimUnitPick unit={dimU} onChange={setDimU} />}>
-            <div className="flex items-center gap-1.5"><DimIn value={f.slabL} onChange={(v) => set("slabL", v)} placeholder="L" unit={dimU} /><span className="text-ink-3">×</span><DimIn value={f.slabW} onChange={(v) => set("slabW", v)} placeholder="W" unit={dimU} /></div>
-          </F>
-          <F label={f.slabL && f.slabW ? "Total sq ft" : "Total sq ft *"} hint={f.slabL && f.slabW ? "From the size" : "As on the job worker's measurement"}>
-            {f.slabL && f.slabW ? <div className="field num">{n0(sq)}</div> : <NumIn value={f.sqft} onChange={(v) => set("sqft", v)} suffix="sq ft" />}
-          </F>
           <F label="Thickness"><NumIn value={f.thicknessMm} onChange={(v) => set("thicknessMm", v)} suffix="mm" /></F>
           <F label="Finish"><Sel value={f.finish} onChange={(v) => set("finish", v)} options={FINISHES.map((x) => ({ v: x, l: x }))} /></F>
-          <F label="Grade"><Sel value={f.grade} onChange={(v) => set("grade", v as Grade)} options={GRADES.map((g) => ({ v: g, l: g }))} /></F>
           <F label="Broken pieces"><NumIn value={f.broken} onChange={(v) => set("broken", Math.max(0, Math.round(v)))} /></F>
-          <F label="Rack / location"><TextIn value={f.location} onChange={(v) => set("location", v)} placeholder="A-frame 4" /></F>
-          {C && <F label="List rate" hint="Optional"><NumIn value={f.listRate} onChange={(v) => set("listRate", v)} suffix="₹/sq ft" /></F>}
         </Grid>
       </Section>
       {C && (

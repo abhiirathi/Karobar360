@@ -113,6 +113,7 @@ export interface JwInward {
   vehicleNo: string;
   lotId: string; // lot made from this trip
   note: string;
+  truckId?: string; // set when one truck brought several sizes: one entry (and lot) per size, same truckId
 }
 
 /** A cost of the job other than cutting: resin, polish, netting, freight back, loading. */
