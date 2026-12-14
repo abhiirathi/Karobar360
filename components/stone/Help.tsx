@@ -73,6 +73,36 @@ const GUIDES: Guide[] = [
     tip: "Job work does not take a share of stores cost; that stays on your own slabs.",
   },
   {
+    key: "find", view: "inventory", sub: "find", title: "Find by photo",
+    what: "A buyer liked a pattern: upload 2–3 photos of it and see which lot or block in stock it is, how much is left and on which rack it stands.",
+    steps: [
+      "First give your stock photos: in Inventory → Gallery, add a photo of each lot (or its slabs) when it reaches the depot. Lots without a photo cannot be found.",
+      "Open Inventory → Find by photo, add the buyer's photos (WhatsApp photos are fine) and press Find matching stock.",
+      "The closest lots come first, each with the buyer's photo beside the stock photo, the slabs and sq ft left and the rack. Open lot takes you to it.",
+    ],
+    tip: "It runs on your own computer or phone, also on the pen drive, without internet. Always check by eye before you reserve.",
+  },
+  {
+    key: "cutplan", view: "inventory", sub: "cutplan", title: "Cut planner",
+    what: "How many slabs a block gives, how big they are and how much is lost, for a square cut or a leaning one, with a preview of the slab faces.",
+    steps: [
+      "Pick a block (its size fills in) or type a size, then choose the side the slabs are cut across, the angle, slab thickness and blade cut.",
+      "The figures and the 90° / 75° / 60° / 45° table show how many slabs and sq ft each angle gives.",
+      "Block, Slab face and Book-match show what the slabs could look like. Under Look, set the colours (or take them from the block photo) and the vein direction. Download image to send it to the buyer.",
+    ],
+    tip: "Nobody can see inside a block, so the picture is an estimate; slab count, size and waste are exact for the size entered.",
+  },
+  {
+    key: "trolley", view: "trolley", title: "Trolley planner",
+    what: "Which blocks go on which trolley, and where, so each saw trolley or truck carries as much as it can.",
+    steps: [
+      "Add trolley once for each saw trolley or truck: floor length and width, the tallest block it takes, the most weight it carries and the gap to keep between blocks.",
+      "Tick the blocks to load: blocks in your godown, customers' job-work blocks at the unit, or Add a block by size.",
+      "Pick the trolley and press Plan the loading. You see how many trolleys are needed, a top view of each with every block in its place, and any block that cannot go and why.",
+    ],
+    tip: "Saw trolleys keep blocks of a similar height together, because the saw travels to the tallest block.",
+  },
+  {
     key: "stores", view: "stores", title: "Stores",
     what: "Consumables bought in bulk and issued to the saws and lines: resin, mesh, blades, wire, abrasives, oil.",
     steps: ["Add each item once with New item, with its vendor and the quantity at which to reorder.", "Click Received when a bill comes in.", "Click Issue when something goes to a machine or line. Issues to the factory are spread over the sq ft cut that month; issues to a mine go into its extraction cost.", "Items running low turn red, and Lasts shows how many days are left at the current rate of use."],
