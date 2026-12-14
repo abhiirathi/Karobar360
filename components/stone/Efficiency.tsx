@@ -12,11 +12,11 @@ const since = (r: Range) => { if (r === "all") return ""; const d = new Date(); 
 const pctTxt = (p: number) => `${p >= 100 ? "+" : "−"}${Math.abs(Math.round(p - 100))}%`;
 
 /**
- * Manufacturing unit → Machines: what each saw gets out of a tonne of block, run by run, against its own normal.
+ * Manufacturing unit → Manufacturing efficiency: what each saw gets out of a tonne of block, run by run, against its own normal.
  * A machine giving less than it used to is flagged with the sq ft and the money it is losing, so the owner can check
  * its blades, wire and tension, or who is running it.
  */
-export default function Machines({ ctx }: { ctx: Ctx }) {
+export default function Efficiency({ ctx }: { ctx: Ctx }) {
   const C = ctx.costs;
   const [range, setRange] = useState<Range>("60");
   const [open, setOpen] = useState<string | null>(null);
@@ -28,6 +28,10 @@ export default function Machines({ ctx }: { ctx: Ctx }) {
   const low = ms.reduce((a, m) => a + m.lowRuns, 0);
   const down = ms.filter((m) => m.recent && m.recent < LOW_PCT).sort((a, b) => a.recent - b.recent);
   const cur = ms.find((m) => m.name === open) ?? null;
+  // Efficiency: good slab cut in the period against what the same blocks give at each machine's normal.
+  const judged = runsIn.filter((r) => r.normal);
+  const normalSqft = judged.reduce((a, r) => a + r.normal * r.tonnes, 0);
+  const eff = normalSqft ? (judged.reduce((a, r) => a + r.sqft, 0) / normalSqft) * 100 : 0;
 
   if (!ms.length) return (
     <div className="rounded-2xl bg-surface px-5 py-12 text-center text-ink-3">
@@ -44,7 +48,7 @@ export default function Machines({ ctx }: { ctx: Ctx }) {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Output lost" value={`${n0(lostSqft)} sq ft`} sub={C && lostRs ? `About ${rs(lostRs)} of slab at list price` : "Below each machine's normal"} tone={lostSqft ? "neg" : undefined} />
         <Stat label="Runs below normal" value={`${low} of ${runsIn.length}`} sub={`Under ${LOW_PCT}% of the machine's usual sq ft per tonne`} tone={low ? "warn" : undefined} />
-        <Stat label="Machines" value={`${ms.length}`} sub={down.length ? `${down.length} down on recent runs` : "All at their normal"} tone={down.length ? "neg" : "good"} />
+        <Stat label="Efficiency" value={eff ? `${n0(eff)}%` : "—"} sub={down.length ? `${down.length} of ${ms.length} machines down on recent runs` : `${ms.length} machines, all at their normal`} tone={!eff ? undefined : eff < LOW_PCT ? "neg" : eff < 100 ? "warn" : "good"} />
         <Stat label="Slab per tonne" value={`${n0(runsIn.reduce((a, r) => a + r.sqft, 0) / (runsIn.reduce((a, r) => a + r.tonnes, 0) || 1))} sq ft`} sub="All machines, in this period" />
       </div>
 
