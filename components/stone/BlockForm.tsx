@@ -208,7 +208,7 @@ export default function BlockForm({ db, group, rateDb, initial, mode, onSave, on
       {b.source !== "import" && (
         <Section title="Royalty & papers">
           <Grid cols={3}>
-            <F label="e-Rawanna no." req={!atMine} err={pe("eRawanna")} hint={atMine ? "Needed when the block leaves the quarry" : "Must travel with the vehicle"}><TextIn value={b.eRawanna} onChange={(v) => set("eRawanna", v)} upper placeholder="ER…" /></F>
+            <F label="e-Rawanna no." err={pe("eRawanna")} hint={atMine ? "Needed when the block leaves the quarry" : "Must travel with the vehicle"}><TextIn value={b.eRawanna} onChange={(v) => set("eRawanna", v)} upper placeholder="ER…" /></F>
             {costs && <F label="Royalty paid" hint={<button type="button" className="underline" onClick={() => { set("royalty", suggestRoyalty); set("dmft", Math.round((suggestRoyalty * S.dmftPct) / 100)); }}>Use {rs(suggestRoyalty)} ({rs(S.royaltyPerTonne)}/t)</button>}><NumIn value={b.royalty} onChange={(v) => set("royalty", v)} suffix="₹" /></F>}
             {costs && <F label={`DMFT (${S.dmftPct}% of royalty)`}><NumIn value={b.dmft} onChange={(v) => set("dmft", v)} suffix="₹" /></F>}
             <F label="e-Way bill no."><TextIn value={b.ewayBill} onChange={(v) => set("ewayBill", v)} /></F>
@@ -220,11 +220,11 @@ export default function BlockForm({ db, group, rateDb, initial, mode, onSave, on
 
       <Section title="Transport" aside={costs ? <PerTonPick perTon={perTon} onChange={setPerTon} /> : undefined}>
         <Grid cols={3}>
-          <F label="Vehicle no." req={!atMine && b.source !== "import"} err={pe("vehicleNo")}><TextIn value={b.vehicleNo} onChange={(v) => set("vehicleNo", v)} upper placeholder="RJ 30 GA 4417" /></F>
+          <F label="Vehicle no." err={pe("vehicleNo")}><TextIn value={b.vehicleNo} onChange={(v) => set("vehicleNo", v)} upper placeholder="RJ 30 GA 4417" /></F>
           <F label="Driver"><TextIn value={b.driver} onChange={(v) => set("driver", v)} /></F>
           <F label="Driver mobile"><TextIn type="tel" value={b.driverPhone} onChange={(v) => set("driverPhone", v)} /></F>
           <F label="Transporter" span={3}><Sel value={b.transporterId} onChange={(v) => set("transporterId", v)} placeholder="Choose transporter" options={transporters.map((p) => ({ v: p.id, l: `${p.company} · ${p.city}` }))} /></F>
-          {costs && <F label={perTon ? "Freight per tonne" : "Freight (this block)"} req={!atMine && b.source !== "import" && !b.freightIncl} err={pe("freight")} hint={atMine ? "Asked when you send it from the quarry" : b.freightIncl ? "Included in the price" : perTonHint(b.freight, wt, perTon)}><PerTonIn value={b.freight} onChange={(v) => set("freight", v)} tonnes={wt} perTon={perTon} disabled={b.freightIncl} /></F>}
+          {costs && <F label={perTon ? "Freight per tonne" : "Freight (this block)"} err={pe("freight")} hint={atMine ? "Asked when you send it from the quarry" : b.freightIncl ? "Included in the price" : perTonHint(b.freight, wt, perTon)}><PerTonIn value={b.freight} onChange={(v) => set("freight", v)} tonnes={wt} perTon={perTon} disabled={b.freightIncl} /></F>}
           {costs && <F label={perTon ? "Loading per tonne" : "Loading / crane"} hint={perTonHint(b.loading, wt, perTon)}><PerTonIn value={b.loading} onChange={(v) => set("loading", v)} tonnes={wt} perTon={perTon} /></F>}
           {costs && <F label="Other charges"><NumIn value={b.otherCost} onChange={(v) => set("otherCost", v)} suffix="₹" /></F>}
         </Grid>

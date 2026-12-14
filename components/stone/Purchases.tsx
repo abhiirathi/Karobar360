@@ -232,9 +232,6 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
     if (odd) return setErr(odd);
     if (C && !imp && lines.some((x) => !(x.rate > 0))) return setErr("Enter the block price (rate) on every line.");
     if (imp && C && !(h.imp.cif > 0)) return setErr("Enter the CIF value of the bill.");
-    if (!imp && !h.eRawanna.trim()) return setErr("Enter the e-Rawanna no. It must travel with every vehicle carrying stone.");
-    if (!imp && !h.vehicleNo.trim()) return setErr("Enter the vehicle no.");
-    if (C && !imp && !h.freightIncl && !(h.freight > 0)) return setErr("Enter the freight, or tick “No separate freight”.");
     if (toJw && !jw.workerId && !jw.newName.trim()) return setErr("Pick the job worker the blocks go to, or type a new one's name.");
     if (toJw) { const miss = lines.findIndex((x) => !locked(x) && !jwNo(x.id).trim()); if (miss >= 0) return setErr(`Enter the job worker's block no. for ${lines[miss].no ? `block ${lines[miss].no}` : `block ${miss + 1}`}.`); }
     if (toJw && !(jw.rate > 0)) return setErr(`Enter the cutting rate ${jw.basis === "sqft" ? "per sq ft" : jw.basis === "tonne" ? "per tonne" : "(lump sum per block)"}.`);
@@ -387,7 +384,7 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
       {!imp && (
         <Section title="Royalty & papers">
           <Grid cols={3}>
-            <F label="e-Rawanna no. *" hint="Must travel with the vehicle"><TextIn value={h.eRawanna} onChange={(v) => setHd("eRawanna", v)} upper placeholder="ER…" /></F>
+            <F label="e-Rawanna no." hint="Travels with the vehicle"><TextIn value={h.eRawanna} onChange={(v) => setHd("eRawanna", v)} upper placeholder="ER…" /></F>
             {C && <F label="Royalty paid" hint={<button type="button" className="underline" onClick={() => setH((x) => ({ ...x, royalty: suggestRoyalty, dmft: Math.round((suggestRoyalty * S.dmftPct) / 100) }))}>Use {rs(suggestRoyalty)} ({rs(S.royaltyPerTonne)}/t)</button>}><NumIn value={h.royalty} onChange={(v) => setHd("royalty", v)} suffix="₹" /></F>}
             {C && <F label={`DMFT (${S.dmftPct}% of royalty)`}><NumIn value={h.dmft} onChange={(v) => setHd("dmft", v)} suffix="₹" /></F>}
             <F label="e-Way bill no."><TextIn value={h.ewayBill} onChange={(v) => setHd("ewayBill", v)} /></F>
@@ -398,11 +395,11 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
 
       <Section title="Transport" aside={C ? <PerTonPick perTon={perTon} onChange={setPerTon} /> : undefined}>
         <Grid cols={3}>
-          <F label="Vehicle no." req={!imp}><TextIn value={h.vehicleNo} onChange={(v) => setHd("vehicleNo", v)} upper placeholder="RJ 30 GA 4417" /></F>
+          <F label="Vehicle no."><TextIn value={h.vehicleNo} onChange={(v) => setHd("vehicleNo", v)} upper placeholder="RJ 30 GA 4417" /></F>
           <F label="Driver"><TextIn value={h.driver} onChange={(v) => setHd("driver", v)} /></F>
           <F label="Driver mobile"><TextIn type="tel" value={h.driverPhone} onChange={(v) => setHd("driverPhone", v)} /></F>
           <F label="Transporter" span={3}><Sel value={h.transporterId} onChange={(v) => setHd("transporterId", v)} placeholder="Choose transporter" options={transporters.map((p) => ({ v: p.id, l: `${p.company} · ${p.city}` }))} /></F>
-          {C && <F label={perTon ? "Freight per tonne" : "Freight (whole load)"} req={!imp && !h.freightIncl} hint={h.freightIncl ? "Included in the price" : perTonHint(h.freight, tonnes, perTon)}><PerTonIn value={h.freight} onChange={(v) => setHd("freight", v)} tonnes={tonnes} perTon={perTon} disabled={h.freightIncl} /></F>}
+          {C && <F label={perTon ? "Freight per tonne" : "Freight (whole load)"} hint={h.freightIncl ? "Included in the price" : perTonHint(h.freight, tonnes, perTon)}><PerTonIn value={h.freight} onChange={(v) => setHd("freight", v)} tonnes={tonnes} perTon={perTon} disabled={h.freightIncl} /></F>}
           {C && <F label={perTon ? "Loading per tonne" : "Loading / crane"} hint={perTonHint(h.loading, tonnes, perTon)}><PerTonIn value={h.loading} onChange={(v) => setHd("loading", v)} tonnes={tonnes} perTon={perTon} /></F>}
           {C && <F label="Other charges"><NumIn value={h.otherCost} onChange={(v) => setHd("otherCost", v)} suffix="₹" /></F>}
         </Grid>
