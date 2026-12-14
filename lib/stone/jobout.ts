@@ -18,6 +18,8 @@ export const jwDone = (b: Block) => !!b.jw?.closedOn;
 export const goodSqft = (jw: BlockJobWork) => jw.inwards.reduce((a, x) => a + x.sqft, 0);
 export const goodSlabs = (jw: BlockJobWork) => jw.inwards.reduce((a, x) => a + x.slabs, 0);
 export const brokenPcs = (jw: BlockJobWork) => jw.inwards.reduce((a, x) => a + x.broken, 0);
+/** Trucks received: entries of one truck with several slab sizes share a truckId. */
+export const tripCount = (inwards: JwInward[]) => new Set(inwards.map((x) => x.truckId || x.id)).size;
 
 /** The job worker's cutting charge so far: per sq ft of good slabs received, per tonne of block, or the lump sum. */
 export function cuttingCharge(b: Block, jw: BlockJobWork = b.jw!) {
@@ -52,13 +54,13 @@ export function spreadJobCost(d: StoneDB, blockId: string) {
   for (const l of lots) l.cost = Math.round(all ? (total * l.sqft) / all : 0);
 }
 
-export type InwardDraft = Omit<JwInward, "id" | "lotId"> & { lotNo: string; slabL: number; slabW: number; location: string; listRate: number };
+export type InwardDraft = Omit<JwInward, "id" | "lotId" | "truckId"> & { lotNo: string; slabL: number; slabW: number; location: string; listRate: number };
 
 /** Sq ft of a trip: from the average slab size when given, else as typed. */
 export const tripSqft = (x: Pick<InwardDraft, "slabs" | "slabL" | "slabW" | "sqft">) => (x.slabL && x.slabW ? Math.round(slabArea(x.slabL, x.slabW) * x.slabs * 100) / 100 : x.sqft);
 
 /** Records one trip of slabs back: makes its lot in the depot and re-spreads the cost. */
-export function addInward(d: StoneDB, blockId: string, x: InwardDraft) {
+export function addInward(d: StoneDB, blockId: string, x: InwardDraft, truckId?: string) {
   const b = d.blocks.find((y) => y.id === blockId);
   if (!b?.jw) return null;
   const sqft = tripSqft(x);
@@ -74,7 +76,7 @@ export function addInward(d: StoneDB, blockId: string, x: InwardDraft) {
   };
   syncLot(lot);
   d.lots.push(lot);
-  const trip: JwInward = { id: uid(), date: x.date, slabs: x.slabs, sqft: lot.sqft, thicknessMm: x.thicknessMm, finish: x.finish, grade: x.grade, broken: x.broken, vehicleNo: x.vehicleNo, lotId: lot.id, note: x.note };
+  const trip: JwInward = { id: uid(), date: x.date, slabs: x.slabs, sqft: lot.sqft, thicknessMm: x.thicknessMm, finish: x.finish, grade: x.grade, broken: x.broken, vehicleNo: x.vehicleNo, lotId: lot.id, note: x.note, ...(truckId ? { truckId } : {}) };
   b.jw.inwards.push(trip);
   spreadJobCost(d, b.id);
   return lot;
