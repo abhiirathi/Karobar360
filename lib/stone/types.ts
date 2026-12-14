@@ -549,6 +549,8 @@ export interface StoneSettings {
   jobwork?: JobSettings;
   /** Email updates to the owner: overdue customers and a sales summary, each on its own schedule (lib/stone/reminders.ts). */
   reminders?: import("./reminders").Reminders;
+  /** Trolley planner: the company's saw trolleys and trucks, with their floor size and limits (lib/stone/trolley.ts). Added Dec 2026. */
+  trolleys?: import("./trolley").Trolley[];
   /** WhatsApp summary to the owner at 8 pm, with the insights picked (lib/stone/whatsapp.ts). */
   whatsapp?: import("./whatsapp").WhatsAppSettings;
   /** Optional clean-up of settled data. Off unless the owner switches it on. */

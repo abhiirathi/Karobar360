@@ -4,7 +4,7 @@ import { ReminderSender } from "./Reminders";
 import { WhatsAppSender } from "./WhatsApp";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { BookOpenCheck, Boxes, Building2, Check, ChevronDown, ChevronsUpDown, Globe, IndianRupee, LifeBuoy, Factory, ReceiptText, HardHat, LayoutDashboard, LogOut, Mountain, Package, Scissors, Settings, ShoppingCart, UserCog, Users, Wallet } from "lucide-react";
+import { BookOpenCheck, Boxes, Building2, Check, ChevronDown, ChevronsUpDown, Globe, IndianRupee, LifeBuoy, Factory, ReceiptText, HardHat, LayoutDashboard, LogOut, Mountain, Package, Scissors, Settings, ShoppingCart, Truck, UserCog, Users, Wallet } from "lucide-react";
 import Logo from "@/components/Logo";
 import ThemeToggle from "@/components/ThemeToggle";
 import { LangCorner, LangSwitch, useHindi } from "./LangSwitch";
@@ -32,6 +32,7 @@ import Unit from "./Unit";
 import Efficiency from "./Efficiency";
 import JobWork from "./JobWork";
 import JobOut from "./JobOut";
+import TrolleyPlanner from "./TrolleyPlanner";
 import Depot from "./Depot";
 import StoresView from "./Stores";
 import Labour from "./Labour";
@@ -48,7 +49,7 @@ import Services from "./Services";
 import GlobalSearch from "./Search";
 import Pricing from "@/components/Pricing";
 
-export type View = "overview" | "inventory" | "unit" | "jobout" | "stores" | "purchases" | "sales" | "parties" | "tally" | "team" | "settings" | "services" | "pricing" | "help" | "scan" | "labour" | "ledgers";
+export type View = "overview" | "inventory" | "unit" | "jobout" | "trolley" | "stores" | "purchases" | "sales" | "parties" | "tally" | "team" | "settings" | "services" | "pricing" | "help" | "scan" | "labour" | "ledgers";
 
 /** Sections that were merged into others; old links still land in the right place. */
 const MOVED: Record<string, [View, string]> = { mines: ["inventory", "blocks"], depot: ["inventory", "slabs"], trade: ["purchases", "import"], trace: ["inventory", "blocks"] };
@@ -113,9 +114,11 @@ export function navFor(mods: Modules, can: (a: AreaKey) => Level, perms: Perms):
   const unitKids = [{ sub: "floor", label: "Production floor", show: floorOn }, { sub: "efficiency", label: "Manufacturing efficiency", show: v("processing") || v("jobwork") }, ...(mods.jobwork ? [{ sub: "jobwork", label: "Job work", show: jobOn }] : [])];
   return [
     { key: "overview", label: "Dashboard", icon: LayoutDashboard, show: true },
-    { key: "inventory", label: "Inventory", icon: Boxes, show: (blocksOn || slabsOn) && !jobOnly(mods), children: [{ sub: "blocks", label: "Blocks", show: blocksOn }, { sub: "slabs", label: "Slabs", show: slabsOn }, { sub: "gallery", label: "Gallery", show: blocksOn || slabsOn }] },
+    { key: "inventory", label: "Inventory", icon: Boxes, show: (blocksOn || slabsOn) && !jobOnly(mods), children: [{ sub: "blocks", label: "Blocks", show: blocksOn }, { sub: "slabs", label: "Slabs", show: slabsOn }, { sub: "gallery", label: "Gallery", show: blocksOn || slabsOn }, { sub: "find", label: "Find by photo", show: blocksOn || slabsOn }, { sub: "cutplan", label: "Cut planner", show: blocksOn || (mods.processing && v("processing")) }] },
     { key: "unit", label: "Manufacturing unit", icon: Factory, show: mods.processing && (floorOn || jobOn), children: unitKids },
     { key: "jobout", label: "Job work", icon: Scissors, show: jwOutOn(mods) && v("blocks") && !jobOnly(mods) },
+    // Saw trolleys in the unit, and trucks taking blocks to a job worker.
+    { key: "trolley", label: "Trolley planner", icon: Truck, show: ((mods.processing && floorOn) || jobOn || (jwOutOn(mods) && v("blocks"))) },
     { key: "stores", label: "Stores", icon: Package, show: mods.stores && v("stores") },
     { key: "labour", label: "Labour", icon: HardHat, show: v("labour") && (mods.processing || mods.quarry || mods.stores) },
     { key: "purchases", label: "Purchases", icon: ShoppingCart, show: buyOn },
@@ -396,11 +399,12 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
         )}
         {saveError && mode !== "cloud" && <div className="no-print mb-4 rounded-full bg-neg-soft px-3 py-1 text-sm text-neg">{mode === "offline" && typeof window !== "undefined" && window.k360Desktop?.records ? "Could not save to the pen drive. Check it is still plugged in and has free space, then make the change again." : "Browser storage is full. Remove photos or export a backup."}</div>}
         {shown === "overview" && <Overview ctx={ctx} tools={tools} />}
-        {shown === "inventory" && <Inventory ctx={ctx} page={childSub === "slabs" ? "slabs" : childSub === "gallery" ? "gallery" : "blocks"} key={sub || childSub} />}
+        {shown === "inventory" && <Inventory ctx={ctx} page={childSub === "slabs" ? "slabs" : childSub === "gallery" ? "gallery" : childSub === "find" ? "find" : childSub === "cutplan" ? "cutplan" : "blocks"} key={sub || childSub} />}
         {shown === "unit" && (childSub === "jobwork" ? <JobWork ctx={ctx} key={navN} /> : childSub === "efficiency" ? <Efficiency ctx={ctx} /> : <Unit ctx={ctx} />)}
         {shown === "stores" && <StoresView ctx={ctx} />}
         {shown === "labour" && <Labour ctx={ctx} />}
         {shown === "jobout" && <JobOut ctx={ctx} key={navN} />}
+        {shown === "trolley" && <TrolleyPlanner ctx={ctx} />}
         {shown === "purchases" && <Purchases ctx={ctx} key={navN} />}
         {shown === "sales" && <Depot ctx={ctx} key={navN} />}
         {shown === "ledgers" && <Ledgers ctx={ctx} tab={(childSub || "customer") as LedgerTab} key={childSub} />}

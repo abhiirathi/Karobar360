@@ -28,13 +28,15 @@ import { CostForm, MineCostList, MinePerTonne, MineStats } from "./Mines";
 import { fileSrc } from "./files";
 import LotsForm from "./LotsForm";
 import Gallery from "./Gallery";
+import PhotoFind from "./PhotoFind";
+import CutPlanner from "./CutPlanner";
 import { AdjustForm, CountList } from "./StockCount";
 import { countsOf } from "@/lib/stone/stockcount";
 import { Badge, Drawer, F, Note, Seg, Sel, Stat, Table, TextIn, setUrlTab, type Col, Filter, DelButton } from "./ui";
 import { canBeDefective, defectEntry, markDefective, sharers, undoDamage } from "@/lib/stone/defective";
 
-export default function Inventory({ ctx, page }: { ctx: Ctx; page: "blocks" | "slabs" | "gallery" }) {
-  return page === "gallery" ? <Gallery ctx={ctx} /> : page === "slabs" ? <SlabInventory ctx={ctx} /> : <BlockInventory ctx={ctx} />;
+export default function Inventory({ ctx, page }: { ctx: Ctx; page: "blocks" | "slabs" | "gallery" | "find" | "cutplan" }) {
+  return page === "gallery" ? <Gallery ctx={ctx} /> : page === "find" ? <PhotoFind ctx={ctx} /> : page === "cutplan" ? <CutPlanner ctx={ctx} /> : page === "slabs" ? <SlabInventory ctx={ctx} /> : <BlockInventory ctx={ctx} />;
 }
 
 // ─── Blocks ───
