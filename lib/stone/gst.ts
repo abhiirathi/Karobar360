@@ -56,7 +56,6 @@ export function checks(db: StoneDB, s: Sale, p: Party | undefined, kind: "einv" 
   }
   if (p && !p.billing) out.push("The customer’s address is missing (Customers).");
   if (kind === "ewb") {
-    if (!s.vehicleNo) out.push("Enter the vehicle number.");
     if (!s.distanceKm) out.push("Enter the distance in km.");
   }
   return out;

@@ -183,7 +183,7 @@ export function BuyForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   const value = f.sqft * f.rate;
   const discardDraft = useDraftSaver(dKey, { label: "Slabs bought", detail: suppliers.find((p) => p.id === f.supplierId)?.company, view: "purchases", sub: "slabs:new" }, f);
   const C = ctx.costs;
-  const err = !f.supplierId ? "Choose the supplier" : !f.invoiceNo.trim() ? "Enter the bill no." : !f.date ? "Enter the bill date" : !f.variety ? "Enter the quality" : !(f.thicknessMm > 0) ? "Enter the thickness" : !(f.pieces > 0) ? "Enter the number of slabs" : !f.sqft ? "Enter sq ft" : C && !(f.rate > 0) ? "Enter the rate on the bill" : C && !f.freightIncl && !(f.freight > 0) ? "Enter the freight, or tick “No separate freight”" : "";
+  const err = !f.supplierId ? "Choose the supplier" : !f.invoiceNo.trim() ? "Enter the bill no." : !f.date ? "Enter the bill date" : !f.variety ? "Enter the quality" : !(f.thicknessMm > 0) ? "Enter the thickness" : !(f.pieces > 0) ? "Enter the number of slabs" : !f.sqft ? "Enter sq ft" : C && !(f.rate > 0) ? "Enter the rate on the bill" : "";
   const save = () => {
     update((d) => {
       const n = d.lots.reduce((m, l) => Math.max(m, parseInt(l.lotNo.replace(/\D/g, "")) || 0), 100) + 1;
@@ -219,7 +219,7 @@ export function BuyForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
           <F label="Slabs *"><NumIn value={f.pieces} onChange={(v) => set("pieces", v)} /></F>
           <F label="Sq ft *"><NumIn value={f.sqft} onChange={(v) => set("sqft", v)} suffix="sq ft" /></F>
           <F label="Rate on bill" req={C}><NumIn value={f.rate} onChange={(v) => set("rate", v)} suffix="₹/sq ft" /></F>
-          <F label="Freight to depot" req={C && !f.freightIncl} hint={<label className="flex items-center gap-1.5"><input type="checkbox" checked={f.freightIncl} onChange={(e) => setF({ ...f, freightIncl: e.target.checked, freight: e.target.checked ? 0 : f.freight })} />No separate freight</label>}><NumIn value={f.freight} onChange={(v) => set("freight", v)} suffix="₹" /></F>
+          <F label="Freight to depot" hint={<label className="flex items-center gap-1.5"><input type="checkbox" checked={f.freightIncl} onChange={(e) => setF({ ...f, freightIncl: e.target.checked, freight: e.target.checked ? 0 : f.freight })} />No separate freight</label>}><NumIn value={f.freight} onChange={(v) => set("freight", v)} suffix="₹" /></F>
           <F label="Your list price"><NumIn value={f.listRate} onChange={(v) => set("listRate", v)} suffix="₹/sq ft" /></F>
           <F label="Rack / A-frame"><TextIn value={f.location} onChange={(v) => set("location", v)} /></F>
         </Grid>
@@ -493,8 +493,8 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
       </Section>
       <Section title="Dispatch">
         <Grid cols={3}>
-          <F label="Freight charged" req={s.freightBy !== "customer"} hint={s.freightBy === "customer" ? "Not on this bill" : (() => { const t = s.lines.filter((l) => l.blockId).reduce((a, l) => a + l.sqft, 0); return t && s.freight ? `${rs(s.freight / t)} per tonne` : undefined; })()}><NumIn value={s.freightBy === "customer" ? 0 : s.freight} onChange={(v) => setS({ ...s, freight: v })} suffix="₹" /></F>
-          <F label="Vehicle no. *"><TextIn value={s.vehicleNo} onChange={(v) => setS({ ...s, vehicleNo: v })} upper /></F>
+          <F label="Freight charged" hint={s.freightBy === "customer" ? "Not on this bill" : (() => { const t = s.lines.filter((l) => l.blockId).reduce((a, l) => a + l.sqft, 0); return t && s.freight ? `${rs(s.freight / t)} per tonne` : undefined; })()}><NumIn value={s.freightBy === "customer" ? 0 : s.freight} onChange={(v) => setS({ ...s, freight: v })} suffix="₹" /></F>
+          <F label="Vehicle no."><TextIn value={s.vehicleNo} onChange={(v) => setS({ ...s, vehicleNo: v })} upper /></F>
           <F label="Distance" hint={c?.intl ? "Up to the port, for the e-way bill" : "For the e-way bill"}><NumIn value={s.distanceKm ?? 0} onChange={(v) => setS({ ...s, distanceKm: v })} suffix="km" /></F>
           <F label="Transporter" span={2}><Sel value={s.transporterId ?? ""} onChange={(v) => setS({ ...s, transporterId: v })} placeholder="Own vehicle / not set" options={transporters.map((p) => ({ v: p.id, l: `${p.company}${p.gstin ? ` · ${p.gstin}` : ""}` }))} /></F>
           <F label="e-Way bill no."><TextIn value={s.ewayBill} onChange={(v) => setS({ ...s, ewayBill: v })} /></F>

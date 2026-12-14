@@ -48,9 +48,7 @@ export default function TransferForm({ ctx, item: lot, onClose }: { ctx: Ctx; it
     if (!dest) return setErr("Choose the distribution firm.");
     if (!date) return setErr("Enter the date.");
     if (!doc.trim()) return setErr("Enter the delivery challan / invoice no.");
-    if (!vehicle.trim()) return setErr("Enter the vehicle no.");
     if (free.length && !(count > 0)) return setErr("Enter how many slabs go.");
-    if (C && value > 50000 && !ewb.trim()) return setErr("Goods worth over ₹50,000 need an e-way bill. Enter its number.");
     // Lot numbers are one series for the group: an old duplicate at the depot would be mixed up on invoices and labels.
     if (!part && R.lots.some((l) => l.id !== lot.id && l.lotNo.trim().toUpperCase() === lot.lotNo.trim().toUpperCase() && firmOf(l, S) === to)) return setErr(`${dest.name} already has a lot ${lot.lotNo}. Change this lot's number first.`);
     const sent = part ? count : free.length;
@@ -92,8 +90,8 @@ export default function TransferForm({ ctx, item: lot, onClose }: { ctx: Ctx; it
             <F label="Date *"><TextIn type="date" value={date} onChange={setDate} /></F>
             <F label="Challan / invoice no. *"><TextIn value={doc} onChange={setDoc} upper /></F>
             {free.length > 0 && <F label="Slabs to send *" hint={part ? `${n0(sqftOf(count))} sq ft go as lot ${lot.lotNo}-2; the rest stays here as lot ${lot.lotNo}.` : `All ${free.length} free slabs · ${n0(sqftOf(free.length))} sq ft${held.size ? ` (${held.size} reserved stay)` : ""}`}><NumIn value={count} onChange={(v) => { const n = Math.max(0, Math.min(free.length, Math.round(v))); setCount(n); setValue(valueOf(n)); }} suffix={`of ${free.length}`} /></F>}
-            <F label="Vehicle no. *"><TextIn value={vehicle} onChange={setVehicle} upper placeholder="RJ 01 GA 4417" /></F>
-            <F label="e-Way bill no." req={C && value > 50000} hint={C ? (value > 50000 ? "Needed: the goods are worth over ₹50,000" : "Needed when the value is over ₹50,000") : undefined}><TextIn value={ewb} onChange={setEwb} upper /></F>
+            <F label="Vehicle no."><TextIn value={vehicle} onChange={setVehicle} upper placeholder="RJ 01 GA 4417" /></F>
+            <F label="e-Way bill no." hint={C && value > 50000 ? "Goods over ₹50,000 usually move on an e-way bill" : undefined}><TextIn value={ewb} onChange={setEwb} upper /></F>
             <F label="Rack / A-frame at the depot"><TextIn value={rack} onChange={setRack} placeholder="Depot A-frame 4" /></F>
             {C && <F label="Freight" hint="Added to the lot's cost"><NumIn value={freight} onChange={setFreight} suffix="₹" /></F>}
             {C && <F label="Transfer value" hint={`Lot cost with stores ${rs(full)}${part ? ` · this part ${rs(valueOf(count))}` : ""}`}><NumIn value={value} onChange={setValue} suffix="₹" /></F>}

@@ -446,7 +446,6 @@ function DispatchForm({ ctx, order: o, onClose }: { ctx: Ctx; order: JobOrder; o
       if (l.slabs > left.slabs) return setErr(`${b.no} has only ${left.slabs} slabs left`);
       if (l.broken > left.broken) return setErr(`${b.no} has only ${left.broken} broken pieces left`);
     }
-    if (!d.vehicleNo.trim()) return setErr("Fill the vehicle no.");
     if (hold && !owner) return setErr("Dues are pending. Ask the owner to let this go.");
     if (hold && !reason.trim()) return setErr("Write why it is going with dues pending");
     const id = uid();
