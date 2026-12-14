@@ -7,7 +7,7 @@ const root = process.env.ROOT || require("path").resolve(__dirname, "..");
 const files = [
   "app/page.tsx", "app/pricing/page.tsx", "app/contact/page.tsx", ...["StoneHero", "StageCarousel", "HowVideos", "TrustedBy", "QuoteForm", "Pricing", "RequestForm"].map((f) => `components/${f}.tsx`), "lib/stones.ts",
   ...fs.readdirSync(`${root}/components/stone`).filter((f) => f.endsWith(".tsx")).map((f) => `components/stone/${f}`),
-  ...["modules", "perm", "reminders", "dashboard", "dash", "firms", "required", "ledger", "calc", "gst", "whatsapp", "stockcount", "jobwork", "jobout", "godowns", "stores", "flow", "drafts", "defective", "search", "reserve", "remove", "account", "gallery", "breakup", "slabs", "costing", "numbering", "themes", "sheetExport"].map((f) => `lib/stone/${f}.ts`),
+  ...["modules", "perm", "reminders", "dashboard", "dash", "firms", "required", "ledger", "calc", "gst", "whatsapp", "stockcount", "jobwork", "jobout", "godowns", "stores", "flow", "drafts", "defective", "search", "reserve", "remove", "account", "gallery", "breakup", "slabs", "costing", "numbering", "themes", "sheetExport", "trolley", "cutplan", "stonetex", "photomatch"].map((f) => `lib/stone/${f}.ts`),
   "lib/license.ts", "lib/usage.ts", "components/Logo.tsx", "components/InstallApp.tsx", "components/Charts.tsx", "components/ThemeToggle.tsx",
 ].filter((f) => fs.existsSync(`${root}/${f}`));
 const ATTR = new Set(["placeholder", "title", "label", "aria-label", "alt", "hint", "sub", "empty", "tip", "help", "note", "text", "blurb", "what", "unit", "suffix", "prefix", "confirm", "heading", "caption", "desc", "description", "subtitle", "ok", "cancel", "msg", "message", "short", "when", "why", "who", "owes", "title2", "name", "l", "detail", "lines"]);
