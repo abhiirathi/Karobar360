@@ -53,7 +53,7 @@ export function receivers(firms: Firm[], from: string, kind: "block" | "lot") {
 }
 export const firmName = (s: StoneSettings, id: string) => firmsOf(s).find((f) => f.id === id)?.name ?? "—";
 
-const SCOPED = ["blocks", "lots", "sales", "mineCosts", "jobs", "shipments", "damages", "jobwork", "labour", "payments", "counts"] as const;
+const SCOPED = ["blocks", "lots", "sales", "mineCosts", "jobs", "shipments", "damages", "jobwork", "labour", "payments", "counts", "sawRuns"] as const;
 
 /** What one firm sees: its own records, and its own name, GSTIN and sections on every screen and invoice. */
 export function scope(db: StoneDB, firmId: string | null): StoneDB {
