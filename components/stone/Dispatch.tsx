@@ -67,10 +67,7 @@ export default function Dispatch({ ctx, block: b, onClose }: { ctx: Ctx; block: 
   // Papers every truck leaving the quarry needs, whichever way the block goes.
   const quarryCheck = () => {
     if (!date) return "Enter the date.";
-    if (!vehicle.trim()) return "Enter the vehicle no.";
-    if (own && !rawanna.trim()) return "Enter the e-Rawanna no. Stone can't leave the quarry without it.";
     if (own && C && !(royalty > 0)) return "Enter the royalty paid on this block.";
-    if (C && !noFreight && !(freight > 0)) return "Enter the freight, or tick “No freight to pay”.";
     return "";
   };
   const stampPapers = (x: Block) => {
@@ -143,10 +140,10 @@ export default function Dispatch({ ctx, block: b, onClose }: { ctx: Ctx; block: 
     <Grid>
       <F label="Date *"><TextIn type="date" value={date} onChange={setDate} /></F>
       <F label="Challan no. *"><TextIn value={doc} onChange={setDoc} upper /></F>
-      <F label="Vehicle no. *"><TextIn value={vehicle} onChange={setVehicle} upper placeholder="RJ 01 GA 4417" /></F>
-      <F label="e-Rawanna no." req={own}><TextIn value={rawanna} onChange={setRawanna} upper placeholder="ER…" /></F>
+      <F label="Vehicle no."><TextIn value={vehicle} onChange={setVehicle} upper placeholder="RJ 01 GA 4417" /></F>
+      <F label="e-Rawanna no."><TextIn value={rawanna} onChange={setRawanna} upper placeholder="ER…" /></F>
       {own && C && <F label="Royalty paid *" hint={t ? <button type="button" className="underline" onClick={() => setRoyalty(suggestRoyalty)}>Use {rs(suggestRoyalty)} ({rs(S.royaltyPerTonne)}/t)</button> : undefined}><NumIn value={royalty} onChange={setRoyalty} suffix="₹" /></F>}
-      {C && <F label="Freight" req={!noFreight} hint={noFreight ? undefined : "Added to the block's cost"}><NumIn value={noFreight ? 0 : freight} onChange={setFreight} suffix="₹" /></F>}
+      {C && <F label="Freight" hint={noFreight ? undefined : "Added to the block's cost"}><NumIn value={noFreight ? 0 : freight} onChange={setFreight} suffix="₹" /></F>}
       {C && <label className="col-span-full flex items-center gap-2.5 text-[0.88rem]">
         <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={noFreight} onChange={(e) => setNoFreight(e.target.checked)} />No freight to pay
       </label>}

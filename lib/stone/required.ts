@@ -1,10 +1,8 @@
 // What must be filled before a record is saved, worked out from how the stone trade bills and moves stone.
 //
 // Blocks are priced per tonne or per CBM, so the size (L × W × H) and the rate are always needed: the size gives the volume
-// and the volumetric weight, the rate gives the value. Freight is the next biggest cost on a block, so it must be entered
-// whenever the block travels, or the "no separate freight" box ticked (delivered price, seller paid, own vehicle).
-// A block leaving a quarry must travel with an e-Rawanna (Rajasthan Minor Mineral Concession Rules) and a vehicle number;
-// a sale needs a customer, an invoice number, HSN, quantity and rate on every line, and the vehicle for the e-way bill.
+// and the volumetric weight, the rate gives the value. A sale needs a customer, an invoice number, HSN, quantity and rate
+// on every line. Vehicle no., e-Rawanna, e-way bill no. and freight are optional everywhere: fill them when known.
 // Blocks already processed or sold only need their number and quality, so old records can still be corrected.
 
 import type { Block, Sale } from "./types";
@@ -51,11 +49,8 @@ export function blockProblems(b: Block, o: BlockCheck): BlockProblem[] {
     if (!own && !imp && !(b.rate > 0)) add("rate", "Enter the block price (rate per tonne or per CBM).");
     if (imp && !(b.importCost > 0)) add("importCost", "Enter the landed cost of this block.");
   }
-  // Once the block has left the quarry it has travelled: papers and freight.
+  // A block that has reached the unit lies in a godown.
   if (b.status !== "at_mine") {
-    if (!imp && !b.eRawanna.trim()) add("eRawanna", "Enter the e-Rawanna no. It must travel with every vehicle carrying stone.");
-    if (!imp && !b.vehicleNo.trim()) add("vehicleNo", "Enter the vehicle no.");
-    if (o.costs && !imp && !b.freightIncl && !(b.freight > 0)) add("freight", "Enter the freight, or tick “No separate freight”.");
     if (b.status === "godown" && !b.godown) add("godown", "Choose the godown the block lies in.");
   }
   return out;
@@ -75,7 +70,5 @@ export function saleMissing(s: Sale, o: { blocks: boolean }): string {
   if (!s.lines.length) return o.blocks ? "Add at least one lot or block" : "Add at least one lot";
   if (s.lines.some((l) => !(l.sqft > 0))) return "Enter the quantity on every line";
   if (s.lines.some((l) => !(l.rate > 0))) return "Enter the rate on every line";
-  if (!s.vehicleNo.trim()) return "Enter the vehicle no. (needed on the e-way bill)";
-  if (s.freightBy !== "customer" && !(s.freight > 0)) return "Enter the freight, or tick “No freight on this bill”";
   return "";
 }
