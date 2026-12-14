@@ -29,6 +29,7 @@ import { usageLog } from "@/lib/usage-offline";
 import Overview from "./Overview";
 import Inventory from "./Inventory";
 import Unit from "./Unit";
+import Efficiency from "./Efficiency";
 import JobWork from "./JobWork";
 import JobOut from "./JobOut";
 import TrolleyPlanner from "./TrolleyPlanner";
@@ -109,8 +110,8 @@ export function navFor(mods: Modules, can: (a: AreaKey) => Level, perms: Perms):
   const buyOn = !jobOnly(mods) && (((mods.buyBlocks || mods.imports || mods.processing || jwOutOn(mods)) && v("blocks")) || ((mods.trading || mods.depot) && v("stock")));
   const floorOn = v("blocks") || v("processing");
   const jobOn = !!mods.jobwork && v("jobwork");
-  // A unit that also does job work opens into its floor and its job orders
-  const unitKids = mods.jobwork ? [{ sub: "floor", label: "Production floor", show: floorOn }, { sub: "jobwork", label: "Job work", show: jobOn }] : undefined;
+  // The unit opens into its floor, its efficiency (slab output per machine) and, when it cuts for others, its job orders
+  const unitKids = [{ sub: "floor", label: "Production floor", show: floorOn }, { sub: "efficiency", label: "Manufacturing efficiency", show: v("processing") || v("jobwork") }, ...(mods.jobwork ? [{ sub: "jobwork", label: "Job work", show: jobOn }] : [])];
   return [
     { key: "overview", label: "Dashboard", icon: LayoutDashboard, show: true },
     { key: "inventory", label: "Inventory", icon: Boxes, show: (blocksOn || slabsOn) && !jobOnly(mods), children: [{ sub: "blocks", label: "Blocks", show: blocksOn }, { sub: "slabs", label: "Slabs", show: slabsOn }, { sub: "gallery", label: "Gallery", show: blocksOn || slabsOn }, { sub: "find", label: "Find by photo", show: blocksOn || slabsOn }, { sub: "cutplan", label: "Cut planner", show: blocksOn || (mods.processing && v("processing")) }] },
@@ -399,7 +400,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
         {saveError && mode !== "cloud" && <div className="no-print mb-4 rounded-full bg-neg-soft px-3 py-1 text-sm text-neg">{mode === "offline" && typeof window !== "undefined" && window.k360Desktop?.records ? "Could not save to the pen drive. Check it is still plugged in and has free space, then make the change again." : "Browser storage is full. Remove photos or export a backup."}</div>}
         {shown === "overview" && <Overview ctx={ctx} tools={tools} />}
         {shown === "inventory" && <Inventory ctx={ctx} page={childSub === "slabs" ? "slabs" : childSub === "gallery" ? "gallery" : childSub === "find" ? "find" : childSub === "cutplan" ? "cutplan" : "blocks"} key={sub || childSub} />}
-        {shown === "unit" && (childSub === "jobwork" ? <JobWork ctx={ctx} key={navN} /> : <Unit ctx={ctx} />)}
+        {shown === "unit" && (childSub === "jobwork" ? <JobWork ctx={ctx} key={navN} /> : childSub === "efficiency" ? <Efficiency ctx={ctx} /> : <Unit ctx={ctx} />)}
         {shown === "stores" && <StoresView ctx={ctx} />}
         {shown === "labour" && <Labour ctx={ctx} />}
         {shown === "jobout" && <JobOut ctx={ctx} key={navN} />}

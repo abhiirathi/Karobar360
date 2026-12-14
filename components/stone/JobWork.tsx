@@ -389,6 +389,7 @@ export function JobCutForm({ ctx, order, block, onClose }: { ctx: Ctx; order: Jo
       footer={<><button className="btn btn-primary" onClick={save}>Save slabs out</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}</>}>
       <Grid>
         <F label="Machine"><Sel value={c.machine} onChange={(v) => set("machine", v)} options={[...new Set([...S.machines, c.machine])].filter(Boolean).map((m) => ({ v: m, l: m }))} /></F>
+        <F label="Operator" hint="Who ran the saw"><TextIn value={c.operator ?? ""} onChange={(v) => set("operator", v)} list="saw-operators" placeholder="Name" /><datalist id="saw-operators">{(ctx.root.labour ?? []).filter((w) => w.active).map((w) => <option key={w.id} value={w.name} />)}</datalist></F>
         <F label="Hours on the saw"><NumIn value={c.hours} onChange={(v) => set("hours", v)} suffix="h" /></F>
         <F label="Started"><TextIn type="date" value={c.startedOn} onChange={(v) => set("startedOn", v)} /></F>
         <F label="Finished"><TextIn type="date" value={c.finishedOn} onChange={(v) => set("finishedOn", v)} /></F>

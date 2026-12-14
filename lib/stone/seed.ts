@@ -258,6 +258,8 @@ export function seed(): StoneDB {
   const YIELD: Record<string, number> = { "Morwad White": 124, "Makrana Albeta": 112, "Agariya White": 128, "Jalore Rosy Pink": 104, "Burdur Beige": 119 };
   const LIST: Record<string, number> = { "Morwad White": 95, "Makrana Albeta": 430, "Agariya White": 62, "Jalore Rosy Pink": 78, "Burdur Beige": 420 };
   let lotN = 101;
+  let mwN = 0;
+  const OPERATOR: Record<string, string> = { "Gang saw 1": "Ramesh Kumawat", "Gang saw 2": "Suresh Gurjar", "Multi-wire saw": "Mohan Lal Meena" };
   for (const b of blocks.filter((x) => x.status === "processed")) {
     const start = new Date(b.receivedOn || b.date);
     start.setDate(start.getDate() + 3);
@@ -265,13 +267,18 @@ export function seed(): StoneDB {
     const fin = new Date(start);
     fin.setDate(fin.getDate() + 2);
     const f = fin.toISOString().slice(0, 10);
-    const sqft = Math.round(b.tonnes * (YIELD[b.variety] ?? 115) * (0.93 + r() * 0.1));
+    // Morwad White blocks go to both gang saws in turn. Gang saw 2's blades are wearing out: its last blocks gave about
+    // a fifth less, which Manufacturing unit → Machines shows.
+    const mw = b.variety === "Morwad White" ? mwN++ : -1;
+    const machine = b.stoneType === "granite" ? "Multi-wire saw" : b.variety === "Makrana Albeta" || mw % 2 === 1 ? "Gang saw 2" : "Gang saw 1";
+    const worn = machine === "Gang saw 2" && mw >= 0 && ago(f) <= 40 ? 0.8 : 1;
+    const sqft = Math.round(b.tonnes * (YIELD[b.variety] ?? 115) * (0.93 + r() * 0.1) * worn);
     const thick = b.stoneType === "granite" ? 17 : 18;
-    const slabs = Math.max(1, Math.floor((b.h * 10) / (thick + 5)) - 2);
+    const slabs = Math.max(1, Math.round((Math.floor((b.h * 10) / (thick + 5)) - 2) * worn));
     const hours = b.stoneType === "granite" ? 70 : 26 + Math.round(r() * 6);
     const lotId = `l${lots.length + 1}`;
     const j: SawJob = {
-      id: `j${jobs.length + 1}`, blockId: b.id, machine: b.stoneType === "granite" ? "Multi-wire saw" : b.variety === "Makrana Albeta" ? "Gang saw 2" : "Gang saw 1",
+      id: `j${jobs.length + 1}`, blockId: b.id, machine, operator: OPERATOR[machine],
       startedOn: s, finishedOn: f, thicknessMm: thick, slabs, slabL: b.l - 6, slabW: b.w - 4, sqft, rejectSqft: Math.round(sqft * 0.04),
       // Blades, resin, netting and polishing come from Stores, spread per sq ft each month.
       hours, power: Math.round(hours * S.sawKw * 0.8 * S.powerRate), blades: 0, resin: 0, netting: 0, polishing: 0, labour: Math.round(sqft * S.labourPerSqft), other: 0,
@@ -460,7 +467,7 @@ function jobSample(S: StoneSettings, day: (offset: number) => string): JobOrder[
   const P = S.invoicePrefix;
   const blk = (id: string, no: string, variety: string, size: [number, number, number], t: number, p: Partial<JobBlock>): JobBlock => ({ ...emptyJobBlock(), id, no, variety, l: size[0], w: size[1], h: size[2], tonnes: t, ...p });
   const area = (L: number, W: number) => (L * W) / 929.0304;
-  const cut = (on: number, slabs: number, L: number, W: number, broken = 0, thk = 18, finish = "As cut") => ({ machine: "Gang saw 2", startedOn: day(on - 2), finishedOn: day(on), thicknessMm: thk, finish, slabs, sqft: Math.round(slabs * area(L, W) * 100) / 100, slabL: L, slabW: W, brokenSlabs: broken, brokenSqft: Math.round(broken * area(L, W) * 100) / 100, hours: 30, note: broken ? "Hidden crack along the vein" : "" });
+  const cut = (on: number, slabs: number, L: number, W: number, broken = 0, thk = 18, finish = "As cut") => ({ machine: "Gang saw 2", operator: "Suresh Gurjar", startedOn: day(on - 2), finishedOn: day(on), thicknessMm: thk, finish, slabs, sqft: Math.round(slabs * area(L, W) * 100) / 100, slabL: L, slabW: W, brokenSlabs: broken, brokenSqft: Math.round(broken * area(L, W) * 100) / 100, hours: 30, note: broken ? "Hidden crack along the vein" : "" });
   const o1: JobOrder = {
     id: "jo1", no: "JO-0001", date: day(-40), customerId: "c6", thicknessMm: 18, finish: "As cut", instructions: "Full slabs, no calibration. Mark block no. on every slab.", rate: 18,
     extras: [{ label: "Netting", basis: "sqft", rate: 3 }, { label: "Loading", basis: "lump", rate: 1500 }], waste: "return", freeDays: 30, rentPerDay: 100,

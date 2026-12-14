@@ -229,6 +229,8 @@ export interface SawJob {
   grade: Grade;
   lotId: string;
   firmId?: string;
+  /** Who ran the saw. Added Dec 2026; for Manufacturing unit → Machines. */
+  operator?: string;
 }
 
 export interface SlabLot {
@@ -638,6 +640,8 @@ export type JobBlockStatus = "expected" | "in_yard" | "on_saw" | "cut" | "return
 /** What came off the saw for one customer block. */
 export interface JobCut {
   machine: string;
+  /** Who ran the saw. Added Dec 2026. */
+  operator?: string;
   startedOn: string;
   finishedOn: string;
   thicknessMm: number;
