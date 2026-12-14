@@ -233,6 +233,40 @@ export interface SawJob {
   operator?: string;
 }
 
+/**
+ * One block through one machine, typed in on Manufacturing efficiency: the block that went in and the slabs that
+ * came out. Only for measuring the machine; it never touches stock, costs or lots (Create lots does that).
+ */
+export interface SawRun {
+  id: string;
+  date: string; // finished on
+  machine: string;
+  blockId?: string; // our block, when picked from the list
+  blockNo: string;
+  variety: string;
+  stoneType?: StoneType;
+  l: number; // block size, cm
+  w: number;
+  h: number;
+  tonnes: number;
+  thicknessMm: number;
+  slabs: number; // good slabs
+  slabL: number; // average good slab, cm
+  slabW: number;
+  sqft: number; // good slabs, sq ft
+  brokenSqft: number; // broken or rejected on the saw
+  hours?: number;
+  operator?: string;
+  note?: string;
+  firmId?: string;
+}
+
+/** A machine's own figures, for measuring it: the width its blade or wire takes, and the output the owner expects. */
+export interface MachineInfo {
+  kerfMm?: number; // cut width; unset = 5 mm
+  target?: number; // expected sq ft of good slab per tonne; unset = learnt from its own runs
+}
+
 export interface SlabLot {
   id: string;
   lotNo: string;
@@ -533,6 +567,8 @@ export interface StoneSettings {
   labourPerSqft: number;
   ownMines: string[];
   machines: string[];
+  /** Manufacturing efficiency: blade width and expected output per machine, by machine name. Added Dec 2026. */
+  machineInfo?: Record<string, MachineInfo>;
   pincode?: string;
   modules?: Modules;
   firms?: Firm[]; // the companies of the group; the first one holds records with no firm set
@@ -630,6 +666,8 @@ export interface StoneDB {
   payments?: Payment[];
   /** Physical stock counts. Added Nov 2026; missing in older data. */
   counts?: StockCount[];
+  /** Saw runs typed in on Manufacturing efficiency (block in, slabs out), not tied to a lot. Added Dec 2026; missing in older data. */
+  sawRuns?: SawRun[];
 }
 
 // ─── Job work: cutting a customer's own block into slabs for a charge ───
