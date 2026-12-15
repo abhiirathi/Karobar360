@@ -43,9 +43,9 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
         // Company details and sections belong to the selected firm; rates and clean-up are shared by the group.
         const firms = (d.settings.firms ?? []).map((x) => x.id === firm.id ? { ...x, name: s.company, gstin: s.gstin, address: s.address, city: s.city, state: s.state, pincode: s.pincode ?? "", phone: s.phone, invoicePrefix: s.invoicePrefix, firstInvoiceNo: s.firstInvoiceNo, modules: modulesOf(s) } : x);
         const keep = { company: d.settings.company, gstin: d.settings.gstin, address: d.settings.address, city: d.settings.city, state: d.settings.state, pincode: d.settings.pincode, phone: d.settings.phone, invoicePrefix: d.settings.invoicePrefix, firstInvoiceNo: d.settings.firstInvoiceNo, modules: d.settings.modules };
-        d.settings = { ...d.settings, ...s, ...keep, firms, catalogue: d.settings.catalogue, dashboard: d.settings.dashboard, hiddenNav: d.settings.hiddenNav, hideMoney: d.settings.hideMoney };
+        d.settings = { ...d.settings, ...s, ...keep, firms, catalogue: d.settings.catalogue, dashboard: d.settings.dashboard, hiddenNav: d.settings.hiddenNav, shownNav: d.settings.shownNav, hideMoney: d.settings.hideMoney };
       } else {
-        d.settings = { ...d.settings, ...s, firms: d.settings.firms, catalogue: d.settings.catalogue, dashboard: d.settings.dashboard, hiddenNav: d.settings.hiddenNav, hideMoney: d.settings.hideMoney };
+        d.settings = { ...d.settings, ...s, firms: d.settings.firms, catalogue: d.settings.catalogue, dashboard: d.settings.dashboard, hiddenNav: d.settings.hiddenNav, shownNav: d.settings.shownNav, hideMoney: d.settings.hideMoney };
       }
     });
     setMsg("Saved.");

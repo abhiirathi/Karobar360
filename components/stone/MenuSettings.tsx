@@ -3,13 +3,13 @@ import { useEffect, useState } from "react";
 import { useLater } from "@/lib/useLater";
 import { Check } from "lucide-react";
 import type { Ctx } from "./StoneApp";
-import { MENU_FIXED, navFor } from "./StoneApp";
+import { MENU_FIXED, MENU_OFF_BY_DEFAULT, menuOff, navFor } from "./StoneApp";
 import { Section } from "./ui";
 
 /** Settings → Menu: the company picks which sections appear in the left menu. Nothing is deleted; switching back brings it all back. */
 export default function MenuSettings({ ctx }: { ctx: Ctx }) {
   const canEdit = ctx.edit("settings");
-  const hidden = new Set(ctx.root.settings.hiddenNav ?? []);
+  const hidden = new Set(menuOff(ctx.root.settings));
   const items = navFor(ctx.mods, ctx.can, ctx.perms).filter((n) => n.show && !(ctx.mode === "offline" && n.key === "team"));
   const toggleable = items.filter((n) => !MENU_FIXED.includes(n.key));
   const kidsOf = (n: (typeof items)[number]) => (n.children ?? []).filter((c) => c.show);
@@ -19,8 +19,13 @@ export default function MenuSettings({ ctx }: { ctx: Ctx }) {
   const save = (key: string, on: boolean, also: string[] = []) => {
     ctx.update((d) => {
       const set = new Set(d.settings.hiddenNav ?? []);
-      for (const k of [key, ...also]) { if (on) set.delete(k); else set.add(k); }
+      const shown = new Set(d.settings.shownNav ?? []);
+      for (const k of [key, ...also]) {
+        if (MENU_OFF_BY_DEFAULT.includes(k)) { if (on) shown.add(k); else shown.delete(k); }
+        else if (on) set.delete(k); else set.add(k);
+      }
       d.settings.hiddenNav = set.size ? [...set] : undefined;
+      d.settings.shownNav = shown.size ? [...shown] : undefined;
     });
   };
   // Switching a sub-item off when it is the last one left switches the whole section off; switching a section on brings back its sub-items if all were off.
@@ -33,7 +38,7 @@ export default function MenuSettings({ ctx }: { ctx: Ctx }) {
     if (!on && !others.length) save(n.key, false);
     else save(`${n.key}:${sub}`, on);
   };
-  const showAll = () => ctx.update((d) => { d.settings.hiddenNav = undefined; });
+  const showAll = () => ctx.update((d) => { d.settings.hiddenNav = undefined; d.settings.shownNav = [...MENU_OFF_BY_DEFAULT]; });
 
   return (
     <Section title="Menu" aside={hidden.size > 0 && canEdit ? <button className="btn btn-quiet btn-sm" onClick={showAll}>Show all</button> : undefined}>

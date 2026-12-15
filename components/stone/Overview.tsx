@@ -13,7 +13,7 @@ import { EmailUpdates } from "./Reminders";
 import { WhatsAppUpdates } from "./WhatsApp";
 import { canAddSlabs } from "./AddSlabs";
 import { isDirectBlock } from "@/lib/stone/directblock";
-import { navFor, withMenu, type Ctx, type View } from "./StoneApp";
+import { navFor, menuOff, withMenu, type Ctx, type View } from "./StoneApp";
 import { jobOnly, jwOutOn } from "@/lib/stone/modules";
 import { Drawer } from "./ui";
 import Dashboard from "./Dashboard";
@@ -103,7 +103,7 @@ export default function Overview({ ctx, tools }: { ctx: Ctx; tools?: ReactNode }
   const [sure, setSure] = useState(false);
   const myAlerts = useAlerts(ctx);
   // Shortcuts to the two forms used most: a new purchase and a new sale.
-  const menu = withMenu(navFor(ctx.mods, ctx.can, ctx.perms), S.hiddenNav).filter((n) => n.show).map((n) => n.key);
+  const menu = withMenu(navFor(ctx.mods, ctx.can, ctx.perms), menuOff(S)).filter((n) => n.show).map((n) => n.key);
   const M = ctx.mods;
   const buyBlocks = ctx.edit("blocks") && !jobOnly(M) && (M.buyBlocks || M.imports || M.processing || jwOutOn(M));
   const buySlabs = ctx.edit("stock") && !jobOnly(M) && (M.trading || M.depot);

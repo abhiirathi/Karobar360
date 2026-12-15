@@ -151,6 +151,10 @@ export function navFor(mods: Modules, can: (a: AreaKey) => Level, perms: Perms):
 
 /** Sections that always stay in the menu: the dashboard, and Settings, where the others are switched back on. */
 export const MENU_FIXED: string[] = ["overview", "settings"];
+/** Sections that stay out of the menu until the company switches them on in Settings → Menu. */
+export const MENU_OFF_BY_DEFAULT: string[] = ["trolley"];
+/** What is switched off: hidden sections, plus the off-by-default ones not switched on. */
+export const menuOff = (s?: { hiddenNav?: string[]; shownNav?: string[] } | null) => [...(s?.hiddenNav ?? []), ...MENU_OFF_BY_DEFAULT.filter((k) => !s?.shownNav?.includes(k))];
 /** Settings → Menu: drop the sections and sub-items the company switched off ("stores", "inventory:gallery"). */
 export function withMenu(items: NavItem[], hidden?: string[]): NavItem[] {
   if (!hidden?.length) return items;
@@ -252,7 +256,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
     const l = mode === "offline" && a === "tally" ? "none" : level(perms, a);
     return lock?.readOnly && l === "edit" ? "view" : l;
   };
-  const nav = withMenu(navFor(mods, can, perms), db?.settings.hiddenNav).filter((n) => n.show && !(mode === "offline" && (n.key === "team" || n.key === "pricing")));
+  const nav = withMenu(navFor(mods, can, perms), menuOff(db?.settings)).filter((n) => n.show && !(mode === "offline" && (n.key === "team" || n.key === "pricing")));
   const canFirms = (mode !== "cloud" || !!me?.isOwner) && can("settings") === "edit";
   // What the search box may open: only sections this person can see.
   const searchScope = {
