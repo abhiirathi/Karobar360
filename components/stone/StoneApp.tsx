@@ -18,6 +18,8 @@ import { applyTheme, clearTheme, isTheme, myTheme } from "@/lib/stone/themes";
 import { packOf, usable, type Pack } from "@/lib/license";
 import type { PackLock } from "@/lib/stone/pack";
 import { codeFits, onlyPackChanges, packLock } from "@/lib/stone/pack";
+import type { SyncState as DriveSyncState } from "@/lib/stone/drivesync";
+import { useDriveSync, webPlan } from "./DriveSync";
 import { PACKS } from "@/lib/license";
 import { LockScreen, PlanDrawer, useLicense } from "./License";
 import OfflineSetup from "./OfflineSetup";
@@ -60,6 +62,8 @@ export type Ctx = {
   sub: string;
   reset: (empty?: boolean) => void;
   replace: (db: StoneDB) => void;
+  /** Pen drive: sync with the web account (Settings → Web account sync). */
+  driveSync?: { state: DriveSyncState | null; run: () => void };
   mode: StoneMode;
   me: Me | null;
   /** Owner / admin: the pen drive and installed app, the account owner, or the Manager / partner role. Only they may delete entries. */
@@ -172,6 +176,9 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   // Pen drive edition: the password is asked once each time Sankhya OS opens.
   const [signedIn, setSignedIn] = useState(false);
   useEffect(() => { if (mode === "offline") setSignedIn(offlineAuth.signedIn()); }, [mode]);
+  // Pen drive linked to the web account: records kept the same both ways whenever online.
+  const driveSync = useDriveSync(mode === "offline" && signedIn && status === "ready", db, replace);
+  const webLic = mode === "offline" ? webPlan(driveSync.state) : null;
   // Pen drive: count days used and active minutes per screen on the drive, once the workspace is open.
   useEffect(() => { if (mode === "offline" && signedIn && status === "ready") return usageLog.start(); }, [mode, signedIn, status]);
   const [view, setView] = useState<View>(MOVED[initialView ?? ""]?.[0] ?? initialView ?? "overview");
@@ -230,7 +237,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   const mods = useMemo(() => modulesOf(vdb?.settings), [vdb?.settings]);
   // Pen drive edition: no Tally (it has no internet link to a Tally PC).
   // Pen drive past its package: view only, except inside the firms the owner kept in use (Settings → Package).
-  const pack = mode === "offline" ? packOf(lic.state?.info) : null;
+  const pack = mode === "offline" && !webLic ? packOf(lic.state?.info) : null;
   const lock = db ? packLock(pack, db.settings, firm?.id ?? null) : null;
   const can = (a: AreaKey) => {
     const l = mode === "offline" && a === "tally" ? "none" : level(perms, a);
@@ -269,7 +276,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   }
   if (mode === "offline" && !signedIn) return <><OfflineLogin company={db.settings.company} onDone={() => setSignedIn(true)} /><LangCorner /></>;
   if (mode !== "demo" && !lic.state) return <StartScreen />;
-  if (mode !== "demo" && lic.state && !usable(lic.state)) return <LockScreen lic={lic} company={db.settings.company} onBackup={() => download(db)} />;
+  if (mode !== "demo" && lic.state && !usable(lic.state) && !webLic) return <LockScreen lic={lic} company={db.settings.company} onBackup={() => download(db)} />;
 
   const fUpdate = (fn: (d: StoneDB) => void) => {
     // View only: a change is tried on a copy first and refused unless it only picks firms or switches sections off.
@@ -286,7 +293,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
     fn(d);
     tagNew(before, d, firm.id);
   });
-  const ctx: Ctx = { db: vdb!, update: fUpdate, go, sub, reset, replace, mode, me, admin: mode !== "cloud" || !!me?.isOwner || me?.role === "manager", perms, can, edit: (a) => can(a) === "edit", costs: perms.costs, mods, say, root: db, firms, firm, setFirm, pack, lock, updates: up, web };
+  const ctx: Ctx = { db: vdb!, update: fUpdate, go, sub, reset, replace, driveSync, mode, me, admin: mode !== "cloud" || !!me?.isOwner || me?.role === "manager", perms, can, edit: (a) => can(a) === "edit", costs: perms.costs, mods, say, root: db, firms, firm, setFirm, pack, lock, updates: up, web };
   const allowed = view === "scan" || nav.some((n) => n.key === view);
   const shown: View = allowed ? view : "overview";
   const current = nav.find((n) => n.key === shown);
