@@ -102,7 +102,8 @@ export function makeNoise(seed: number) {
   return { noise, fbm };
 }
 
-const NORMAL: Record<Bedding, [number, number, number]> = { flat: [0, 0, 1], along: [0, 1, 0], across: [1, 0, 0], diag: [0, 0.7071, 0.7071] };
+/** The direction across the vein sheets. */
+export const NORMAL: Record<Bedding, [number, number, number]> = { flat: [0, 0, 1], along: [0, 1, 0], across: [1, 0, 0], diag: [0, 0.7071, 0.7071] };
 
 const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);

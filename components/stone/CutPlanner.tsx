@@ -1,10 +1,12 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, Palette } from "lucide-react";
+import { Download, Palette, RotateCcw } from "lucide-react";
 import { n0, n2 } from "@/lib/stone/calc";
 import { AXIS_LABEL, COMPARE_ANGLES, cut, DEFAULT_CUT, keptAxis, slabOffset, type Axis, type CutInput } from "@/lib/stone/cutplan";
-import { BEDDING_LABEL, defaultTex, fromHex, paintPlane, paletteOf, PATTERN_LABEL, seedOf, toHex, type Bedding, type Pattern, type TexParams } from "@/lib/stone/stonetex";
-import type { Block, StoneType } from "@/lib/stone/types";
+import { faceGeo, FACES, faceSources, makeSolid, straighten, type Pic, type Solid } from "@/lib/stone/blockphotos";
+import { BEDDING_LABEL, defaultTex, fromHex, NORMAL, paintPlane, paletteOf, PATTERN_LABEL, seedOf, toHex, type Bedding, type Pattern, type TexParams } from "@/lib/stone/stonetex";
+import type { Block, BlockPhotos as Photos, FaceKey, StoneType } from "@/lib/stone/types";
+import BlockPhotos from "./BlockPhotos";
 import { fileSrc } from "./files";
 import type { Ctx } from "./StoneApp";
 import { DimIn, DimUnitPick, F, Note, NumIn, Seg, Sel, Stat, dimText, useDimUnit, type DimUnit } from "./ui";
@@ -17,6 +19,46 @@ const unit = (a: Axis): V3 => (a === "l" ? [1, 0, 0] : a === "w" ? [0, 1, 0] : [
 const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const mul = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** Colours any flat cut through the block: from its real photos, or from the estimated look. Keeps what it painted. */
+type Painter = { real: boolean; paint: (o: V3, du: V3, dv: V3, w: number, h: number) => Uint8ClampedArray; kept: Map<string, HTMLCanvasElement> };
+function tileOf(p: Painter, o: V3, du: V3, dv: V3, w: number, h: number): HTMLCanvasElement {
+  const key = [o, du, dv, [w, h]].map((v) => v.map((x) => x.toFixed(1)).join()).join(" ");
+  let t = p.kept.get(key);
+  if (!t) {
+    t = document.createElement("canvas");
+    t.width = w; t.height = h;
+    t.getContext("2d")!.putImageData(new ImageData(Uint8ClampedArray.from(p.paint(o, du, dv, w, h)), w, h), 0, 0);
+    if (p.kept.size > 40) p.kept.delete(p.kept.keys().next().value!);
+    p.kept.set(key, t);
+  }
+  return t;
+}
+
+/** A photo's pixels, read once per photo. */
+const PICS = new Map<string, Promise<Pic>>();
+function readPic(src: string): Promise<Pic> {
+  let p = PICS.get(src);
+  if (!p) {
+    p = new Promise<Pic>((res, rej) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onerror = () => { PICS.delete(src); rej(new Error("photo")); };
+      img.onload = () => {
+        const k = Math.min(1, 1800 / Math.max(img.width, img.height));
+        const c = document.createElement("canvas");
+        c.width = Math.max(2, Math.round(img.width * k)); c.height = Math.max(2, Math.round(img.height * k));
+        const g = c.getContext("2d", { willReadFrequently: true })!;
+        g.drawImage(img, 0, 0, c.width, c.height);
+        res({ data: g.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height });
+      };
+      img.src = fileSrc(src);
+    });
+    if (PICS.size > 12) PICS.delete(PICS.keys().next().value!);
+    PICS.set(src, p);
+  }
+  return p;
+}
 
 /**
  * Inventory → Cut planner: pick a block (or type a size), choose how it is cut, and see how many slabs it gives,
@@ -70,17 +112,63 @@ export default function CutPlanner({ ctx }: { ctx: Ctx }) {
     img.src = fileSrc(photo);
   };
 
+  // ── Real photos: saved on the block when it may be edited, otherwise kept on this screen ──
+  const canSave = block ? ctx.edit(block.source === "own_mine" ? "quarry" : "blocks") : jb ? ctx.edit("jobwork") : false;
+  const [loose, setLoose] = useState<{ src: string; p: Photos }>({ src: "", p: {} });
+  const photos: Photos | undefined = loose.src === src && Object.keys(loose.p).length ? loose.p : block?.cutPhotos ?? jb?.cutPhotos;
+  const savePhotos = (p: Photos) => {
+    setReal(true);
+    if (!canSave) { setLoose({ src, p }); return; }
+    ctx.update((d) => {
+      const b = block ? d.blocks.find((x) => x.id === src) : (d.jobwork ?? []).flatMap((o) => o.blocks).find((x) => x.id === src);
+      if (b) b.cutPhotos = p;
+    });
+  };
+  const [pics, setPics] = useState<Partial<Record<FaceKey, Pic>>>({});
+  const picsKey = JSON.stringify([faceSources(photos), dims]);
+  useEffect(() => {
+    let live = true;
+    const from = faceSources(photos);
+    const keys = FACES.filter((f) => from[f]);
+    if (!keys.length || !(dims.l > 0 && dims.w > 0 && dims.h > 0)) { setPics({}); return; }
+    const id = setTimeout(async () => {
+      const out: Partial<Record<FaceKey, Pic>> = {};
+      let failed = false;
+      await Promise.all(keys.map(async (f) => {
+        const g = faceGeo(f, dims);
+        try { out[f] = straighten(await readPic(from[f]!.src), from[f]!.quad, Math.hypot(...g.du), Math.hypot(...g.dv)); } catch { failed = true; }
+      }));
+      if (!live) return;
+      setPics(out);
+      if (failed) ctx.say("Could not read the block photo", "neg");
+    }, 60);
+    return () => { live = false; clearTimeout(id); };
+  }, [picsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [real, setReal] = useState(true);
+  const [veins, setVeins] = useState<"auto" | "none" | Bedding>("auto");
+  const solid: Solid | null = useMemo(() => makeSolid(pics, dims, seed, veins === "auto" || veins === "none" ? veins : NORMAL[veins]), [pics, seed, veins]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fromPhotos = real && !!solid;
+  const painter: Painter = useMemo(() => ({ real: fromPhotos, kept: new Map(), paint: fromPhotos ? solid!.paint : (o, du, dv, w, h) => paintPlane(tex, o, du, dv, w, h) }), [fromPhotos, solid, JSON.stringify(tex)]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Block view: whole or cut open at the highlighted slab, turned by dragging ──
+  const [open, setOpen] = useState(false);
+  const [turned, setTurned] = useState<Cam | null>(null);
+  useEffect(() => { setTurned(null); }, [open, c.across, tilt]);
+  const drag = useRef<{ x: number; y: number; cam: Cam } | null>(null);
+
   const canvas = useRef<HTMLCanvasElement>(null);
   const geo = useMemo(() => geometry({ ...input, tiltWith: tilt }), [JSON.stringify(input), tilt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cutOpen = open && r.slabs > 0;
+  const cam = turned ?? camFor(geo, cutOpen);
   useEffect(() => {
     const cv = canvas.current;
     if (!cv) return;
     const id = setTimeout(() => {
-      if (view === "block") drawBlock(cv, geo, tex, slabN, r.slabs);
-      else drawSlab(cv, geo, tex, slabN, view === "book" ? book : 1);
-    }, 30);
+      if (view === "block") drawBlock(cv, geo, painter, slabN, r.slabs, cam, cutOpen);
+      else drawSlab(cv, geo, painter, slabN, view === "book" ? book : 1);
+    }, drag.current ? 0 : 30);
     return () => clearTimeout(id);
-  }, [view, JSON.stringify(input), JSON.stringify(tex), slabN, book, geo, r.slabs]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view, geo, painter, slabN, book, r.slabs, cutOpen, cam.yaw, cam.up]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const download = () => {
     const cv = canvas.current;
@@ -92,7 +180,7 @@ export default function CutPlanner({ ctx }: { ctx: Ctx }) {
     g.drawImage(cv, 0, 0);
     g.fillStyle = "#555"; g.font = "13px sans-serif";
     const name = block ? `Block ${block.no} · ${block.variety}` : jb ? `Block ${jb.no}` : "Block";
-    g.fillText(`${name} · ${input.angle}° cut · ${n2(r.slabA)} × ${n2(r.slabB)} cm · Simulated preview, not a photo`, 10, cv.height + 22);
+    g.fillText(`${name} · ${input.angle}° cut · ${n2(r.slabA)} × ${n2(r.slabB)} cm · ${fromPhotos ? "Simulated from photos of the block" : "Simulated preview, not a photo"}`, 10, cv.height + 22);
     const a = document.createElement("a");
     a.href = out.toDataURL("image/png");
     a.download = `cut-preview-${(block?.no ?? jb?.no ?? "block").replace(/[^\w-]+/g, "-")}-${input.angle}deg.png`;
@@ -159,16 +247,25 @@ export default function CutPlanner({ ctx }: { ctx: Ctx }) {
           </div>
           {!r.ok && <Note tone="warn">At this angle the block is too short along the {AXIS_LABEL[c.across]} for even one full slab. Try a squarer cut or cut across another side.</Note>}
 
+          <BlockPhotos photos={photos} pics={pics} existing={block?.photos ?? jb?.photos ?? []} saved={canSave} onChange={savePhotos} say={ctx.say} />
+
           <div className="rounded-2xl bg-surface p-3 sm:p-4">
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <Seg tabs={[{ key: "block" as View, label: "Block" }, { key: "slab" as View, label: "Slab face" }, { key: "book" as View, label: "Book-match" }]} value={view} onChange={setView} />
+              {view === "block" && r.slabs > 0 && <Seg tabs={[{ key: "whole", label: "Whole" }, { key: "open", label: "Cut open" }]} value={open ? "open" : "whole"} onChange={(k) => { setOpen(k === "open"); if (k === "open" && slabN === 0) setSlabNo(Math.floor(r.slabs / 2)); }} />}
               {view === "book" && <Seg tabs={[{ key: "2", label: "2 slabs" }, { key: "4", label: "4 slabs" }]} value={String(book)} onChange={(k) => setBook(k === "4" ? 4 : 2)} />}
               <div className="ml-auto flex gap-2">
                 <button className="btn btn-quiet btn-sm" onClick={() => setLook((x) => !x)} aria-expanded={look}><Palette size={15} />Look</button>
                 <button className="btn btn-quiet btn-sm" onClick={download}><Download size={15} />Download image</button>
               </div>
             </div>
-            {look && (
+            {look && solid && (
+              <div className="mb-4 grid gap-3 rounded-xl bg-ground p-3 sm:grid-cols-2">
+                <F label="Picture made from" box><Seg tabs={[{ key: "real", label: "Block photos" }, { key: "est", label: "Estimated look" }]} value={real ? "real" : "est"} onChange={(k) => setReal(k === "real")} /></F>
+                {real && <F label="Veins run inside" hint="Change it if the inside does not look right"><Sel value={veins} onChange={(v) => setVeins(v as typeof veins)} options={[{ v: "auto", l: "As read from the photos" }, ...(Object.keys(BEDDING_LABEL) as Bedding[]).map((k) => ({ v: k, l: BEDDING_LABEL[k] })), { v: "none", l: "No veins (granite)" }]} /></F>}
+              </div>
+            )}
+            {look && !fromPhotos && (
               <div className="mb-4 grid gap-3 rounded-xl bg-ground p-3 sm:grid-cols-2 lg:grid-cols-3">
                 <F label="Pattern"><Sel value={tex.pattern} onChange={(v) => setTex((t) => ({ ...t, pattern: v as Pattern }))} options={(Object.keys(PATTERN_LABEL) as Pattern[]).map((k) => ({ v: k, l: PATTERN_LABEL[k] }))} /></F>
                 <F label="Veins lie" hint="As seen on the block"><Sel value={tex.bedding} onChange={(v) => setTex((t) => ({ ...t, bedding: v as Bedding }))} options={(Object.keys(BEDDING_LABEL) as Bedding[]).map((k) => ({ v: k, l: BEDDING_LABEL[k] }))} /></F>
@@ -189,7 +286,10 @@ export default function CutPlanner({ ctx }: { ctx: Ctx }) {
               </div>
             )}
             <div className="grid place-items-center overflow-hidden rounded-xl bg-ground p-2">
-              <canvas ref={canvas} className="h-auto max-w-full" />
+              <canvas ref={canvas} className={`h-auto max-w-full ${view === "block" ? "cursor-grab touch-pan-y active:cursor-grabbing" : ""}`}
+                onPointerDown={(e) => { if (view !== "block") return; e.currentTarget.setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, cam }; }}
+                onPointerMove={(e) => { const g = drag.current; if (g) setTurned({ yaw: g.cam.yaw - (e.clientX - g.x) * 0.5, up: Math.max(-20, Math.min(80, g.cam.up + (e.clientY - g.y) * 0.4)) }); }}
+                onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} />
             </div>
             {view !== "block" && r.slabs > 1 && (
               <F label={`Slab ${slabN + 1} of ${r.slabs}`}>
@@ -198,13 +298,16 @@ export default function CutPlanner({ ctx }: { ctx: Ctx }) {
             )}
             {view === "block" && r.slabs > 0 && (
               <div className="mt-2 flex flex-wrap items-center gap-3 text-[0.8rem] text-ink-3">
-                <span>Lines on the block show where the saw cuts{r.slabs > 30 ? " (every few cuts drawn)" : ""}.</span>
-                <label className="flex items-center gap-2">Highlight slab <input type="range" min={0} max={Math.max(0, r.slabs - 1)} value={slabN} onChange={(e) => setSlabNo(Number(e.target.value))} /> <span className="num">{slabN + 1}</span></label>
+                <span>Drag the block to turn it.</span>
+                {turned && <button type="button" className="inline-flex items-center gap-1 font-medium text-ink-2 hover:text-ink" onClick={() => setTurned(null)}><RotateCcw size={13} />Turn back</button>}
+                <span>Lines on the block show where the saw cuts{r.slabs > 15 ? " (every few cuts drawn)" : ""}.</span>
+                <label className="flex items-center gap-2">{open ? "Open at slab" : "Highlight slab"} <input type="range" min={0} max={Math.max(0, r.slabs - 1)} value={slabN} onChange={(e) => setSlabNo(Number(e.target.value))} /> <span className="num">{slabN + 1}</span></label>
               </div>
             )}
             <p className="mt-3 text-[0.8rem] text-ink-3">
-              Simulated preview from the stone type, colours and vein direction. Nobody can see inside a block, so real slabs will differ;
-              slab count, size and waste are exact for the size entered.
+              {fromPhotos
+                ? "The outside is your photos. The inside is worked out by following the veins in from them, so slabs near a photographed surface are closest to the truth and deeper ones will differ more. Slab count, size and waste are exact for the size entered."
+                : "Simulated preview from the stone type, colours and vein direction. Nobody can see inside a block, so real slabs will differ; slab count, size and waste are exact for the size entered."}
             </p>
           </div>
 
@@ -256,22 +359,18 @@ function geometry(i: CutInput): Geo {
 /** Bottom corner of slab n's face, block coordinates. */
 const slabOrigin = (g: Geo, n: number): V3 => add(add(mul(g.eS, slabOffset(g.inp, n)), mul(g.eB, g.trim)), mul(g.eA, g.trim));
 
-function drawSlab(cv: HTMLCanvasElement, g: Geo, tex: TexParams, n: number, copies: 1 | 2 | 4) {
+function drawSlab(cv: HTMLCanvasElement, g: Geo, p: Painter, n: number, copies: 1 | 2 | 4) {
   const maxW = copies === 1 ? 640 : 760, maxH = 420;
   const aspect = g.Alen / g.slabB;
   const cols = copies === 1 ? 1 : 2, rows = copies === 4 ? 2 : 1;
   let w = maxW / cols, h = w / aspect;
   if (h * rows > maxH) { h = maxH / rows; w = h * aspect; }
   w = Math.max(40, Math.round(w)); h = Math.max(40, Math.round(h));
-  // Painted at a lower resolution, then scaled up: the look is the same and it stays quick.
-  const k = Math.min(1, 300 / Math.max(w, h));
+  // The estimated look is painted at a lower resolution, then scaled up: it looks the same and stays quick.
+  const k = p.real ? Math.min(2, 1000 / Math.max(w, h)) : Math.min(1, 300 / Math.max(w, h));
   const pw = Math.max(20, Math.round(w * k)), ph = Math.max(20, Math.round(h * k));
-  const o = slabOrigin(g, n);
-  const top = add(o, mul(g.d, g.slabB));
-  const buf = paintPlane(tex, top, mul(g.eA, g.Alen), mul(g.d, -g.slabB), pw, ph);
-  const tile = document.createElement("canvas");
-  tile.width = pw; tile.height = ph;
-  tile.getContext("2d")!.putImageData(new ImageData(Uint8ClampedArray.from(buf), pw, ph), 0, 0);
+  const { o, du, dv } = slabFace(g, n);
+  const tile = tileOf(p, o, du, dv, pw, ph);
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   cv.width = Math.round(w * cols * dpr); cv.height = Math.round(h * rows * dpr);
   cv.style.width = `${w * cols}px`;
@@ -293,70 +392,132 @@ function drawSlab(cv: HTMLCanvasElement, g: Geo, tex: TexParams, n: number, copi
   }
 }
 
-function drawBlock(cv: HTMLCanvasElement, g: Geo, tex: TexParams, hi: number, slabs: number) {
+/** Slab n's face as seen from the side the saw has opened: top left corner, side to the right, side down. */
+function slabFace(g: Geo, n: number): { o: V3; du: V3; dv: V3 } {
+  const top = add(slabOrigin(g, n), mul(g.d, g.slabB));
+  const flip = dot(cross(g.nrm, g.d), g.eA) < 0;
+  return { o: flip ? add(top, mul(g.eA, g.Alen)) : top, du: mul(g.eA, flip ? -g.Alen : g.Alen), dv: mul(g.d, -g.slabB) };
+}
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+/** Where the block is looked at from, degrees: round it (90 = straight at the front) and above it. */
+type Cam = { yaw: number; up: number };
+const toEye = (c: Cam): V3 => { const y = (c.yaw * Math.PI) / 180, e = (c.up * Math.PI) / 180; return [Math.cos(e) * Math.cos(y), Math.cos(e) * Math.sin(y), Math.sin(e)]; };
+/** The usual corner view; cut open, the first view from which the cut face shows well. */
+function camFor(g: Geo, open: boolean): Cam {
+  const usual: Cam = { yaw: 58, up: 28 };
+  if (!open) return usual;
+  let best = usual, top = -2;
+  for (const c of [usual, { yaw: 66, up: 14 }, { yaw: 32, up: 20 }, { yaw: 58, up: 50 }, { yaw: -32, up: 24 }, { yaw: 212, up: 24 }, { yaw: 238, up: 40 }]) {
+    const see = dot(g.nrm, toEye(c));
+    if (see >= 0.42) return c;
+    if (see > top) { top = see; best = c; }
+  }
+  return best;
+}
+
+/** Part of a flat shape on the kept side of a cut (n · p ≤ c). */
+function clip(poly: V3[], n: V3, c: number): V3[] {
+  const out: V3[] = [];
+  poly.forEach((a, i) => {
+    const b = poly[(i + 1) % poly.length], fa = dot(a, n) - c, fb = dot(b, n) - c;
+    if (fa <= 1e-6) out.push(a);
+    if ((fa < -1e-6 && fb > 1e-6) || (fa > 1e-6 && fb < -1e-6)) out.push(add(a, mul(add(b, mul(a, -1)), fa / (fa - fb))));
+  });
+  return out;
+}
+
+function drawBlock(cv: HTMLCanvasElement, g: Geo, p: Painter, hi: number, slabs: number, cam: Cam, open: boolean) {
   const { L, W, H } = g;
-  const c30 = Math.cos(Math.PI / 6), s30 = 0.5;
-  const s = Math.min(560 / ((L + W) * c30), 380 / ((L + W) * s30 + H));
-  const cw = Math.round((L + W) * c30 * s + 24), ch = Math.round(((L + W) * s30 + H) * s + 24);
-  const P = (x: number, y: number, z: number): [number, number] => [12 + W * c30 * s + (x - y) * c30 * s, 12 + H * s + (x + y) * s30 * s - z * s];
+  const eye = toEye(cam), ya = (cam.yaw * Math.PI) / 180, el = (cam.up * Math.PI) / 180;
+  const right: V3 = [Math.sin(ya), -Math.cos(ya), 0];
+  const down: V3 = [Math.sin(el) * Math.cos(ya), Math.sin(el) * Math.sin(ya), -Math.cos(el)];
+  const diag = Math.hypot(L, W), cw = 640, span = H + diag * 0.62;
+  const s = Math.min((cw - 24) / diag, 430 / span), ch = Math.round(span * s + 24);
+  const mid: V3 = [L / 2, W / 2, H / 2];
+  const P = (q: V3): [number, number] => { const v = add(q, mul(mid, -1)); return [cw / 2 + dot(v, right) * s, ch / 2 + dot(v, down) * s]; };
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
   cv.style.width = `${cw}px`;
   const c = cv.getContext("2d")!;
-  c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  c.clearRect(0, 0, cw, ch);
-  // Three faces the eye sees: the top (z = H), the front (y = W) and the right end (x = L).
-  const faces: { o: V3; du: V3; dv: V3; ul: number; vl: number; shade: number }[] = [
-    { o: [0, 0, H], du: [L, 0, 0], dv: [0, W, 0], ul: L, vl: W, shade: 1 },
-    { o: [0, W, H], du: [L, 0, 0], dv: [0, 0, -H], ul: L, vl: H, shade: 0.9 },
-    { o: [L, W, H], du: [0, -W, 0], dv: [0, 0, -H], ul: W, vl: H, shade: 0.8 },
-  ];
-  for (const f of faces) {
-    const k = 150 / Math.max(f.ul, f.vl);
-    const pw = Math.max(8, Math.round(f.ul * k)), ph = Math.max(8, Math.round(f.vl * k));
-    const buf = paintPlane(tex, f.o, f.du, f.dv, pw, ph);
-    for (let i = 0; i < buf.length; i += 4) { buf[i] *= f.shade; buf[i + 1] *= f.shade; buf[i + 2] *= f.shade; }
-    const t = document.createElement("canvas");
-    t.width = pw; t.height = ph;
-    t.getContext("2d")!.putImageData(new ImageData(Uint8ClampedArray.from(buf), pw, ph), 0, 0);
-    const [ox, oy] = P(...f.o);
-    const [ux, uy] = P(f.o[0] + f.du[0], f.o[1] + f.du[1], f.o[2] + f.du[2]);
-    const [vx, vy] = P(f.o[0] + f.dv[0], f.o[1] + f.dv[1], f.o[2] + f.dv[2]);
+  const path = (poly: V3[]) => { c.beginPath(); poly.forEach((q, i) => { const [x, y] = P(q); if (i) c.lineTo(x, y); else c.moveTo(x, y); }); c.closePath(); };
+  const flat = () => c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  /** A painted rectangle (corner, two sides) laid on the block, showing only the part inside `poly`. */
+  const lay = (t: HTMLCanvasElement, o: V3, du: V3, dv: V3, poly: V3[], shade: number) => {
+    const a = P(o), b = P(add(o, du)), d = P(add(o, dv));
     c.save();
-    c.setTransform(dpr * (ux - ox) / pw, dpr * (uy - oy) / pw, dpr * (vx - ox) / ph, dpr * (vy - oy) / ph, dpr * ox, dpr * oy);
+    flat(); path(poly); c.clip();
+    c.transform((b[0] - a[0]) / t.width, (b[1] - a[1]) / t.width, (d[0] - a[0]) / t.height, (d[1] - a[1]) / t.height, a[0], a[1]);
     c.drawImage(t, 0, 0);
+    flat();
+    if (shade < 1) { c.fillStyle = `rgba(0,0,0,${1 - shade})`; path(poly); c.fill(); }
     c.restore();
+  };
+  flat();
+  c.clearRect(0, 0, cw, ch);
+
+  const at = (n: number) => dot(slabOrigin(g, n), g.nrm);
+  const cutAt = open ? at(hi) : Infinity;
+  const size = (a: number, b: number, px: number) => { const k = px / Math.max(a, b); return [Math.max(8, Math.round(a * k)), Math.max(8, Math.round(b * k))]; };
+  const faces = FACES.map((f) => {
+    const q = faceGeo(f, { l: L, w: W, h: H });
+    const full: V3[] = [q.o, add(q.o, q.du), add(add(q.o, q.du), q.dv), add(q.o, q.dv)];
+    return { ...q, full, poly: open ? clip(full, g.nrm, cutAt) : full, seen: dot(q.n, eye) > 0.001 };
+  });
+  // What the saw has taken away stays as a faint outline.
+  if (open) {
+    c.strokeStyle = "rgba(90,90,90,0.45)"; c.lineWidth = 1; c.setLineDash([4, 4]);
+    for (const f of faces) if (f.seen) { path(f.full); c.stroke(); }
+    c.setLineDash([]);
   }
-  c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  // Saw cuts: where each cutting plane meets the three visible faces.
+  for (const f of faces) {
+    if (!f.seen || f.poly.length < 3) continue;
+    const [w, h] = size(Math.hypot(...f.du), Math.hypot(...f.dv), p.real ? 620 : 150);
+    const light = 0.8 + 0.2 * Math.max(0, f.n[2]) + 0.1 * Math.max(0, f.n[1]);
+    lay(tileOf(p, f.o, f.du, f.dv, w, h), f.o, f.du, f.dv, f.poly, p.real ? 0.5 + light / 2 : light);
+  }
+  const acc = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#b45309";
+  // Saw cuts: where each cutting plane meets the faces in view.
   if (slabs > 0) {
-    const every = Math.max(1, Math.ceil(slabs / 30));
-    const plane = (n: number) => { const o = slabOrigin(g, n); return dot(o, g.nrm); };
-    const segs = (cval: number) => {
-      const out: [number, number][][] = [];
-      for (const f of faces) {
-        const corners: V3[] = [f.o, add(f.o, f.du), add(add(f.o, f.du), f.dv), add(f.o, f.dv)];
-        const pts: V3[] = [];
-        for (let i = 0; i < 4; i++) {
-          const a = corners[i], b = corners[(i + 1) % 4];
-          const fa = dot(a, g.nrm) - cval, fb = dot(b, g.nrm) - cval;
-          if ((fa <= 0 && fb > 0) || (fa > 0 && fb <= 0)) { const t = fa / (fa - fb); pts.push(add(a, mul(add(b, mul(a, -1)), t))); }
-        }
-        if (pts.length >= 2) out.push(pts.slice(0, 2).map((p) => P(...p)));
-      }
-      return out;
-    };
+    const gap = (slabOffset(g.inp, 1) - slabOffset(g.inp, 0)) * s;
+    const every = Math.max(1, Math.ceil(slabs / 30), Math.ceil(9 / gap)); // closer lines would run into each other
     const stroke = (n: number, color: string, wdt: number) => {
+      const k = at(n);
       c.strokeStyle = color; c.lineWidth = wdt;
-      for (const sg of segs(plane(n))) { c.beginPath(); c.moveTo(sg[0][0], sg[0][1]); c.lineTo(sg[1][0], sg[1][1]); c.stroke(); }
+      for (const f of faces) if (f.seen) {
+        const pts: V3[] = [];
+        f.full.forEach((a, i) => {
+          const b = f.full[(i + 1) % 4], fa = dot(a, g.nrm) - k, fb = dot(b, g.nrm) - k;
+          if ((fa <= 0 && fb > 0) || (fa > 0 && fb <= 0)) pts.push(add(a, mul(add(b, mul(a, -1)), fa / (fa - fb))));
+        });
+        if (pts.length >= 2) { const [x1, y1] = P(pts[0]), [x2, y2] = P(pts[1]); c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); }
+      }
     };
-    for (let n = 0; n < slabs; n += every) stroke(n, "rgba(20,20,20,0.35)", 0.8);
-    const acc = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#b45309";
-    stroke(Math.min(hi, slabs - 1), acc, 2.2);
+    for (let n = 0; n < (open ? hi : slabs); n += every) stroke(n, p.real ? "rgba(20,20,20,0.28)" : "rgba(20,20,20,0.35)", 0.8);
+    if (!open) stroke(Math.min(hi, slabs - 1), acc, 2.2);
   }
-  // Block outline
   c.strokeStyle = "rgba(0,0,0,0.55)"; c.lineWidth = 1;
-  const edge = (a: V3, b: V3) => { const [x1, y1] = P(...a), [x2, y2] = P(...b); c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); };
-  edge([0, 0, H], [L, 0, H]); edge([L, 0, H], [L, W, H]); edge([L, W, H], [0, W, H]); edge([0, W, H], [0, 0, H]);
-  edge([0, W, H], [0, W, 0]); edge([0, W, 0], [L, W, 0]); edge([L, W, 0], [L, 0, 0]); edge([L, 0, 0], [L, 0, H]); edge([L, W, 0], [L, W, H]);
+  for (const f of faces) if (f.seen && f.poly.length > 2) { path(f.poly); c.stroke(); }
+  // The opened face: the whole cross-section of the block at this cut, full slab or not.
+  if (open && dot(g.nrm, eye) > 0.001) {
+    const pts: V3[] = [];
+    for (const f of faces) f.full.forEach((a, i) => {
+      const b = f.full[(i + 1) % 4], fa = dot(a, g.nrm) - cutAt, fb = dot(b, g.nrm) - cutAt;
+      if ((fa <= 0 && fb >= 0 && fa !== fb) || (fa >= 0 && fb <= 0 && fa !== fb)) pts.push(add(a, mul(add(b, mul(a, -1)), fa / (fa - fb))));
+    });
+    if (pts.length > 2) {
+      const face = slabFace(g, hi), u = mul(face.du, 1 / g.Alen), v = mul(face.dv, 1 / g.slabB);
+      const uv = pts.map((q) => { const e = add(q, mul(face.o, -1)); return [dot(e, u), dot(e, v)]; });
+      const us = uv.map((x) => x[0]), vs = uv.map((x) => x[1]);
+      const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);
+      const mu = us.reduce((a, b) => a + b, 0) / us.length, mv = vs.reduce((a, b) => a + b, 0) / vs.length;
+      const poly = pts.map((q, i) => ({ q, a: Math.atan2(uv[i][1] - mv, uv[i][0] - mu) })).sort((a, b) => a.a - b.a).map((x) => x.q);
+      const o = add(add(face.o, mul(u, u0)), mul(v, v0)), du = mul(u, u1 - u0), dv = mul(v, v1 - v0);
+      if (u1 - u0 > 1 && v1 - v0 > 1) {
+        const [w, h] = size(u1 - u0, v1 - v0, p.real ? 900 : 260);
+        lay(tileOf(p, o, du, dv, w, h), o, du, dv, poly, 1);
+        c.strokeStyle = acc; c.lineWidth = 2; path(poly); c.stroke();
+      }
+    }
+  }
 }
