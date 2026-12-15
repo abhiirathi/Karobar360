@@ -78,7 +78,7 @@ const GUIDES: Guide[] = [
     steps: [
       "First give your stock photos: in Inventory → Gallery, add a photo of each lot (or its slabs) when it reaches the depot. Lots without a photo cannot be found.",
       "Open Inventory → Find by photo, add the buyer's photos (WhatsApp photos are fine) and press Find matching stock.",
-      "The closest lots come first, each with the buyer's photo beside the stock photo, the slabs and sq ft left and the rack. Open lot takes you to it.",
+      "The closest lots come first, each with the buyer's photo beside the stock photo, the slabs and sq ft left and the rack. Same slab pattern means the marks line up; Close match and Similar look mean the stone looks alike. If nothing fits, it says No match.",
     ],
     tip: "It runs on your own computer or phone, also on the pen drive, without internet. Always check by eye before you reserve.",
   },

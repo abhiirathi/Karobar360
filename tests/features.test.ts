@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { bestLoad, cannotLoad, loadOk, plan, type LoadBlock, type Trolley } from "@/lib/stone/trolley";
 import { cut, DEFAULT_CUT } from "@/lib/stone/cutplan";
 import { defaultTex, paintPlane, paletteOf, type TexParams } from "@/lib/stone/stonetex";
-import { crop, queryOf, rank, stockOf, strength, type Img } from "@/lib/stone/photomatch";
+import { crop, queryOf, rank, stockOf, trim, type Img } from "@/lib/stone/photomatch";
 
 const tr = (x: Partial<Trolley> = {}): Trolley => ({ id: "t", name: "T", kind: "truck", l: 600, w: 240, maxH: 0, maxT: 0, gap: 0, ...x });
 const blk = (id: string, l: number, w: number, h = 150, t = 5): LoadBlock => ({ id, no: id, l, w, h, t });
@@ -89,6 +89,19 @@ const mirror = (img: Img): Img => {
   return { ...img, data: out };
 };
 
+/** A black granite with light flecks, like Black Galaxy; each seed is another piece of it. */
+function galaxy(seed: number, w = 192, h = 144): Img {
+  let r = seed * 7919;
+  const rnd = () => { r = (Math.imul(r, 1103515245) + 12345) & 0x7fffffff; return r / 0x7fffffff; };
+  const data = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) { const v = 8 + rnd() * 12; data.set([v + 1, v, v, 255], i * 4); }
+  for (let k = 0; k < 260; k++) {
+    const x = Math.floor(rnd() * (w - 3)), y = Math.floor(rnd() * (h - 3)), v = 70 + rnd() * 150, s = rnd() < 0.25 ? 3 : rnd() < 0.5 ? 2 : 1;
+    for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++) data.set([v, v * 0.9, v * 0.78, 255], ((y + dy) * w + x + dx) * 4);
+  }
+  return { data, width: w, height: h };
+}
+
 describe("find by photo", () => {
   const stones: TexParams[] = [
     defaultTex("marble", 1),
@@ -98,7 +111,7 @@ describe("find by photo", () => {
     defaultTex("sandstone", 5),
     { ...defaultTex("marble", 6), pattern: "network", base: [60, 62, 64], vein: [230, 230, 225] },
   ];
-  const cands = stones.map((s, i) => ({ item: i, photos: [{ src: `p${i}`, weight: 1, ...stockOf(render(s, 0, 128, 86)) }] }));
+  const cands = stones.map((s, i) => ({ item: i, photos: [{ src: `p${i}`, ...stockOf(render(s, 0, 128, 86)) }] }));
 
   it("finds the right lot from 2–3 buyer close-ups", () => {
     stones.forEach((s, i) => {
@@ -108,10 +121,33 @@ describe("find by photo", () => {
       expect(hits[0].item).toBe(i);
     });
   });
-  it("calls a clear winner strong and a close race possible", () => {
-    expect(strength(0.9, 0.7)).toBe("strong");
-    expect(strength(0.9, 0.86)).toBe("possible");
-    expect(strength(0.5)).toBe("weak");
+  it("says no match, near 0%, for pictures that are not this stone", () => {
+    const flat = (r: number, g: number, b: number, w = 192, h = 144): Img => ({ data: Uint8ClampedArray.from({ length: w * h * 4 }, (_, i) => [r, g, b, 255][i % 4]), width: w, height: h });
+    // A dark brown screen with two lines of light "text", as in a customer's test.
+    const screen = flat(48, 20, 16), px = screen.data as Uint8ClampedArray;
+    for (const [y0, y1] of [[56, 66], [84, 94]]) for (let y = y0; y < y1; y++) for (let x = 30; x < 160; x++) if (x % 9 < 4) px.set([235, 220, 210], (y * 192 + x) * 4);
+    const pool = [...cands, { item: 9, photos: [{ src: "galaxy", ...stockOf(galaxy(1)) }] }];
+    for (const q of [screen, flat(6, 6, 6), flat(30, 90, 200)]) {
+      const hits = rank([queryOf(q)], pool);
+      expect(hits.every((h) => h.match === "none")).toBe(true);
+      expect(hits[0].score).toBeLessThan(0.05);
+    }
+  });
+  it("finds a black granite by its look, and the very slab by its flecks", () => {
+    const pool = [...cands, { item: 9, photos: [{ src: "galaxy", ...stockOf(galaxy(1)) }] }];
+    const other = rank([queryOf(galaxy(2))], pool)[0]; // another piece of the same stone
+    expect(other.item).toBe(9);
+    expect(other.match).toBe("close");
+    const same = rank([queryOf(darker(crop(galaxy(1), 20, 20, 130, 100), 0.85))], pool)[0];
+    expect(same.item).toBe(9);
+    expect(same.match).toBe("slab");
+  });
+  it("cuts a white margin off a product photo", () => {
+    const g = galaxy(3), w = g.width + 60, h = g.height + 60;
+    const framed = new Uint8ClampedArray(w * h * 4).fill(255);
+    for (let y = 0; y < g.height; y++) for (let x = 0; x < g.width * 4; x++) framed[((y + 30) * w + 30) * 4 + x] = g.data[y * g.width * 4 + x];
+    const t = trim({ data: framed, width: w, height: h });
+    expect([t.width, t.height]).toEqual([g.width - 4, g.height - 4]);
   });
   it("reads the main colours of a photo", () => {
     const pal = paletteOf(render(stones[3], 0).data)!;
