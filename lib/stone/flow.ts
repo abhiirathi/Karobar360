@@ -29,6 +29,13 @@ export function lotInDistribution(l: SlabLot, s: StoneSettings) {
   return firmsOf(s).length > 1 && !!f && firmStage(f) === 2;
 }
 
+/** A block kept in a distribution firm's yard: for sale as it is, or waiting for a job worker. Not the unit's to cut. */
+export function blockInDistribution(b: Block, s: StoneSettings) {
+  if (b.status !== "godown" || firmsOf(s).length < 2) return false;
+  const f = firmsOf(s).find((x) => x.id === firmOf(b, s));
+  return !!f && firmStage(f) === 2;
+}
+
 /** The business has a distribution step: a distribution firm, or a depot in a single-firm setup. */
 export function hasDistribution(db: StoneDB) {
   const s = db.settings;
@@ -77,7 +84,7 @@ export function flowCounts(root: StoneDB) {
   const s = root.settings;
   const t = (b: Block) => b.tonnes || b.billedTonnes || 0;
   const mine = root.blocks.filter((b) => b.status === "at_mine");
-  const unit = root.blocks.filter((b) => blockStage(b) === "unit");
+  const unit = root.blocks.filter((b) => blockStage(b) === "unit" && !blockInDistribution(b, s));
   const jw = root.blocks.filter((b) => blockStage(b) === "jobwork");
   const live = root.lots.filter((l) => l.available > 0);
   const atUnit = live.filter((l) => !lotInDistribution(l, s));
@@ -86,6 +93,6 @@ export function flowCounts(root: StoneDB) {
     mine: { n: mine.length, t: mine.reduce((a, b) => a + t(b), 0) },
     unit: { n: unit.length, t: unit.reduce((a, b) => a + t(b), 0), jw: jw.length },
     cut: { lots: atUnit.length, sqft: atUnit.reduce((a, l) => a + l.available, 0) },
-    dist: { lots: dist.length, sqft: dist.reduce((a, l) => a + l.available, 0) },
+    dist: { lots: dist.length, sqft: dist.reduce((a, l) => a + l.available, 0), blocks: root.blocks.filter((b) => blockInDistribution(b, s)).length },
   };
 }

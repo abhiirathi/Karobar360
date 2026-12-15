@@ -3,6 +3,7 @@ import { deleteLot, lotWhy, purchaseWhy } from "@/lib/stone/remove";
 import { defaultFirm, kindLabel } from "@/lib/stone/firms";
 import { blockNames, cleanAliases, knownAliases, lotNames } from "@/lib/stone/aliases";
 import { Aka, AliasField } from "./Aliases";
+import { isDirectBlock } from "@/lib/stone/directblock";
 import { useEffect, useMemo, useState } from "react";
 import { PackagePlus, Plus, Trash2 } from "lucide-react";
 import { baseCost, cbm, daysSince, dmy, lakh, n0, n2, r2, rs, rs2, today, uid, weightCheck, WEIGHT_TOLERANCE } from "@/lib/stone/calc";
@@ -31,7 +32,7 @@ const EARLY: BlockStatus[] = ["godown"];
 /** Bought and imported blocks grouped by the bill they came on. Blocks entered one by one before bills each make their own. */
 export function bills(blocks: Block[]): Bill[] {
   const m = new Map<string, Block[]>();
-  for (const b of blocks) if (b.source !== "own_mine") m.set(b.purchaseId || b.id, [...(m.get(b.purchaseId || b.id) ?? []), b]);
+  for (const b of blocks) if (b.source !== "own_mine" && !isDirectBlock(b)) m.set(b.purchaseId || b.id, [...(m.get(b.purchaseId || b.id) ?? []), b]);
   return [...m.entries()].map(([id, bs]) => ({ id, blocks: bs, imp: bs[0].source === "import" })).sort((a, b) => (b.blocks[0].date || "").localeCompare(a.blocks[0].date || ""));
 }
 
@@ -57,7 +58,7 @@ export default function Purchases({ ctx }: { ctx: Ctx }) {
   const rows = all.filter((x) => (tab === "import") === x.imp);
   const slabLots = db.lots.filter((l) => l.source === "purchase");
   const month = all.filter((x) => daysSince(x.blocks[0].date) <= 30);
-  const unweighed = db.blocks.filter((b) => b.source !== "own_mine" && b.status === "godown" && !b.tonnes);
+  const unweighed = db.blocks.filter((b) => b.source !== "own_mine" && !isDirectBlock(b) && b.status === "godown" && !b.tonnes);
   const short = db.blocks.filter((b) => b.source !== "own_mine" && weightCheck(b)?.flag === "short" && b.status !== "written_off");
   const val = (x: Bill) => x.blocks.reduce((a, b) => a + baseCost(b), 0);
 

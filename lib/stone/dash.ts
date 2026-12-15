@@ -5,7 +5,8 @@ import { lotCost, lotUnit } from "./costing";
 import { inTransit, readyToProcess } from "./godowns";
 import { isMoney, ledgers, owed, paymentsOf, receivedOn } from "./ledger";
 import { freeSqft } from "./reserve";
-import { lotInDistribution, lotSellable } from "./flow";
+import { blockInDistribution, lotInDistribution, lotSellable } from "./flow";
+import { isDirectBlock } from "./directblock";
 import type { Block, StoneDB } from "./types";
 
 export type Range = "7d" | "30d" | "90d" | "fy" | "12m";
@@ -111,7 +112,8 @@ export function dashFigures(db: StoneDB, root: StoneDB, quarry: StoneDB, range: 
   const flight = {
     atMine: atMine.length,
     transit: db.blocks.filter(inTransit).length,
-    atUnit: db.blocks.filter(readyToProcess).length,
+    atUnit: db.blocks.filter((b) => readyToProcess(b) && !blockInDistribution(b, root.settings)).length,
+    distBlocks: db.blocks.filter((b) => blockInDistribution(b, root.settings)).length,
     onSaw: db.blocks.filter((b) => b.status === "processing").length,
     unitSqft: live.filter((l) => !lotInDistribution(l, root.settings)).reduce((a, l) => a + l.available, 0),
     distSqft: live.filter((l) => lotInDistribution(l, root.settings)).reduce((a, l) => a + l.available, 0),
@@ -123,7 +125,7 @@ export function dashFigures(db: StoneDB, root: StoneDB, quarry: StoneDB, range: 
   // Money in and out: what we owe (each party on its own, as in Ledgers), bought and collected in the range.
   const own = new Set(root.parties.filter((p) => p.ownFirm).map((p) => p.id));
   const payable = (["supplier", "vendor", "transporter", "jobworker"] as const).reduce((a, k) => a + ledgers(db, k).reduce((x, l) => x + (l.balance >= 1 ? l.balance : 0), 0), 0);
-  const bought = db.blocks.filter((b) => b.source !== "own_mine" && !own.has(b.supplierId) && inside(b.date, sp.from, sp.to)).reduce((a, b) => a + (b.source === "import" ? b.importCost || purchaseValue(b) : purchaseValue(b)), 0)
+  const bought = db.blocks.filter((b) => b.source !== "own_mine" && !isDirectBlock(b) && !own.has(b.supplierId) && inside(b.date, sp.from, sp.to)).reduce((a, b) => a + (b.source === "import" ? b.importCost || purchaseValue(b) : purchaseValue(b)), 0)
     + db.lots.filter((l) => l.source === "purchase" && !own.has(l.supplierId ?? "") && inside(l.createdAt, sp.from, sp.to)).reduce((a, l) => a + (l.buyValue ?? 0), 0)
     + (db.stores?.moves ?? []).filter((m) => m.kind === "in" && inside(m.date, sp.from, sp.to)).reduce((a, m) => a + m.qty * m.rate, 0);
   const collected = paymentsOf(db).filter((x) => x.dir === "in" && isMoney(x) && inside(x.date, sp.from, sp.to)).reduce((a, x) => a + x.amount, 0)
@@ -136,7 +138,7 @@ export function dashFigures(db: StoneDB, root: StoneDB, quarry: StoneDB, range: 
     revenueChange: change(now.revenue, before.revenue),
     profitChange: change(now.profit, before.profit),
     mine: { atMine: atMine.length, atMineT: atMine.reduce((a, b) => a + w(b), 0), atMineValue: atMine.reduce((a, b) => a + blockCost(b), 0), extracted: extracted.length, extractedT, quarryCost, perTonne: extractedT ? quarryCost / extractedT : 0 },
-    unit: { slabs, slabSqft, slabsChange: change(slabs, slabsBefore), yieldSqT: sawnT ? slabSqft / sawnT : 0, blocksAtUnit: flight.atUnit + flight.onSaw, blocksAtUnitT: db.blocks.filter((b) => readyToProcess(b) || b.status === "processing").reduce((a, b) => a + w(b), 0), slabCostSqft },
+    unit: { slabs, slabSqft, slabsChange: change(slabs, slabsBefore), yieldSqT: sawnT ? slabSqft / sawnT : 0, blocksAtUnit: flight.atUnit + flight.onSaw, blocksAtUnitT: db.blocks.filter((b) => (readyToProcess(b) && !blockInDistribution(b, root.settings)) || b.status === "processing").reduce((a, b) => a + w(b), 0), slabCostSqft },
     dist: { sqft: sellSqft, lots: forSale.length, listValue: sellList },
     flight, dues, liveRecords, hasSales: sales.length > 0,
     cash: { payable: payable < 1 ? 0 : payable, bought, collected },

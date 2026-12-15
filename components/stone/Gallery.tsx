@@ -11,6 +11,7 @@ import { SLAB_STATUS, slabCount } from "@/lib/stone/slabs";
 import type { Block, Slab, SlabLot } from "@/lib/stone/types";
 import { fileSrc } from "./files";
 import { blockNames, lotAliases, lotNames } from "@/lib/stone/aliases";
+import { isDirectBlock } from "@/lib/stone/directblock";
 import type { Ctx } from "./StoneApp";
 import { Drawer, F, Filter, Note, Pick, Seg, Stat, readPhoto } from "./ui";
 
@@ -49,7 +50,7 @@ export default function Gallery({ ctx }: { ctx: Ctx }) {
       [b.source === "own_mine" ? "Quarry" : "Supplier", from],
       [b.source === "own_mine" ? "Extracted on" : "Bill date", b.date ? dmy(b.date) : "—"],
       ["Received on", b.receivedOn ? dmy(b.receivedOn) : "Not yet"],
-      ["Weight", b.tonnes ? `${n2(b.tonnes)} t weighed${b.billedTonnes ? ` · ${n2(b.billedTonnes)} t billed` : ""}` : `${n2(b.billedTonnes)} t ${b.source === "own_mine" ? "estimated" : "billed"}`],
+      ["Weight", b.tonnes ? `${n2(b.tonnes)} t weighed${b.billedTonnes ? ` · ${n2(b.billedTonnes)} t billed` : ""}` : `${n2(b.billedTonnes)} t ${b.source === "own_mine" || isDirectBlock(b) ? "estimated" : "billed"}`],
       ["Size", b.l ? `${b.l} × ${b.w} × ${b.h} cm · ${n2(cbm(b))} CBM` : "—"],
       ["Where", whereIs(b)],
       ...(b.invoiceNo ? [["Bill no.", b.invoiceNo] as [string, string]] : []),

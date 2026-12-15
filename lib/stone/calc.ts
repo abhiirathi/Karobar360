@@ -41,6 +41,8 @@ export type WeightCheck = { diff: number; pct: number; flag: "short" | "over" | 
  * Flagged when it is more than ±5% off. Null until both weights are known.
  */
 export function weightCheck(b: Pick<Block, "tonnes" | "billedTonnes">): WeightCheck | null {
+  // Added without a bill: its first weight is only our estimate from the size, not a supplier's figure.
+  if (b.direct && !b.supplierId) return null;
   if (!b.billedTonnes || !b.tonnes) return null;
   const diff = b.tonnes - b.billedTonnes;
   const pct = diff / b.billedTonnes;

@@ -105,7 +105,7 @@ export function masterKinds(mods: Modules): NavChild[] {
 
 export function navFor(mods: Modules, can: (a: AreaKey) => Level, perms: Perms): NavItem[] {
   const v = (a: AreaKey) => can(a) !== "none";
-  const blocksOn = (hasBlocks(mods) && (v("blocks") || v("processing"))) || (mods.quarry && v("quarry"));
+  const blocksOn = (hasBlocks(mods) && (v("blocks") || v("processing"))) || ((mods.depot || mods.trading) && v("blocks")) || (mods.quarry && v("quarry"));
   const slabsOn = (mods.depot || mods.trading || mods.processing || mods.imports) && (v("stock") || v("processing") || v("sales"));
   const buyOn = !jobOnly(mods) && (((mods.buyBlocks || mods.imports || mods.processing || jwOutOn(mods)) && v("blocks")) || ((mods.trading || mods.depot) && v("stock")));
   const floorOn = v("blocks") || v("processing");
