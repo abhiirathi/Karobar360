@@ -12,7 +12,7 @@ import type { Ctx } from "./StoneApp";
 import { Badge, Empty, Note, Stat } from "./ui";
 
 const MAX_QUERY = 3;
-const SHOW = 5;
+const TOP_CHOICES = [3, 5, 10] as const;
 const PX = 192; // long side of the small copies that are compared
 const FP_VERSION = 3; // bump when the fingerprint changes, so cached ones are made again
 type Print = { desc: Desc[]; map: GMap };
@@ -88,7 +88,7 @@ export default function PhotoFind({ ctx }: { ctx: Ctx }) {
   const [sold, setSold] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [hits, setHits] = useState<Hit<FindItem>[] | null>(null);
-  const [all, setAll] = useState(false);
+  const [top, setTop] = useState<number>(3);
   const pick = useRef<HTMLInputElement>(null);
   const cam = useRef<HTMLInputElement>(null);
   const stock = useMemo(() => stockForPhotos(db, sold), [db, sold]);
@@ -128,7 +128,6 @@ export default function PhotoFind({ ctx }: { ctx: Ctx }) {
         photos: e.photos.flatMap((src) => { const fp = prints.get(src); return fp ? [{ src, desc: fp.desc, map: fp.map }] : []; }),
       })).filter((c) => c.photos.length);
       setHits(rank(query, cands));
-      setAll(false);
     } catch {
       ctx.say("Could not read one of the photos. Try another photo.", "neg");
     }
@@ -136,7 +135,7 @@ export default function PhotoFind({ ctx }: { ctx: Ctx }) {
   };
 
   const matches = hits?.filter((h) => h.match !== "none") ?? [];
-  const shown = matches.slice(0, all ? 20 : SHOW);
+  const shown = matches.slice(0, top);
 
   return (
     <div className="space-y-6">
@@ -202,11 +201,17 @@ export default function PhotoFind({ ctx }: { ctx: Ctx }) {
           <div className="flex flex-wrap items-baseline gap-2">
             <h2 className="text-[1.05rem] font-semibold">Closest matches</h2>
             <span className="text-sm text-ink-3">{`${n0(matches.length)} of ${n0(hits.length)} lots and blocks with photos`}</span>
+            <div className="ml-auto flex items-center gap-1" role="group" aria-label="How many matches to show">
+              <span className="mr-1 text-[0.82rem] text-ink-3">Show</span>
+              {TOP_CHOICES.map((n) => (
+                <button key={n} type="button" aria-pressed={top === n} onClick={() => setTop(n)}
+                  className={`focusable rounded-full border px-3 py-1 text-[0.82rem] font-medium transition-colors ${top === n ? "border-accent bg-accent-soft text-ink" : "border-surface-2 bg-surface text-ink-2 hover:border-surface-3"}`}>{`Top ${n}`}</button>
+              ))}
+            </div>
           </div>
           {matches[0].match === "close" && <Note>The stone looks very alike, but the marks do not line up with a stock photo, so it may be another slab or a look-alike. Compare the photos before you promise a lot to the buyer.</Note>}
           {matches[0].match === "similar" && <Note tone="warn">Only a similar look, not a sure match. Compare the photos below side by side, or add a sharper photo.</Note>}
           {shown.map((h, i) => <Result key={i} ctx={ctx} hit={h} shot={shots[0]} rankNo={i + 1} multi={multi} />)}
-          {matches.length > SHOW && !all && <button className="btn btn-quiet btn-sm" onClick={() => setAll(true)}>Show more matches</button>}
           <p className="text-[0.82rem] text-ink-3">Matching compares colours, flecks, grain, veins and the marks themselves. Always check by eye before reserving.</p>
         </section>
       )}
