@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Cloud, CloudOff, RefreshCw } from "lucide-react";
 import { stateOf, usable, type LicenseState } from "@/lib/license";
+import { PEN_DRIVE } from "@/lib/contact";
 import * as S from "@/lib/stone/drivesync";
 import type { StoneDB } from "@/lib/stone/types";
 import { F, Grid, Note, Section, TextIn } from "./ui";
@@ -37,7 +38,7 @@ export function useDriveSync(on: boolean, db: StoneDB | null, replace: (db: Ston
 
 /** A linked drive works on the web account's plan (no pen drive package limits) while the web says it is in use. */
 export function webPlan(st: S.SyncState | null): LicenseState | null {
-  if (!st?.ready || !st.lic) return null;
+  if (!st?.ready || !st.lic || !S.comboActive(st)) return null;
   if (Date.now() - st.lic.at > 30 * 24 * 60 * MIN) return null; // not heard from the web for a month
   const s = stateOf(st.lic.info, st.lic.now + (Date.now() - st.lic.at));
   return usable(s) ? s : null;
@@ -87,11 +88,18 @@ export function DriveSyncSection({ ctx, sync }: { ctx: Ctx; sync: { state: S.Syn
   const unlink = async () => { setBusy(true); await S.unlink(); setBusy(false); setSure(false); setStep("email"); setCode(""); ctx.say("Pen drive unlinked. Its records stay on the drive.", "plain"); };
 
   const linked = !!st?.ready;
+  const combo = linked && S.comboActive(st);
+  const until = st?.lic?.info.combo;
   return (
-    <Section title="Web account sync">
+    <Section title="Combo version: pen drive + web">
+      <div className="-mt-1 mb-3 flex flex-wrap items-center gap-x-2 text-[0.86rem]">
+        <span className="text-ink-3">This pen drive:</span>
+        <span className="font-medium">{combo ? `Combo version${until ? ` (until ${new Date(`${until}T12:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })})` : ""}` : "Pen drive only"}</span>
+      </div>
+      {!combo && <div className="mb-3"><Note>{"Keeping this pen drive and a Sankhya OS web account in sync is part of the Combo version. To switch it on, message "}<a className="underline" href={`https://wa.me/${PEN_DRIVE.whatsapp}?text=${encodeURIComponent("I want the Sankhya OS Combo version (pen drive + web).")}`} target="_blank" rel="noreferrer">{PEN_DRIVE.phoneLabel}</a>{" on WhatsApp. Once it is on, link the drive below with the web account's owner email."}</Note></div>}
       {!linked && step === "email" && (
         <>
-          <p className="-mt-1 mb-3 text-[0.86rem] text-ink-2">Link this pen drive to your Sankhya OS web account. The pen drive keeps working without internet; whenever it is online, entries made here go to the web and entries made on the web come here, so both stay the same. A linked drive gets the web plan&apos;s full features.</p>
+          <p className="-mt-1 mb-3 text-[0.86rem] text-ink-2">Link this pen drive to your Sankhya OS web account. The pen drive keeps working without internet; whenever it is online, entries made here go to the web and entries made on the web come here, so both stay the same. A linked Combo drive gets the web plan&apos;s full features.</p>
           <Grid>
             <F label="Web account email (owner)"><TextIn value={email} onChange={setEmail} placeholder="you@company.com" /></F>
           </Grid>

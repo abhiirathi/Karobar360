@@ -18,6 +18,7 @@ import { sign } from "@/lib/server/sign";
 import { accountLicense, allowAttempt, clearAttempts, clientIp } from "@/lib/server/license";
 import { savePoint, type Snapshot } from "@/lib/server/backup";
 import { ALL_SECTIONS, type Me, type Section } from "@/lib/stone/perm";
+import { comboOn } from "@/lib/license";
 import { DATA_URL, FILE_REF, mapFiles } from "@/lib/stone/syncfiles";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +26,7 @@ export const maxDuration = 30;
 
 const HEAD = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, PUT, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Authorization", "Cache-Control": "no-store" };
 const out = (data: unknown, status = 200) => Response.json(data, { status, headers: HEAD });
+const NO_COMBO = "Sync between the pen drive and the web account is part of the Combo version. Ask Sankhya OS to switch it on for your account.";
 const codeHash = (email: string, code: string) => createHash("sha256").update(`${email}:${code}:${process.env.K360_SECRET ?? ""}`).digest("hex");
 type Stored = Record<string, { data: unknown; version: number; at?: string }>;
 
@@ -39,6 +41,9 @@ async function owner(req: Request): Promise<{ me: Me; token: string } | Response
   const me = await rpc<Me | null>("k_me", { p_token: token }).catch(() => null);
   if (!me) return out({ error: "The web sign-in for this pen drive has ended. Link it again.", relink: true }, 401);
   if (!me.isOwner) return out({ error: "Only the account owner can sync a pen drive.", relink: true }, 403);
+  const L = await accountLicense(me).catch(() => null);
+  if (!L) return out({ error: "The server could not reach the database. Try again in a minute." }, 500);
+  if (!comboOn(L.info.combo)) return out({ error: NO_COMBO, combo: false }, 403);
   return { me, token };
 }
 
@@ -127,6 +132,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
       if (!r.user.isOwner) {
         await rpc("k_logout", { p_token: r.token }).catch(() => null);
         return out({ error: "Only the account owner can link a pen drive. Sign in with the owner's email." }, 403);
+      }
+      if (!comboOn((await accountLicense(r.user)).info.combo)) {
+        await rpc("k_logout", { p_token: r.token }).catch(() => null);
+        return out({ error: NO_COMBO, combo: false }, 403);
       }
       return out({ token: r.token, me: r.user });
     }

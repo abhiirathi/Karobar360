@@ -27,6 +27,7 @@ export interface LicenseInfo {
   status: "active" | "revoked";
   refCode?: string | null;
   pack?: Pack | null; // package of the code in use (pen drive edition); none = Platinum
+  combo?: string | null; // web account: Combo version (web + pen drive in sync) until this day, YYYY-MM-DD
   iat?: number; // token issued at, ms
 }
 
@@ -36,6 +37,9 @@ export interface LicenseInfo {
  * Codes of three groups were made before packages and, like the free trial, count as Platinum.
  */
 export type Pack = "silver" | "gold" | "platinum";
+
+/** Combo version: the web account and a pen drive kept in sync. Switched on per web account in /admin, until a day (India time, end of day). */
+export const comboOn = (until?: string | null, now = Date.now()) => !!until && /^\d{4}-\d{2}-\d{2}$/.test(until) && now <= Date.parse(`${until}T23:59:59+05:30`);
 /** `price`: ₹ for one year, shown on the pricing page. Platinum has no firm limit (Infinity). */
 export const PACKS: Record<Pack, { label: string; firms: number; types: number; price: number; about: string }> = {
   silver: { label: "Silver", firms: 2, types: 1, price: 25000, about: "Up to 2 firms of the same type, e.g. 2 distribution units" },

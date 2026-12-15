@@ -17,7 +17,7 @@ export async function POST(req: Request) {
     const row = await touchSafe({ kind: b.app ? "app" : "web", org: u.me.orgId, company: u.me.orgName, email: u.me.isOwner ? u.me.login : "", ref: b.ref, version: b.version });
     if (row.error) return json({ error: row.error }, 503);
     const c = await config();
-    const info = infoOf(row);
+    const info = { ...infoOf(row), combo: c.combo[row.id] ?? null };
     const now = Date.now();
     return json({ info, now, locked: !usable(stateOf(info, now)), owner: u.me.isOwner, referredBy: row.referrer?.company ?? null, referrals: row.referrals ?? 0, rules: { refereePct: c.refRefereePct, referrerPct: c.refReferrerPct, cashback: c.refCashback, cashbackAfter: c.refCashbackAfter } });
   } catch (e) {

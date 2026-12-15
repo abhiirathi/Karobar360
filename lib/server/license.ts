@@ -66,7 +66,8 @@ export async function accountRow(me: Me): Promise<InstallRow> {
  * Throws when the licence cannot be read: callers refuse the request (fail closed).
  */
 export async function accountLicense(me: Me): Promise<{ info: LicenseInfo; state: LicenseState; now: number; locked: boolean }> {
-  const info = infoOf(await accountRow(me));
+  const row = await accountRow(me);
+  const info: LicenseInfo = { ...infoOf(row), combo: (await config()).combo[row.id] ?? null };
   const now = Date.now();
   const state = stateOf(info, now);
   return { info, state, now, locked: !usable(state) };

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Copy, Download, KeyRound, LogOut, Plus, RefreshCw } from "lucide-react";
 import Logo from "@/components/Logo";
 import ThemeToggle from "@/components/ThemeToggle";
-import { PACKS, packOfCode, stateOf, type LicenseInfo, type Pack } from "@/lib/license";
+import { PACKS, comboOn, packOfCode, stateOf, type LicenseInfo, type Pack } from "@/lib/license";
 import { inWords } from "@/lib/stone/calc";
 import { hm, summarize, type UsageLog } from "@/lib/usage";
 import Website from "./Website";
@@ -15,6 +15,7 @@ type Install = {
   id: string; kind: "web" | "app" | "pendrive" | "desktop"; org_id: string | null; org_name: string | null; serial: string | null; company: string; email: string; phone: string; city: string; version: string; machine: string;
   ref_code: string | null; referrer: { company: string; ref_code: string } | null; referrals: number; trial_start: string; trial_ends: string; license_until: string | null; code: string | null;
   status: "active" | "revoked"; notes: string; first_seen: string; last_seen: string;
+  combo_until?: string | null; // web accounts: Combo version (web + pen drive in sync) until
   usage?: UsageLog | null; usage_at?: string | null; // pen drives only: days used, counted on the drive (lib/usage.ts)
 };
 type Code = { id: string; code: string; days: number; batch: string; note: string; created_by: string; created_at: string; used_by: string | null; used_company: string | null; used_at: string | null; status: "new" | "used" | "revoked" };
@@ -25,7 +26,7 @@ type Data = { installs: Install[]; codes: Code[]; referrals: Ref[]; rules: Rules
 const EDITION: Record<Install["kind"], string> = { web: "Web", app: "Installed app", pendrive: "Pen drive", desktop: "Desktop" };
 /** The offline edition tried in a plain browser registers with a WEB-… id instead of a pen drive serial. */
 const isPreview = (i: Install) => !!i.serial?.startsWith("WEB-");
-const editionOf = (i: Install) => (isPreview(i) ? "Pen drive edition, tried in a browser" : EDITION[i.kind]);
+const editionOf = (i: Install) => (isPreview(i) ? "Pen drive edition, tried in a browser" : i.kind === "web" && comboOn(i.combo_until) ? "Combo (web + pen drive)" : EDITION[i.kind]);
 const d = (s?: string | null) => (s ? new Date(s).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "2-digit" }) : "—");
 const iso = (s?: string | null) => (s ? s.slice(0, 10) : "");
 /** Time of day in India, e.g. "6:40 pm". */
@@ -263,12 +264,12 @@ function Installs({ data, reload }: { data: Data; reload: () => void }) {
 }
 
 function InstallForm({ i, onClose, onSaved }: { i: Install; onClose: () => void; onSaved: () => void }) {
-  const [f, setF] = useState({ company: i.company, email: i.email, phone: i.phone, trial_ends: iso(i.trial_ends), license_until: iso(i.license_until), status: i.status, notes: i.notes });
+  const [f, setF] = useState({ company: i.company, email: i.email, phone: i.phone, trial_ends: iso(i.trial_ends), license_until: iso(i.license_until), status: i.status, notes: i.notes, combo: iso(i.combo_until) });
   const [err, setErr] = useState("");
   const [token, setToken] = useState("");
   const add = (iso0: string, days: number) => { const t = new Date(Math.max(Date.now(), iso0 ? Date.parse(iso0) : 0) + days * 864e5); return t.toISOString().slice(0, 10); };
   const save = async () => {
-    try { await post("install", { id: i.id, ...f, trial_ends: f.trial_ends ? `${f.trial_ends}T23:59:59+05:30` : null, license_until: f.license_until ? `${f.license_until}T23:59:59+05:30` : null }); onSaved(); } catch (e) { setErr((e as Error).message); }
+    try { if (i.kind === "web" && f.combo !== iso(i.combo_until)) await post("combo", { id: i.id, until: f.combo }); await post("install", { id: i.id, ...f, trial_ends: f.trial_ends ? `${f.trial_ends}T23:59:59+05:30` : null, license_until: f.license_until ? `${f.license_until}T23:59:59+05:30` : null }); onSaved(); } catch (e) { setErr((e as Error).message); }
   };
   const file = async () => { try { const j = await post("token", { id: i.id }); setToken(j.token); } catch (e) { setErr((e as Error).message); } };
   const del = async () => {
@@ -285,6 +286,7 @@ function InstallForm({ i, onClose, onSaved }: { i: Install; onClose: () => void;
         <F label="Status"><select className="field" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as Install["status"] })}><option value="active">Active</option><option value="revoked">Stopped (locks it)</option></select></F>
         <F label="Free trial ends" hint={<button type="button" className="underline" onClick={() => setF({ ...f, trial_ends: add(f.trial_ends, 7) })}>Give 7 more days</button>}><TextIn type="date" value={f.trial_ends} onChange={(v) => setF({ ...f, trial_ends: v })} /></F>
         <F label="Paid until" hint={<button type="button" className="underline" onClick={() => setF({ ...f, license_until: add(f.license_until, 365) })}>Add a year</button>}><TextIn type="date" value={f.license_until} onChange={(v) => setF({ ...f, license_until: v })} /></F>
+        {i.kind === "web" && <F label="Combo version until" hint={<><button type="button" className="underline" onClick={() => setF({ ...f, combo: add(f.combo, 365) })}>Add a year</button>{f.combo && <> · <button type="button" className="underline" onClick={() => setF({ ...f, combo: "" })}>Switch off</button></>}</>}><TextIn type="date" value={f.combo} onChange={(v) => setF({ ...f, combo: v })} /></F>}
         <F label="Notes" span={2}><TextIn value={f.notes} onChange={(v) => setF({ ...f, notes: v })} placeholder="Paid ₹60,000 by NEFT on 2 Dec, code sent on WhatsApp" /></F>
       </Grid>
       <div className="mt-5 grid gap-x-6 gap-y-2 rounded-2xl bg-surface p-4 text-[0.86rem] sm:grid-cols-2">

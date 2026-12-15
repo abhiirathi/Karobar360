@@ -21,6 +21,7 @@ export type Cfg = {
   githubToken: string; // read-only GitHub token (Actions: read) so /admin can download the pen drive EXE
   prices: { silver: number; gold: number; platinum: number }; // ₹ MRP for one year of each package, for the /admin ledgers
   seller: Seller; // who the /admin invoices are from
+  combo: Record<string, string>; // web account install id → Combo version until (YYYY-MM-DD); keys "combo:<id>"
 };
 
 /** The business on the /admin invoices. Not registered under GST for now, so no GSTIN and no tax. */
@@ -65,8 +66,10 @@ export async function config(): Promise<Cfg> {
     refCashbackAfter: Number(db.ref_cashback_after_days ?? 60) || 60,
     githubToken: e.K360_GITHUB_TOKEN || db.github_token || "",
     seller: { name: db.inv_name ?? "Sankhya OS", address: db.inv_address ?? "", phone: db.inv_phone ?? "", email: db.inv_email ?? "", pan: db.inv_pan ?? "", bank: db.inv_bank ?? "", note: db.inv_note ?? "" },
+    combo: {},
     prices: { silver: Number(db.price_silver ?? 25000) || 0, gold: Number(db.price_gold ?? 40000) || 0, platinum: Number(db.price_platinum ?? 60000) || 0 },
   };
+  cfg.combo = Object.fromEntries(Object.entries(db).filter(([k, v]) => k.startsWith("combo:") && v).map(([k, v]) => [k.slice(6), v]));
   cache = { at: Date.now(), cfg };
   return cfg;
 }

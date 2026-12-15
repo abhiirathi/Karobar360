@@ -9,7 +9,7 @@
 // The drive keeps photos inside the records; the web keeps them as files. Photos are sent one by one first, so no
 // request carries more than one photo, and fetched one by one when the web sends records with new photos.
 import { K360_API } from "@/lib/contact";
-import type { LicenseInfo } from "@/lib/license";
+import { comboOn, type LicenseInfo } from "@/lib/license";
 import { ALL_SECTIONS, type Me, type Section } from "./perm";
 import { DATA_URL, FILE_REF, mapFiles } from "./syncfiles";
 import type { StoneDB } from "./types";
@@ -33,6 +33,8 @@ export type SyncState = {
   lastSync: number;
   error: string;
   relink: boolean;
+  /** false once the web says the account is not on the Combo version: sync stops until it is. */
+  combo?: boolean;
   /** The web account's licence at the last sync: a linked drive uses it (no package limits). */
   lic: { info: LicenseInfo; now: number; at: number } | null;
 };
@@ -57,6 +59,8 @@ function save(next: SyncState | null) {
 }
 const patch = (p: Partial<SyncState>) => { const s = load(); if (s) save({ ...s, ...p }); };
 export const isBusy = () => busy;
+/** The account is on the Combo version, as the web last said (and its end day has not passed). */
+export const comboActive = (st: SyncState | null) => !!st && st.combo !== false && comboOn(st.lic?.info.combo);
 
 // ---- helpers ----------------------------------------------------------------------------------------------------
 
@@ -83,9 +87,10 @@ type Got = { me: Me; sections: Sections; lic: { info: LicenseInfo; now: number }
 
 async function fetchWeb(): Promise<Got | null> {
   const r = await call<Got>("data");
-  if (r.ok) { patch({ lic: { ...r.j.lic, at: Date.now() }, error: "", relink: false }); return r.j; }
+  if (r.ok) { patch({ lic: { ...r.j.lic, at: Date.now() }, error: "", relink: false, combo: true }); return r.j; }
   const lic = (r.j as { lic?: Got["lic"] }).lic;
-  patch({ error: r.j.error || "Could not reach the web account.", relink: !!r.j.relink, ...(lic ? { lic: { ...lic, at: Date.now() } } : {}) });
+  const noCombo = (r.j as { combo?: boolean }).combo === false;
+  patch({ error: r.j.error || "Could not reach the web account.", relink: !!r.j.relink, ...(noCombo ? { combo: false } : {}), ...(lic ? { lic: { ...lic, at: Date.now() } } : {}) });
   return null;
 }
 
