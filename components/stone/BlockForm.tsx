@@ -112,7 +112,7 @@ export default function BlockForm({ db, group, rateDb, initial, mode, onSave, on
     if (pickFirm) out.firmId = firmId;
     // No weighbridge at the quarry: carry the volumetric weight until the block is weighed.
     if (out.source === "own_mine" && !out.tonnes && !out.billedTonnes && estT) out.billedTonnes = Math.round(estT * 100) / 100;
-    if (!out.receivedOn && out.status === "godown" && out.tonnes) out.receivedOn = today();
+    if (!out.receivedOn && out.status === "godown") out.receivedOn = out.date || today();
     if (send && onSaveSend) onSaveSend(out); else onSave(out);
   };
 

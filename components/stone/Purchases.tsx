@@ -270,7 +270,7 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
         // A purchase puts its blocks straight into the godown.
         b.status = "godown";
         b.godown = h.godown;
-        b.receivedOn = h.receivedOn || (x.received > 0 ? b.receivedOn || today() : "");
+        b.receivedOn = h.receivedOn || b.receivedOn || h.date || today();
       }
       return b;
     });
