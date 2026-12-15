@@ -53,7 +53,6 @@ export default function Unit({ ctx }: { ctx: Ctx }) {
   })));
   const jobReady = orders.flatMap((o) => o.blocks.filter((b) => b.status === "cut").map((b) => leftOf(o, b).slabs)).reduce((a, x) => a + x, 0);
   const jobLoad = (r: YardRow) => update((d) => { const b = jobsOf(d).find((o) => o.id === r.job!.o.id)?.blocks.find((x) => x.id === r.id); if (b) b.status = "on_saw"; });
-  // Billed or sent but not received and weighed yet: in transit, not ready for the saw.
   const own: YardRow[] = db.blocks.filter((b) => b.status === "godown" || b.status === "processing").map((b) => ({ ...b, stage: b.status === "processing" ? "saw" as const : inTransit(b) ? "arrive" as const : "wait" as const }));
   const ub = unitBlocks(db);
   const yard: YardRow[] = [...own, ...jobRows];

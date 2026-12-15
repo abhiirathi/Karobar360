@@ -20,10 +20,10 @@ export const godowns = (db: StoneDB) => db.parties.filter((p) => p.kind === "god
 
 /** The block has arrived: received date and weighbridge net weight entered (a block bought per CBM needs only the date). */
 export const isReceived = (b: Block) => !!b.receivedOn && (b.tonnes > 0 || (b.source === "import" && b.rateBasis === "cbm"));
-/** Billed or sent, not yet received and weighed at the unit. Can't be processed until it is. */
-export const inTransit = (b: Block) => b.status === "godown" && !isReceived(b);
-/** Ready for the saw: in a godown, received and weighed. */
-export const readyToProcess = (b: Block) => b.status === "godown" && isReceived(b);
+/** There is no "in transit" stage: a bought block is in its godown or yard straight away (blocks only shift between godowns). */
+export const inTransit = (_b: Block) => false;
+/** Ready for the saw: in a godown. The net weight, if typed later, replaces the billed weight. */
+export const readyToProcess = (b: Block) => b.status === "godown";
 
 /** Blocks at the unit: received into a godown or on the saw. Every screen counts them with this, so the figures agree. */
 export function unitBlocks(db: StoneDB) {
