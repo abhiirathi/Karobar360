@@ -139,7 +139,7 @@ export function seed(): StoneDB {
   }
 
   // Purchased blocks.
-  const albeta1 = mk({ no: "MK-A-0917", variety: "Makrana Albeta", source: "purchase", supplierId: "s1", mine: "Ulodi quarry, Makrana", date: day(-52), l: 210, w: 140, h: 125, tonnes: 9.8, billedTonnes: 10.1, rate: 32000, vehicleNo: "RJ 21 GB 7712", transporterId: "t1", freight: 6200, loading: 2400, invoiceNo: "MMU/1182", purchaseId: "pb1", eRawanna: "ER5288731", ewayBill: "4718 2290 1132", weighSlip: "WB-7581", status: "processed", receivedOn: day(-51) });
+  const albeta1 = mk({ no: "MK-A-0917", variety: "Makrana Albeta", aliases: ["Albeta White"], source: "purchase", supplierId: "s1", mine: "Ulodi quarry, Makrana", date: day(-52), l: 210, w: 140, h: 125, tonnes: 9.8, billedTonnes: 10.1, rate: 32000, vehicleNo: "RJ 21 GB 7712", transporterId: "t1", freight: 6200, loading: 2400, invoiceNo: "MMU/1182", purchaseId: "pb1", eRawanna: "ER5288731", ewayBill: "4718 2290 1132", weighSlip: "WB-7581", status: "processed", receivedOn: day(-51) });
   mk({ no: "MK-A-0918", variety: "Makrana Albeta", source: "purchase", supplierId: "s1", mine: "Ulodi quarry, Makrana", date: day(-52), l: 195, w: 135, h: 120, tonnes: 8.6, billedTonnes: 8.6, rate: 32000, vehicleNo: "RJ 21 GB 7712", transporterId: "t1", freight: 5400, loading: 2400, invoiceNo: "MMU/1182", purchaseId: "pb1", eRawanna: "ER5288732", ewayBill: "4718 2290 1132", weighSlip: "WB-7581", status: "godown", receivedOn: day(-51) });
 
   const ag = [
@@ -297,7 +297,7 @@ export function seed(): StoneDB {
   // Imported Italian slabs go straight to the depot.
   const itSqft = Math.round(it.sqm * 10.7639);
   lots.push({
-    id: `l${lots.length + 1}`, lotNo: `L-${lotN++}`, blockId: "", shipmentId: it.id, variety: "Carrara White", stoneType: "marble", thicknessMm: 18, finish: "Polished",
+    id: `l${lots.length + 1}`, lotNo: `L-${lotN++}`, blockId: "", shipmentId: it.id, variety: "Carrara White", aliases: ["Italian White"], stoneType: "marble", thicknessMm: 18, finish: "Polished",
     grade: "A", pieces: it.pieces, sqft: itSqft, available: itSqft, cost: Math.round(it.cifUsd * it.fx + it.duty + it.cha + it.port + it.inland), listRate: 640,
     site: "depot", location: "Depot showroom bay 2", createdAt: day(-42),
   });

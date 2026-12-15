@@ -1,7 +1,8 @@
 "use client";
 import { deleteLot, lotWhy, purchaseWhy } from "@/lib/stone/remove";
 import { defaultFirm, kindLabel } from "@/lib/stone/firms";
-import { blockSizeProblem } from "@/lib/stone/required";
+import { blockNames, cleanAliases, knownAliases, lotNames } from "@/lib/stone/aliases";
+import { Aka, AliasField } from "./Aliases";
 import { useEffect, useMemo, useState } from "react";
 import { PackagePlus, Plus, Trash2 } from "lucide-react";
 import { baseCost, cbm, daysSince, dmy, lakh, n0, n2, r2, rs, rs2, today, uid, weightCheck, WEIGHT_TOLERANCE } from "@/lib/stone/calc";
@@ -73,7 +74,7 @@ export default function Purchases({ ctx }: { ctx: Ctx }) {
   const lotCols: Col<SlabLot>[] = [
     { key: "d", label: "Date", render: (l) => dmy(l.createdAt), sort: (l) => l.createdAt },
     { key: "s", label: "Supplier", render: (l) => <div><div className="font-medium">{sup(l.supplierId ?? "")?.company ?? "—"}</div><div className="text-[0.8rem] text-ink-3">{l.invoiceNo || "No bill no."}</div></div> },
-    { key: "l", label: "Lot", render: (l) => <div><div className="font-medium">{l.lotNo}</div><div className="text-[0.8rem] text-ink-3">{l.variety} · {l.thicknessMm} mm {l.finish}</div></div> },
+    { key: "l", label: "Lot", render: (l) => <div><div className="font-medium">{l.lotNo}</div><div className="text-[0.8rem] text-ink-3">{l.variety} · {l.thicknessMm} mm {l.finish}</div><Aka names={l.aliases} /></div> },
     { key: "q", label: "Sq ft", align: "right", render: (l) => n0(l.sqft) },
     ...(C ? [{ key: "c", label: "Landed ₹/sq ft", align: "right" as const, render: (l: SlabLot) => rs2(l.sqft ? l.cost / l.sqft : 0) }] : []),
   ];
@@ -105,14 +106,14 @@ export default function Purchases({ ctx }: { ctx: Ctx }) {
         </div>
       </div>
       <div className="mt-4">
-        {tab !== "slabs" && <Table rows={rows} cols={cols} onRow={setOpen} search={(x) => `${sup(x.blocks[0].supplierId)?.company ?? ""} ${x.blocks.map((b) => `${b.no} ${b.variety} ${b.vehicleNo}`).join(" ")} ${x.blocks[0].invoiceNo} ${(x.blocks[0].imp || null)?.blNo ?? ""}`} del={ctx.admin ? { name: (x) => `the purchase${x.blocks[0].invoiceNo ? ` bill ${x.blocks[0].invoiceNo}` : ""} from ${sup(x.blocks[0].supplierId)?.company ?? "the supplier"} (${x.blocks.length} block${x.blocks.length > 1 ? "s" : ""})`, why: (x) => purchaseWhy(ctx.root, x.blocks), onYes: (x) => { ctx.update((d) => { d.blocks = d.blocks.filter((b) => !x.blocks.some((y) => y.id === b.id)); }); ctx.say("Purchase deleted", "good"); } } : undefined} empty={tab === "import" ? "No import purchases yet. Add the overseas supplier under Masters → Suppliers as Import first." : "No purchases yet."} />}
-        {tab === "slabs" && <Table rows={[...slabLots].reverse()} cols={lotCols} search={(l) => `${l.lotNo} ${l.variety} ${l.invoiceNo ?? ""} ${sup(l.supplierId ?? "")?.company ?? ""}`} del={ctx.admin ? { name: (l) => `lot ${l.lotNo}`, why: (l) => lotWhy(ctx.root, l), onYes: (l) => { ctx.update((d) => { deleteLot(d, l.id); }); ctx.say(`Lot ${l.lotNo} deleted`, "good"); } } : undefined} empty="No slabs bought yet." />}
+        {tab !== "slabs" && <Table rows={rows} cols={cols} onRow={setOpen} search={(x) => `${sup(x.blocks[0].supplierId)?.company ?? ""} ${x.blocks.map((b) => `${b.no} ${blockNames(b)} ${b.vehicleNo}`).join(" ")} ${x.blocks[0].invoiceNo} ${(x.blocks[0].imp || null)?.blNo ?? ""}`} del={ctx.admin ? { name: (x) => `the purchase${x.blocks[0].invoiceNo ? ` bill ${x.blocks[0].invoiceNo}` : ""} from ${sup(x.blocks[0].supplierId)?.company ?? "the supplier"} (${x.blocks.length} block${x.blocks.length > 1 ? "s" : ""})`, why: (x) => purchaseWhy(ctx.root, x.blocks), onYes: (x) => { ctx.update((d) => { d.blocks = d.blocks.filter((b) => !x.blocks.some((y) => y.id === b.id)); }); ctx.say("Purchase deleted", "good"); } } : undefined} empty={tab === "import" ? "No import purchases yet. Add the overseas supplier under Masters → Suppliers as Import first." : "No purchases yet."} />}
+        {tab === "slabs" && <Table rows={[...slabLots].reverse()} cols={lotCols} search={(l) => `${l.lotNo} ${lotNames(ctx.root, l)} ${l.invoiceNo ?? ""} ${sup(l.supplierId ?? "")?.company ?? ""}`} del={ctx.admin ? { name: (l) => `lot ${l.lotNo}`, why: (l) => lotWhy(ctx.root, l), onYes: (l) => { ctx.update((d) => { deleteLot(d, l.id); }); ctx.say(`Lot ${l.lotNo} deleted`, "good"); } } : undefined} empty="No slabs bought yet." />}
       </div>
     </div>
   );
 }
 
-type Line = { id: string; quality: string; no: string; auto: boolean; stoneType: StoneType; grade: Grade; billed: number; received: number; l: number; w: number; h: number; rate: number; old?: Block };
+type Line = { id: string; quality: string; no: string; auto: boolean; stoneType: StoneType; grade: Grade; billed: number; received: number; l: number; w: number; h: number; rate: number; aliases?: string[]; old?: Block };
 type Head = {
   supplierId: string; date: string; invoiceNo: string; mine: string; leaseNo: string; rateBasis: Block["rateBasis"];
   eRawanna: string; royalty: number; dmft: number; ewayBill: string;
@@ -159,7 +160,7 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
     };
   });
   const [lines, setLines] = useState<Line[]>(() => draft?.lines?.length ? draft.lines : bill
-    ? bill.blocks.map((b) => ({ id: b.id, quality: b.variety, no: b.no, auto: false, stoneType: b.stoneType, grade: b.grade, billed: b.billedTonnes, received: b.tonnes, l: b.l, w: b.w, h: b.h, rate: b.rate, old: b }))
+    ? bill.blocks.map((b) => ({ id: b.id, quality: b.variety, no: b.no, auto: false, stoneType: b.stoneType, grade: b.grade, billed: b.billedTonnes, received: b.tonnes, l: b.l, w: b.w, h: b.h, rate: b.rate, aliases: b.aliases, old: b }))
     : [{ id: uid(), quality: "", no: "", auto: true, stoneType: "marble", grade: "A", billed: 0, received: 0, l: 0, w: 0, h: 0, rate: 0 }]);
   const [err, setErr] = useState("");
   // Bought from the group view: the purchase must go to one firm (default: the unit that keeps blocks).
@@ -228,8 +229,6 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
     if (lines.some((x) => !x.quality.trim())) return setErr("Pick the quality on every line.");
     if (lines.some((x) => !x.billed && !x.received)) return setErr("Enter the billed quantity on every line.");
     if (lines.some((x) => !(x.l > 0 && x.w > 0 && x.h > 0))) return setErr("Enter length, width and height of every block. They give the volume (CBM) and the volumetric weight.");
-    const odd = lines.map((x) => blockSizeProblem({ l: x.l, w: x.w, h: x.h, tonnes: x.received, billedTonnes: x.billed })).find(Boolean);
-    if (odd) return setErr(odd);
     if (C && !imp && lines.some((x) => !(x.rate > 0))) return setErr("Enter the block price (rate) on every line.");
     if (imp && C && !(h.imp.cif > 0)) return setErr("Enter the CIF value of the bill.");
     if (toJw && !jw.workerId && !jw.newName.trim()) return setErr("Pick the job worker the blocks go to, or type a new one's name.");
@@ -247,7 +246,7 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
       const b: Block = x.old ? structuredClone(x.old) : { ...emptyBlock(), id: x.id };
       const q = qualityOf(db, x.quality);
       Object.assign(b, {
-        no: nos[i].trim().toUpperCase(), variety: x.quality.trim(), stoneType: q?.stoneType ?? x.stoneType, grade: x.grade, billedTonnes: x.billed, tonnes: x.received, l: x.l, w: x.w, h: x.h,
+        no: nos[i].trim().toUpperCase(), variety: x.quality.trim(), aliases: cleanAliases(x.aliases, x.quality), stoneType: q?.stoneType ?? x.stoneType, grade: x.grade, billedTonnes: x.billed, tonnes: x.received, l: x.l, w: x.w, h: x.h,
         source: imp ? "import" : "purchase", supplierId: h.supplierId, mine: imp ? supplier?.country ?? "" : h.mine, leaseNo: h.leaseNo, date: h.date, invoiceNo: h.invoiceNo,
         rate: imp ? 0 : x.rate, rateBasis: h.rateBasis, royalty: roy[i], dmft: dm[i], eRawanna: h.eRawanna, ewayBill: h.ewayBill,
         vehicleNo: h.vehicleNo, driver: h.driver, driverPhone: h.driverPhone, transporterId: h.transporterId, freight: fr[i], loading: ld[i], otherCost: ot[i], freightIncl: h.freightIncl || undefined,
@@ -318,7 +317,7 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
           {lines.map((x, i) => (
             <div key={x.id} className="rounded-2xl bg-surface p-3">
               <div className="grid items-end gap-2 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_auto]">
-                <F box label="Quality *"><Pick align="left" onPick={(v) => setLine(i, { quality: v, stoneType: qualityOf(db, v)?.stoneType ?? x.stoneType })} placeholder={x.quality || "Choose quality"} search="Search qualities…" empty="No quality matches" options={quals.map((q) => ({ v: q, l: q, sub: qualityOf(db, q)?.stoneType }))} /></F>
+                <F box label="Quality (actual name) *"><Pick align="left" onPick={(v) => setLine(i, { quality: v, stoneType: qualityOf(db, v)?.stoneType ?? x.stoneType })} placeholder={x.quality || "Choose quality"} search="Search qualities…" empty="No quality matches" options={quals.map((q) => ({ v: q, l: q, sub: qualityOf(db, q)?.stoneType, find: knownAliases(ctx.root, q).join(" ") }))} /></F>
                 <F box label="Block no.">
                   <div className="flex items-center gap-2">
                     {x.auto ? <div className="field num flex-1 text-ink-2">{nos[i]}</div> : <div className="flex-1"><TextIn value={x.no} onChange={(v) => setLine(i, { no: v })} upper placeholder="MW-233" /></div>}
@@ -337,6 +336,7 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
                 <F label="Height *"><DimIn value={x.h} onChange={(v) => setLine(i, { h: v })} unit={unit} /></F>
                 {C && !imp ? <F label="Block price *"><NumIn value={x.rate} onChange={(v) => setLine(i, { rate: v })} suffix={h.rateBasis === "cbm" ? "₹/CBM" : "₹/t"} /></F> : null}
               </div>
+              <div className="mt-2"><AliasField value={x.aliases} onChange={(v) => setLine(i, { aliases: v })} actual={x.quality} known={knownAliases(ctx.root, x.quality)} /></div>
               {x.l > 0 && x.w > 0 && x.h > 0 && <DimScale dims={[["L", x.l], ["W", x.w], ["H", x.h]]} />}
               {locked(x) && <p className="mt-1.5 text-[0.78rem] text-ink-3">{STATUS_LABEL[x.old!.status]}: this block stays in the bill but can’t be removed.</p>}
             </div>

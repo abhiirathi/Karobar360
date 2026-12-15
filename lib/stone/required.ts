@@ -3,21 +3,10 @@
 // Blocks are priced per tonne or per CBM, so the size (L × W × H) and the rate are always needed: the size gives the volume
 // and the volumetric weight, the rate gives the value. A sale needs a customer, an invoice number, HSN, quantity and rate
 // on every line. Vehicle no., e-Rawanna, e-way bill no. and freight are optional everywhere: fill them when known.
+// No size or weight is ever refused for being too large: what people enter is what is saved.
 // Blocks already processed or sold only need their number and quality, so old records can still be corrected.
 
 import type { Block, Sale } from "./types";
-
-/** Heaviest block a quarry crane and a gang saw take, about. Anything heavier is almost always a typo (500 for 50). */
-export const MAX_BLOCK_T = 40;
-const MAX_BLOCK_CBM = 16; // ≈ 43 t of marble
-
-/** A weight or size that can't be a single block, or "". */
-export function blockSizeProblem(b: Pick<Block, "l" | "w" | "h" | "tonnes" | "billedTonnes">): string {
-  const t = Math.max(b.tonnes || 0, b.billedTonnes || 0);
-  if (t > MAX_BLOCK_T) return `${t} t is more than any single block (about ${MAX_BLOCK_T} t at most). Check the weight.`;
-  if ((b.l * b.w * b.h) / 1e6 > MAX_BLOCK_CBM) return "The size is larger than any single block. Check length, width and height (in the unit picked).";
-  return "";
-}
 
 /** Statuses where a block can still be changed in full. Later on only its number and quality are checked. */
 const OPEN: Block["status"][] = ["at_mine", "godown"];
@@ -38,7 +27,6 @@ export function blockProblems(b: Block, o: BlockCheck): BlockProblem[] {
   if (own && !b.mine.trim()) add("mine", "Choose the quarry the block came from.");
   if (!b.date) add("date", own ? "Enter the date the block was extracted." : "Enter the date on the bill.");
   if (!(b.l > 0 && b.w > 0 && b.h > 0)) add("size", "Enter length, width and height. They give the volume (CBM) and the volumetric weight.");
-  else { const size = blockSizeProblem(b); if (size) add(size.includes("weight") ? "weight" : "size", size); }
   if (!own && !imp) {
     if (!b.supplierId) add("supplierId", "Choose the supplier.");
     if (!b.invoiceNo.trim()) add("invoiceNo", "Enter the supplier's bill / invoice no.");

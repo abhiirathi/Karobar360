@@ -47,6 +47,7 @@ export interface Block {
   id: string;
   no: string; // block number as marked at the quarry
   variety: string;
+  aliases?: string[]; // other names this stone is sold by (lib/stone/aliases.ts). Added Dec 2026
   stoneType: StoneType;
   source: BlockSource;
   supplierId: string;
@@ -296,6 +297,7 @@ export interface SlabLot {
   blockId: string;
   shipmentId: string;
   variety: string;
+  aliases?: string[]; // the lot's own alias names; it also goes by its block's. Added Dec 2026
   stoneType: StoneType;
   thicknessMm: number;
   finish: string;
@@ -721,6 +723,7 @@ export interface JobBlock {
   id: string;
   no: string; // the customer's block mark
   variety: string;
+  aliases?: string[]; // other names, as on our own blocks
   stoneType: StoneType;
   l: number; // cm
   w: number;

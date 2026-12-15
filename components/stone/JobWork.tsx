@@ -7,7 +7,9 @@ import { STATES, cbm, daysSince, dmy, inWords, lakh, n0, n2, r2, rs, rs2, today,
 import { qualities, qualityOf } from "@/lib/stone/costing";
 import { EXTRA_LABELS, FINISHES, JOB_STATUS, autoLines, billTotals, billedIds, emptyJobBlock, holdReason, isCut, jobSettings, jobsOf, leftOf, lineAmount, nextBillNo, nextChallanNo, nextOrderNo, orderDone, sentOf, unbilled } from "@/lib/stone/jobwork";
 import type { JobBill, JobBillLine, JobBlock, JobCut, JobDispatch, JobExtra, JobOrder, Party, StoneType } from "@/lib/stone/types";
+import { blockNames, cleanAliases, knownAliases } from "@/lib/stone/aliases";
 import type { Ctx } from "./StoneApp";
+import { Aka, AliasField } from "./Aliases";
 import { Area, Badge, Drawer, F, Grid, Note, NumIn, Pick, Section, Sel, Seg, Stat, Table, TextIn, readPhoto, setUrlTab, type Col, DimIn, DimScale, DimUnitPick, useDimUnit, DelButton } from "./ui";
 
 type Tab = "open" | "ready" | "bills" | "all";
@@ -66,7 +68,7 @@ export default function JobWork({ ctx }: { ctx: Ctx }) {
     { key: "st", label: "Status", render: status },
   ];
   const readyCols: Col<{ id: string; o: JobOrder; b: JobBlock }>[] = [
-    { key: "b", label: "Block", render: ({ b }) => <div><div className="font-medium">{b.no}</div><div className="text-[0.8rem] text-ink-3">{b.variety}</div></div> },
+    { key: "b", label: "Block", render: ({ b }) => <div><div className="font-medium">{b.no}</div><div className="text-[0.8rem] text-ink-3">{b.variety}</div><Aka names={b.aliases} /></div> },
     { key: "c", label: "Customer", render: ({ o }) => <div><div>{cust(o.customerId)?.company}</div><div className="text-[0.8rem] text-ink-3">{o.no}</div></div> },
     { key: "s", label: "Slabs waiting", align: "right", render: ({ o, b }) => { const l = leftOf(o, b); return <div><div>{l.slabs} · {n0(l.sqft)} sq ft</div>{l.broken > 0 && <div className="text-[0.78rem] text-ink-3">{l.broken} broken</div>}</div>; } },
     { key: "d", label: "Cut", align: "right", render: ({ b }) => <span className={daysSince(b.cut!.finishedOn) > 7 ? "text-warn" : ""}>{daysSince(b.cut!.finishedOn)} d ago</span>, sort: ({ b }) => daysSince(b.cut!.finishedOn) },
@@ -105,8 +107,8 @@ export default function JobWork({ ctx }: { ctx: Ctx }) {
         </div>
       </div>
       <div className="mt-4">
-        {(tab === "open" || tab === "all") && <Table rows={[...(tab === "open" ? open : orders)].reverse()} cols={orderCols} onRow={(o) => setPage({ kind: "order", id: o.id })} find="Search block no., order no., customer…" search={(o) => `${o.no} ${cust(o.customerId)?.company ?? ""} ${o.blocks.map((b) => `${b.no} ${b.variety} ${b.vehicleNo}`).join(" ")}`} del={ctx.admin ? { name: (o) => `job order ${o.no}`, why: jobOrderWhy, onYes: (o) => { ctx.update((d) => { d.jobwork = jobsOf(d).filter((x) => x.id !== o.id); }); ctx.say(`${o.no} deleted`, "good"); } } : undefined} empty={tab === "open" ? "No open job orders. When a customer sends a block to cut, make a job order for it." : "No job orders yet."} />}
-        {tab === "ready" && <Table rows={ready} cols={readyCols} onRow={(x) => setPage({ kind: "order", id: x.o.id })} find="Search block no., order no., customer…" search={(x) => `${x.b.no} ${x.b.variety} ${x.o.no} ${cust(x.o.customerId)?.company ?? ""}`} empty="Nothing waiting. Slabs show here once they come off the saw." />}
+        {(tab === "open" || tab === "all") && <Table rows={[...(tab === "open" ? open : orders)].reverse()} cols={orderCols} onRow={(o) => setPage({ kind: "order", id: o.id })} find="Search block no., order no., customer…" search={(o) => `${o.no} ${cust(o.customerId)?.company ?? ""} ${o.blocks.map((b) => `${b.no} ${blockNames(b)} ${b.vehicleNo}`).join(" ")}`} del={ctx.admin ? { name: (o) => `job order ${o.no}`, why: jobOrderWhy, onYes: (o) => { ctx.update((d) => { d.jobwork = jobsOf(d).filter((x) => x.id !== o.id); }); ctx.say(`${o.no} deleted`, "good"); } } : undefined} empty={tab === "open" ? "No open job orders. When a customer sends a block to cut, make a job order for it." : "No job orders yet."} />}
+        {tab === "ready" && <Table rows={ready} cols={readyCols} onRow={(x) => setPage({ kind: "order", id: x.o.id })} find="Search block no., order no., customer…" search={(x) => `${x.b.no} ${blockNames(x.b)} ${x.o.no} ${cust(x.o.customerId)?.company ?? ""}`} empty="Nothing waiting. Slabs show here once they come off the saw." />}
         {tab === "bills" && <Table rows={[...bills].reverse()} cols={billCols} find="Search block no., bill no., customer…" search={(x) => `${x.b.invoiceNo} ${x.o.no} ${cust(x.o.customerId)?.company ?? ""} ${x.o.blocks.filter((b) => x.b.blockIds.includes(b.id)).map((b) => b.no).join(" ")}`} del={ctx.admin ? { name: (x) => `bill ${x.b.invoiceNo}`, why: (x) => paymentsOf(ctx.root).some((y) => y.doc?.kind === "jobbill" && y.doc.id === x.b.id) ? "Receipts are recorded against this bill. Delete them in Accounts first." : null, onYes: (x) => { ctx.update((d) => { const ord = jobsOf(d).find((y) => y.id === x.o.id); if (ord) ord.bills = ord.bills.filter((z) => z.id !== x.b.id); }); ctx.say(`Bill ${x.b.invoiceNo} deleted`, "good"); } } : undefined} empty="No job work bills yet." />}
       </div>
       {printBill && <BillPrint ctx={ctx} order={orders.find((o) => o.id === printBill.o)!} bill={orders.find((o) => o.id === printBill.o)!.bills.find((b) => b.id === printBill.b)!} onClose={() => setPrintBill(null)} />}
@@ -134,7 +136,7 @@ function OrderPage({ ctx, order: o, onClose, onEdit, onDispatch, onBill, onPrint
   const sent = o.blocks.reduce((a, b) => a + sentOf(o, b.id).sqft, 0);
 
   const blockCols: Col<JobBlock>[] = [
-    { key: "no", label: "Block", render: (b) => <div><div className="font-medium">{b.no}</div><div className="text-[0.8rem] text-ink-3">{b.variety}{b.l ? ` · ${b.l}×${b.w}×${b.h} cm` : ""}</div></div> },
+    { key: "no", label: "Block", render: (b) => <div><div className="font-medium">{b.no}</div><div className="text-[0.8rem] text-ink-3">{b.variety}{b.l ? ` · ${b.l}×${b.w}×${b.h} cm` : ""}</div><Aka names={b.aliases} /></div> },
     { key: "t", label: "Weight", align: "right", render: (b) => (b.tonnes ? `${n2(b.tonnes)} t` : "—") },
     { key: "r", label: "Arrived", render: (b) => (b.receivedOn ? <div><div>{dmy(b.receivedOn)}</div><div className="text-[0.8rem] text-ink-3">{b.vehicleNo}{b.challanNo ? ` · DC ${b.challanNo}` : ""}</div></div> : "—") },
     { key: "c", label: "Off the saw", align: "right", render: (b) => (b.cut ? <div><div>{b.cut.slabs} slabs · {n0(b.cut.sqft)} sq ft</div>{b.cut.brokenSlabs > 0 && <div className="text-[0.78rem] text-warn">{b.cut.brokenSlabs} broken · {n0(b.cut.brokenSqft)} sq ft</div>}</div> : "—") },
@@ -178,7 +180,7 @@ function OrderPage({ ctx, order: o, onClose, onEdit, onDispatch, onBill, onPrint
       </div>
 
       <Section title="Blocks">
-        <Table rows={o.blocks} cols={blockCols} find="Search block no." search={(b) => `${b.no} ${b.variety} ${b.vehicleNo}`} empty="No blocks on this order." />
+        <Table rows={o.blocks} cols={blockCols} find="Search block no." search={(b) => `${b.no} ${blockNames(b)} ${b.vehicleNo}`} empty="No blocks on this order." />
         {o.blocks.some((b) => b.condition) && <ul className="mt-3 space-y-1 text-[0.84rem] text-ink-2">{o.blocks.filter((b) => b.condition).map((b) => <li key={b.id}><b>{b.no}</b> on arrival: {b.condition}</li>)}</ul>}
       </Section>
 
@@ -258,7 +260,7 @@ function OrderForm({ ctx, initial, onClose }: { ctx: Ctx; initial: JobOrder | nu
     const dup = o.blocks.map((b) => b.no.trim().toUpperCase()).find((n, i, a) => a.indexOf(n) !== i);
     if (dup) return setErr(`Block ${dup} is listed twice`);
     const id = o.id || uid();
-    const clean: JobOrder = { ...o, id, extras: o.extras.filter((x) => x.label.trim()), blocks: o.blocks.map((b) => ({ ...b, no: b.no.trim(), receivedOn: b.status === "expected" ? "" : b.receivedOn || o.date })) };
+    const clean: JobOrder = { ...o, id, extras: o.extras.filter((x) => x.label.trim()), blocks: o.blocks.map((b) => ({ ...b, no: b.no.trim(), aliases: cleanAliases(b.aliases, b.variety), receivedOn: b.status === "expected" ? "" : b.receivedOn || o.date })) };
     update((d) => { d.jobwork ??= []; const i = d.jobwork.findIndex((x) => x.id === id); if (i >= 0) d.jobwork[i] = clean; else d.jobwork.push(clean); });
     ctx.say(initial ? `${o.no} saved` : `Job order ${o.no} made`, "good");
     onClose(id);
@@ -312,9 +314,10 @@ function OrderForm({ ctx, initial, onClose }: { ctx: Ctx; initial: JobOrder | nu
             <div key={b.id} className="rounded-2xl bg-surface p-4">
               <div className="grid gap-3 sm:grid-cols-4">
                 <F label="Block no. *" hint="As marked by the customer"><TextIn value={b.no} onChange={(v) => setBlock(i, { no: v })} upper /></F>
-                <F label="Quality"><TextIn value={b.variety} list="jw-quals" onChange={(v) => setBlock(i, { variety: v, stoneType: qualityOf(db, v)?.stoneType ?? b.stoneType })} /></F>
+                <F label="Quality (actual name)"><TextIn value={b.variety} list="jw-quals" onChange={(v) => setBlock(i, { variety: v, stoneType: qualityOf(db, v)?.stoneType ?? b.stoneType })} /></F>
                 <F label="Stone"><Sel value={b.stoneType} onChange={(v) => setBlock(i, { stoneType: v as StoneType })} options={STONE.map((x) => ({ v: x, l: x[0].toUpperCase() + x.slice(1) }))} /></F>
                 <F label="Has it arrived?">{locked(b) ? <div className="field flex items-center text-ink-2">{JOB_STATUS[b.status]}</div> : <Sel value={b.status === "expected" ? "expected" : "in_yard"} onChange={(v) => setBlock(i, { status: v as JobBlock["status"], receivedOn: v === "in_yard" ? b.receivedOn || today() : "" })} options={[{ v: "in_yard", l: "Yes, in our yard" }, { v: "expected", l: "Not yet" }]} />}</F>
+                <div className="sm:col-span-4"><AliasField value={b.aliases} onChange={(v) => setBlock(i, { aliases: v })} actual={b.variety} known={knownAliases(ctx.root, b.variety)} /></div>
                 <F label="Length *"><DimIn value={b.l} onChange={(v) => setBlock(i, { l: v })} unit={dimU} /></F>
                 <F label="Width *"><DimIn value={b.w} onChange={(v) => setBlock(i, { w: v })} unit={dimU} /></F>
                 <F label="Height *"><DimIn value={b.h} onChange={(v) => setBlock(i, { h: v })} unit={dimU} /></F>

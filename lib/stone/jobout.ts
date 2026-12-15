@@ -2,6 +2,7 @@
 // The block stays ours. Slabs come back in one or more trips; each trip becomes a depot lot.
 // The cost of those lots is the block's cost plus everything the job cost (cutting charge, freight both
 // ways, resin, polish, netting, loading), spread over the good sq ft received.
+import { cleanAliases } from "./aliases";
 import { blockCost, uid } from "./calc";
 import { slabArea, slabNo, syncLot } from "./slabs";
 import { firmOf } from "./firms";
@@ -54,7 +55,7 @@ export function spreadJobCost(d: StoneDB, blockId: string) {
   for (const l of lots) l.cost = Math.round(all ? (total * l.sqft) / all : 0);
 }
 
-export type InwardDraft = Omit<JwInward, "id" | "lotId" | "truckId"> & { lotNo: string; slabL: number; slabW: number; location: string; listRate: number };
+export type InwardDraft = Omit<JwInward, "id" | "lotId" | "truckId"> & { lotNo: string; slabL: number; slabW: number; location: string; listRate: number; aliases?: string[] };
 
 /** Sq ft of a trip: from the average slab size when given, else as typed. */
 export const tripSqft = (x: Pick<InwardDraft, "slabs" | "slabL" | "slabW" | "sqft">) => (x.slabL && x.slabW ? Math.round(slabArea(x.slabL, x.slabW) * x.slabs * 100) / 100 : x.sqft);
@@ -70,7 +71,7 @@ export function addInward(d: StoneDB, blockId: string, x: InwardDraft, truckId?:
   const slabs: Slab[] = [];
   for (let i = 0; i < x.slabs; i++) slabs.push({ id: uid(), no: slabNo(b.no, ++n), blockId: b.id, l: x.slabL || 0, w: x.slabW || 0, sqft: x.slabL && x.slabW ? slabArea(x.slabL, x.slabW) : each, grade: x.grade, status: "stock" });
   const lot: SlabLot = {
-    id: uid(), lotNo: x.lotNo.trim(), blockId: b.id, shipmentId: "", variety: b.variety, stoneType: b.stoneType, thicknessMm: x.thicknessMm, finish: x.finish, grade: x.grade,
+    id: uid(), lotNo: x.lotNo.trim(), blockId: b.id, shipmentId: "", variety: b.variety, aliases: cleanAliases(x.aliases, b.variety), stoneType: b.stoneType, thicknessMm: x.thicknessMm, finish: x.finish, grade: x.grade,
     pieces: 0, sqft: 0, available: 0, cost: 0, listRate: x.listRate || 0, site: "depot", location: x.location, createdAt: x.date, source: "own", slabs, firmId: firmOf(b, d.settings),
     note: `Cut by job worker${x.note ? ` · ${x.note}` : ""}`,
   };

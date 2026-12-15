@@ -11,6 +11,8 @@ import { STATUS_LABEL, godowns } from "@/lib/stone/godowns";
 import { blockProblems, type BlockProblem } from "@/lib/stone/required";
 import { nextBlockNoOffered } from "@/lib/stone/numbering";
 import { Area, DimIn, DimScale, DimUnitPick, Drawer, F, Grid, Note, NumIn, PerTonIn, PerTonPick, Section, Sel, TextIn, perTonHint, readPhoto, useDimUnit, usePerTonne, DelButton } from "./ui";
+import { cleanAliases, knownAliases } from "@/lib/stone/aliases";
+import { AliasField } from "./Aliases";
 import { fileSrc } from "./files";
 
 export { STATUS_LABEL };
@@ -108,7 +110,7 @@ export default function BlockForm({ db, group, rateDb, initial, mode, onSave, on
     if (problems.length) { setTried(true); return setErr(problems.length === 1 ? problems[0].msg : `${problems.length} things to fix, marked in red.`); }
     if (dup) return setErr(`Block ${b.no} is already in your register.`);
     if (pickFirm && !firmId) return setErr("Choose the firm this block belongs to.");
-    const out = { ...b, id: b.id || uid() };
+    const out = { ...b, id: b.id || uid(), aliases: cleanAliases(b.aliases, b.variety) };
     if (pickFirm) out.firmId = firmId;
     // No weighbridge at the quarry: carry the volumetric weight until the block is weighed.
     if (out.source === "own_mine" && !out.tonnes && !out.billedTonnes && estT) out.billedTonnes = Math.round(estT * 100) / 100;
@@ -150,10 +152,11 @@ export default function BlockForm({ db, group, rateDb, initial, mode, onSave, on
       <Section title="Block">
         <Grid cols={3}>
           <F label="Block no. *" err={dup ? "Already in register" : pe("no")} hint={!initial && !dup && b.no ? "Next in your series; type over it if the block is marked differently" : undefined}><TextIn value={b.no} onChange={(v) => set("no", v)} upper placeholder="e.g. MW-233" /></F>
-          <F label="Quality *" span={2} err={pe("variety")}>
+          <F label="Quality (actual name) *" span={2} err={pe("variety")}>
             <TextIn value={b.variety} onChange={(v) => set("variety", v)} list="stone-varieties" placeholder="Makrana Albeta" />
             <datalist id="stone-varieties">{[...new Set([...qualities(db), ...VARIETIES])].map((v) => <option key={v} value={v} />)}</datalist>
           </F>
+          <AliasField value={b.aliases} onChange={(v) => set("aliases", v)} actual={b.variety} known={knownAliases(group ?? db, b.variety)} />
           <F label="Stone"><Sel value={b.stoneType} onChange={(v) => set("stoneType", v as Block["stoneType"])} options={["marble", "granite", "sandstone", "quartzite", "onyx", "other"].map((v) => ({ v, l: v[0].toUpperCase() + v.slice(1) }))} /></F>
           <F label="Grade"><Sel value={b.grade} onChange={(v) => set("grade", v as Block["grade"])} options={["A", "B", "C", "Commercial"].map((v) => ({ v, l: v }))} /></F>
           <F label="Source"><Sel value={b.source} onChange={(v) => { set("source", v as Block["source"]); if (pickFirm && !firmTouched) setFirmId(firmFor(v as Block["source"])); }} options={[{ v: "own_mine", l: "Own quarry" }, { v: "purchase", l: "Bought from mine owner" }, { v: "import", l: "Imported" }]} /></F>

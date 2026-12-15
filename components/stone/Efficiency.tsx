@@ -303,7 +303,6 @@ function RunForm({ ctx, run, ms, onClose }: { ctx: Ctx; run: SawRun | null; ms: 
             <Mini label="Sq ft per tonne" value={perT ? n0(perT) : "—"} sub={tonnes ? `${n2(tonnes)} t in` : undefined} />
             <Mini label="Against normal" value={vsNormal ? `${n0(vsNormal)}%` : "—"} sub={normal ? `Normal ${n0(normal)} sq ft/t` : "No normal yet: set a target"} tone={!vsNormal ? undefined : vsNormal < LOW_PCT ? "neg" : "good"} />
           </div>
-          {r.slabs > 0 && maxSlabs > 0 && r.slabs > maxSlabs && <p className="mt-3 text-[0.82rem] text-warn">More slabs than this block can give at {r.thicknessMm} mm ({maxSlabs}). Check the block width, the thickness or the slab count.</p>}
         </section>
       </div>
     </Drawer>

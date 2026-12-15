@@ -5,7 +5,9 @@ import { n0, n2, rs2 } from "@/lib/stone/calc";
 import { SLAB_STATUS, allSlabs, moveSlabs, nextLotNo, slabArea, splitLot, syncLot, type SlabRow } from "@/lib/stone/slabs";
 import { reservedMap } from "@/lib/stone/reserve";
 import type { Grade, Slab, SlabStatus } from "@/lib/stone/types";
+import { lotAliases, lotNames } from "@/lib/stone/aliases";
 import type { Ctx } from "./StoneApp";
+import { Aka } from "./Aliases";
 import { Badge, Drawer, F, Grid, Note, NumIn, Sel, Stat, TextIn, DimIn, DimUnitPick, useDimUnit, dimText } from "./ui";
 
 type Where = "all" | "unit" | "depot";
@@ -30,7 +32,7 @@ export default function SlabsView({ ctx }: { ctx: Ctx }) {
   const blocks = [...new Set(rows.map((r) => r.blockId))].map((id) => ({ v: id, l: blockNo(id) || "No block (bought / imported)" }));
   const shown = rows.filter((r) =>
     (where === "all" || r.lot.site === where) && (status === "all" || r.status === status) && (!block || r.blockId === block) &&
-    (!q || `${r.no} ${r.lot.lotNo} ${blockNo(r.blockId)} ${r.lot.variety} ${r.lot.location}`.toLowerCase().includes(q.toLowerCase())));
+    (!q || `${r.no} ${r.lot.lotNo} ${blockNo(r.blockId)} ${lotNames(ctx.root, r.lot)} ${r.lot.location}`.toLowerCase().includes(q.toLowerCase())));
   const inStock = rows.filter((r) => r.status === "stock");
   const untracked = db.lots.filter((l) => l.available > 0 && !l.slabs?.length);
   const picked = shown.filter((r) => sel.has(r.id));
@@ -122,7 +124,7 @@ export default function SlabsView({ ctx }: { ctx: Ctx }) {
                 {can && <td className="py-2 pl-4" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${r.no}`} checked={sel.has(r.id)} onChange={() => toggle(r.id)} /></td>}
                 <td className={`px-3 py-2 font-medium ${can ? "" : "pl-4"}`}>{blockNo(r.blockId) || <span className="text-ink-3">—</span>}</td>
                 <td className="num px-3 py-2">{r.no}</td>
-                <td className="px-3 py-2"><span className="font-medium">{r.lot.lotNo}</span><span className="block text-[0.78rem] text-ink-3">{r.lot.variety} · {r.lot.thicknessMm} mm</span></td>
+                <td className="px-3 py-2"><span className="font-medium">{r.lot.lotNo}</span><span className="block text-[0.78rem] text-ink-3">{r.lot.variety} · {r.lot.thicknessMm} mm</span><Aka names={lotAliases(ctx.root, r.lot)} /></td>
                 <td className="num px-3 py-2">{r.l && r.w ? `${n0(r.l)} × ${n0(r.w)}` : <span className="text-ink-3">Not measured</span>}</td>
                 <td className="num px-3 py-2 text-right">{n2(r.sqft)}</td>
                 <td className="px-3 py-2">{r.grade}</td>

@@ -1,7 +1,9 @@
 "use client";
 import { useMemo, useState } from "react";
 import { PackageCheck, Plus, RotateCcw, Send, Trash2, Truck, Undo2 } from "lucide-react";
+import { blockNames, cleanAliases, knownAliases } from "@/lib/stone/aliases";
 import type { Ctx } from "./StoneApp";
+import { Aka, AliasField } from "./Aliases";
 import { draftScope, readDraft, useDraftSaver } from "@/lib/stone/drafts";
 import { blockCost, dmy, n0, n2, rs, rs2, today, uid } from "@/lib/stone/calc";
 import { whereIs } from "@/lib/stone/godowns";
@@ -52,7 +54,7 @@ export default function JobOut({ ctx }: { ctx: Ctx }) {
   if (tripBlock) return <TripForm ctx={ctx} block={tripBlock} onClose={() => setTripFor(null)} />;
 
   const tonnes = (b: Block) => b.tonnes || b.billedTonnes || 0;
-  const blockCell = (b: Block) => <div><div className="font-medium">{b.no}</div><div className="text-[0.8rem] text-ink-3">{b.variety}</div></div>;
+  const blockCell = (b: Block) => <div><div className="font-medium">{b.no}</div><div className="text-[0.8rem] text-ink-3">{b.variety}</div><Aka names={b.aliases} /></div>;
   const jwNoCol: Col<Block> = { key: "jwno", label: "JW block no.", render: (b) => b.jw?.workerBlockNo ? <span className="font-medium">{b.jw.workerBlockNo}</span> : <span className="text-ink-3">—</span>, sort: (b) => b.jw?.workerBlockNo ?? "" };
 
   const readyCols: Col<Block>[] = [
@@ -104,13 +106,13 @@ export default function JobOut({ ctx }: { ctx: Ctx }) {
 
       <div className="mt-4">
         {tab === "send" && <>
-          <Table rows={ready} cols={readyCols} find="Search block no., quality, godown…" search={(b) => `${b.no} ${b.jw?.workerBlockNo ?? ""} ${b.variety} ${b.godown ?? ""}`} onRow={can ? (b) => setPick((s) => { const n = new Set(s); if (n.has(b.id)) n.delete(b.id); else n.add(b.id); return n; }) : undefined}
+          <Table rows={ready} cols={readyCols} find="Search block no., quality, godown…" search={(b) => `${b.no} ${b.jw?.workerBlockNo ?? ""} ${blockNames(b)} ${b.godown ?? ""}`} onRow={can ? (b) => setPick((s) => { const n = new Set(s); if (n.has(b.id)) n.delete(b.id); else n.add(b.id); return n; }) : undefined}
             empty={<Empty title="No blocks in the godown">Blocks bought under Purchases land here, ready to send to a job worker.</Empty>} />
           {can && ready.length > 0 && <p className="mt-2 text-[0.82rem] text-ink-3">Tick the blocks going on one truck, then Send.</p>}
         </>}
-        {tab === "out" && <Table rows={out} cols={outCols} onRow={(b) => setOpenId(b.id)} find="Search block no., job worker…" search={(b) => `${b.no} ${b.jw?.workerBlockNo ?? ""} ${b.variety} ${nameOf(b.jw!.workerId)}`} initialSort={{ key: "s", dir: 1 }}
+        {tab === "out" && <Table rows={out} cols={outCols} onRow={(b) => setOpenId(b.id)} find="Search block no., job worker…" search={(b) => `${b.no} ${b.jw?.workerBlockNo ?? ""} ${blockNames(b)} ${nameOf(b.jw!.workerId)}`} initialSort={{ key: "s", dir: 1 }}
           empty={<Empty title="No blocks at job workers">Send blocks from Ready to send. They show here until all their slabs are back.</Empty>} />}
-        {tab === "done" && <Table rows={done} cols={doneCols} onRow={(b) => setOpenId(b.id)} find="Search block no., job worker…" search={(b) => `${b.no} ${b.jw?.workerBlockNo ?? ""} ${b.variety} ${nameOf(b.jw!.workerId)}`} initialSort={{ key: "d", dir: -1 }}
+        {tab === "done" && <Table rows={done} cols={doneCols} onRow={(b) => setOpenId(b.id)} find="Search block no., job worker…" search={(b) => `${b.no} ${b.jw?.workerBlockNo ?? ""} ${blockNames(b)} ${nameOf(b.jw!.workerId)}`} initialSort={{ key: "d", dir: -1 }}
           empty={<Empty title="Nothing finished yet">Blocks whose slabs are all back show here with yield and cost per sq ft.</Empty>} />}
       </div>
 
@@ -331,8 +333,8 @@ function JobDrawer({ ctx, block, onTrip, onClose }: { ctx: Ctx; block: Block; on
 
 /** One truck of slabs back from the job worker; becomes a lot in depot stock. */
 /** One size of slab on the truck: its own lot. */
-type SizeRow = { lotNo: string; slabs: number; slabL: number; slabW: number; sqft: number; grade: Grade; listRate: number };
-type TripDraft = Omit<InwardDraft, "lotNo" | "slabs" | "slabL" | "slabW" | "sqft" | "grade" | "listRate"> & { rows: SizeRow[]; last: boolean; extra: number; extraLabel: string };
+type SizeRow = { lotNo: string; slabs: number; slabL: number; slabW: number; sqft: number; grade: Grade; listRate: number; aliases?: string[] };
+type TripDraft = Omit<InwardDraft, "lotNo" | "aliases" | "slabs" | "slabL" | "slabW" | "sqft" | "grade" | "listRate"> & { rows: SizeRow[]; last: boolean; extra: number; extraLabel: string };
 
 /**
  * Slabs in: one truck back from the job worker. It can carry several slab sizes from the block; each size is its own
@@ -420,6 +422,7 @@ function TripForm({ ctx, block, onClose }: { ctx: Ctx; block: Block; onClose: ()
                   </F>
                   <F label="Grade"><Sel value={r.grade} onChange={(v) => setRow(i, "grade", v as Grade)} options={GRADES.map((g) => ({ v: g, l: g }))} /></F>
                   {C && <F label="List rate" hint="Optional"><NumIn value={r.listRate} onChange={(v) => setRow(i, "listRate", v)} suffix="₹/sq ft" /></F>}
+                  <AliasField value={r.aliases} onChange={(v) => setRow(i, "aliases", v)} actual={block.variety} known={knownAliases(ctx.root, block.variety)} from={cleanAliases(block.aliases, block.variety)} />
                 </Grid>
               </div>
             );

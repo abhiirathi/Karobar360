@@ -29,6 +29,7 @@ const GUIDES: Guide[] = [
     steps: [
       "Blocks: block no., quality, supplier, weight, cost per tonne till now and the godown it is in. Tabs: In stock, Processing, Processed, Sold and All.",
       "Click Processing on a block in stock when it goes to the saw. When it is cut, click Create lots: pick the block, then add each lot with its no., thickness, slab size and number of slabs. The slabs go into slab stock and the block moves to Processed. More lots can be added to it later.",
+      "Alias names: the same stone is sold under different names. On any block or lot, add as many other names as you need; search finds the stock by any of them. A lot also goes by the alias names of its block.",
       "A block sold without processing moves to Sold. A block written off after damage shows only under All.",
       "Click a block for everything else: date, vehicle, rawanna, size, each cost on it, the lots cut from it and every step it went through.",
       "Own quarry: click Block extracted when a block is cut. It stays At mine until it is sold or sent to another firm. Extraction costs and Cost per tonne sit next to the block list.",
