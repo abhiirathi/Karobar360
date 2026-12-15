@@ -88,9 +88,11 @@ const GUIDES: Guide[] = [
     steps: [
       "Pick a block (its size fills in) or type a size, then choose the side the slabs are cut across, the angle, slab thickness and blade cut.",
       "The figures and the 90° / 75° / 60° / 45° table show how many slabs and sq ft each angle gives.",
-      "Block, Slab face and Book-match show what the slabs could look like. Under Look, set the colours (or take them from the block photo) and the vein direction. Download image to send it to the buyer.",
+      "Under Real photos of this block, add a photo of the full block and drag the dots onto its corners, or add a photo of each surface. The preview is then cut from your photos, and they are saved with the block.",
+      "Block shows the block: drag it to turn it, and press Cut open to see inside at any slab and angle. Slab face and Book-match show the slabs. Download image to send it to the buyer.",
+      "Without photos, the preview is an estimated look: set the colours and the vein direction under Look.",
     ],
-    tip: "Nobody can see inside a block, so the picture is an estimate; slab count, size and waste are exact for the size entered.",
+    tip: "Nobody can see inside a block, so the inside is an estimate even with photos; photos of more surfaces bring it closer. Slab count, size and waste are exact for the size entered.",
   },
   {
     key: "trolley", view: "trolley", title: "Trolley planner",
