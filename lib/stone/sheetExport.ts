@@ -1,8 +1,12 @@
 // Downloads a table as a CSV file or an Excel workbook, in the browser. exceljs is loaded only when needed.
 import type ExcelJS from "exceljs";
+import { moneyShown } from "./calc";
 
 export type Cell = string | number | null | undefined;
 export type Sheet = { name: string; head: string[]; rows: Cell[][]; money?: number[] };
+
+/** Settings → Valuations and prices off: every money column of a download goes out blank. */
+const plain = (s: Sheet): Sheet => (moneyShown() || !s.money?.length ? s : { ...s, rows: s.rows.map((r) => r.map((v, i) => (s.money!.includes(i) ? "" : v))) });
 
 const save = (blob: Blob, name: string) => {
   const a = document.createElement("a");
@@ -13,7 +17,8 @@ const save = (blob: Blob, name: string) => {
 };
 
 /** One table as CSV (opens in Excel, Google Sheets and Tally imports). A BOM keeps ₹ and Hindi text readable in Excel. */
-export function downloadCsv(file: string, s: Sheet) {
+export function downloadCsv(file: string, sheet: Sheet) {
+  const s = plain(sheet);
   const esc = (v: Cell) => { const t = v == null ? "" : String(v); return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
   const text = [s.head, ...s.rows].map((r) => r.map(esc).join(",")).join("\r\n");
   save(new Blob(["﻿" + text], { type: "text/csv;charset=utf-8" }), file.endsWith(".csv") ? file : `${file}.csv`);
@@ -25,7 +30,7 @@ export async function downloadXlsx(file: string, sheets: Sheet[]) {
   const Workbook = (mod as unknown as { default?: typeof ExcelJS }).default?.Workbook ?? (mod as unknown as typeof ExcelJS).Workbook;
   const wb = new Workbook();
   wb.creator = "Sankhya OS";
-  for (const s of sheets) {
+  for (const s of sheets.map(plain)) {
     const ws = wb.addWorksheet(s.name.slice(0, 31).replace(/[\\/?*[\]:]/g, " "), { views: [{ state: "frozen", ySplit: 1 }] });
     ws.addRow(s.head);
     ws.getRow(1).font = { bold: true };

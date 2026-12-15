@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { FileDown, Pencil, Receipt, Send, Undo2, UserPlus } from "lucide-react";
-import { dmy, n0, n2, rs, rs2, today, uid } from "@/lib/stone/calc";
+import { dmy, moneyShown, n0, n2, rs, rs2, today, uid } from "@/lib/stone/calc";
 import { lotUnit } from "@/lib/stone/costing";
 import { firmName, firmOf } from "@/lib/stone/firms";
 import { RESERVE_DAYS, addDays, byCustomer, expired, pickable, releaseReserve, reservations, reserveOf, saveReserve, type ResRow } from "@/lib/stone/reserve";
@@ -216,7 +216,8 @@ export function ReservedList({ ctx, onEdit }: { ctx: Ctx; onEdit: (lot: SlabLot,
 
 // ─── Reservation slip: PDF and WhatsApp ───
 
-const inr = (v: number) => Math.round(v).toLocaleString("en-IN");
+// Settings → Valuations and prices off: the quote and its message carry no amounts.
+const inr = (v: number) => (moneyShown() ? Math.round(v).toLocaleString("en-IN") : "—");
 const waNo = (p?: Party) => (p?.whatsapp || p?.phone || "").replace(/\D/g, "").replace(/^(?!91)(\d{10})$/, "91$1");
 
 function slipText(company: string, p: Party | undefined, items: ResRow[]) {
