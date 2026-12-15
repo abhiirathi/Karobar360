@@ -74,9 +74,10 @@ export async function published(): Promise<Published | null> {
 /** Recent "Pen drive EXE" builds of main that carry an update package (version = 1.1.<run number>, as the build sets it). */
 export async function updateBuilds(): Promise<UpdateBuild[]> {
   const token = (await config()).githubToken;
-  const r = await gh(`/actions/workflows/${WORKFLOW}/runs?branch=main&status=success&per_page=10`, token);
+  // GitHub's status=success filter can leave out new runs for hours, so ask for main's latest runs and keep the successful ones.
+  const r = await gh(`/actions/workflows/${WORKFLOW}/runs?branch=main&per_page=15`, token);
   if (!r.ok) throw new Error(`GitHub ${r.status}`);
-  const runs = ((await r.json()) as { workflow_runs?: { id: number; run_number: number; html_url: string; created_at: string; head_sha: string; display_title: string }[] }).workflow_runs ?? [];
+  const runs = (((await r.json()) as { workflow_runs?: { id: number; run_number: number; html_url: string; created_at: string; head_sha: string; display_title: string; conclusion: string | null }[] }).workflow_runs ?? []).filter((x) => x.conclusion === "success").slice(0, 10);
   const out: UpdateBuild[] = [];
   for (const run of runs) {
     const a = await gh(`/actions/runs/${run.id}/artifacts`, token);
