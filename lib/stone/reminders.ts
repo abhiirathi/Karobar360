@@ -4,7 +4,7 @@
 // The website and installed app are sent by a daily job on the server (app/api/cron/reminders). The pen drive sends its
 // own when it is online on or after a scheduled day, and keeps the day it last sent in `sent`.
 // Pure: used by the browser, the pen drive and the server alike.
-import { daysSince, isInternal, n0, rs, saleTaxable } from "./calc";
+import { daysSince, isInternal, n0, rsAlways as rs, saleTaxable } from "./calc";
 import { isMoney, ledgers, paymentsOf, receivedOn } from "./ledger";
 import type { StoneDB } from "./types";
 

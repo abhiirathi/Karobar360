@@ -1,3 +1,4 @@
+import { moneyShown } from "./calc";
 // What must be filled before a record is saved, worked out from how the stone trade bills and moves stone.
 //
 // Blocks are priced per tonne or per CBM, so the size (L × W × H) and the rate are always needed: the size gives the volume
@@ -61,6 +62,6 @@ export function saleMissing(s: Sale, o: { blocks: boolean }): string {
   if (!s.hsn) return "Choose the HSN";
   if (!s.lines.length) return o.blocks ? "Add at least one lot or block" : "Add at least one lot";
   if (s.lines.some((l) => !(l.sqft > 0))) return "Enter the quantity on every line";
-  if (s.lines.some((l) => !(l.rate > 0))) return "Enter the rate on every line";
+  if (moneyShown() && s.lines.some((l) => !(l.rate > 0))) return "Enter the rate on every line";
   return "";
 }

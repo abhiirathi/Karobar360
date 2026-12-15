@@ -144,7 +144,7 @@ function SendForm({ ctx, blocks, workers, restore, onClose }: { ctx: Ctx; blocks
   const save = () => {
     if (!workerId && !newName.trim()) return setErr("Pick the job worker, or type a new one's name.");
     if (!f.sentOn) return setErr("Enter the date sent.");
-    if (f.basis !== "lump" && !f.rate) return setErr(`Enter the cutting rate ${BASIS_LABEL[f.basis]}, or 0 if it is not agreed yet.`);
+    if (ctx.money && f.basis !== "lump" && !f.rate) return setErr(`Enter the cutting rate ${BASIS_LABEL[f.basis]}, or 0 if it is not agreed yet.`);
     const miss = blocks.find((b) => !(nos[b.id] ?? "").trim());
     if (miss) return setErr(`Enter the job worker's block no. for block ${miss.no}.`);
     ctx.update((d) => {
