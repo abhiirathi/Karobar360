@@ -15,7 +15,7 @@ import { PhotoRow } from "./StockCount";
 import { DimIn, DimUnitPick, Drawer, F, Grid, NumIn, Section, Sel, TextIn, readPhoto, useDimUnit } from "./ui";
 
 /** Firms that can hold slab stock of their own, distribution first. */
-const depotsOf = (ctx: Ctx) => ctx.firms.filter((f) => f.modules.depot || f.modules.trading).sort((a, b) => firmStage(b) - firmStage(a));
+export const depotsOf = (ctx: Ctx) => ctx.firms.filter((f) => f.modules.depot || f.modules.trading).sort((a, b) => firmStage(b) - firmStage(a));
 export const canAddSlabs = (ctx: Ctx) => (ctx.mods.depot || ctx.mods.trading) && ctx.edit("stock");
 
 /**

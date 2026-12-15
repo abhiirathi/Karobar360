@@ -34,6 +34,7 @@ const GUIDES: Guide[] = [
       "Click a block for everything else: date, vehicle, rawanna, size, each cost on it, the lots cut from it and every step it went through.",
       "Own quarry: click Block extracted when a block is cut. It stays At mine until it is sold or sent to another firm. Extraction costs and Cost per tonne sit next to the block list.",
       "Slabs: one line per lot, with the block it came from. Cost per sq ft includes the share of stores issued that month.",
+      "Distribution: click Create new block under Blocks to put a block straight into stock, without a supplier bill. Enter the block no., quality and size; the weight is worked out, and you can type over it. The cost price is optional and can be added later with Edit block. Sell the block as it is from New sale, or send it to a job worker.",
       "Distribution: click Create new slab under Slabs to put slabs straight into stock, without a block. Enter the quality, slabs, size and thickness; sq ft and weight are worked out, and you can type over them. Cost and selling price are optional and can be added later from the lot.",
       "Click a lot for its history: the opening entry, every sale on its own line, the total cost of the lot so far and the net margin on what is sold.",
     ],

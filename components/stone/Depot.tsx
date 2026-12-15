@@ -14,6 +14,7 @@ import { PORTS, checks, eInvoice, eWayBill } from "@/lib/stone/gst";
 import type { Block, Party, Sale, SaleLine, SlabLot, StoneDB } from "@/lib/stone/types";
 import { returnSqft, slabCount, syncLot } from "@/lib/stone/slabs";
 import { isDirect, lotTonnes } from "@/lib/stone/directlot";
+import { isDirectBlock } from "@/lib/stone/directblock";
 import { nextInvoiceNo } from "@/lib/stone/numbering";
 import { freeCount, reservations, reservedMap, sellableSqft, sellableTo, tidyReserves } from "@/lib/stone/reserve";
 import { cleanAliases, knownAliases, lotAliases } from "@/lib/stone/aliases";
@@ -359,7 +360,7 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
   const resFor = (lot: SlabLot | undefined, id: string) => (lot ? reservedMap(lot).get(id) : undefined);
   const clash = s.lines.flatMap((l) => { const lot = db.lots.find((x) => x.id === l.lotId); return (l.slabIds ?? []).map((id) => ({ lot, id, r: resFor(lot, id) })); }).find((x) => x.r && x.r.customerId !== s.customerId);
   const blocksAvail = db.blocks.filter((b) => inStock(b) || s.lines.some((x) => x.blockId === b.id));
-  const sellBlocks = ctx.mods.quarry || ctx.mods.buyBlocks || ctx.mods.imports || !!s.toFirm;
+  const sellBlocks = ctx.mods.quarry || ctx.mods.buyBlocks || ctx.mods.imports || !!s.toFirm || blocksAvail.length > 0;
   const self = s.toFirm === SELF;
   const toFirm = s.toFirm && !self ? ctx.firms.find((f) => f.id === s.toFirm) : undefined;
   const pickCustomer = (v: string) => {
@@ -482,7 +483,7 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
             const below = C && ln.rate > 0 && (ln.tonnes != null && ln.sqft ? lineValue(ln) / ln.sqft : ln.rate) < unitCost;
             return (
               <div key={ln.lotId || ln.blockId} className={`grid items-end gap-2 rounded-xl bg-surface p-3 ${s.toFirm ? "sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto]" : "sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"}`}>
-                {b ? <div><div className="font-medium">Block {b.no} · {b.variety}</div><div className="text-[0.8rem] text-ink-3">{b.l}×{b.w}×{b.h} cm{C ? ` · cost ${rs(unitCost)}/t` : ""}</div></div>
+                {b ? <div><div className="font-medium">Block {b.no} · {b.variety}</div><div className="text-[0.8rem] text-ink-3">{b.l}×{b.w}×{b.h} cm{C && !(isDirectBlock(b) && !unitCost) ? ` · cost ${rs(unitCost)}/t` : ""}</div></div>
                   : <div><div className="font-medium">{lot?.lotNo} · {lot?.variety}</div><div className="text-[0.8rem] text-ink-3">{lot?.thicknessMm} mm {lot?.finish} · {n0(lot?.slabs?.length ? sellableSqft(lot, s.customerId) : avail(ln.lotId))} sq ft available{C && lot && !(isDirect(lot) && !lot.cost) ? ` · cost ${rs2(lotUnit(ctx.root, lot))}` : ""}</div></div>}
                 {lot?.slabs?.length ? <F label="Sq ft"><div className="field num">{n2(ln.sqft)}</div></F> : <F label={b ? "Tonnes *" : "Sq ft *"} err={!b && ln.sqft > avail(ln.lotId) ? "Exceeds stock" : undefined}><NumIn value={ln.sqft} onChange={(v) => setS({ ...s, lines: s.lines.map((x, j) => j === i ? { ...x, sqft: v, ...(x.tonnes != null && lot ? { tonnes: lotTonnes(lot, v, db.settings.density) } : {}) } : x) })} /></F>}
                 <F label={self ? "Value rate *" : ln.tonnes != null ? "Rate per tonne *" : "Rate *"} hint={self && b ? "Usually the block's cost per tonne" : undefined} err={below && !self ? "Below cost" : undefined}><NumIn value={ln.rate} onChange={(v) => setS({ ...s, lines: s.lines.map((x, j) => j === i ? { ...x, rate: v } : x) })} suffix={b || ln.tonnes != null ? "₹/t" : "₹/sq ft"} /></F>

@@ -4,8 +4,10 @@
 // and the volumetric weight, the rate gives the value. A sale needs a customer, an invoice number, HSN, quantity and rate
 // on every line. Vehicle no., e-Rawanna, e-way bill no. and freight are optional everywhere: fill them when known.
 // No size or weight is ever refused for being too large: what people enter is what is saved.
+// A block added straight into distribution stock needs only its number, quality and size, until a supplier is picked on it.
 // Blocks already processed or sold only need their number and quality, so old records can still be corrected.
 
+import { isDirectBlock } from "./directblock";
 import type { Block, Sale } from "./types";
 
 /** Statuses where a block can still be changed in full. Later on only its number and quality are checked. */
@@ -23,10 +25,12 @@ export function blockProblems(b: Block, o: BlockCheck): BlockProblem[] {
   if (!b.no.trim()) add("no", "Enter the block number painted on the block.");
   if (!b.variety.trim()) add("variety", "Pick or type the stone quality.");
   if (!OPEN.includes(b.status)) return out;
+  const direct = isDirectBlock(b);
   const own = b.source === "own_mine", imp = b.source === "import";
   if (own && !b.mine.trim()) add("mine", "Choose the quarry the block came from.");
   if (!b.date) add("date", own ? "Enter the date the block was extracted." : "Enter the date on the bill.");
   if (!(b.l > 0 && b.w > 0 && b.h > 0)) add("size", "Enter length, width and height. They give the volume (CBM) and the volumetric weight.");
+  if (direct) return out;
   if (!own && !imp) {
     if (!b.supplierId) add("supplierId", "Choose the supplier.");
     if (!b.invoiceNo.trim()) add("invoiceNo", "Enter the supplier's bill / invoice no.");

@@ -13,6 +13,7 @@ import { nextBlockNoOffered } from "@/lib/stone/numbering";
 import { Area, DimIn, DimScale, DimUnitPick, Drawer, F, Grid, Note, NumIn, PerTonIn, PerTonPick, Section, Sel, TextIn, perTonHint, readPhoto, useDimUnit, usePerTonne, DelButton } from "./ui";
 import { cleanAliases, knownAliases } from "@/lib/stone/aliases";
 import { AliasField } from "./Aliases";
+import { isDirectBlock } from "@/lib/stone/directblock";
 import { fileSrc } from "./files";
 
 export { STATUS_LABEL };
@@ -103,6 +104,7 @@ export default function BlockForm({ db, group, rateDb, initial, mode, onSave, on
   const atMine = b.status === "at_mine";
   // Every problem is shown at once, next to its field, and disappears as soon as that field is fixed.
   const [tried, setTried] = useState(false);
+  const direct = isDirectBlock(b);
   const problems = blockProblems(b, { costs });
   const pe = (f: BlockProblem["field"]) => (tried ? problems.find((x) => x.field === f)?.msg : undefined);
   const save = (send?: boolean) => {
@@ -111,6 +113,8 @@ export default function BlockForm({ db, group, rateDb, initial, mode, onSave, on
     if (dup) return setErr(`Block ${b.no} is already in your register.`);
     if (pickFirm && !firmId) return setErr("Choose the firm this block belongs to.");
     const out = { ...b, id: b.id || uid(), aliases: cleanAliases(b.aliases, b.variety) };
+    // Once a supplier or another source is picked, it is an ordinary bought block with a bill to pay.
+    if (!direct) delete out.direct;
     if (pickFirm) out.firmId = firmId;
     // No weighbridge at the quarry: carry the volumetric weight until the block is weighed.
     if (out.source === "own_mine" && !out.tonnes && !out.billedTonnes && estT) out.billedTonnes = Math.round(estT * 100) / 100;
@@ -170,11 +174,11 @@ export default function BlockForm({ db, group, rateDb, initial, mode, onSave, on
       {!isOwn && b.source !== "import" && (
         <Section title="Supplier & bill">
           <Grid cols={3}>
-            <F label="Supplier *" span={2} err={pe("supplierId")}><Sel value={b.supplierId} onChange={(v) => set("supplierId", v)} placeholder="Choose mine owner / trader" options={suppliers.map((p) => ({ v: p.id, l: `${p.company} · ${p.city}` }))} /></F>
-            <F label="Bill / invoice no. *" err={pe("invoiceNo")}><TextIn value={b.invoiceNo} onChange={(v) => set("invoiceNo", v)} upper /></F>
-            {costs && <F label="Block price (rate) *" err={pe("rate")}><NumIn value={b.rate} onChange={(v) => set("rate", v)} suffix={b.rateBasis === "cbm" ? "₹/CBM" : "₹/t"} /></F>}
+            <F label="Supplier" req={!direct} span={2} err={pe("supplierId")}><Sel value={b.supplierId} onChange={(v) => set("supplierId", v)} placeholder="Choose mine owner / trader" options={suppliers.map((p) => ({ v: p.id, l: `${p.company} · ${p.city}` }))} /></F>
+            <F label="Bill / invoice no." req={!direct} err={pe("invoiceNo")}><TextIn value={b.invoiceNo} onChange={(v) => set("invoiceNo", v)} upper /></F>
+            {costs && <F label="Block price (rate)" req={!direct} err={pe("rate")}><NumIn value={b.rate} onChange={(v) => set("rate", v)} suffix={b.rateBasis === "cbm" ? "₹/CBM" : "₹/t"} /></F>}
             {costs && <F label="Billed on"><Sel value={b.rateBasis} onChange={(v) => set("rateBasis", v as Block["rateBasis"])} options={[{ v: "tonne", l: "Per tonne" }, { v: "cbm", l: "Per CBM" }]} /></F>}
-            <F label="Billed weight *" err={pe("weight")}><NumIn value={b.billedTonnes} onChange={(v) => set("billedTonnes", v)} suffix="t" /></F>
+            <F label="Billed weight" req={!direct} err={pe("weight")}><NumIn value={b.billedTonnes} onChange={(v) => set("billedTonnes", v)} suffix="t" /></F>
           </Grid>
         </Section>
       )}
@@ -217,7 +221,7 @@ export default function BlockForm({ db, group, rateDb, initial, mode, onSave, on
             <F label="e-Way bill no."><TextIn value={b.ewayBill} onChange={(v) => set("ewayBill", v)} /></F>
             <F label={isOwn && atMine ? "Extraction date *" : "Dispatch date *"} err={pe("date")}><TextIn type="date" value={b.date} onChange={(v) => set("date", v)} /></F>
           </Grid>
-          {!b.eRawanna && b.status !== "at_mine" && <div className="mt-3"><Note tone="neg">No rawanna number. A vehicle stopped at a check-post without a valid rawanna can be asked to pay up to ten times the royalty, and the stone can be seized.</Note></div>}
+          {!b.eRawanna && b.status !== "at_mine" && !direct && <div className="mt-3"><Note tone="neg">No rawanna number. A vehicle stopped at a check-post without a valid rawanna can be asked to pay up to ten times the royalty, and the stone can be seized.</Note></div>}
         </Section>
       )}
 
@@ -240,7 +244,7 @@ export default function BlockForm({ db, group, rateDb, initial, mode, onSave, on
       <Section title="Where it is">
         <Grid cols={3}>
           <F box label="Status" hint="Changes by itself: Processing on the block list, Processed from the lots form, Sold from a sale"><div className="field flex items-center text-ink-2">{STATUS_LABEL[b.status]}</div></F>
-          {b.status === "godown" && <F label="Godown *" err={pe("godown")} hint={gds.length ? undefined : "Add your godowns under Masters → Godowns"}><Sel value={b.godown ?? ""} onChange={(v) => set("godown", v)} placeholder="Choose godown" options={[...new Set([...gds, b.godown ?? ""])].filter(Boolean).map((g) => ({ v: g, l: g }))} /></F>}
+          {b.status === "godown" && <F label="Godown" req={!direct} err={pe("godown")} hint={gds.length ? undefined : "Add your godowns under Masters → Godowns"}><Sel value={b.godown ?? ""} onChange={(v) => set("godown", v)} placeholder="Choose godown" options={[...new Set([...gds, b.godown ?? ""])].filter(Boolean).map((g) => ({ v: g, l: g }))} /></F>}
           <F label="Received on"><TextIn type="date" value={b.receivedOn} onChange={(v) => set("receivedOn", v)} /></F>
           <F label="Defects / damage" span={3}><Area value={b.defects} onChange={(v) => set("defects", v)} placeholder="Cracks, colour patches, veins, chipped corners" /></F>
           <F label="Notes" span={3}><Area value={b.notes} onChange={(v) => set("notes", v)} /></F>

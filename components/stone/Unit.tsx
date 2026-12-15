@@ -15,6 +15,7 @@ import { cuttingWhy, deleteCutting } from "@/lib/stone/remove";
 import { blockNames } from "@/lib/stone/aliases";
 import type { Ctx } from "./StoneApp";
 import { Aka } from "./Aliases";
+import { blockInDistribution } from "@/lib/stone/flow";
 import { Weighment } from "./Weigh";
 import BlockForm, { STATUS_LABEL } from "./BlockForm";
 import QrLabels from "./QrLabels";
@@ -55,8 +56,10 @@ export default function Unit({ ctx }: { ctx: Ctx }) {
   })));
   const jobReady = orders.flatMap((o) => o.blocks.filter((b) => b.status === "cut").map((b) => leftOf(o, b).slabs)).reduce((a, x) => a + x, 0);
   const jobLoad = (r: YardRow) => update((d) => { const b = jobsOf(d).find((o) => o.id === r.job!.o.id)?.blocks.find((x) => x.id === r.id); if (b) b.status = "on_saw"; });
-  const own: YardRow[] = db.blocks.filter((b) => b.status === "godown" || b.status === "processing").map((b) => ({ ...b, stage: b.status === "processing" ? "saw" as const : inTransit(b) ? "arrive" as const : "wait" as const }));
-  const ub = unitBlocks(db);
+  // In the All firms view, blocks lying in a distribution yard are not on this floor.
+  const here = ctx.firm ? db : { ...db, blocks: db.blocks.filter((b) => !blockInDistribution(b, ctx.root.settings)) };
+  const own: YardRow[] = here.blocks.filter((b) => b.status === "godown" || b.status === "processing").map((b) => ({ ...b, stage: b.status === "processing" ? "saw" as const : inTransit(b) ? "arrive" as const : "wait" as const }));
+  const ub = unitBlocks(here);
   const yard: YardRow[] = [...own, ...jobRows];
   const inYard = yard.filter((b) => b.stage !== "arrive");
   const transit = yard.filter((b) => b.stage === "arrive");

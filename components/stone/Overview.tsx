@@ -12,6 +12,7 @@ import { ImportButtons } from "./ImportData";
 import { EmailUpdates } from "./Reminders";
 import { WhatsAppUpdates } from "./WhatsApp";
 import { canAddSlabs } from "./AddSlabs";
+import { isDirectBlock } from "@/lib/stone/directblock";
 import { navFor, withMenu, type Ctx, type View } from "./StoneApp";
 import { jobOnly, jwOutOn } from "@/lib/stone/modules";
 import { Drawer } from "./ui";
@@ -31,7 +32,7 @@ export function useAlerts(ctx: Ctx): Alert[] {
   const alerts = useMemo(() => {
     const out: Alert[] = [];
     for (const x of b) {
-      if (x.source !== "import" && !x.eRawanna && (x.status === "godown" || x.status === "processing")) {
+      if (x.source !== "import" && !isDirectBlock(x) && !x.eRawanna && (x.status === "godown" || x.status === "processing")) {
         out.push({ tone: "neg", text: <>Block <b>{x.no}</b> has no e-Rawanna on record. Get the copy from {party(x.supplierId)?.company ?? "the quarry"} before the stone is cut or sold.</>, go: ["unit", "yard"] });
       }
       const g = weightCheck(x);
@@ -49,7 +50,7 @@ export function useAlerts(ctx: Ctx): Alert[] {
       if (x.status === "written_off") continue;
       const w = x.tonnes || x.billedTonnes;
       if (!w && !cbm(x)) out.push({ tone: "warn", text: <>Block <b>{x.no}</b> has no weight and no size, so its cost per tonne and yield can&apos;t be worked out.</>, go: ["inventory", `blocks:open:${x.id}`] });
-      if (ctx.costs && x.source !== "own_mine" && !blockCost(x)) out.push({ tone: "warn", text: <>Block <b>{x.no}</b> has no purchase value (₹0). Its slabs will show as free. Enter the rate.</>, go: ["inventory", `blocks:open:${x.id}`] });
+      if (ctx.costs && x.source !== "own_mine" && !isDirectBlock(x) && !blockCost(x)) out.push({ tone: "warn", text: <>Block <b>{x.no}</b> has no purchase value (₹0). Its slabs will show as free. Enter the rate.</>, go: ["inventory", `blocks:open:${x.id}`] });
     }
     for (const s of db.shipments) {
       const f = freeDaysLeft(s);

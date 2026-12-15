@@ -4,6 +4,7 @@ import { Camera, Check, Factory, Truck } from "lucide-react";
 import { cbm, dmy, n2, today } from "@/lib/stone/calc";
 import type { Ctx } from "./StoneApp";
 import { Aka } from "./Aliases";
+import { isDirectBlock } from "@/lib/stone/directblock";
 import type { Block } from "@/lib/stone/types";
 import { whereIs } from "@/lib/stone/godowns";
 import { Badge, Note, readPhoto } from "./ui";
@@ -62,7 +63,7 @@ export default function Scan({ ctx, blockId }: { ctx: Ctx; blockId: string }) {
             {b.photos.map((p, i) => <img key={i} src={fileSrc(p)} alt={`Block ${b.no} photo ${i + 1}`} className="h-24 w-32 shrink-0 rounded-lg object-cover" />)}
           </div>
         )}
-        {!b.eRawanna && b.source !== "import" && <div className="mt-4"><Note tone="warn">No e-Rawanna on record for this block.</Note></div>}
+        {!b.eRawanna && b.source !== "import" && !isDirectBlock(b) && <div className="mt-4"><Note tone="warn">No e-Rawanna on record for this block.</Note></div>}
       </div>
 
       {done && <div className="mt-4 flex items-center gap-2 rounded-2xl bg-accent-soft px-4 py-3 font-medium"><Check size={16} />{done}</div>}

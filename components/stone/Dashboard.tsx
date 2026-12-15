@@ -299,6 +299,7 @@ function InFlight({ ctx, f, segs, rangeShort }: { ctx: Ctx; f: DashFigures; segs
     segs.includes("unit") && { n: n0(x.atUnit), l: "At the unit", go: ["unit", "floor"] },
     segs.includes("unit") && { n: n0(x.onSaw), l: "On the saw", go: ["unit", "floor"] },
     segs.includes("unit") && { n: n0(x.unitSqft), l: "Sq ft at unit", go: ["inventory", "slabs"] },
+    segs.includes("dist") && x.distBlocks > 0 && { n: n0(x.distBlocks), l: "Blocks in depot", go: ["inventory", "blocks"] },
     segs.includes("dist") && { n: n0(x.distSqft), l: "Sq ft in depot", go: ["inventory", "slabs"] },
     ctx.can("sales") !== "none" && f.hasSales && { n: n0(x.soldSqft), l: `Sq ft sold, ${rangeShort}`, go: ["sales"] },
   ].filter(Boolean)) as { n: string; l: string; go: [View, string?] }[];

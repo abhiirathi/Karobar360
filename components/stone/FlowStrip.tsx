@@ -27,7 +27,7 @@ export default function FlowStrip({ ctx, here }: { ctx: Ctx; here: "mine" | "uni
   const steps: Step[] = [
     ...(quarry ? [{ key: "mine", n: 0, title: "Mines", value: `${c.mine.n} blocks`, sub: `${n0(c.mine.t)} t at the quarry`, firm: pickFirm(mineFirms(S)), go: ["inventory", "blocks"] as [View, string], on: here === "mine" }] : []),
     ...(unit || c.unit.jw ? [{ key: "unit", n: 0, title: "Manufacturing unit", value: `${c.unit.n} blocks`, sub: unitSub, firm: pickFirm(unitFirms(S)), go: (unit ? ["unit", "floor"] : ["jobout", ""]) as [View, string], on: here === "unit" || here === "cut" }] : []),
-    ...(dist ? [{ key: "dist", n: 0, title: "Distribution", value: `${n0(c.dist.sqft)} sq ft`, sub: `${c.dist.lots} lots for sale`, firm: pickFirm(distFirms(S)), go: ["inventory", "slabs"] as [View, string], on: here === "dist" }] : []),
+    ...(dist ? [{ key: "dist", n: 0, title: "Distribution", value: `${n0(c.dist.sqft)} sq ft`, sub: [`${c.dist.lots} lots for sale`, c.dist.blocks ? `${c.dist.blocks} blocks` : ""].filter(Boolean).join(" · "), firm: pickFirm(distFirms(S)), go: ["inventory", "slabs"] as [View, string], on: here === "dist" }] : []),
   ].map((s, i) => ({ ...s, n: i + 1 }));
 
   const open = (s: Step) => {

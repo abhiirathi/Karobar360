@@ -27,6 +27,8 @@ import { blockNames, lotAliases, lotNames } from "@/lib/stone/aliases";
 import { Aka } from "./Aliases";
 import { MoveForm } from "./Unit";
 import AddSlabs, { canAddSlabs } from "./AddSlabs";
+import AddBlock, { canAddBlock } from "./AddBlock";
+import { isDirectBlock, type DirectBlock } from "@/lib/stone/directblock";
 import { isDirect, lotTonnes, type DirectLot } from "@/lib/stone/directlot";
 import { CostForm, MineCostList, MinePerTonne, MineStats } from "./Mines";
 import { fileSrc } from "./files";
@@ -65,6 +67,10 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
   useEffect(() => { if (ctx.sub.startsWith("blocks:open:")) setUrlTab("blocks"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [form, setForm] = useState<{ b: Block | null; mode: BlockMode } | null>(null);
   const [labels, setLabels] = useState(false);
+  const canAdd = canAddBlock(ctx);
+  // `n` gives "Save and add another" a fresh form each time.
+  const [add, setAdd] = useState<{ n: number; keep?: DirectBlock } | null>(canAdd && ctx.sub === "blocks:add" ? { n: 0 } : null);
+  useEffect(() => { if (ctx.sub === "blocks:add") setUrlTab("blocks"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [send, setSend] = useState<Block | null>(null);
   const [cost, setCost] = useState<MineCost | "new" | null>(null);
   const [defect, setDefect] = useState<Block | null>(null);
@@ -95,11 +101,11 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
   const cols: Col<Block>[] = [
     { key: "no", label: "Block no.", render: (b) => <span className="font-medium">{b.no}</span>, sort: (b) => b.no },
     { key: "q", label: "Quality", render: (b) => <div>{b.variety}<Aka names={b.aliases} /></div>, sort: (b) => b.variety },
-    { key: "od", label: "Date", render: (b) => <div><div className="num whitespace-nowrap">{dmy(b.date)}</div><div className="text-[0.8rem] text-ink-3">{b.source === "own_mine" ? "extracted" : "billed"}</div></div>, sort: (b) => b.date },
+    { key: "od", label: "Date", render: (b) => <div><div className="num whitespace-nowrap">{dmy(b.date)}</div><div className="text-[0.8rem] text-ink-3">{b.source === "own_mine" ? "extracted" : isDirectBlock(b) ? "added" : "billed"}</div></div>, sort: (b) => b.date },
     { key: "rd", label: "Received", render: (b) => b.receivedOn ? <span className="num whitespace-nowrap">{dmy(b.receivedOn)}</span> : <span className="text-ink-3">—</span>, sort: (b) => b.receivedOn || "" },
     { key: "s", label: "Supplier", render: (b) => from(b), sort: (b) => from(b) },
-    { key: "t", label: "Weight", align: "right", render: (b) => (b.tonnes ? `${n2(b.tonnes)} t` : <span className="text-ink-3">{n2(b.billedTonnes)} t {b.source === "own_mine" ? "est." : "billed"}</span>), sort: (b) => b.tonnes || b.billedTonnes },
-    ...(C ? [{ key: "c", label: "Cost till now ₹/t", align: "right" as const, render: (b: Block) => { const t = b.tonnes || b.billedTonnes; return t ? rs(blockFullCost(ctx.root, b) / t) : "—"; }, sort: (b: Block) => { const t = b.tonnes || b.billedTonnes; return t ? blockFullCost(ctx.root, b) / t : 0; } }] : []),
+    { key: "t", label: "Weight", align: "right", render: (b) => (b.tonnes ? `${n2(b.tonnes)} t` : <span className="text-ink-3">{n2(b.billedTonnes)} t {b.source === "own_mine" || isDirectBlock(b) ? "est." : "billed"}</span>), sort: (b) => b.tonnes || b.billedTonnes },
+    ...(C ? [{ key: "c", label: "Cost till now ₹/t", align: "right" as const, render: (b: Block) => { const t = b.tonnes || b.billedTonnes; return isDirectBlock(b) && !blockCost(b) ? <span className="text-ink-3">Not set</span> : t ? rs(blockFullCost(ctx.root, b) / t) : "—"; }, sort: (b: Block) => { const t = b.tonnes || b.billedTonnes; return t ? blockFullCost(ctx.root, b) / t : 0; } }] : []),
     { key: "w", label: status === "processed" ? "Lots" : status === "processing" ? "Issued" : "Where", render: (b) => {
       if (b.status === "processed") { const ls = lotsOf(b); return <span>{ls.length} lot{ls.length === 1 ? "" : "s"} · {n0(ls.reduce((a, l) => a + l.sqft, 0))} sq ft</span>; }
       if (b.status === "processing") return <span>{b.processOn ? `${dmy(b.processOn)} · ${daysSince(b.processOn)} d` : "Processing"}</span>;
@@ -125,13 +131,14 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
   };
 
   if (lotsFor !== null) return <LotsForm ctx={ctx} blockId={lotsFor || undefined} onClose={(id) => { setLotsFor(null); if (id) setStatus("processed"); }} />;
+  if (add) return <AddBlock key={add.n} ctx={ctx} keep={add.keep} onAgain={(keep) => setAdd({ n: add.n + 1, keep })} onClose={() => setAdd(null)} />;
 
   return (
     <div>
-      <FlowStrip ctx={ctx} here={ctx.firm ? (firmStage(ctx.firm) === 0 ? "mine" : firmStage(ctx.firm) === 1 ? "unit" : null) : null} />
+      <FlowStrip ctx={ctx} here={ctx.firm ? (firmStage(ctx.firm) === 0 ? "mine" : firmStage(ctx.firm) === 1 ? "unit" : "dist") : null} />
       {quarryOn && C ? <MineStats ctx={ctx} /> : (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat label="Blocks at the unit" value={`${ub.blocks.length} · ${n0(ub.tonnes)} t`} sub={[gds.length > 1 ? gds.map((g) => `${g} ${ub.blocks.filter((b) => b.status === "godown" && b.godown === g).length}`).join(" · ") : `${new Set(ub.blocks.map((b) => b.variety)).size} qualities`, ub.transit.length ? `${ub.transit.length} in transit` : ""].filter(Boolean).join(" · ")} />
+          <Stat label={ctx.firm && firmStage(ctx.firm) === 2 ? "Blocks in stock" : "Blocks at the unit"} value={`${ub.blocks.length} · ${n0(ub.tonnes)} t`} sub={[gds.length > 1 ? gds.map((g) => `${g} ${ub.blocks.filter((b) => b.status === "godown" && b.godown === g).length}`).join(" · ") : `${new Set(ub.blocks.map((b) => b.variety)).size} qualities`, ub.transit.length ? `${ub.transit.length} in transit` : ""].filter(Boolean).join(" · ")} />
           {C ? <Stat label="Blocks at cost" value={lakh(ub.cost)} sub="In godowns and on the saw: stone, royalty, freight, damage" /> : <Stat label="Qualities at the unit" value={`${new Set(ub.blocks.map((b) => b.variety)).size}`} />}
           <Stat label="Processing" value={`${count("processing")}`} sub={`${n0(db.blocks.filter((b) => b.status === "processing").reduce((a, b) => a + (b.tonnes || b.billedTonnes), 0))} t on the saws`} tone={count("processing") ? "warn" : undefined} />
           <Stat label="Processed · sold as block" value={`${count("processed")} · ${count("sold")}`} sub={`${db.blocks.filter((b) => b.status === "written_off").length} written off`} />
@@ -151,6 +158,7 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
           {tab === "blocks" && ctx.mode !== "offline" && <button className="btn btn-quiet btn-sm" onClick={() => setLabels(true)}><QrCode size={15} />QR labels</button>}
           {tab === "blocks" && canProcess && <button className="btn btn-primary btn-sm" onClick={() => setLotsFor("")}><Layers size={15} />Create lots</button>}
           {tab === "blocks" && quarryOn && ctx.edit("quarry") && <button className="btn btn-primary btn-sm" onClick={() => setForm({ b: null, mode: "own" })}><Plus size={15} />Block extracted</button>}
+          {tab === "blocks" && canAdd && <button className={`btn btn-sm ${canProcess || quarryOn ? "btn-quiet" : "btn-primary"}`} onClick={() => setAdd({ n: 0 })}><Plus size={15} />Create new block</button>}
           {tab !== "blocks" && ctx.edit("quarry") && <button className="btn btn-primary btn-sm" onClick={() => setCost("new")}><Plus size={15} />Extraction cost</button>}
         </div>
       </div>
@@ -245,10 +253,10 @@ function BlockHistory({ ctx, block: b, onClose, onEdit, onSend, onLots }: { ctx:
         <Fact l="Vehicle no." v={b.vehicleNo} />
         <Fact l="Driver" v={[b.driver, b.driverPhone].filter(Boolean).join(" · ")} />
         <Fact l="Transporter" v={party(b.transporterId)?.company} />
-        <Fact l="e-Rawanna" v={b.source === "import" ? "Not needed" : b.eRawanna || <span className="text-neg">Not on record</span>} />
+        <Fact l="e-Rawanna" v={b.source === "import" ? "Not needed" : b.eRawanna || (isDirectBlock(b) ? "" : <span className="text-neg">Not on record</span>)} />
         <Fact l="e-Way bill" v={b.ewayBill} />
         <Fact l="Size" v={b.l ? `${b.l} × ${b.w} × ${b.h} cm · ${n2(cbm(b))} CBM` : ""} />
-        <Fact l="Billed · received" v={`${n2(b.billedTonnes)} t · ${b.tonnes ? `${n2(b.tonnes)} t` : "not yet"}`} />
+        <Fact l={isDirectBlock(b) ? "Weight" : "Billed · received"} v={isDirectBlock(b) ? (b.tonnes ? `${n2(b.tonnes)} t` : `${n2(b.billedTonnes)} t (worked out from size)`) : `${n2(b.billedTonnes)} t · ${b.tonnes ? `${n2(b.tonnes)} t` : "not yet"}`} />
         <Fact l="Received on" v={b.receivedOn ? `${dmy(b.receivedOn)}${b.weighSlip ? ` · slip ${b.weighSlip}` : ""}` : ""} />
         <Fact l="Stone · grade" v={`${b.stoneType[0].toUpperCase() + b.stoneType.slice(1)} · ${b.grade}`} />
         <Fact l="Where" v={b.status === "godown" ? b.godown || "Godown" : `${STATUS_LABEL[b.status]}${b.processOn && b.status === "processing" ? ` since ${dmy(b.processOn)}` : ""}`} />
@@ -260,6 +268,7 @@ function BlockHistory({ ctx, block: b, onClose, onEdit, onSend, onLots }: { ctx:
       {C && (
         <div className="mt-5">
           <div className="mb-2 font-semibold">Cost till now</div>
+          {isDirectBlock(b) && !total && <p className="mb-2 text-[0.84rem] text-ink-3">No cost price yet. Add it from Edit block to see margins.</p>}
           <div className="rounded-2xl bg-surface p-4 text-[0.9rem]">
             {b.source === "import" ? (
               imp ? <>

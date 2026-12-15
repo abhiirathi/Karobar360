@@ -50,6 +50,7 @@ export interface Block {
   aliases?: string[]; // other names this stone is sold by (lib/stone/aliases.ts). Added Dec 2026
   stoneType: StoneType;
   source: BlockSource;
+  direct?: boolean; // added straight into distribution stock, without a supplier bill (lib/stone/directblock.ts). Added Dec 2026
   supplierId: string;
   mine: string; // quarry / mine name
   leaseNo: string;

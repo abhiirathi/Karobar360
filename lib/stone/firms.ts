@@ -134,7 +134,7 @@ export function journey(db: StoneDB, q: string) {
   if (block) {
     const sup = db.parties.find((p) => p.id === block.supplierId)?.company;
     const origin = firmAt(block.trail, firmOf(block, s));
-    steps.push({ date: block.date, firm: origin, title: block.source === "own_mine" ? `Block ${block.no} extracted` : block.source === "import" ? `Block ${block.no} imported` : `Block ${block.no} bought`, detail: [block.variety, block.source === "own_mine" ? block.mine : sup ?? block.mine, block.tonnes ? `${block.tonnes} t` : "", block.eRawanna ? `rawanna ${block.eRawanna}` : "", block.vehicleNo].filter(Boolean).join(" · ") });
+    steps.push({ date: block.date, firm: origin, title: block.source === "own_mine" ? `Block ${block.no} extracted` : block.source === "import" ? `Block ${block.no} imported` : block.direct && !block.supplierId ? `Block ${block.no} added directly to stock` : `Block ${block.no} bought`, detail: [block.variety, block.source === "own_mine" ? block.mine : sup ?? block.mine, block.tonnes ? `${block.tonnes} t` : "", block.eRawanna ? `rawanna ${block.eRawanna}` : "", block.vehicleNo].filter(Boolean).join(" · ") });
     for (const t of block.trail ?? []) steps.push({ date: t.date, firm: t.to, tone: "move", title: `Moved to ${firmName(s, t.to)}`, detail: [`from ${firmName(s, t.from)}`, t.doc && `doc ${t.doc}`, t.value ? `₹${Math.round(t.value).toLocaleString("en-IN")}` : "", t.note].filter(Boolean).join(" · ") });
     if (block.godown && block.status !== "at_mine") steps.push({ date: block.receivedOn || block.date, firm: firmOf(block, s), title: `Into ${block.godown}`, detail: block.tonnes ? `${block.tonnes} t received` : "Received weight not entered yet" });
     const job = db.jobs.find((j) => j.blockId === block.id);

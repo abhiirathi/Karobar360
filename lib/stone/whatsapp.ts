@@ -8,6 +8,7 @@
 import { isInternal, lakh, n0, rs, saleTaxable, weightCheck } from "./calc";
 import { isMoney, openBills, paymentsOf } from "./ledger";
 import { overdueCustomers, todayIST } from "./reminders";
+import { isDirectBlock } from "./directblock";
 import type { Party, Sale, StoneDB } from "./types";
 
 export type InsightKey = "sales" | "collected" | "dues" | "stock" | "production" | "purchases" | "quarry" | "alerts";
@@ -101,14 +102,14 @@ export function buildInsights(db: StoneDB, keys: InsightKey[], lang: WaLang = "e
       const done = db.jobs.filter((j) => j.finishedOn === today);
       lines.push({ key, text: t.production(loaded, done.reduce((a, j) => a + (j.sqft || 0), 0), done.reduce((a, j) => a + (j.slabs || 0), 0)) });
     } else if (key === "purchases") {
-      const b = db.blocks.filter((x) => x.source !== "own_mine" && x.date === today);
+      const b = db.blocks.filter((x) => x.source !== "own_mine" && !isDirectBlock(x) && x.date === today);
       lines.push({ key, text: t.purchases(b.length, b.reduce((a, x) => a + (x.tonnes || x.billedTonnes || 0), 0)) });
     } else if (key === "quarry") {
       const b = db.blocks.filter((x) => x.source === "own_mine" && x.date === today);
       lines.push({ key, text: t.quarry(b.length, b.reduce((a, x) => a + (x.tonnes || x.billedTonnes || 0), 0)) });
     } else if (key === "alerts") {
       const recent = (d: string) => d >= todayIST(new Date(now.getTime() - 60 * 864e5));
-      const raw = db.blocks.filter((b) => b.source === "purchase" && recent(b.date) && !b.eRawanna?.trim()).length;
+      const raw = db.blocks.filter((b) => b.source === "purchase" && !isDirectBlock(b) && recent(b.date) && !b.eRawanna?.trim()).length;
       const short = db.blocks.filter((b) => recent(b.date) && weightCheck(b)?.flag === "short").length;
       lines.push({ key, text: t.alerts(raw, short) });
     }
