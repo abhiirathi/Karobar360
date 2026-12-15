@@ -40,7 +40,7 @@ export type WeightCheck = { diff: number; pct: number; flag: "short" | "over" | 
  * diff is in tonnes (negative = received less); pct is against the supplier's weight.
  * Flagged when it is more than ±5% off. Null until both weights are known.
  */
-export function weightCheck(b: Pick<Block, "tonnes" | "billedTonnes">): WeightCheck | null {
+export function weightCheck(b: Pick<Block, "tonnes" | "billedTonnes"> & Partial<Pick<Block, "direct" | "supplierId">>): WeightCheck | null {
   // Added without a bill: its first weight is only our estimate from the size, not a supplier's figure.
   if (b.direct && !b.supplierId) return null;
   if (!b.billedTonnes || !b.tonnes) return null;
