@@ -234,7 +234,7 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
     if (imp && C && !(h.imp.cif > 0)) return setErr("Enter the CIF value of the bill.");
     if (toJw && !jw.workerId && !jw.newName.trim()) return setErr("Pick the job worker the blocks go to, or type a new one's name.");
     if (toJw) { const miss = lines.findIndex((x) => !locked(x) && !jwNo(x.id).trim()); if (miss >= 0) return setErr(`Enter the job worker's block no. for ${lines[miss].no ? `block ${lines[miss].no}` : `block ${miss + 1}`}.`); }
-    if (toJw && !(jw.rate > 0)) return setErr(`Enter the cutting rate ${jw.basis === "sqft" ? "per sq ft" : jw.basis === "tonne" ? "per tonne" : "(lump sum per block)"}.`);
+    if (ctx.money && toJw && !(jw.rate > 0)) return setErr(`Enter the cutting rate ${jw.basis === "sqft" ? "per sq ft" : jw.basis === "tonne" ? "per tonne" : "(lump sum per block)"}.`);
     if (!toJw && !h.godown && lines.some((x) => !locked(x))) return setErr(godowns(db).length ? "Choose the godown the blocks go into." : "Add a godown under Masters → Godowns first.");
     const clash = nos.find((n, i) => !n.trim() || nos.indexOf(n) !== i || db.blocks.some((b) => b.no.trim().toLowerCase() === n.trim().toLowerCase() && !lines.some((x) => x.id === b.id)));
     if (clash !== undefined) return setErr(clash.trim() ? `Block ${clash} is already in your register.` : "Enter a block no. or tick Auto.");

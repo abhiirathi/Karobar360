@@ -603,6 +603,8 @@ export interface StoneSettings {
   catalogue?: { enabled: boolean; showRates: boolean; whatsapp: string; note: string };
   /** Settings → Menu: sections switched off for the whole company, e.g. "stores" or "inventory:gallery". */
   hiddenNav?: string[];
+  /** Settings → Valuations and prices off: nobody in the company sees costs, stock value, prices, rates, amounts, ledgers or dues. */
+  hideMoney?: boolean;
   /** The day this company started using Sankhya OS (yyyy-mm-dd). The "bring in your data" banner shows for 30 days from it. */
   startedOn?: string;
   /** Pen drive over its package: the firms the owner keeps in use (ids). The others are view only until renewal. */
