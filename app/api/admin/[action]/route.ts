@@ -25,7 +25,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ action: 
   const { action } = await params;
   if (action === "all") {
     const [installs, codes, referrals, c] = await Promise.all([rpc("k_admin_installs", {}), rpc("k_admin_codes", {}), rpc("k_admin_referrals", {}), config()]);
-    return json({ installs, codes, referrals, rules: { refereePct: c.refRefereePct, referrerPct: c.refReferrerPct, cashback: c.refCashback, cashbackAfter: c.refCashbackAfter }, me: u.me.login });
+    return json({ installs: (installs as { id: string }[]).map((i) => ({ ...i, combo_until: c.combo[i.id] ?? null })), codes, referrals, rules: { refereePct: c.refRefereePct, referrerPct: c.refReferrerPct, cashback: c.refCashback, cashbackAfter: c.refCashbackAfter }, me: u.me.login });
   }
   // Website visitors, WhatsApp taps, sign-ups and trials (the Meta Pixel events, kept in our database). Needs db/2026-12-12-web-events.sql.
   if (action === "web") {
@@ -101,6 +101,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
       return json({ install: row });
     }
     // Deletes a test install. Needs k_admin_install_delete (db/2026-12-03-admin-install-delete.sql).
+    // Combo version for a web account: until a day, or "" to switch it off. Kept in k_config as "combo:<install id>".
+    case "combo": {
+      const until = s("until") ?? "";
+      if (!s("id") || (until && !/^\d{4}-\d{2}-\d{2}$/.test(until))) return json({ error: "Pick the Combo end date." }, 400);
+      await rpc("k_admin_config_set", { p_key: `combo:${s("id")}`, p_value: until });
+      freshConfig();
+      return json({ ok: true });
+    }
     case "install-delete": {
       let r: { ok?: boolean; error?: string };
       try { r = await rpc("k_admin_install_delete", { p_id: s("id") }); } catch { return json({ error: "Run db/2026-12-03-admin-install-delete.sql in Supabase first." }, 501); }

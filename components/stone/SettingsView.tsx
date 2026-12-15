@@ -1,5 +1,7 @@
 "use client";
 import RestorePoints from "./RestorePoints";
+import { comboOn } from "@/lib/license";
+import { SALES } from "@/lib/contact";
 import { DriveSyncSection } from "./DriveSync";
 import { useState } from "react";
 import { PURGE_DEFAULT, STATES, STATE_LIST, checkGstin, purgePlan } from "@/lib/stone/calc";
@@ -167,6 +169,7 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
         </div>
       </Section>}
 
+      {ctx.mode === "cloud" && owner && <ComboVersion until={ctx.webCombo ?? null} login={ctx.me?.login ?? ""} />}
       <Section title="Your data">
         <p className="-mt-1 mb-3 text-[0.86rem] text-ink-3">{ctx.mode === "offline" ? "Kept only on this pen drive: download a backup to another place regularly." : ctx.mode === "demo" ? "This demo is saved only in this browser." : "Stored online and shared with your team."}</p>
         {canEdit && <div className="rounded-2xl bg-surface p-4">
@@ -336,6 +339,22 @@ function PackSection({ ctx }: { ctx: Ctx }) {
         </div>
       )}
       <p className="mt-2 text-[0.8rem] text-ink-3">Silver: 2 firms, 1 type · Gold: 4 firms, 2 types · Platinum: unlimited firms, all types.</p>
+    </Section>
+  );
+}
+
+/** Settings (web account owner): web only, or the Combo version with a pen drive kept in sync. */
+function ComboVersion({ until, login }: { until: string | null; login: string }) {
+  const on = comboOn(until);
+  const day = until ? new Date(`${until}T12:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "";
+  return (
+    <Section title="Your version">
+      <div className="-mt-1 text-[0.9rem]"><span className="font-medium">{on ? "Combo version: web + pen drive" : "Web only"}</span>{on && day && <span className="text-ink-3">{` · until ${day}`}</span>}</div>
+      <p className="mt-1 text-[0.86rem] text-ink-3">
+        {on
+          ? `A Sankhya OS pen drive can be kept in sync with this account. On the pen drive, open Settings → Combo version and link it with ${login.includes("@") ? login : "the owner's email"}.`
+          : <>{"To also work on a Sankhya OS pen drive, offline, kept in sync with this account, ask for the Combo version: "}<a className="underline" href={`https://wa.me/${SALES.whatsapp}?text=${encodeURIComponent("I want the Sankhya OS Combo version (web + pen drive).")}`} target="_blank" rel="noreferrer">{SALES.phoneLabel}</a>{" on WhatsApp."}</>}
+      </p>
     </Section>
   );
 }

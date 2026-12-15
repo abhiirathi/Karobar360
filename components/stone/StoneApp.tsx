@@ -65,6 +65,8 @@ export type Ctx = {
   replace: (db: StoneDB) => void;
   /** Pen drive: sync with the web account (Settings → Web account sync). */
   driveSync?: { state: DriveSyncState | null; run: () => void };
+  /** Web account: Combo version (web + pen drive in sync) until this day, or null for web only. */
+  webCombo?: string | null;
   mode: StoneMode;
   me: Me | null;
   /** Owner / admin: the pen drive and installed app, the account owner, or the Manager / partner role. Only they may delete entries. */
@@ -300,7 +302,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
     fn(d);
     tagNew(before, d, firm.id);
   });
-  const ctx: Ctx = { db: vdb!, update: fUpdate, go, sub, reset, replace, driveSync, mode, me, admin: mode !== "cloud" || !!me?.isOwner || me?.role === "manager", perms, can, edit: (a) => can(a) === "edit", costs: perms.costs, money, mods, say, root: db, firms, firm, setFirm, pack, lock, updates: up, web };
+  const ctx: Ctx = { db: vdb!, update: fUpdate, go, sub, reset, replace, driveSync, webCombo: mode === "cloud" ? lic.state?.info.combo ?? null : null, mode, me, admin: mode !== "cloud" || !!me?.isOwner || me?.role === "manager", perms, can, edit: (a) => can(a) === "edit", costs: perms.costs, money, mods, say, root: db, firms, firm, setFirm, pack, lock, updates: up, web };
   const allowed = view === "scan" || nav.some((n) => n.key === view);
   const shown: View = allowed ? view : "overview";
   const current = nav.find((n) => n.key === shown);
