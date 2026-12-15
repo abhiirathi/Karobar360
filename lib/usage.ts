@@ -1,6 +1,6 @@
 // Usage log of the pen drive edition: which days Sankhya OS was opened, active minutes, and minutes per screen.
 // Only counts, dates and screen names; never business data. The drive keeps it, also offline, and sends it with
-// every licence check it makes while online (open, every hour, and when the internet comes back). The server
+// every licence check it makes while online (open, every few minutes in use, every hour, and when the internet comes back). The server
 // merges what it gets, so a log sent twice, or a week of offline days sent at once, adds up correctly.
 
 /** One day on the drive: times opened, active minutes (someone used it in the last 5 minutes), minutes per screen. */

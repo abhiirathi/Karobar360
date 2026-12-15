@@ -67,12 +67,25 @@ async function toFile(org: string, v: unknown): Promise<unknown> {
   return `file:${id}`;
 }
 
+type CutPhotos = { whole?: { src?: unknown }; faces?: Record<string, { src?: unknown } | undefined> };
+/** The photos of a block and its faces, marked for the Cut planner. Returns true when any was stored as a file. */
+async function cutPhotoFiles(org: string, xs: { cutPhotos?: CutPhotos }[]) {
+  let any = false;
+  for (const x of xs) for (const p of [x?.cutPhotos?.whole, ...Object.values(x?.cutPhotos?.faces ?? {})]) if (p) {
+    const was = p.src;
+    p.src = await toFile(org, was);
+    any ||= p.src !== was;
+  }
+  return any;
+}
+
 /** Photos and documents are kept as separate files; the data keeps only "file:<id>". */
 async function extractFiles(org: string, section: Section, data: unknown) {
   if (!Array.isArray(data)) return data;
   if (section === "blocks" || section === "lots") {
     for (const x of data as { photos?: unknown[] }[]) if (Array.isArray(x.photos)) x.photos = await Promise.all(x.photos.map((p) => toFile(org, p)));
   }
+  if (section === "blocks") await cutPhotoFiles(org, data as { cutPhotos?: CutPhotos }[]);
   // Each slab of a lot can carry its own photos (Inventory → Gallery).
   if (section === "lots") {
     for (const l of data as { slabs?: { photos?: unknown[] }[] }[]) for (const x of l.slabs ?? []) if (Array.isArray(x.photos)) x.photos = await Promise.all(x.photos.map((p) => toFile(org, p)));
@@ -117,8 +130,12 @@ export async function PUT(req: Request) {
       if (old) for (const k of COST_FIELDS[it.section]!) x[k] = old[k];
     }
   }
+  let jobFiles = false; // photos stored from customers' job-work blocks
   try {
-    for (const it of items) it.data = await extractFiles(u.me.orgId, it.section, it.data);
+    for (const it of items) {
+      it.data = await extractFiles(u.me.orgId, it.section, it.data);
+      if (it.section === "jobwork" && Array.isArray(it.data)) jobFiles = await cutPhotoFiles(u.me.orgId, (it.data as { blocks?: { cutPhotos?: CutPhotos }[] }[]).flatMap((o) => o?.blocks ?? []));
+    }
   } catch {
     return json({ error: "A photo or file is too large. Use one under 3 MB." }, 413);
   }
@@ -127,6 +144,6 @@ export async function PUT(req: Request) {
   const r = await rpc<{ ok: boolean; versions?: Record<string, number>; conflict?: string[] }>("k_data_put_many", { p_org: u.me.orgId, p_user: u.me.id, p_items: items });
   if (!r.ok) return json({ ok: false, conflict: r.conflict }, 409);
   // Send back what was stored when files were extracted, so the browser drops the heavy data URLs.
-  const echo = Object.fromEntries(items.filter((i) => i.section === "blocks" || i.section === "lots" || i.section === "shipments").map((i) => [i.section, p.costs ? i.data : strip(i.section, i.data)]));
+  const echo = Object.fromEntries(items.filter((i) => i.section === "blocks" || i.section === "lots" || i.section === "shipments" || (i.section === "jobwork" && jobFiles)).map((i) => [i.section, p.costs ? i.data : strip(i.section, i.data)]));
   return json({ ok: true, versions: r.versions, echo });
 }

@@ -92,6 +92,28 @@ export interface Block {
   purchaseId?: string; // blocks entered together on one purchase bill
   imp?: ImportBill; // import purchase: BL, CIF and charges of the whole bill
   jw?: BlockJobWork; // sent to an outside job worker for cutting (depot)
+  cutPhotos?: BlockPhotos; // real photos of the block and its faces, for the Cut planner
+}
+
+// ─── Real photos of a block, for the Cut planner (lib/stone/blockphotos.ts) ───
+
+/** A face of the block as seen standing in front of its long side. */
+export type FaceKey = "front" | "top" | "right" | "left" | "back" | "bottom";
+/** A point on a photo, 0–1 from its left and its top. */
+export type PhotoPt = [number, number];
+export interface FacePhoto {
+  src: string; // "file:<id>" in a company account
+  quad: PhotoPt[]; // the face's corners: top left, top right, bottom right, bottom left
+}
+export interface WholePhoto {
+  src: string;
+  end: "right" | "left"; // which end shows beside the front
+  top: boolean; // the top can be seen
+  pts: PhotoPt[]; // the block's seven corners, in the order of startCorners()
+}
+export interface BlockPhotos {
+  whole?: WholePhoto;
+  faces?: Partial<Record<FaceKey, FacePhoto>>;
 }
 
 // ─── Job work out: the depot sends its own block to an outside cutter and gets slabs back ───
@@ -710,6 +732,7 @@ export interface JobBlock {
   ewayBill: string;
   condition: string; // cracks, veins, chips seen on arrival
   photos: string[];
+  cutPhotos?: BlockPhotos; // as on our own blocks, for the Cut planner
   status: JobBlockStatus;
   cut?: JobCut;
 }
