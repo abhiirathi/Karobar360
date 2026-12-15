@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Check, Palette, ReceiptText, ShoppingCart } from "lucide-react";
+import { Check, Palette, ReceiptText, PackagePlus, ShoppingCart } from "lucide-react";
 import { blockCost, checkGstin, daysSince, freeDaysLeft, lakh, mipCheck, n0, n2, rs, rs2, weightCheck } from "@/lib/stone/calc";
 import { billTotals, jobsOf, leftOf, rentDays, unbilled } from "@/lib/stone/jobwork";
 import { lotUnit } from "@/lib/stone/costing";
@@ -11,6 +11,7 @@ import { THEMES, applyTheme, isTheme, myTheme, setMyTheme, type ThemeKey, DEFAUL
 import { ImportButtons } from "./ImportData";
 import { EmailUpdates } from "./Reminders";
 import { WhatsAppUpdates } from "./WhatsApp";
+import { canAddSlabs } from "./AddSlabs";
 import { navFor, withMenu, type Ctx, type View } from "./StoneApp";
 import { jobOnly, jwOutOn } from "@/lib/stone/modules";
 import { Drawer } from "./ui";
@@ -108,6 +109,7 @@ export default function Overview({ ctx, tools }: { ctx: Ctx; tools?: ReactNode }
   const shortcuts = (
     <>
       {menu.includes("purchases") && (buyBlocks || buySlabs) && <button className="btn btn-quiet btn-sm" onClick={() => go("purchases", buyBlocks ? "domestic:new" : "slabs:new")}><ShoppingCart size={14} />New purchase</button>}
+      {menu.includes("inventory") && canAddSlabs(ctx) && !jobOnly(M) && <button className="btn btn-quiet btn-sm" onClick={() => go("inventory", "slabs:add")}><PackagePlus size={14} />Create new slab</button>}
       {menu.includes("sales") && ctx.edit("sales") && <button className="btn btn-primary btn-sm" onClick={() => go("sales", "new")}><ReceiptText size={14} />New sale</button>}
     </>
   );
