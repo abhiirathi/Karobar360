@@ -5,7 +5,7 @@ import { blockNames, cleanAliases, knownAliases } from "@/lib/stone/aliases";
 import type { Ctx } from "./StoneApp";
 import { Aka, AliasField } from "./Aliases";
 import { draftScope, readDraft, useDraftSaver } from "@/lib/stone/drafts";
-import { blockCost, dmy, n0, n2, rs, rs2, today, uid } from "@/lib/stone/calc";
+import { blockCost, dmy, n0, n2, rs, rs2, today, uid , moneyShown } from "@/lib/stone/calc";
 import { whereIs } from "@/lib/stone/godowns";
 import { FINISHES } from "@/lib/stone/jobwork";
 import { nextLotNo, slabArea } from "@/lib/stone/slabs";
@@ -199,7 +199,7 @@ function SendForm({ ctx, blocks, workers, restore, onClose }: { ctx: Ctx; blocks
       <Section title="Cutting">
         <div className="mb-3"><Seg value={f.basis} onChange={(v) => set("basis", v)} tabs={[{ key: "sqft", label: "Per sq ft" }, { key: "tonne", label: "Per tonne" }, { key: "lump", label: "Lump sum" }]} /></div>
         <Grid cols={3}>
-          <F label={f.basis === "sqft" ? "Rate per sq ft of good slabs" : f.basis === "tonne" ? "Rate per tonne of block" : "Lump sum per block"}><NumIn value={f.rate} onChange={(v) => set("rate", v)} suffix="₹" /></F>
+          {moneyShown() && <F label={f.basis === "sqft" ? "Rate per sq ft of good slabs" : f.basis === "tonne" ? "Rate per tonne of block" : "Lump sum per block"}><NumIn value={f.rate} onChange={(v) => set("rate", v)} suffix="₹" /></F>}
           <F label="Thickness"><Sel value={String(f.thicknessMm)} onChange={(v) => set("thicknessMm", Number(v))} options={[...new Set([...THICK, f.thicknessMm])].sort((a, b) => a - b).map((t) => ({ v: String(t), l: `${t} mm` }))} /></F>
           <F label="Finish"><Sel value={f.finish} onChange={(v) => set("finish", v)} options={FINISHES.map((x) => ({ v: x, l: x }))} /></F>
         </Grid>
@@ -301,8 +301,8 @@ function JobDrawer({ ctx, block, onTrip, onClose }: { ctx: Ctx; block: Block; on
         <Section title="Costs" aside={can ? <button className="btn btn-quiet btn-sm" onClick={() => set("costs", [...jw.costs, { label: "", amount: 0 }])}><Plus size={14} />Cost</button> : undefined}>
           <div className="mb-3"><Seg value={jw.basis} onChange={(v) => set("basis", v)} tabs={[{ key: "sqft", label: "Per sq ft" }, { key: "tonne", label: "Per tonne" }, { key: "lump", label: "Lump sum" }]} /></div>
           <Grid cols={3}>
-            <F label={jw.basis === "sqft" ? "Cutting rate per sq ft" : jw.basis === "tonne" ? "Cutting rate per tonne" : "Cutting, lump sum"}><NumIn value={jw.rate} onChange={(v) => set("rate", v)} suffix="₹" /></F>
-            <F label="Cutting charge" hint={jw.basis === "sqft" ? `${n0(sq)} sq ft × ${rs2(jw.rate)}` : jw.basis === "tonne" ? `${n2(t)} t × ${rs(jw.rate)}` : undefined}><div className="field num">{rs(cuttingCharge(live))}</div></F>
+            {moneyShown() && <F label={jw.basis === "sqft" ? "Cutting rate per sq ft" : jw.basis === "tonne" ? "Cutting rate per tonne" : "Cutting, lump sum"}><NumIn value={jw.rate} onChange={(v) => set("rate", v)} suffix="₹" /></F>}
+            {moneyShown() && <F label="Cutting charge" hint={jw.basis === "sqft" ? `${n0(sq)} sq ft × ${rs2(jw.rate)}` : jw.basis === "tonne" ? `${n2(t)} t × ${rs(jw.rate)}` : undefined}><div className="field num">{rs(cuttingCharge(live))}</div></F>}
             <F label="Freight to job worker"><NumIn value={jw.freightOut} onChange={(v) => set("freightOut", v)} suffix="₹" /></F>
           </Grid>
           <datalist id="jw-costs">{COST_PRESETS.map((c) => <option key={c} value={c} />)}</datalist>

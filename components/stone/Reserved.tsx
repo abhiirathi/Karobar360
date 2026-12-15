@@ -64,7 +64,7 @@ export function ReserveForm({ ctx, lot, initial, onClose }: { ctx: Ctx; lot: Sla
   };
   const setN = (v: number) => { const k = Math.max(0, Math.min(max, Math.round(v))); setCount(k); if (tracked) setIds(lowest(k, ids)); };
 
-  const err = !customerId ? "Choose a customer" : n < 1 ? "Reserve at least one slab" : n > max ? `Only ${max} slabs free in this lot` : !till ? "Set the date it is reserved till" : rate <= 0 ? "Enter the rate per sq ft" : "";
+  const err = !customerId ? "Choose a customer" : n < 1 ? "Reserve at least one slab" : n > max ? `Only ${max} slabs free in this lot` : !till ? "Set the date it is reserved till" : moneyShown() && rate <= 0 ? "Enter the rate per sq ft" : "";
   const save = () => {
     const r: Reservation = { id: cur?.id ?? uid(), customerId, slabIds: tracked ? picked : [], on: cur?.on ?? today(), till, rate, ...(advance > 0 ? { advance } : {}), ...(note.trim() ? { note: note.trim() } : {}), by: cur?.by ?? ctx.me?.name };
     ctx.update((d) => saveReserve(d, lot.id, r, tracked ? undefined : n));
@@ -102,7 +102,7 @@ export function ReserveForm({ ctx, lot, initial, onClose }: { ctx: Ctx; lot: Sla
         )}
         <F label="No. of slabs" hint={cur ? `${max} available, incl. this reservation` : `${max} free in this lot`}><NumIn value={count} onChange={setN} /></F>
         <F label="Sq ft" hint={tracked ? "For this many slabs" : "At the lot's average slab size"}><div className="field num">{n2(sqft)}</div></F>
-        <F label="Rate" hint={lot.listRate ? `List ${rs(lot.listRate)}` : undefined}><NumIn value={rate} onChange={setRate} suffix="₹/sq ft" /></F>
+        {moneyShown() && <F label="Rate" hint={lot.listRate ? `List ${rs(lot.listRate)}` : undefined}><NumIn value={rate} onChange={setRate} suffix="₹/sq ft" /></F>}
         <F label="Amount" hint="Before GST"><div className="field num">{rs(sqft * rate)}</div></F>
         <F label="Reserved on"><div className="field num">{dmy(cur?.on ?? today())}</div></F>
         <F label="Reserved till" hint={`${RESERVE_DAYS} days unless changed`}><TextIn type="date" value={till} onChange={setTill} /></F>

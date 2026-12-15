@@ -3,7 +3,7 @@ import { paymentsOf } from "@/lib/stone/ledger";
 import { jobOrderWhy } from "@/lib/stone/remove";
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Play, Plus, Printer, ReceiptText, Scissors, Trash2, Truck } from "lucide-react";
-import { STATES, cbm, daysSince, dmy, inWords, lakh, n0, n2, r2, rs, rs2, today, uid } from "@/lib/stone/calc";
+import { STATES, cbm, daysSince, dmy, inWords, lakh, n0, n2, r2, rs, rs2, today, uid , moneyShown } from "@/lib/stone/calc";
 import { qualities, qualityOf } from "@/lib/stone/costing";
 import { EXTRA_LABELS, FINISHES, JOB_STATUS, autoLines, billTotals, billedIds, emptyJobBlock, holdReason, isCut, jobSettings, jobsOf, leftOf, lineAmount, nextBillNo, nextChallanNo, nextOrderNo, orderDone, sentOf, unbilled } from "@/lib/stone/jobwork";
 import type { JobBill, JobBillLine, JobBlock, JobCut, JobDispatch, JobExtra, JobOrder, Party, StoneType } from "@/lib/stone/types";
@@ -284,7 +284,7 @@ function OrderForm({ ctx, initial, onClose }: { ctx: Ctx; initial: JobOrder | nu
           <F label="Order date"><TextIn type="date" value={o.date} onChange={(v) => set("date", v)} /></F>
           <F label="Slab thickness"><NumIn value={o.thicknessMm} onChange={(v) => set("thicknessMm", v)} suffix="mm" /></F>
           <F label="Finish"><Sel value={o.finish} onChange={(v) => set("finish", v)} options={FINISHES.map((x) => ({ v: x, l: x }))} /></F>
-          <F label="Cutting rate *" hint="Per sq ft of good slabs"><NumIn value={o.rate} onChange={(v) => set("rate", v)} suffix="₹/sq ft" /></F>
+          {moneyShown() && <F label="Cutting rate *" hint="Per sq ft of good slabs"><NumIn value={o.rate} onChange={(v) => set("rate", v)} suffix="₹/sq ft" /></F>}
           <F label="Off-cuts and waste"><Sel value={o.waste} onChange={(v) => set("waste", v as JobOrder["waste"])} options={[{ v: "return", l: "Go back to the customer" }, { v: "keep", l: "Stay with us" }]} /></F>
           <F label="Free days at the unit"><NumIn value={o.freeDays} onChange={(v) => set("freeDays", v)} suffix="days" /></F>
           <F label="Yard rent after that" hint="0 = no rent"><NumIn value={o.rentPerDay} onChange={(v) => set("rentPerDay", v)} suffix="₹/block/day" /></F>

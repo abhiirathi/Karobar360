@@ -6,7 +6,7 @@ import { Aka, AliasField } from "./Aliases";
 import { isDirectBlock } from "@/lib/stone/directblock";
 import { useEffect, useMemo, useState } from "react";
 import { PackagePlus, Plus, Trash2 } from "lucide-react";
-import { baseCost, cbm, daysSince, dmy, lakh, n0, n2, r2, rs, rs2, today, uid, weightCheck, WEIGHT_TOLERANCE } from "@/lib/stone/calc";
+import { baseCost, cbm, daysSince, dmy, lakh, n0, n2, r2, rs, rs2, today, uid, weightCheck, WEIGHT_TOLERANCE , moneyShown } from "@/lib/stone/calc";
 import { nextBlockNo, qualities, qualityOf, split } from "@/lib/stone/costing";
 import { emptyBlock, emptyParty } from "@/lib/stone/seed";
 import type { Block, BlockJobWork, BlockStatus, Grade, ImportBill, JwBasis, Party, SlabLot, StoneType } from "@/lib/stone/types";
@@ -421,7 +421,7 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
               <F label="Job worker *"><Sel value={jw.workerId} onChange={pickWorker} options={[...workers.map((p) => ({ v: p.id, l: `${p.company}${p.city ? ` · ${p.city}` : ""}` })), { v: "", l: "+ New job worker" }]} /></F>
               {!jw.workerId && <F label="New job worker's name *" hint="Other details later, in Masters → Job workers"><TextIn value={jw.newName} onChange={(v) => setJ({ newName: v })} placeholder="Rathi Stone Cutters" /></F>}
               <F label="Cutting charged"><Sel value={jw.basis} onChange={(v) => setJ({ basis: v as JwBasis })} options={[{ v: "sqft", l: "Per sq ft of good slabs" }, { v: "tonne", l: "Per tonne of block" }, { v: "lump", l: "Lump sum per block" }]} /></F>
-              <F label={`Cutting rate *`}><NumIn value={jw.rate} onChange={(v) => setJ({ rate: v })} suffix={jw.basis === "sqft" ? "₹/sq ft" : jw.basis === "tonne" ? "₹/t" : "₹"} /></F>
+              {moneyShown() && <F label={`Cutting rate *`}><NumIn value={jw.rate} onChange={(v) => setJ({ rate: v })} suffix={jw.basis === "sqft" ? "₹/sq ft" : jw.basis === "tonne" ? "₹/t" : "₹"} /></F>}
               <F label="Thickness"><Sel value={String(jw.thicknessMm)} onChange={(v) => setJ({ thicknessMm: Number(v) })} options={[...new Set([16, 17, 18, 20, 25, 30, jw.thicknessMm])].sort((a, b) => a - b).map((t) => ({ v: String(t), l: `${t} mm` }))} /></F>
               <F label="Finish"><Sel value={jw.finish} onChange={(v) => setJ({ finish: v })} options={FINISHES.map((x) => ({ v: x, l: x }))} /></F>
             </Grid>
