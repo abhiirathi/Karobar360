@@ -4,7 +4,7 @@ import { comboOn } from "@/lib/license";
 import { SALES } from "@/lib/contact";
 import { DriveSyncSection } from "./DriveSync";
 import { useState } from "react";
-import { PURGE_DEFAULT, STATES, STATE_LIST, checkGstin, purgePlan } from "@/lib/stone/calc";
+import { PURGE_DEFAULT, STATES, STATE_LIST, checkGstin, purgePlan , moneyShown } from "@/lib/stone/calc";
 import type { StoneDB, StoneSettings } from "@/lib/stone/types";
 import { navFor, type Ctx } from "./StoneApp";
 import type { LedgerKind } from "@/lib/stone/ledger";
@@ -230,7 +230,7 @@ function JobDefaults({ s, onChange }: { s: StoneSettings; onChange: (j: JobSetti
   return (
     <Section title="Job work (filled into each new job order)">
       <Grid cols={3}>
-        <F label="Cutting rate" hint="Per sq ft of good slabs"><NumIn value={j.rate} onChange={(v) => set("rate", v)} suffix="₹/sq ft" /></F>
+        {moneyShown() && <F label="Cutting rate" hint="Per sq ft of good slabs"><NumIn value={j.rate} onChange={(v) => set("rate", v)} suffix="₹/sq ft" /></F>}
         <F label="GST on job work bills"><NumIn value={j.gstRate} onChange={(v) => set("gstRate", v)} suffix="%" /></F>
         <F label="SAC" hint="Printed on job work bills"><TextIn value={j.sac} onChange={(v) => set("sac", v)} /></F>
         <F label="Free days at the unit"><NumIn value={j.freeDays} onChange={(v) => set("freeDays", v)} suffix="days" /></F>

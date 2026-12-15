@@ -1,7 +1,7 @@
 "use client";
 import { useState, type ReactNode } from "react";
 import { Factory, ReceiptText, Scissors, Truck } from "lucide-react";
-import { blockCost, rs, today, uid } from "@/lib/stone/calc";
+import { blockCost, rs, today, uid , moneyShown } from "@/lib/stone/calc";
 import { firmOf, transfer } from "@/lib/stone/firms";
 import { jobworkReturnTargets, unitTargets } from "@/lib/stone/flow";
 import { godowns } from "@/lib/stone/godowns";
@@ -184,7 +184,7 @@ export default function Dispatch({ ctx, block: b, onClose }: { ctx: Ctx; block: 
           <div>
             <div className="mb-2"><Seg value={basis} onChange={setBasis} tabs={[{ key: "sqft", label: "Per sq ft" }, { key: "tonne", label: "Per tonne" }, { key: "lump", label: "Lump sum" }]} /></div>
             <Grid cols={3}>
-              <F label={`Cutting rate, ${BASIS_LABEL[basis]}`}><NumIn value={rate} onChange={setRate} suffix="₹" /></F>
+              {moneyShown() && <F label={`Cutting rate, ${BASIS_LABEL[basis]}`}><NumIn value={rate} onChange={setRate} suffix="₹" /></F>}
               <F label="Thickness"><Sel value={String(thick)} onChange={(v) => setThick(Number(v))} options={[...new Set([...THICK, thick])].sort((a, c) => a - c).map((x) => ({ v: String(x), l: `${x} mm` }))} /></F>
               <F label="Finish"><Sel value={finish} onChange={setFinish} options={FINISHES.map((x) => ({ v: x, l: x }))} /></F>
             </Grid>

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { HandCoins, Phone, Plus, Trash2 } from "lucide-react";
 import WhatsAppIcon from "@/components/WhatsAppIcon";
-import { STATES, STATE_LIST, checkGstin, lakh, n0, rs } from "@/lib/stone/calc";
+import { STATES, STATE_LIST, checkGstin, lakh, n0, rs , moneyShown } from "@/lib/stone/calc";
 import { storesOf } from "@/lib/stone/stores";
 import { ledgerKindOf, ledgerOf } from "@/lib/stone/ledger";
 import { emptyParty } from "@/lib/stone/seed";
@@ -257,7 +257,7 @@ export function PartyForm({ initial, onSave, onDelete, onClose, inUse, can }: { 
         <Section title="Usual charge">
           <Grid>
             <F label="Charges"><Sel value={p.jwBasis ?? "sqft"} onChange={(v) => set("jwBasis", v as Party["jwBasis"])} options={[{ v: "sqft", l: "Per sq ft of good slabs" }, { v: "tonne", l: "Per tonne of block" }, { v: "lump", l: "Lump sum per block" }]} /></F>
-            <F label="Rate" hint="Fills in when sending blocks; can be changed each time"><NumIn value={p.jwRate ?? 0} onChange={(v) => set("jwRate", v)} suffix="₹" /></F>
+            {moneyShown() && <F label="Rate" hint="Fills in when sending blocks; can be changed each time"><NumIn value={p.jwRate ?? 0} onChange={(v) => set("jwRate", v)} suffix="₹" /></F>}
           </Grid>
         </Section>
       )}
