@@ -1,5 +1,6 @@
 "use client";
 import RestorePoints from "./RestorePoints";
+import { DriveSyncSection } from "./DriveSync";
 import { useState } from "react";
 import { PURGE_DEFAULT, STATES, STATE_LIST, checkGstin, purgePlan } from "@/lib/stone/calc";
 import type { StoneDB, StoneSettings } from "@/lib/stone/types";
@@ -181,6 +182,7 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
         </div>
       {owner && (ctx.mode === "cloud" || ctx.mode === "offline") && <RestorePoints mode={ctx.mode} replace={replace} />}
       </Section>
+      {ctx.mode === "offline" && owner && ctx.driveSync && <DriveSyncSection ctx={ctx} sync={ctx.driveSync} />}
       {ctx.mode === "offline" && <PasswordSection />}
     </div>
   );
