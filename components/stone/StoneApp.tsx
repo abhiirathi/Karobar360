@@ -3,6 +3,7 @@ import { HeaderTools } from "./Inbox";
 import { ReminderSender } from "./Reminders";
 import { WhatsAppSender } from "./WhatsApp";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { setMoneyHidden } from "@/lib/stone/calc";
 import Link from "next/link";
 import { BookOpenCheck, Boxes, Building2, Check, ChevronDown, ChevronsUpDown, Globe, IndianRupee, LifeBuoy, Factory, ReceiptText, HardHat, LayoutDashboard, LogOut, Mountain, Package, Scissors, Settings, ShoppingCart, Truck, UserCog, Users, Wallet } from "lucide-react";
 import Logo from "@/components/Logo";
@@ -68,6 +69,8 @@ export type Ctx = {
   can: (a: AreaKey) => Level;
   edit: (a: AreaKey) => boolean;
   costs: boolean;
+  /** Settings → Valuations and prices: false when the company has switched money figures off. */
+  money: boolean;
   mods: Modules;
   say: (text: string, tone?: "neg" | "good" | "plain") => void;
   /** The whole group's data, for lookups across firms. db is what the selected firm sees. */
@@ -157,7 +160,11 @@ export function withMenu(items: NavItem[], hidden?: string[]): NavItem[] {
 export default function StoneApp({ mode, initialView, initialSub }: { mode: StoneMode; initialView?: View; initialSub?: string }) {
   const store = useStone(mode);
   useHindi();
-  const { db, update, reset, replace, saveError, saving, status, me, perms, notice, say, signOut, reload, createOffline, backupCloud } = store;
+  const { db, update, reset, replace, saveError, saving, status, me, perms: perms0, notice, say, signOut, reload, createOffline, backupCloud } = store;
+  // Settings → Valuations and prices off: nobody sees costs or ledgers, and every ₹ figure shows as "₹ —".
+  const money = !db?.settings.hideMoney;
+  setMoneyHidden(!money);
+  const perms = useMemo(() => (money ? perms0 : { ...perms0, costs: false }), [perms0, money]);
   // Licence of this account or pen drive: trial, subscription, or locked. Never for the sample company.
   // A company account's licence arrives with its data and is enforced by the server on every read and save.
   const lic0 = useLicense(mode, mode === "offline" || !!me?.isOwner, status === "ready" || status === "locked", store.lic);
@@ -286,7 +293,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
     fn(d);
     tagNew(before, d, firm.id);
   });
-  const ctx: Ctx = { db: vdb!, update: fUpdate, go, sub, reset, replace, mode, me, admin: mode !== "cloud" || !!me?.isOwner || me?.role === "manager", perms, can, edit: (a) => can(a) === "edit", costs: perms.costs, mods, say, root: db, firms, firm, setFirm, pack, lock, updates: up, web };
+  const ctx: Ctx = { db: vdb!, update: fUpdate, go, sub, reset, replace, mode, me, admin: mode !== "cloud" || !!me?.isOwner || me?.role === "manager", perms, can, edit: (a) => can(a) === "edit", costs: perms.costs, money, mods, say, root: db, firms, firm, setFirm, pack, lock, updates: up, web };
   const allowed = view === "scan" || nav.some((n) => n.key === view);
   const shown: View = allowed ? view : "overview";
   const current = nav.find((n) => n.key === shown);

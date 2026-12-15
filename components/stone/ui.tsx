@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Plus, Search, X } from "lucide-react";
+import { moneyShown } from "@/lib/stone/calc";
 
 export function Stat({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: "warn" | "neg" | "good" }) {
   const t = tone === "neg" ? "text-neg" : tone === "warn" ? "text-warn" : tone === "good" ? "text-accent" : "text-ink-3";
@@ -278,6 +279,7 @@ export function NumIn({ value, onChange, placeholder, step = "any", suffix, neg 
     if ((Number(txt) || 0) !== value) setTxt(value ? String(value) : "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
+  if (suffix?.startsWith("₹") && !moneyShown()) return <div className="relative"><input className="field num pr-12" value="—" readOnly disabled aria-label="Hidden: valuations and prices are off in Settings" /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[0.8rem] text-ink-3">{suffix}</span></div>;
   return (
     <div className="relative">
       <input className={`field num ${suffix ? "pr-12" : ""}`} inputMode="decimal" type="number" step={step} min={neg ? undefined : 0} value={txt} placeholder={placeholder ?? "0"}
@@ -513,7 +515,7 @@ export function PerTonIn({ value, onChange, tonnes, perTon, disabled }: { value:
 
 /** The hint under a per-tonne charge: the other way of reading it. */
 export const perTonHint = (total: number, tonnes: number, perTon: boolean) =>
-  !total && !tonnes ? undefined : perTon ? (tonnes ? `= ₹${Math.round(total).toLocaleString("en-IN")} for ${Math.round(tonnes * 100) / 100} t` : "Enter the weight first") : tonnes && total ? `= ₹${(Math.round((total / tonnes) * 100) / 100).toLocaleString("en-IN")} per tonne` : undefined;
+  !moneyShown() || (!total && !tonnes) ? undefined : perTon ? (tonnes ? `= ₹${Math.round(total).toLocaleString("en-IN")} for ${Math.round(tonnes * 100) / 100} t` : "Enter the weight first") : tonnes && total ? `= ₹${(Math.round((total / tonnes) * 100) / 100).toLocaleString("en-IN")} per tonne` : undefined;
 
 /** ₹/t or lump-sum switch for a group of charges. */
 export function PerTonPick({ perTon, onChange }: { perTon: boolean; onChange: (v: boolean) => void }) {

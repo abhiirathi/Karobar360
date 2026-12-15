@@ -337,16 +337,24 @@ export function inWords(amount: number) {
   return `Rupees ${parts.join(" ")} Only`;
 }
 
-export const rs = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
-export const rs2 = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+// Settings → Valuations and prices: when the company switches them off, every ₹ figure on screen shows as "₹ —".
+// Messages sent to customers (reminders, WhatsApp) use rsAlways / lakhAlways and keep the real figure.
+let moneyHidden = false;
+export const setMoneyHidden = (h: boolean) => { moneyHidden = h; };
+export const moneyShown = () => !moneyHidden;
+export const MONEY_HIDDEN = "₹ —";
+export const rsAlways = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
+export const rs = (n: number) => (moneyHidden ? MONEY_HIDDEN : rsAlways(n));
+export const rs2 = (n: number) => (moneyHidden ? MONEY_HIDDEN : `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 export const n0 = (n: number) => Math.round(n).toLocaleString("en-IN");
 export const n2 = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
-export function lakh(n: number) {
+export function lakhAlways(n: number) {
   const a = Math.abs(n);
   if (a >= 1e7) return `₹${(n / 1e7).toFixed(2)} Cr`;
   if (a >= 1e5) return `₹${(n / 1e5).toFixed(2)} L`;
-  return rs(n);
+  return rsAlways(n);
 }
+export const lakh = (n: number) => (moneyHidden ? MONEY_HIDDEN : lakhAlways(n));
 export function dmy(d: string) {
   if (!d) return "—";
   const [y, m, day] = d.slice(0, 10).split("-");

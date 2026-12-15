@@ -5,7 +5,7 @@
 // - Customers: an invoice or a payment reminder, sent from the business's own WhatsApp (a wa.me link with the message
 //   written out), so it comes from a number the customer knows.
 // Pure: used by the browser, the pen drive and the server alike.
-import { isInternal, lakh, n0, rs, saleTaxable, weightCheck } from "./calc";
+import { isInternal, lakhAlways as lakh, n0, rsAlways as rs, saleTaxable, weightCheck } from "./calc";
 import { isMoney, openBills, paymentsOf } from "./ledger";
 import { overdueCustomers, todayIST } from "./reminders";
 import { isDirectBlock } from "./directblock";

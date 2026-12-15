@@ -256,7 +256,7 @@ function OrderForm({ ctx, initial, onClose }: { ctx: Ctx; initial: JobOrder | nu
     if (bad >= 0) return setErr(`Block ${bad + 1} needs its number`);
     const noSize = o.blocks.find((b) => b.status !== "expected" && !(b.l > 0 && b.w > 0 && b.h > 0));
     if (noSize) return setErr(`Block ${noSize.no}: enter length, width and height. They give the volume and the yield.`);
-    if (!(o.rate > 0)) return setErr("Enter the cutting rate per sq ft");
+    if (ctx.money && !(o.rate > 0)) return setErr("Enter the cutting rate per sq ft");
     const dup = o.blocks.map((b) => b.no.trim().toUpperCase()).find((n, i, a) => a.indexOf(n) !== i);
     if (dup) return setErr(`Block ${dup} is listed twice`);
     const id = o.id || uid();

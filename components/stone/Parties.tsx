@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { HandCoins, Phone, Plus, Trash2 } from "lucide-react";
 import WhatsAppIcon from "@/components/WhatsAppIcon";
-import { STATES, STATE_LIST, checkGstin, lakh, n0 } from "@/lib/stone/calc";
+import { STATES, STATE_LIST, checkGstin, lakh, n0, rs } from "@/lib/stone/calc";
 import { storesOf } from "@/lib/stone/stores";
 import { ledgerKindOf, ledgerOf } from "@/lib/stone/ledger";
 import { emptyParty } from "@/lib/stone/seed";
@@ -118,7 +118,7 @@ export default function Parties({ ctx, kind }: { ctx: Ctx; kind: PartyKind }) {
       { key: "m", label: "Mines", render: (p: Party) => (p.intl ? <span className="text-ink-3">—</span> : p.mines?.length ? <span>{p.mines.join(", ")}</span> : <span className="text-ink-3">Not set</span>) },
       { key: "b", label: "Blocks bought", align: "right" as const, render: (p: Party) => String(bought(p)), sort: (p: Party) => bought(p) },
     ] : kind === "jobworker" ? [
-      { key: "r", label: "Usual rate", align: "right" as const, render: (p: Party) => (p.jwRate ? `₹${p.jwRate} ${p.jwBasis === "tonne" ? "per tonne" : p.jwBasis === "lump" ? "per block" : "per sq ft"}` : <span className="text-ink-3">—</span>) },
+      { key: "r", label: "Usual rate", align: "right" as const, render: (p: Party) => (p.jwRate ? `${rs(p.jwRate)} ${p.jwBasis === "tonne" ? "per tonne" : p.jwBasis === "lump" ? "per block" : "per sq ft"}` : <span className="text-ink-3">—</span>) },
       { key: "o", label: "Blocks with them", align: "right" as const, render: (p: Party) => { const n = db.blocks.filter((b) => b.jw?.workerId === p.id && !b.jw.closedOn).length; return n ? String(n) : <span className="text-ink-3">—</span>; } },
     ] : kind === "vendor" ? [
       { key: "s", label: "Supplies", align: "right" as const, render: (p: Party) => { const n = supplies(p); return n ? String(n) : <span className="text-ink-3">—</span>; } },
