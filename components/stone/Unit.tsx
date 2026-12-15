@@ -12,7 +12,9 @@ import { lotCost, lotUnit } from "@/lib/stone/costing";
 import { firmOf } from "@/lib/stone/firms";
 import { undoDamage } from "@/lib/stone/defective";
 import { cuttingWhy, deleteCutting } from "@/lib/stone/remove";
+import { blockNames } from "@/lib/stone/aliases";
 import type { Ctx } from "./StoneApp";
+import { Aka } from "./Aliases";
 import { Weighment } from "./Weigh";
 import BlockForm, { STATUS_LABEL } from "./BlockForm";
 import QrLabels from "./QrLabels";
@@ -48,7 +50,7 @@ export default function Unit({ ctx }: { ctx: Ctx }) {
 
   const orders = jobsOf(db);
   const jobRows: YardRow[] = orders.filter((o) => !o.closed).flatMap((o) => o.blocks.filter((b) => b.status === "expected" || b.status === "in_yard" || b.status === "on_saw").map((b) => ({
-    ...emptyBlock(), id: b.id, no: b.no, variety: b.variety, stoneType: b.stoneType, l: b.l, w: b.w, h: b.h, tonnes: b.tonnes, billedTonnes: b.tonnes, vehicleNo: b.vehicleNo, receivedOn: b.receivedOn,
+    ...emptyBlock(), id: b.id, no: b.no, variety: b.variety, aliases: b.aliases, stoneType: b.stoneType, l: b.l, w: b.w, h: b.h, tonnes: b.tonnes, billedTonnes: b.tonnes, vehicleNo: b.vehicleNo, receivedOn: b.receivedOn,
     status: "godown" as const, job: { o, b }, stage: b.status === "expected" ? "arrive" as const : b.status === "on_saw" ? "saw" as const : "wait" as const,
   })));
   const jobReady = orders.flatMap((o) => o.blocks.filter((b) => b.status === "cut").map((b) => leftOf(o, b).slabs)).reduce((a, x) => a + x, 0);
@@ -86,7 +88,7 @@ export default function Unit({ ctx }: { ctx: Ctx }) {
   if (lotsFor !== null) return <LotsForm ctx={ctx} blockId={lotsFor || undefined} onClose={(id) => { setLotsFor(null); if (id) ctx.go("inventory", "slabs"); }} />;
 
   const yardCols: Col<YardRow>[] = [
-    { key: "no", label: "Block", render: (b) => <div><div className="flex items-center gap-1.5 whitespace-nowrap font-medium">{b.no}{b.job && <Badge tone="info">Job</Badge>}</div><div className="text-[0.8rem] text-ink-3">{b.variety}{b.job ? "" : ` · ${b.grade}`}</div></div>, sort: (b) => b.no },
+    { key: "no", label: "Block", render: (b) => <div><div className="flex items-center gap-1.5 whitespace-nowrap font-medium">{b.no}{b.job && <Badge tone="info">Job</Badge>}</div><div className="text-[0.8rem] text-ink-3">{b.variety}{b.job ? "" : ` · ${b.grade}`}</div><Aka names={b.aliases} /></div>, sort: (b) => b.no },
     { key: "od", label: "Date", render: (b) => <span className="num whitespace-nowrap">{dmy(b.date)}</span>, sort: (b) => b.date },
     { key: "src", label: "From", render: (b) => b.job ? <div><div>{db.parties.find((p) => p.id === b.job!.o.customerId)?.company ?? "—"}</div><div className="text-[0.8rem] text-ink-3">{b.job.o.no} · {b.job.o.thicknessMm} mm</div></div> : <div><div>{b.source === "own_mine" ? "Own quarry" : b.source === "import" ? "Import" : db.parties.find((p) => p.id === b.supplierId)?.company ?? "—"}</div><div className="text-[0.8rem] text-ink-3">{b.vehicleNo}</div></div> },
     { key: "t", label: "Tonnes", align: "right", render: (b) => { const c = weightCheck(b); return <div><div>{n2(b.tonnes || b.billedTonnes)}</div>{c?.flag && <div className="text-[0.78rem] font-medium text-neg">{c.flag === "short" ? "short" : "over"} {(Math.abs(c.pct) * 100).toFixed(1)}% vs {n2(b.billedTonnes)}</div>}</div>; }, sort: (b) => b.tonnes },
@@ -105,7 +107,7 @@ export default function Unit({ ctx }: { ctx: Ctx }) {
   ];
 
   const jobColsAll: Col<SawJob>[] = [
-    { key: "b", label: "Block", render: (j) => { const b = db.blocks.find((x) => x.id === j.blockId); return <div><div className="font-medium">{b?.no}</div><div className="text-[0.8rem] text-ink-3">{b?.variety}</div></div>; } },
+    { key: "b", label: "Block", render: (j) => { const b = db.blocks.find((x) => x.id === j.blockId); return <div><div className="font-medium">{b?.no}</div><div className="text-[0.8rem] text-ink-3">{b?.variety}</div><Aka names={b?.aliases} /></div>; } },
     { key: "sd", label: "Sawn on", render: (j) => <span className="num whitespace-nowrap">{dmy(j.finishedOn)}</span>, sort: (j) => j.finishedOn },
     { key: "m", label: "Machine", render: (j) => <div><div>{j.machine}</div><div className="text-[0.8rem] text-ink-3">{j.hours} h</div></div>, sort: (j) => j.machine },
     { key: "s", label: "Slabs", align: "right", render: (j) => `${j.slabs} × ${j.thicknessMm} mm` },
@@ -178,8 +180,8 @@ export default function Unit({ ctx }: { ctx: Ctx }) {
       )}
 
       <div className="mt-4">
-        {tab === "yard" && <Table rows={yard} cols={yardCols} onRow={(b) => (b.job ? ctx.go("unit", `jobwork:${b.job.o.id}`) : setEdit(b))} search={(b) => `${b.no} ${b.variety} ${b.vehicleNo} ${b.job ? `job ${db.parties.find((p) => p.id === b.job!.o.customerId)?.company ?? ""} ${b.job.o.no}` : ""}`} empty={only ? "No customer blocks in the yard. Make a job order when a block comes in." : "No blocks in the yard. Blocks dispatched from mines show up here."} />}
-        {tab === "sawing" && <Table rows={[...db.jobs].reverse()} cols={jobCols} search={(j) => `${db.blocks.find((b) => b.id === j.blockId)?.no} ${j.machine}`} del={ctx.admin ? { name: (j) => `the cutting of block ${db.blocks.find((b) => b.id === j.blockId)?.no ?? ""} and its lots`, why: (j) => cuttingWhy(ctx.root, j.blockId), onYes: (j) => { const no = db.blocks.find((b) => b.id === j.blockId)?.no ?? ""; update((d) => { deleteCutting(d, j.blockId); }); ctx.say(`Cutting of block ${no} deleted; the block is back on the saw list`, "good"); } } : undefined} empty="No blocks sawn yet." />}
+        {tab === "yard" && <Table rows={yard} cols={yardCols} onRow={(b) => (b.job ? ctx.go("unit", `jobwork:${b.job.o.id}`) : setEdit(b))} search={(b) => `${b.no} ${blockNames(b)} ${b.vehicleNo} ${b.job ? `job ${db.parties.find((p) => p.id === b.job!.o.customerId)?.company ?? ""} ${b.job.o.no}` : ""}`} empty={only ? "No customer blocks in the yard. Make a job order when a block comes in." : "No blocks in the yard. Blocks dispatched from mines show up here."} />}
+        {tab === "sawing" && <Table rows={[...db.jobs].reverse()} cols={jobCols} search={(j) => { const b = db.blocks.find((x) => x.id === j.blockId); return `${b?.no} ${b ? blockNames(b) : ""} ${j.machine}`; }} del={ctx.admin ? { name: (j) => `the cutting of block ${db.blocks.find((b) => b.id === j.blockId)?.no ?? ""} and its lots`, why: (j) => cuttingWhy(ctx.root, j.blockId), onYes: (j) => { const no = db.blocks.find((b) => b.id === j.blockId)?.no ?? ""; update((d) => { deleteCutting(d, j.blockId); }); ctx.say(`Cutting of block ${no} deleted; the block is back on the saw list`, "good"); } } : undefined} empty="No blocks sawn yet." />}
         {tab === "damage" && <DamageList ctx={ctx} onOpen={setDmg} />}
         {tab === "weight" && <WeightFlags ctx={ctx} rows={flagged} onOpen={setEdit} />}
       </div>
@@ -209,7 +211,7 @@ function WeightFlags({ ctx, rows, onOpen }: { ctx: Ctx; rows: Block[]; onOpen: (
   return (
     <div>
       <p className="mb-3 text-[0.86rem] text-ink-2">Gate weight (A − B) more than ±5% away from the supplier&apos;s bill or rawanna. Short ones mean the supplier billed for stone the unit didn&apos;t receive: raise a debit note.</p>
-      <Table rows={rows} cols={cols} onRow={onOpen} search={(b) => `${b.no} ${b.variety} ${sup(b)}`} empty="No weight mismatches. Every received block is within ±5% of the supplier's weight." />
+      <Table rows={rows} cols={cols} onRow={onOpen} search={(b) => `${b.no} ${blockNames(b)} ${sup(b)}`} empty="No weight mismatches. Every received block is within ±5% of the supplier's weight." />
     </div>
   );
 }

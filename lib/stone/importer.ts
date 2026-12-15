@@ -3,6 +3,7 @@
 // natural key (block no., lot no., invoice no., party name…) so uploading the same file twice updates
 // instead of duplicating. Runs in the browser; exceljs is loaded only when needed.
 import type ExcelJS from "exceljs";
+import { cleanAliases } from "./aliases";
 import { STATES, uid } from "./calc";
 import { STORE_CATS } from "./stores";
 import type { Block, BlockStatus, Grade, MineCost, MineCostCat, Party, PartyKind, Sale, SaleLine, SlabLot, StoneDB, StoneType, StoreItem, StoreMove, Worker } from "./types";
@@ -48,6 +49,7 @@ export const SHEETS: SheetDef[] = [
     cols: [
       { h: "Block no", key: "no", req: true, eg: "MK-101", w: 12 },
       { h: "Variety", key: "variety", req: true, eg: "Makrana White", w: 18 },
+      { h: "Alias names", key: "aliases", eg: "Kishangarh White, Super White", w: 26, note: "Other names this stone is sold by, with a comma between them." },
       { h: "Stone type", key: "stoneType", kind: "list", opts: STONES, eg: "Marble", w: 12 },
       { h: "Source", key: "source", kind: "list", opts: SOURCES, eg: "Purchase", w: 12 },
       { h: "Supplier", key: "supplier", eg: "Rajasthan Minerals", w: 22, note: "Same name as in Masters. New names are added as suppliers." },
@@ -74,6 +76,7 @@ export const SHEETS: SheetDef[] = [
     cols: [
       { h: "Lot no", key: "lotNo", req: true, eg: "L-2026-041", w: 14 },
       { h: "Variety", key: "variety", req: true, eg: "Makrana White", w: 18 },
+      { h: "Alias names", key: "aliases", eg: "Kishangarh White, Super White", w: 26, note: "Other names this stone is sold by, with a comma between them." },
       { h: "Stone type", key: "stoneType", kind: "list", opts: STONES, eg: "Marble", w: 12 },
       { h: "Thickness mm", key: "thicknessMm", kind: "num", eg: "18", w: 12 },
       { h: "Finish", key: "finish", eg: "Polished", w: 12 },
@@ -437,6 +440,7 @@ export async function planImport(file: File, current: StoneDB, only?: PartyKind)
       const isNew = !b;
       if (!b) { b = withFirm(blankBlock(S(r, "no"))); d.blocks.push(b); }
       b.variety = S(r, "variety");
+      if (has(r, "aliases")) b.aliases = cleanAliases(S(r, "aliases").split(","), b.variety);
       if (has(r, "stoneType")) b.stoneType = S(r, "stoneType") as StoneType;
       if (has(r, "source")) b.source = S(r, "source") as Block["source"];
       if (has(r, "supplier")) b.supplierId = ensureParty(b.source === "own_mine" ? "mine" : "supplier", S(r, "supplier"));
@@ -456,6 +460,7 @@ export async function planImport(file: File, current: StoneDB, only?: PartyKind)
       let l = d.lots.find((x) => key(x.lotNo) === key(S(r, "lotNo")));
       if (!l) { l = withFirm(blankLot(S(r, "lotNo"))); d.lots.push(l); }
       l.variety = S(r, "variety");
+      if (has(r, "aliases")) l.aliases = cleanAliases(S(r, "aliases").split(","), l.variety);
       if (has(r, "stoneType")) l.stoneType = S(r, "stoneType") as StoneType;
       if (has(r, "thicknessMm")) l.thicknessMm = N(r, "thicknessMm");
       if (has(r, "finish")) l.finish = S(r, "finish");

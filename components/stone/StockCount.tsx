@@ -7,7 +7,9 @@ import { qualities } from "@/lib/stone/costing";
 import { nextLotNo, slabArea, slabCount } from "@/lib/stone/slabs";
 import { REASONS, adjustLot, closeCount, countProgress, countsOf, lineDiff, newCount, tracksSlabs } from "@/lib/stone/stockcount";
 import type { CountLine, Grade, SlabLot, StockCount, StoneType } from "@/lib/stone/types";
+import { cleanAliases, knownAliases, lotAliases } from "@/lib/stone/aliases";
 import type { Ctx } from "./StoneApp";
+import { Aka, AliasField } from "./Aliases";
 import { fileSrc } from "./files";
 import { Badge, DimIn, DimUnitPick, Drawer, F, Grid, Note, NumIn, Section, Sel, Seg, Table, TextIn, readPhoto, useDimUnit, type Col, Filter, DelButton } from "./ui";
 
@@ -93,6 +95,7 @@ function CountSheet({ ctx, countId, onClose }: { ctx: Ctx; countId: string; onCl
   const [err, setErr] = useState("");
   // Lots marked "differs" stay on the "To check" list until you move on, so the reason can be filled.
   const [working, setWorking] = useState<Set<string>>(new Set());
+  const aka = (id: string) => { const l = lotOf(id); return l ? lotAliases(ctx.root, l) : []; };
   const lotOf = (id: string) => ctx.db.lots.find((l) => l.id === id) ?? ctx.root.lots.find((l) => l.id === id);
   const p = countProgress(c);
   const setLine = (lotId: string, patch: Partial<CountLine>) => { if (patch.state) setWorking((w) => { const n = new Set(w); if (patch.state === "diff") n.add(lotId); else n.delete(lotId); return n; }); ctx.update((d) => {
@@ -100,7 +103,7 @@ function CountSheet({ ctx, countId, onClose }: { ctx: Ctx; countId: string; onCl
     const ln = x?.lines.find((l) => l.lotId === lotId);
     if (ln) Object.assign(ln, patch);
   }); };
-  const rows = c.lines.filter((ln) => (show === "all" || ln.state === show || (show === "pending" && working.has(ln.lotId))) && (!q || `${lotOf(ln.lotId)?.lotNo} ${lotOf(ln.lotId)?.variety} ${lotOf(ln.lotId)?.location}`.toLowerCase().includes(q.toLowerCase())));
+  const rows = c.lines.filter((ln) => (show === "all" || ln.state === show || (show === "pending" && working.has(ln.lotId))) && (!q || `${lotOf(ln.lotId)?.lotNo} ${lotOf(ln.lotId)?.variety} ${aka(ln.lotId).join(" ")} ${lotOf(ln.lotId)?.location}`.toLowerCase().includes(q.toLowerCase())));
   const diffs = c.lines.filter((l) => l.state === "diff");
   const close = () => {
     const noReason = diffs.find((l) => lineDiff(l, lotOf(l.lotId)) !== 0 && !l.reason);
@@ -162,7 +165,7 @@ function LotLine({ ctx, lot, ln, can, onChange }: { ctx: Ctx; lot: SlabLot; ln: 
       <div className="flex flex-wrap items-center gap-3">
         {lot.photos?.[0] ? <img src={fileSrc(lot.photos[0])} alt="" className="h-12 w-16 shrink-0 rounded-lg object-cover" /> : null}
         <div className="min-w-0 flex-1">
-          <div className="font-semibold">Lot {lot.lotNo} <span className="font-normal text-ink-2">· {lot.variety}</span></div>
+          <div className="font-semibold">Lot {lot.lotNo} <span className="font-normal text-ink-2">· {lot.variety}</span><Aka names={lotAliases(ctx.root, lot)} /></div>
           <div className="text-[0.82rem] text-ink-2">{lot.thicknessMm} mm {lot.finish} · grade {lot.grade} · <b>{lot.location || "no rack"}</b> · expected {byPieces || single ? `${ln.expSlabs} slabs · ` : ""}{n0(ln.expSqft)} sq ft</div>
         </div>
         {can && <div className="flex gap-1.5">
@@ -197,7 +200,7 @@ function LotLine({ ctx, lot, ln, can, onChange }: { ctx: Ctx; lot: SlabLot; ln: 
 export function AddMissingForm({ ctx, countId, by: who, onClose }: { ctx: Ctx; countId?: string; by?: string; onClose: () => void }) {
   const C = ctx.costs;
   const [dimU, setDimU] = useDimUnit();
-  const [f, setF] = useState({ lotNo: nextLotNo(ctx.root), variety: "", stoneType: "marble" as StoneType, thicknessMm: 18, finish: "Polished", grade: "A" as Grade, slabs: 0, l: 0, w: 0, sqft: 0, location: "", site: (ctx.mods.depot || ctx.mods.trading ? "depot" : "unit") as SlabLot["site"], costPerSqft: 0, blockId: "", reason: "", by: who ?? ctx.me?.name ?? "", photos: [] as string[] });
+  const [f, setF] = useState({ lotNo: nextLotNo(ctx.root), variety: "", aliases: undefined as string[] | undefined, stoneType: "marble" as StoneType, thicknessMm: 18, finish: "Polished", grade: "A" as Grade, slabs: 0, l: 0, w: 0, sqft: 0, location: "", site: (ctx.mods.depot || ctx.mods.trading ? "depot" : "unit") as SlabLot["site"], costPerSqft: 0, blockId: "", reason: "", by: who ?? ctx.me?.name ?? "", photos: [] as string[] });
   const [err, setErr] = useState("");
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => {
     const n = { ...x, [k]: v };
@@ -216,7 +219,7 @@ export function AddMissingForm({ ctx, countId, by: who, onClose }: { ctx: Ctx; c
     if (!f.by.trim()) return setErr("Enter who found it.");
     const id = uid();
     const lot: SlabLot = {
-      id, lotNo: f.lotNo.trim().toUpperCase(), blockId: f.blockId, shipmentId: "", variety: f.variety.trim(), stoneType: f.stoneType, thicknessMm: f.thicknessMm, finish: f.finish, grade: f.grade,
+      id, lotNo: f.lotNo.trim().toUpperCase(), blockId: f.blockId, shipmentId: "", variety: f.variety.trim(), aliases: cleanAliases(f.aliases, f.variety), stoneType: f.stoneType, thicknessMm: f.thicknessMm, finish: f.finish, grade: f.grade,
       pieces: f.slabs, sqft: f.sqft, available: f.sqft, cost: Math.round(f.costPerSqft * f.sqft), listRate: 0, site: f.site, location: f.location.trim(), createdAt: today(), source: "own", photos: f.photos,
       note: "Found on a stock count; was not in the tool",
       adjust: [{ id: uid(), date: today(), slabs: f.slabs, sqft: f.sqft, reason: f.reason, by: f.by.trim(), ...(countId ? { countId } : {}) }],
@@ -240,7 +243,8 @@ export function AddMissingForm({ ctx, countId, by: who, onClose }: { ctx: Ctx; c
       <Section title="Slabs" aside={<DimUnitPick unit={dimU} onChange={setDimU} />}>
         <Grid cols={3}>
           <F label="Lot no. *"><TextIn value={f.lotNo} onChange={(v) => set("lotNo", v)} upper /></F>
-          <F label="Quality *" span={2}><TextIn value={f.variety} onChange={(v) => set("variety", v)} list="miss-quals" placeholder="Morwad White" /><datalist id="miss-quals">{quals.map((x) => <option key={x} value={x} />)}</datalist></F>
+          <F label="Quality (actual name) *" span={2}><TextIn value={f.variety} onChange={(v) => set("variety", v)} list="miss-quals" placeholder="Morwad White" /><datalist id="miss-quals">{quals.map((x) => <option key={x} value={x} />)}</datalist></F>
+          <AliasField value={f.aliases} onChange={(v) => setF((x) => ({ ...x, aliases: v }))} actual={f.variety} known={knownAliases(ctx.root, f.variety)} />
           <F label="Stone"><Sel value={f.stoneType} onChange={(v) => set("stoneType", v as StoneType)} options={["marble", "granite", "sandstone", "quartzite", "onyx", "other"].map((v) => ({ v, l: v[0].toUpperCase() + v.slice(1) }))} /></F>
           <F label="Thickness *"><NumIn value={f.thicknessMm} onChange={(v) => set("thicknessMm", v)} suffix="mm" /></F>
           <F label="Finish *"><Sel value={f.finish} onChange={(v) => set("finish", v)} options={FINISHES.map((v) => ({ v, l: v }))} /></F>

@@ -7,7 +7,7 @@ import { blockTonnes, cannotLoad, newTrolley, plan, WHY_LABEL, type Load, type L
 import type { Ctx } from "./StoneApp";
 import { Badge, DelButton, DimIn, DimUnitPick, Drawer, Empty, F, Note, NumIn, Seg, Sel, Stat, TextIn, dimText, useDimUnit, type DimUnit } from "./ui";
 
-type Row = LoadBlock & { variety: string; where: string; from: "stock" | "job" | "typed"; weighed: boolean };
+type Row = LoadBlock & { variety: string; aliases?: string[]; where: string; from: "stock" | "job" | "typed"; weighed: boolean };
 /** Three sizes written once with their unit: "223 × 146 × 123 cm". */
 const triple = (l: number, w: number, h: number, u: DimUnit) => `${[l, w].map((x) => dimText(x, u).replace(/ (cm|in|ft)$/, "")).join(" × ")} × ${dimText(h, u)}`;
 const KIND_LABEL: Record<TrolleyKind, string> = { saw: "Saw / cutter trolley", truck: "Truck or trailer" };
@@ -33,10 +33,10 @@ export default function TrolleyPlanner({ ctx }: { ctx: Ctx }) {
   const density = S.density || 2.7;
   const stockRows: Row[] = useMemo(() => [
     ...db.blocks.filter((b) => b.status === "godown" || b.status === "at_mine").map((b): Row => ({
-      id: b.id, no: b.no, l: b.l, w: b.w, h: b.h, t: blockTonnes(b, density), variety: b.variety, where: whereIs(b), from: "stock", weighed: !!(b.tonnes || b.billedTonnes),
+      id: b.id, no: b.no, l: b.l, w: b.w, h: b.h, t: blockTonnes(b, density), variety: b.variety, aliases: b.aliases, where: whereIs(b), from: "stock", weighed: !!(b.tonnes || b.billedTonnes),
     })),
     ...(db.jobwork ?? []).filter((o) => !o.closed).flatMap((o) => o.blocks.filter((b) => b.status === "in_yard" || b.status === "expected").map((b): Row => ({
-      id: b.id, no: b.no, l: b.l, w: b.w, h: b.h, t: blockTonnes(b, density), variety: b.variety, where: `Job work ${o.no}${b.status === "expected" ? " · expected" : ""}`, from: "job", weighed: !!b.tonnes,
+      id: b.id, no: b.no, l: b.l, w: b.w, h: b.h, t: blockTonnes(b, density), variety: b.variety, aliases: b.aliases, where: `Job work ${o.no}${b.status === "expected" ? " · expected" : ""}`, from: "job", weighed: !!b.tonnes,
     }))),
   ], [db, density]);
   const [typed, setTyped] = useState<Row[]>([]);
@@ -47,7 +47,7 @@ export default function TrolleyPlanner({ ctx }: { ctx: Ctx }) {
   const [band, setBand] = useState(15);
   const [res, setRes] = useState<{ plan: Plan; tr: Trolley } | null>(null);
 
-  const show = rows.filter((r) => !q || `${r.no} ${r.variety} ${r.where}`.toLowerCase().includes(q.toLowerCase()));
+  const show = rows.filter((r) => !q || `${r.no} ${r.variety} ${(r.aliases ?? []).join(" ")} ${r.where}`.toLowerCase().includes(q.toLowerCase()));
   const chosen = rows.filter((r) => picked.has(r.id));
   const toggle = (id: string) => { setPicked((p) => { const x = new Set(p); if (x.has(id)) x.delete(id); else x.add(id); return x; }); setRes(null); };
 

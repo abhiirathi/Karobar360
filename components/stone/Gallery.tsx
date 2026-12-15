@@ -10,6 +10,7 @@ import { MAX_PHOTOS, addPhotos, indexOf, kindLabel, matchFile, photosOf, removeP
 import { SLAB_STATUS, slabCount } from "@/lib/stone/slabs";
 import type { Block, Slab, SlabLot } from "@/lib/stone/types";
 import { fileSrc } from "./files";
+import { blockNames, lotAliases, lotNames } from "@/lib/stone/aliases";
 import type { Ctx } from "./StoneApp";
 import { Drawer, F, Filter, Note, Pick, Seg, Stat, readPhoto } from "./ui";
 
@@ -44,6 +45,7 @@ export default function Gallery({ ctx }: { ctx: Ctx }) {
     const t = b.tonnes || b.billedTonnes;
     const facts: [string, string][] = [
       ["Quality", `${b.variety} · ${b.stoneType} · grade ${b.grade}`],
+      ...(b.aliases?.length ? [["Alias names", b.aliases.join(", ")] as [string, string]] : []),
       [b.source === "own_mine" ? "Quarry" : "Supplier", from],
       [b.source === "own_mine" ? "Extracted on" : "Bill date", b.date ? dmy(b.date) : "—"],
       ["Received on", b.receivedOn ? dmy(b.receivedOn) : "Not yet"],
@@ -57,12 +59,13 @@ export default function Gallery({ ctx }: { ctx: Ctx }) {
       ...(multi ? [["Firm", firmName(S, firmOf(b, S))] as [string, string]] : []),
       ...(b.defects ? [["Defects", b.defects] as [string, string]] : []),
     ];
-    return { ref: { kind: "block", id: b.id, no: b.no }, title: b.no, sub: `${b.variety} · ${n2(t)} t · ${whereIs(b)}`, photos: b.photos ?? [], facts, find: `${b.no} ${b.variety} ${from} ${b.vehicleNo} ${b.invoiceNo}`, quality: b.variety, date: b.receivedOn || b.date };
+    return { ref: { kind: "block", id: b.id, no: b.no }, title: b.no, sub: `${b.variety} · ${n2(t)} t · ${whereIs(b)}`, photos: b.photos ?? [], facts, find: `${b.no} ${blockNames(b)} ${from} ${b.vehicleNo} ${b.invoiceNo}`, quality: b.variety, date: b.receivedOn || b.date };
   };
   const lotItem = (l: SlabLot): Item => {
     const blk = R.blocks.find((b) => b.id === l.blockId);
     const facts: [string, string][] = [
       ["Quality", `${l.variety} · ${l.thicknessMm} mm ${l.finish.toLowerCase()} · grade ${l.grade}`],
+      ...(lotAliases(R, l).length ? [["Alias names", lotAliases(R, l).join(", ")] as [string, string]] : []),
       ["From", blk ? `Block ${blk.no}` : l.source === "purchase" ? `Bought${party(l.supplierId) ? ` from ${party(l.supplierId)}` : ""}` : l.shipmentId ? "Import" : "—"],
       ["Date", `${dmy(l.createdAt)} · ${l.blockId ? "cut" : "bought"}`],
       ["Slabs", `${slabCount(l)} in stock of ${l.slabs?.length || l.pieces}`],
@@ -72,12 +75,13 @@ export default function Gallery({ ctx }: { ctx: Ctx }) {
       ...(C ? [["Cost", `${rs2(lotUnit(R, l))}/sq ft`] as [string, string]] : []),
       ...(multi ? [["Firm", firmName(S, firmOf(l, S))] as [string, string]] : []),
     ];
-    return { ref: { kind: "lot", id: l.id, no: l.lotNo }, title: `Lot ${l.lotNo}`, sub: `${l.variety} · ${n0(l.available)} sq ft · ${slabCount(l)} slabs`, photos: l.photos ?? [], facts, find: `${l.lotNo} ${blk?.no ?? ""} ${l.variety} ${l.location}`, quality: l.variety, date: l.createdAt };
+    return { ref: { kind: "lot", id: l.id, no: l.lotNo }, title: `Lot ${l.lotNo}`, sub: `${l.variety} · ${n0(l.available)} sq ft · ${slabCount(l)} slabs`, photos: l.photos ?? [], facts, find: `${l.lotNo} ${blk?.no ?? ""} ${lotNames(R, l)} ${l.location}`, quality: l.variety, date: l.createdAt };
   };
   const slabItem = (x: Slab, l: SlabLot): Item => {
     const blk = R.blocks.find((b) => b.id === (x.blockId || l.blockId));
     const facts: [string, string][] = [
       ["Quality", `${l.variety} · ${l.thicknessMm} mm ${l.finish.toLowerCase()} · grade ${x.grade}`],
+      ...(lotAliases(R, l).length ? [["Alias names", lotAliases(R, l).join(", ")] as [string, string]] : []),
       ["Lot", l.lotNo],
       ["Block", blk?.no ?? "—"],
       ["Size", x.l ? `${x.l} × ${x.w} cm · ${n2(x.sqft)} sq ft` : `${n2(x.sqft)} sq ft`],
@@ -85,7 +89,7 @@ export default function Gallery({ ctx }: { ctx: Ctx }) {
       ["Where", `${l.site === "depot" ? "Depot" : "Unit"}${l.location ? ` · ${l.location}` : ""}`],
       ...(x.note ? [["Note", x.note] as [string, string]] : []),
     ];
-    return { ref: { kind: "slab", id: x.id, lotId: l.id, no: x.no }, title: x.no, sub: `${l.variety} · ${n2(x.sqft)} sq ft · ${SLAB_STATUS[x.status] ?? x.status}`, photos: x.photos ?? [], facts, find: `${x.no} ${l.lotNo} ${blk?.no ?? ""} ${l.variety}`, quality: l.variety, date: l.createdAt };
+    return { ref: { kind: "slab", id: x.id, lotId: l.id, no: x.no }, title: x.no, sub: `${l.variety} · ${n2(x.sqft)} sq ft · ${SLAB_STATUS[x.status] ?? x.status}`, photos: x.photos ?? [], facts, find: `${x.no} ${l.lotNo} ${blk?.no ?? ""} ${lotNames(R, l)}`, quality: l.variety, date: l.createdAt };
   };
 
   const items = useMemo(() => ({

@@ -15,7 +15,9 @@ import type { Block, Party, Sale, SaleLine, SlabLot, StoneDB } from "@/lib/stone
 import { returnSqft, slabCount, syncLot } from "@/lib/stone/slabs";
 import { nextInvoiceNo } from "@/lib/stone/numbering";
 import { freeCount, reservations, reservedMap, sellableSqft, sellableTo, tidyReserves } from "@/lib/stone/reserve";
+import { cleanAliases, knownAliases, lotAliases } from "@/lib/stone/aliases";
 import type { Ctx } from "./StoneApp";
+import { AliasField } from "./Aliases";
 import { PaymentForm } from "./Ledgers";
 import { ledgerOf, owed, saleOpen } from "@/lib/stone/ledger";
 import { STATUS_LABEL } from "./BlockForm";
@@ -128,7 +130,7 @@ export default function Depot({ ctx }: { ctx: Ctx }) {
   );
 }
 
-
+/** Price, rack, alias names and dealer photos of a lot. */
 export function LotForm({ ctx, lot, onSave, onClose, onSend }: { ctx: Ctx; lot: SlabLot; onSave: (l: SlabLot) => void; onClose: () => void; onSend?: () => void }) {
   const [l, setL] = useState<SlabLot>({ ...lot, photos: lot.photos ?? [] });
   const can = ctx.edit("stock");
@@ -139,13 +141,14 @@ export function LotForm({ ctx, lot, onSave, onClose, onSend }: { ctx: Ctx; lot: 
   };
   return (
     <Drawer open title={`Lot ${lot.lotNo}`} sub={`${lot.variety} · ${lot.thicknessMm} mm ${lot.finish}${ctx.costs ? ` · cost ${rs2(lotUnit(ctx.root, lot))}/sq ft` : ""}`} onClose={onClose}
-      footer={can ? <><button className="btn btn-primary" onClick={() => onSave(l)}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{onSend && <button className="btn btn-quiet btn-sm ml-auto" onClick={onSend}><ArrowRightLeft size={14} />Send to firm</button>}</> : <button className="btn btn-quiet" onClick={onClose}>Close</button>}>
+      footer={can ? <><button className="btn btn-primary" onClick={() => onSave({ ...l, aliases: cleanAliases(l.aliases, l.variety) })}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{onSend && <button className="btn btn-quiet btn-sm ml-auto" onClick={onSend}><ArrowRightLeft size={14} />Send to firm</button>}</> : <button className="btn btn-quiet" onClick={onClose}>Close</button>}>
       <Grid>
         <F label="List price"><NumIn value={l.listRate} onChange={(v) => setL({ ...l, listRate: v })} suffix="₹/sq ft" /></F>
         <F label="Rack / A-frame"><TextIn value={l.location} onChange={(v) => setL({ ...l, location: v })} /></F>
         {l.slabs?.length ? <F label="Sq ft in stock" hint="Change single slabs under By slab"><div className="field num">{n0(l.available)} sq ft · {l.slabs.filter((x) => x.status === "stock").length} slabs</div></F>
           : <F label="Sq ft in stock" hint="Correct after a physical count"><NumIn value={l.available} onChange={(v) => setL({ ...l, available: v })} suffix="sq ft" /></F>}
         <F label="Grade"><Sel value={l.grade} onChange={(v) => setL({ ...l, grade: v as SlabLot["grade"] })} options={["A", "B", "C", "Commercial"].map((v) => ({ v, l: v }))} /></F>
+        <div className="sm:col-span-2"><AliasField value={l.aliases} onChange={(v) => setL((x) => ({ ...x, aliases: v }))} actual={l.variety} known={knownAliases(ctx.root, l.variety)} from={cleanAliases(ctx.root.blocks.find((b) => b.id === l.blockId)?.aliases, l.variety)} /></div>
       </Grid>
       <Section title="Photos for dealers">
         <div className="flex flex-wrap gap-2">
@@ -178,7 +181,7 @@ export function BuyForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   const suppliers = db.parties.filter((p) => p.kind === "supplier");
   // Keeps a draft as you type (lib/stone/drafts.ts), so leaving this screen loses nothing.
   const dKey = `${draftScope(ctx.mode, ctx.me?.orgId)}:slabbuy`;
-  const blankBuy = { supplierId: "", invoiceNo: "", date: today(), variety: "", stoneType: "marble" as SlabLot["stoneType"], thicknessMm: 18, finish: "Polished", grade: "A" as SlabLot["grade"], pieces: 0, sqft: 0, rate: 0, freight: 0, freightIncl: false, gstRate: 18, listRate: 0, location: "" };
+  const blankBuy = { supplierId: "", invoiceNo: "", date: today(), variety: "", aliases: undefined as string[] | undefined, stoneType: "marble" as SlabLot["stoneType"], thicknessMm: 18, finish: "Polished", grade: "A" as SlabLot["grade"], pieces: 0, sqft: 0, rate: 0, freight: 0, freightIncl: false, gstRate: 18, listRate: 0, location: "" };
   const [f, setF] = useState(() => ({ ...blankBuy, ...(readDraft<typeof blankBuy>(dKey) ?? {}) }));
   const value = f.sqft * f.rate;
   const discardDraft = useDraftSaver(dKey, { label: "Slabs bought", detail: suppliers.find((p) => p.id === f.supplierId)?.company, view: "purchases", sub: "slabs:new" }, f);
@@ -188,7 +191,7 @@ export function BuyForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
     update((d) => {
       const n = d.lots.reduce((m, l) => Math.max(m, parseInt(l.lotNo.replace(/\D/g, "")) || 0), 100) + 1;
       d.lots.push({
-        id: uid(), lotNo: `L-${n}`, blockId: "", shipmentId: "", variety: f.variety, stoneType: f.stoneType, thicknessMm: f.thicknessMm, finish: f.finish, grade: f.grade,
+        id: uid(), lotNo: `L-${n}`, blockId: "", shipmentId: "", variety: f.variety, aliases: cleanAliases(f.aliases, f.variety), stoneType: f.stoneType, thicknessMm: f.thicknessMm, finish: f.finish, grade: f.grade,
         pieces: f.pieces, sqft: f.sqft, available: f.sqft, cost: Math.round(value + f.freight), listRate: f.listRate, site: "depot", location: f.location, createdAt: f.date,
         source: "purchase", supplierId: f.supplierId, invoiceNo: f.invoiceNo, gstRate: f.gstRate, buyValue: value, photos: [],
       });
@@ -211,8 +214,9 @@ export function BuyForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
       </Section>
       <Section title="Slabs">
         <Grid cols={3}>
-          <F label="Quality *" span={2}><TextIn value={f.variety} onChange={(v) => set("variety", v)} list="buy-varieties" placeholder="Rajnagar White" /><datalist id="buy-varieties">{qualities(db).map((v) => <option key={v} value={v} />)}</datalist></F>
+          <F label="Quality (actual name) *" span={2}><TextIn value={f.variety} onChange={(v) => set("variety", v)} list="buy-varieties" placeholder="Rajnagar White" /><datalist id="buy-varieties">{qualities(db).map((v) => <option key={v} value={v} />)}</datalist></F>
           <F label="Stone"><Sel value={f.stoneType} onChange={(v) => set("stoneType", v as SlabLot["stoneType"])} options={["marble", "granite", "sandstone", "quartzite", "onyx", "other"].map((v) => ({ v, l: v[0].toUpperCase() + v.slice(1) }))} /></F>
+          <AliasField value={f.aliases} onChange={(v) => setF((x) => ({ ...x, aliases: v }))} actual={f.variety} known={knownAliases(ctx.root, f.variety)} />
           <F label="Thickness *"><NumIn value={f.thicknessMm} onChange={(v) => set("thicknessMm", v)} suffix="mm" /></F>
           <F label="Finish"><Sel value={f.finish} onChange={(v) => set("finish", v)} options={["Polished", "Honed", "Leather", "Flamed", "Rough-cut"].map((v) => ({ v, l: v }))} /></F>
           <F label="Grade"><Sel value={f.grade} onChange={(v) => set("grade", v as SlabLot["grade"])} options={["A", "B", "C", "Commercial"].map((v) => ({ v, l: v }))} /></F>
@@ -460,8 +464,8 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
       </Section>
       <Section title={isBlockSale ? "Blocks" : "Slabs"} aside={
         <div className="flex flex-wrap gap-2">
-          {!isBlockSale && !s.toFirm && <Pick onPick={(id) => setS({ ...s, lines: [...s.lines, { lotId: id, sqft: 0, rate: db.lots.find((l) => l.id === id)?.listRate ?? 0, ...(db.lots.find((l) => l.id === id)?.slabs?.length ? { slabIds: [] } : {}) }] })} placeholder="+ Add lot" search="Search lot, block, variety…" empty="No lot matches" options={lotsAvail.filter((l) => !s.lines.some((x) => x.lotId === l.id)).map((l) => { const bno = ctx.root.blocks.find((b) => b.id === l.blockId)?.no; return { v: l.id, l: `${l.lotNo} · ${l.variety} ${l.thicknessMm} mm`, sub: `${l.slabs?.length ? freeCount(l) : slabCount(l)} slabs · ${n0(sellableSqft(l, s.customerId))} sq ft${bno ? ` · block ${bno}` : ""} · ${l.site === "depot" ? "depot" : "unit"} ${l.location}`, find: `${bno ?? ""} ${l.finish} ${l.grade}` }; })} />}
-          {sellBlocks && (isBlockSale || !s.lines.length) && <Pick onPick={addBlock} placeholder="+ Add block" search="Search block, variety…" empty="No block matches" options={blocksAvail.filter((b) => !s.lines.some((x) => x.blockId === b.id)).map((b: Block) => ({ v: b.id, l: `${b.no} · ${b.variety}`, sub: `${n2(b.tonnes || b.billedTonnes)} t · ${STATUS_LABEL[b.status]}` }))} />}
+          {!isBlockSale && !s.toFirm && <Pick onPick={(id) => setS({ ...s, lines: [...s.lines, { lotId: id, sqft: 0, rate: db.lots.find((l) => l.id === id)?.listRate ?? 0, ...(db.lots.find((l) => l.id === id)?.slabs?.length ? { slabIds: [] } : {}) }] })} placeholder="+ Add lot" search="Search lot, block, variety…" empty="No lot matches" options={lotsAvail.filter((l) => !s.lines.some((x) => x.lotId === l.id)).map((l) => { const bno = ctx.root.blocks.find((b) => b.id === l.blockId)?.no; return { v: l.id, l: `${l.lotNo} · ${l.variety} ${l.thicknessMm} mm`, sub: `${l.slabs?.length ? freeCount(l) : slabCount(l)} slabs · ${n0(sellableSqft(l, s.customerId))} sq ft${bno ? ` · block ${bno}` : ""} · ${l.site === "depot" ? "depot" : "unit"} ${l.location}`, find: `${bno ?? ""} ${l.finish} ${l.grade} ${lotAliases(ctx.root, l).join(" ")}` }; })} />}
+          {sellBlocks && (isBlockSale || !s.lines.length) && <Pick onPick={addBlock} placeholder="+ Add block" search="Search block, variety…" empty="No block matches" options={blocksAvail.filter((b) => !s.lines.some((x) => x.blockId === b.id)).map((b: Block) => ({ v: b.id, l: `${b.no} · ${b.variety}`, sub: `${n2(b.tonnes || b.billedTonnes)} t · ${STATUS_LABEL[b.status]}`, find: (b.aliases ?? []).join(" ") }))} />}
         </div>}>
         {!s.lines.length && <div className="rounded-xl bg-surface px-4 py-6 text-center text-ink-3">Add a lot{sellBlocks ? " or a block" : ""} from the list above.</div>}
         {!isBlockSale && !s.toFirm && heldAtUnit > 0 && <p className="mb-2 text-[0.82rem] text-ink-3">{heldAtUnit} lot{heldAtUnit > 1 ? "s are" : " is"} still at the unit. Slabs are sold from distribution: send them on from Inventory → Slabs first.</p>}

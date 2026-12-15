@@ -1,6 +1,7 @@
 import { dmy, n0 } from "./calc";
 import { whereIs } from "./godowns";
 import { firmOf } from "./firms";
+import { blockNames, lotAliases } from "./aliases";
 import type { Block, StoneDB } from "./types";
 
 /** One thing the search box can open: where to go and what to show in the list. */
@@ -21,18 +22,19 @@ export function searchIndex(db: StoneDB, can: SearchScope, root: StoneDB = db): 
     for (const b of db.blocks) {
       out.push({
         key: `b${b.id}`, firm: firmOf(b, db.settings), kind: "Block", no: b.no, title: `Block ${b.no}`,
-        sub: [b.variety, whereIs(b), name(b.supplierId) || b.mine].filter(Boolean).join(" · "),
+        sub: [b.variety, b.aliases?.join(", "), whereIs(b), name(b.supplierId) || b.mine].filter(Boolean).join(" · "),
         go: ["inventory", `blocks:open:${b.id}`],
-        find: [b.no, b.variety, b.mine, name(b.supplierId), b.invoiceNo, b.vehicleNo, b.eRawanna, b.godown, b.imp?.blNo].filter(Boolean).join(" "),
+        find: [b.no, blockNames(b), b.mine, name(b.supplierId), b.invoiceNo, b.vehicleNo, b.eRawanna, b.godown, b.imp?.blNo].filter(Boolean).join(" "),
       });
     }
     for (const l of db.lots) {
       const blockNo = root.blocks.find((b) => b.id === l.blockId)?.no;
+      const aka = lotAliases(root, l);
       out.push({
         key: `l${l.id}`, firm: firmOf(l, db.settings), kind: "Lot", no: l.lotNo, title: `Lot ${l.lotNo}`,
-        sub: [`${l.variety} ${l.thicknessMm} mm ${l.finish}`.trim(), l.available > 0 ? `${n0(l.available)} sq ft in stock` : "sold out", blockNo && `block ${blockNo}`].filter(Boolean).join(" · "),
+        sub: [`${l.variety} ${l.thicknessMm} mm ${l.finish}`.trim(), aka.join(", "), l.available > 0 ? `${n0(l.available)} sq ft in stock` : "sold out", blockNo && `block ${blockNo}`].filter(Boolean).join(" · "),
         go: ["inventory", `slabs:open:${l.id}`],
-        find: [l.lotNo, l.variety, l.finish, blockNo, l.location, name(l.supplierId), l.invoiceNo].filter(Boolean).join(" "),
+        find: [l.lotNo, l.variety, ...aka, l.finish, blockNo, l.location, name(l.supplierId), l.invoiceNo].filter(Boolean).join(" "),
       });
     }
   }
@@ -71,7 +73,7 @@ export function searchIndex(db: StoneDB, can: SearchScope, root: StoneDB = db): 
         key: `j${o.id}`, firm: firmOf(o, db.settings), kind: "Job order", no: o.no, title: `Job order ${o.no}`,
         sub: [name(o.customerId), dmy(o.date), `${o.blocks.length} block${o.blocks.length === 1 ? "" : "s"}`].filter(Boolean).join(" · "),
         go: ["unit", `jobwork:${o.id}`],
-        find: [o.no, name(o.customerId), ...o.blocks.map((b) => `${b.no} ${b.variety}`)].filter(Boolean).join(" "),
+        find: [o.no, name(o.customerId), ...o.blocks.map((b) => `${b.no} ${blockNames(b)}`)].filter(Boolean).join(" "),
       });
     }
   }

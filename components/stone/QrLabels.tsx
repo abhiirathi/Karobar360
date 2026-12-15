@@ -42,6 +42,7 @@ export default function QrLabels({ ctx, blocks, onClose }: { ctx: Ctx; blocks: B
             <div className="min-w-0 text-[12px] leading-snug">
               <div className="whitespace-nowrap text-[17px] font-bold leading-tight">{b.no}</div>
               <div className="font-semibold">{b.variety}</div>
+              {!!b.aliases?.length && <div className="line-clamp-2">Alias: {b.aliases.join(", ")}</div>}
               <div>{b.l}×{b.w}×{b.h} cm</div>
               <div>{n2(b.tonnes || b.billedTonnes)} t · {n2(cbm(b))} CBM</div>
               <div className="truncate">{b.source === "own_mine" ? b.mine : sup(b.supplierId) ?? ""}</div>

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Camera, Check, Factory, Truck } from "lucide-react";
 import { cbm, dmy, n2, today } from "@/lib/stone/calc";
 import type { Ctx } from "./StoneApp";
+import { Aka } from "./Aliases";
 import type { Block } from "@/lib/stone/types";
 import { whereIs } from "@/lib/stone/godowns";
 import { Badge, Note, readPhoto } from "./ui";
@@ -51,6 +52,7 @@ export default function Scan({ ctx, blockId }: { ctx: Ctx; blockId: string }) {
             <div className="text-sm text-ink-3">Block</div>
             <h1 className="text-[2rem] font-semibold leading-tight tracking-tight">{b.no}</h1>
             <div className="text-ink-2">{b.variety} · {b.l}×{b.w}×{b.h} cm · {n2(b.tonnes || b.billedTonnes)} t · {n2(cbm(b))} CBM</div>
+            <Aka names={b.aliases} />
             <div className="mt-1 text-[0.86rem] text-ink-3">{b.source === "own_mine" ? b.mine : sup} · {dmy(b.date)} {b.vehicleNo && `· ${b.vehicleNo}`}</div>
           </div>
           <Badge tone={b.status === "godown" || b.status === "processing" ? "good" : "plain"}>{whereIs(b)}</Badge>
