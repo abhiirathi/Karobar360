@@ -4,7 +4,7 @@ import { Camera, ImagePlus, Images, MapPin, ScanSearch, X } from "lucide-react";
 import { n0 } from "@/lib/stone/calc";
 import { firmName, firmOf } from "@/lib/stone/firms";
 import { whereIs } from "@/lib/stone/godowns";
-import { queryOf, rank, stockOf, strength, STRENGTH_LABEL, type Candidate, type Desc, type GMap, type Hit, type Img } from "@/lib/stone/photomatch";
+import { MATCH_LABEL, queryOf, rank, stockOf, type Candidate, type Desc, type GMap, type Hit, type Img } from "@/lib/stone/photomatch";
 import { photoKey, stockForPhotos, type FindItem } from "@/lib/stone/photofind";
 import { freeCount, freeSqft } from "@/lib/stone/reserve";
 import { fileSrc } from "./files";
@@ -13,7 +13,8 @@ import { Badge, Empty, Note, Stat } from "./ui";
 
 const MAX_QUERY = 3;
 const SHOW = 5;
-const FP_VERSION = 2; // bump when the fingerprint changes, so cached ones are made again
+const PX = 192; // long side of the small copies that are compared
+const FP_VERSION = 3; // bump when the fingerprint changes, so cached ones are made again
 type Print = { desc: Desc[]; map: GMap };
 
 // ─── decoding photos into small pixel buffers ───
@@ -28,15 +29,23 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-/** The photo drawn small (long side `max` px): enough for colour, grain and pattern, and quick. */
-function pixels(img: HTMLImageElement, max = 160): Img {
-  const k = Math.min(1, max / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));
-  const w = Math.max(16, Math.round((img.naturalWidth || img.width) * k)), h = Math.max(16, Math.round((img.naturalHeight || img.height) * k));
-  const c = document.createElement("canvas");
-  c.width = w; c.height = h;
-  const g = c.getContext("2d", { willReadFrequently: true })!;
-  g.drawImage(img, 0, 0, w, h);
-  return { data: g.getImageData(0, 0, w, h).data, width: w, height: h };
+/** The photo drawn small (long side `max` px). Halved step by step, so fine flecks are averaged in and not skipped. */
+function pixels(img: HTMLImageElement, max = PX): Img {
+  let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+  const k = Math.min(1, max / Math.max(w, h));
+  const W = Math.max(16, Math.round(w * k)), H = Math.max(16, Math.round(h * k));
+  const draw = (src: CanvasImageSource, cw: number, ch: number) => {
+    const c = document.createElement("canvas");
+    c.width = cw; c.height = ch;
+    const g = c.getContext("2d", { willReadFrequently: true })!;
+    g.fillStyle = "#fff"; g.fillRect(0, 0, cw, ch); // see-through PNGs: white, not black like a dark granite
+    g.imageSmoothingQuality = "high";
+    g.drawImage(src, 0, 0, cw, ch);
+    return { c, g };
+  };
+  let src: CanvasImageSource = img;
+  while (w > W * 2 && h > H * 2) { w = Math.round(w / 2); h = Math.round(h / 2); src = draw(src, w, h).c; }
+  return { data: draw(src, W, H).g.getImageData(0, 0, W, H).data, width: W, height: H };
 }
 
 // ─── fingerprints of stock photos, kept on this device so the next search is quick ───
@@ -45,8 +54,8 @@ const DB_NAME = "k360-photo-prints";
 function idb(): Promise<IDBDatabase | null> {
   return new Promise((res) => {
     try {
-      const r = indexedDB.open(DB_NAME, 1);
-      r.onupgradeneeded = () => r.result.createObjectStore("p");
+      const r = indexedDB.open(DB_NAME, FP_VERSION);
+      r.onupgradeneeded = () => { if (r.result.objectStoreNames.contains("p")) r.result.deleteObjectStore("p"); r.result.createObjectStore("p"); };
       r.onsuccess = () => res(r.result);
       r.onerror = () => res(null);
     } catch { res(null); }
@@ -59,7 +68,7 @@ async function stockPrint(src: string, store: IDBDatabase | null): Promise<Print
   const key = `${FP_VERSION}:${photoKey(src)}`;
   if (store) { const hit = await idbGet(store, key); if (hit) return hit; }
   try {
-    const px = pixels(await loadImage(fileSrc(src)), 128);
+    const px = pixels(await loadImage(fileSrc(src)));
     const p = stockOf(px);
     if (store) idbPut(store, key, p);
     return p;
@@ -102,9 +111,9 @@ export default function PhotoFind({ ctx }: { ctx: Ctx }) {
     setBusy("Reading the buyer's photos…");
     await later();
     try {
-      const query = await Promise.all(shots.map(async (s) => queryOf(pixels(await loadImage(s), 160))));
+      const query = await Promise.all(shots.map(async (s) => queryOf(pixels(await loadImage(s)))));
       const store = await idb();
-      const photos = stock.entries.flatMap((e) => e.photos.map((p) => p.src));
+      const photos = stock.entries.flatMap((e) => e.photos);
       const uniq = [...new Set(photos)];
       const prints = new Map<string, Print>();
       for (let i = 0; i < uniq.length; i++) {
@@ -116,7 +125,7 @@ export default function PhotoFind({ ctx }: { ctx: Ctx }) {
       await later();
       const cands: Candidate<FindItem>[] = stock.entries.map((e) => ({
         item: e.item,
-        photos: e.photos.flatMap((p) => { const fp = prints.get(p.src); return fp ? [{ src: p.src, weight: p.weight, desc: fp.desc, map: fp.map }] : []; }),
+        photos: e.photos.flatMap((src) => { const fp = prints.get(src); return fp ? [{ src, desc: fp.desc, map: fp.map }] : []; }),
       })).filter((c) => c.photos.length);
       setHits(rank(query, cands));
       setAll(false);
@@ -126,7 +135,8 @@ export default function PhotoFind({ ctx }: { ctx: Ctx }) {
     setBusy(null);
   };
 
-  const shown = hits ? (all ? hits.slice(0, 20) : hits.slice(0, SHOW)) : [];
+  const matches = hits?.filter((h) => h.match !== "none") ?? [];
+  const shown = matches.slice(0, all ? 20 : SHOW);
 
   return (
     <div className="space-y-6">
@@ -179,27 +189,34 @@ export default function PhotoFind({ ctx }: { ctx: Ctx }) {
         </Empty>
       )}
 
-      {hits && (
+      {hits && !matches.length && (
+        <Empty title="No match in your stock">
+          {hits.length
+            ? `None of your ${n0(hits.length)} lots and blocks with photos looks like this photo. The closest is a ${Math.round(hits[0].score * 100)}% match. Check that the photo shows the slab face, in daylight and without glare.`
+            : "Nothing to compare with"}
+        </Empty>
+      )}
+
+      {matches.length > 0 && hits && (
         <section className="space-y-3">
           <div className="flex flex-wrap items-baseline gap-2">
             <h2 className="text-[1.05rem] font-semibold">Closest matches</h2>
-            <span className="text-sm text-ink-3">{hits.length ? `out of ${n0(hits.length)} lots and blocks with photos` : "Nothing to compare with"}</span>
+            <span className="text-sm text-ink-3">{`${n0(matches.length)} of ${n0(hits.length)} lots and blocks with photos`}</span>
           </div>
-          {hits.length > 0 && strength(hits[0].score, hits[1]?.score) !== "strong" && (
-            <Note tone="warn">No clear winner. Compare the photos below side by side before you promise a lot to the buyer, or add a sharper photo.</Note>
-          )}
-          {shown.map((h, i) => <Result key={i} ctx={ctx} hit={h} next={hits[i + 1]?.score} shot={shots[0]} rankNo={i + 1} multi={multi} />)}
-          {hits.length > SHOW && !all && <button className="btn btn-quiet btn-sm" onClick={() => setAll(true)}>Show more matches</button>}
-          <p className="text-[0.82rem] text-ink-3">Matching compares colours, grain, vein direction and the pattern itself. Always check by eye before reserving.</p>
+          {matches[0].match === "close" && <Note>The stone looks very alike, but the marks do not line up with a stock photo, so it may be another slab or a look-alike. Compare the photos before you promise a lot to the buyer.</Note>}
+          {matches[0].match === "similar" && <Note tone="warn">Only a similar look, not a sure match. Compare the photos below side by side, or add a sharper photo.</Note>}
+          {shown.map((h, i) => <Result key={i} ctx={ctx} hit={h} shot={shots[0]} rankNo={i + 1} multi={multi} />)}
+          {matches.length > SHOW && !all && <button className="btn btn-quiet btn-sm" onClick={() => setAll(true)}>Show more matches</button>}
+          <p className="text-[0.82rem] text-ink-3">Matching compares colours, flecks, grain, veins and the marks themselves. Always check by eye before reserving.</p>
         </section>
       )}
     </div>
   );
 }
 
-function Result({ ctx, hit, next, shot, rankNo, multi }: { ctx: Ctx; hit: Hit<FindItem>; next?: number; shot: string; rankNo: number; multi: boolean }) {
-  const s = strength(hit.score, rankNo === 1 ? next : Number.POSITIVE_INFINITY);
-  const tone = s === "strong" ? "good" : s === "possible" ? "warn" : "plain";
+function Result({ ctx, hit, shot, rankNo, multi }: { ctx: Ctx; hit: Hit<FindItem>; shot: string; rankNo: number; multi: boolean }) {
+  const m = hit.match === "none" ? "similar" : hit.match;
+  const tone = m === "slab" ? "good" : m === "close" ? "info" : "plain";
   const S = ctx.root.settings;
   const it = hit.item;
   let title: string, sub: string, where: string, stockText: string, open: () => void;
@@ -237,7 +254,7 @@ function Result({ ctx, hit, next, shot, rankNo, multi }: { ctx: Ctx; hit: Hit<Fi
         <div className="flex flex-wrap items-center gap-2">
           <span className="num text-[0.8rem] text-ink-3">#{rankNo}</span>
           <span className="font-semibold">{title}</span>
-          <Badge tone={tone}>{STRENGTH_LABEL[s]} · {Math.round(hit.score * 100)}%</Badge>
+          <Badge tone={tone}>{MATCH_LABEL[m]} · {Math.round(hit.score * 100)}%</Badge>
         </div>
         <div className="mt-0.5 truncate text-[0.86rem] text-ink-2">{sub}</div>
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[0.9rem]">
