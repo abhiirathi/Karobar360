@@ -64,19 +64,27 @@ export default function Admin({ me }: { me: string }) {
   const [data, setData] = useState<Data | null>(null);
   const [err, setErr] = useState("");
   const [tab, setTab] = useState<"installs" | "website" | "ledgers" | "codes" | "referrals" | "requests" | "errors" | "backups">("installs");
-  const load = useCallback(async () => {
+  const load = useCallback(async (quiet = false) => {
     const r = await fetch("/api/admin/all", { cache: "no-store" }).catch(() => null);
-    if (!r?.ok) { setErr("Could not load. Refresh the page."); return; }
-    setData(await r.json());
+    const j = r?.ok ? await r.json().catch(() => null) : null;
+    if (!j) { if (!quiet) setErr("Could not load. Refresh the page."); return; }
+    setData(j);
     setErr("");
   }, []);
   useEffect(() => { load(); }, [load]);
+  // Keep the list current while the page is open: whoever is using Sankhya OS now moves to the top by itself.
+  useEffect(() => {
+    const again = () => { if (document.visibilityState === "visible") load(true); };
+    const t = setInterval(again, 60e3);
+    document.addEventListener("visibilitychange", again);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", again); };
+  }, [load]);
   return (
     <div className="mx-auto max-w-7xl px-5 pb-24 sm:px-8">
       <header className="flex items-center gap-3 py-5">
         <Logo />
         <span className="rounded-full bg-surface-2 px-2.5 py-1 text-[0.78rem] font-medium text-ink-2">Admin</span>
-        <div className="ml-auto flex items-center gap-2 text-[0.84rem] text-ink-3"><span className="hidden sm:inline">{me}</span><ThemeToggle /><button className="btn btn-quiet btn-sm" onClick={load}><RefreshCw size={14} />Refresh</button><button className="btn btn-quiet btn-sm" onClick={async () => { await fetch("/api/admin/logout", { method: "POST" }); window.location.reload(); }}><LogOut size={14} /><span className="hidden sm:inline">Sign out</span></button></div>
+        <div className="ml-auto flex items-center gap-2 text-[0.84rem] text-ink-3"><span className="hidden sm:inline">{me}</span><ThemeToggle /><button className="btn btn-quiet btn-sm" onClick={() => load()}><RefreshCw size={14} />Refresh</button><button className="btn btn-quiet btn-sm" onClick={async () => { await fetch("/api/admin/logout", { method: "POST" }); window.location.reload(); }}><LogOut size={14} /><span className="hidden sm:inline">Sign out</span></button></div>
       </header>
       <h1 className="text-[2rem] font-semibold tracking-tight">Installs, codes and referrals</h1>
       <p className="mt-1 text-ink-2">Every company account, installed app and pen drive, with its trial, subscription and referral.</p>
