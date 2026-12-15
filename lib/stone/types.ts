@@ -305,6 +305,7 @@ export interface SlabLot {
   pieces: number;
   sqft: number; // produced / received
   available: number; // sq ft in stock
+  kgSqft?: number; // weight per sq ft, when the lot was weighed; else worked out from thickness. Added Dec 2026
   cost: number; // total ₹ cost of the lot (block + processing + transfers)
   listRate: number; // ₹ per sq ft
   site: Site;

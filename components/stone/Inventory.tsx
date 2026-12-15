@@ -26,6 +26,8 @@ import { LotForm } from "./Depot";
 import { blockNames, lotAliases, lotNames } from "@/lib/stone/aliases";
 import { Aka } from "./Aliases";
 import { MoveForm } from "./Unit";
+import AddSlabs, { canAddSlabs } from "./AddSlabs";
+import { isDirect, lotTonnes, type DirectLot } from "@/lib/stone/directlot";
 import { CostForm, MineCostList, MinePerTonne, MineStats } from "./Mines";
 import { fileSrc } from "./files";
 import LotsForm from "./LotsForm";
@@ -327,6 +329,10 @@ function SlabInventory({ ctx }: { ctx: Ctx }) {
   const [site, setSite] = useState<"all" | "depot" | "unit">("all");
   const [open, setOpen] = useState<SlabLot | null>(() => (ctx.sub.startsWith("slabs:open:") ? db.lots.find((l) => l.id === ctx.sub.slice(11)) ?? null : null));
   useEffect(() => { if (ctx.sub.startsWith("slabs:open:")) setUrlTab("slabs"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const canAdd = canAddSlabs(ctx);
+  // `n` gives "Save and add another" a fresh form each time.
+  const [add, setAdd] = useState<{ n: number; keep?: DirectLot } | null>(canAdd && ctx.sub === "slabs:add" ? { n: 0 } : null);
+  useEffect(() => { if (ctx.sub === "slabs:add") setUrlTab("slabs"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [edit, setEdit] = useState<SlabLot | null>(null);
   const [send, setSend] = useState<SlabLot | null>(null);
   const [move, setMove] = useState<SlabLot | null>(null);
@@ -348,16 +354,18 @@ function SlabInventory({ ctx }: { ctx: Ctx }) {
   const cols: Col<SlabLot>[] = [
     { key: "lot", label: "Lot", render: (l) => <div className="flex items-center gap-2.5">{l.photos?.[0] ? <img src={fileSrc(l.photos[0])} alt="" className="h-9 w-12 shrink-0 rounded-md object-cover" /> : null}<span className="font-medium">{l.lotNo}</span></div>, sort: (l) => l.lotNo },
     { key: "blk", label: "Block no.", render: (l) => <span className={blockNo(l) ? "font-medium" : "text-ink-3"}>{src(l)}</span>, sort: (l) => src(l) },
-    { key: "cd", label: "Date", render: (l) => <div><div className="num whitespace-nowrap">{dmy(l.createdAt)}</div><div className="text-[0.8rem] text-ink-3">{l.blockId ? "cut" : "bought"}</div></div>, sort: (l) => l.createdAt },
+    { key: "cd", label: "Date", render: (l) => <div><div className="num whitespace-nowrap">{dmy(l.createdAt)}</div><div className="text-[0.8rem] text-ink-3">{l.blockId ? "cut" : isDirect(l) ? "added" : "bought"}</div></div>, sort: (l) => l.createdAt },
     { key: "q", label: "Quality", render: (l) => <div><div>{l.variety}</div><div className="text-[0.8rem] text-ink-3">{l.thicknessMm} mm · {l.finish} · grade {l.grade}{l.catalogue ? " · in catalogue" : ""}</div><Aka names={lotAliases(R, l)} /></div>, sort: (l) => l.variety },
     { key: "n", label: "Slabs", align: "right", render: (l) => <div><div className="font-medium">{freeCount(l)}</div>{reservedCount(l) > 0 && <div className="text-[0.8rem] text-warn">+{reservedCount(l)} reserved</div>}</div>, sort: (l) => freeCount(l) },
     { key: "s", label: "In stock", align: "right", render: (l) => { const rv = reservedSqft(l); return <div><div>{n0(freeSqft(l))} sq ft</div><div className={`text-[0.8rem] ${rv ? "text-warn" : "text-ink-3"}`}>{rv ? `${n0(rv)} reserved` : `of ${n0(l.sqft)}`}</div></div>; }, sort: (l) => freeSqft(l) },
-    ...(C ? [{ key: "c", label: "Cost ₹/sq ft", align: "right" as const, render: (l: SlabLot) => { const st = storesPerSqft(R, l); return <div><div className="font-medium">{rs2(unit(l))}</div>{st > 0 && <div className="text-[0.78rem] text-ink-3">incl. {rs2(st)} stores</div>}</div>; }, sort: (l: SlabLot) => unit(l) }] : []),
-    { key: "p", label: "List", align: "right", render: (l) => l.listRate ? <div><div>{rs(l.listRate)}</div>{C && <div className={`text-[0.8rem] ${l.listRate < unit(l) ? "text-neg" : "text-ink-3"}`}>{l.listRate < unit(l) ? "below cost" : `${Math.round(((l.listRate - unit(l)) / l.listRate) * 100)}% margin`}</div>}</div> : <span className="text-ink-3">Set</span> },
+    ...(C ? [{ key: "c", label: "Cost ₹/sq ft", align: "right" as const, render: (l: SlabLot) => { if (isDirect(l) && !l.cost) return <span className="text-ink-3">Not set</span>; const st = storesPerSqft(R, l); return <div><div className="font-medium">{rs2(unit(l))}</div>{st > 0 && <div className="text-[0.78rem] text-ink-3">incl. {rs2(st)} stores</div>}</div>; }, sort: (l: SlabLot) => unit(l) }] : []),
+    { key: "p", label: "List", align: "right", render: (l) => l.listRate ? <div><div>{rs(l.listRate)}</div>{C && !(isDirect(l) && !l.cost) && <div className={`text-[0.8rem] ${l.listRate < unit(l) ? "text-neg" : "text-ink-3"}`}>{l.listRate < unit(l) ? "below cost" : `${Math.round(((l.listRate - unit(l)) / l.listRate) * 100)}% margin`}</div>}</div> : <span className="text-ink-3">Set</span> },
     { key: "w", label: "Where", render: (l) => <div><Badge tone={l.site === "depot" ? "good" : "plain"}>{l.site === "depot" ? "Depot" : "Unit"}</Badge><div className="mt-0.5 text-[0.8rem] text-ink-3">{l.location}</div></div> },
     { key: "age", label: "Age", align: "right", render: (l) => { const a = daysSince(l.createdAt); return <span className={a > 90 ? "text-warn" : ""}>{a} d</span>; }, sort: (l) => daysSince(l.createdAt) },
     ...(canReserve ? [{ key: "rv", label: "", render: (l: SlabLot) => <div className="flex justify-end" onClick={(e) => e.stopPropagation()}><button className="btn btn-quiet btn-sm" onClick={() => setReserve({ lot: l })}><Bookmark size={13} />Reserve</button></div> }] : []),
   ];
+
+  if (add) return <AddSlabs key={add.n} ctx={ctx} keep={add.keep} onAgain={(keep) => setAdd({ n: add.n + 1, keep })} onClose={() => setAdd(null)} />;
 
   return (
     <div>
@@ -372,7 +380,7 @@ function SlabInventory({ ctx }: { ctx: Ctx }) {
       <div className="mt-8 flex flex-wrap items-center gap-3">
         <Seg value={view} onChange={setView} tabs={[{ key: "lots", label: "By lot" }, { key: "slabs", label: "By slab" }, { key: "reserved", label: "Reserved", count: resRows.length }, { key: "count", label: liveCount ? `Stock count · ${liveCount.no} open` : "Stock count" }]} />
         {view === "lots" && ctx.mods.processing && <Filter label="Where" value={site} onChange={setSite} options={[{ key: "all", label: "Unit and depot" }, { key: "depot", label: "Depot" }, { key: "unit", label: "Unit" }]} />}
-        <div className="ml-auto flex flex-wrap gap-2">{view !== "count" && (ctx.edit("stock") || ctx.edit("processing")) && <button className="btn btn-quiet btn-sm" onClick={() => setView("count")}><ClipboardCheck size={15} />{liveCount ? "Continue count" : "Count stock"}</button>}<button className="btn btn-quiet btn-sm" onClick={() => setShare(true)}><Images size={15} />Dealer catalogue</button></div>
+        <div className="ml-auto flex flex-wrap gap-2">{view !== "count" && (ctx.edit("stock") || ctx.edit("processing")) && <button className="btn btn-quiet btn-sm" onClick={() => setView("count")}><ClipboardCheck size={15} />{liveCount ? "Continue count" : "Count stock"}</button>}<button className="btn btn-quiet btn-sm" onClick={() => setShare(true)}><Images size={15} />Dealer catalogue</button>{canAdd && view !== "count" && <button className="btn btn-primary btn-sm" onClick={() => setAdd({ n: 0 })}><Plus size={15} />Create new slab</button>}</div>
       </div>
       <div className="mt-4">
         {view === "count" ? <CountList ctx={ctx} /> : view === "reserved" ? <ReservedList ctx={ctx} onEdit={(lot, r) => setReserve({ lot, r })} /> : view === "slabs" ? <SlabsView ctx={ctx} /> : (
@@ -408,6 +416,7 @@ function LotHistory({ ctx, lot: l, onClose, onEdit, onSend, onMove, onAdjust }: 
   const stores = storesShare(R, l);
   const all = lotCost(R, l);
   const unit = lotUnit(R, l);
+  const noCost = isDirect(l) && !l.cost;
   const opening = l.slabs?.length ? l.slabs.filter((x) => x.status !== "broken").length : l.pieces;
   const broken = l.slabs?.filter((x) => x.status === "broken").length ?? 0;
   const sales = useMemo(() => R.sales.filter((s) => s.lines.some((x) => x.lotId === l.id)).sort((a, b) => a.date.localeCompare(b.date)).map((s) => {
@@ -420,7 +429,7 @@ function LotHistory({ ctx, lot: l, onClose, onEdit, onSend, onMove, onAdjust }: 
   const revenue = sales.reduce((a, x) => a + x.amount, 0);
   const soldCost = sales.reduce((a, x) => a + x.cost, 0);
   const margin = revenue - soldCost;
-  const origin = block ? `Cut from block ${block.no}${job ? ` on ${job.machine}` : ""}` : l.shipmentId ? "Imported as slabs" : l.source === "purchase" ? `Bought from ${party(l.supplierId ?? "")?.company ?? "supplier"}${l.invoiceNo ? `, bill ${l.invoiceNo}` : ""}` : "Opening stock";
+  const origin = block ? `Cut from block ${block.no}${job ? ` on ${job.machine}` : ""}` : l.shipmentId ? "Imported as slabs" : l.source === "purchase" ? `Bought from ${party(l.supplierId ?? "")?.company ?? "supplier"}${l.invoiceNo ? `, bill ${l.invoiceNo}` : ""}` : "Added directly to stock";
   const row = "grid grid-cols-[72px_minmax(0,1fr)_auto] gap-3 px-4 py-2.5";
   const brk = C ? lotLines(R, l) : null;
 
@@ -430,12 +439,15 @@ function LotHistory({ ctx, lot: l, onClose, onEdit, onSend, onMove, onAdjust }: 
         {ctx.admin && <DelButton label="Delete lot" className={onSend ? "" : "ml-auto"} why={lotWhy(ctx.root, l)} onYes={() => { ctx.update((d) => { deleteLot(d, l.id); }); ctx.say(`Lot ${l.lotNo} deleted`, "good"); onClose(); }} />}
         {onSend && <button className="btn btn-primary btn-sm ml-auto" onClick={() => onSend(l)}><ArrowRight size={14} />Send to distribution</button>}
         {onMove && l.site === "unit" && <button className="btn btn-primary btn-sm ml-auto" onClick={() => onMove(l)}><ArrowRight size={14} />Send to distribution</button>}</>}>
-      {lotAliases(R, l).length > 0 && <div className="mb-4 rounded-2xl bg-surface px-4 py-3 text-[0.9rem]"><Fact l="Alias names" v={<span className="notranslate">{lotAliases(R, l).join(", ")}</span>} /></div>}
+      <div className="mb-4 grid gap-x-6 gap-y-1 rounded-2xl bg-surface px-4 py-3 text-[0.9rem]">
+        {lotAliases(R, l).length > 0 && <Fact l="Alias names" v={<span className="notranslate">{lotAliases(R, l).join(", ")}</span>} />}
+        <Fact l="Weight in stock" v={`${n2(lotTonnes(l, l.available, R.settings.density || 2.7))} t${l.kgSqft ? "" : " (worked out from size)"}`} />
+      </div>
       {C && (
         <div className="grid gap-3 sm:grid-cols-3">
-          <div className="rounded-2xl bg-surface p-4"><div className="text-sm text-ink-2">Total cost of the lot so far</div><div className="num mt-1 text-xl font-semibold">{rs(all)}</div><div className="text-[0.8rem] text-ink-3">{rs2(unit)}/sq ft on {n0(l.sqft)} sq ft</div></div>
+          <div className="rounded-2xl bg-surface p-4"><div className="text-sm text-ink-2">Total cost of the lot so far</div><div className="num mt-1 text-xl font-semibold">{noCost ? "Not set" : rs(all)}</div><div className="text-[0.8rem] text-ink-3">{noCost ? "Add the cost price to see margins" : <>{rs2(unit)}/sq ft on {n0(l.sqft)} sq ft</>}</div></div>
           <div className="rounded-2xl bg-surface p-4"><div className="text-sm text-ink-2">Sold so far</div><div className="num mt-1 text-xl font-semibold">{rs(revenue)}</div><div className="text-[0.8rem] text-ink-3">{n0(soldSqft)} sq ft · {sales.length} invoice{sales.length === 1 ? "" : "s"}, before GST</div></div>
-          <div className={`rounded-2xl p-4 ${margin < 0 ? "bg-neg-soft" : "bg-accent-soft"}`}><div className="text-sm text-ink-2">Net margin on slabs sold</div><div className="num mt-1 text-xl font-semibold">{sales.length ? rs(margin) : "—"}</div><div className="text-[0.8rem] text-ink-2">{revenue ? `${Math.round((margin / revenue) * 100)}% on sales · cost of sold ${rs(soldCost)}` : "Nothing sold yet"}</div></div>
+          <div className={`rounded-2xl p-4 ${margin < 0 ? "bg-neg-soft" : "bg-accent-soft"}`}><div className="text-sm text-ink-2">Net margin on slabs sold</div><div className="num mt-1 text-xl font-semibold">{sales.length && !noCost ? rs(margin) : "—"}</div><div className="text-[0.8rem] text-ink-2">{noCost ? "Cost price not set" : revenue ? `${Math.round((margin / revenue) * 100)}% on sales · cost of sold ${rs(soldCost)}` : "Nothing sold yet"}</div></div>
         </div>
       )}
 

@@ -3,7 +3,7 @@ import { SendInvoiceWhatsApp } from "./WhatsApp";
 import { saleWhy } from "@/lib/stone/remove";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRightLeft, Camera, ChevronDown, Download, HandCoins, Plus, Printer, Trash2 } from "lucide-react";
-import { STATES, saleEarned, cashPart, lineCash, isInternal, lineValue, slabTonnes, blockCost, checkGstin, daysSince, dmy, inWords, lakh, n0, n2, rs, rs2, saleCost, saleTaxable, saleTotals, today, uid, purgePlan } from "@/lib/stone/calc";
+import { STATES, saleEarned, cashPart, lineCash, isInternal, lineValue, blockCost, checkGstin, daysSince, dmy, inWords, lakh, n0, n2, rs, rs2, saleCost, saleTaxable, saleTotals, today, uid, purgePlan } from "@/lib/stone/calc";
 import { lotUnit, qualities } from "@/lib/stone/costing";
 import { godowns, inStock } from "@/lib/stone/godowns";
 import { firmOf, firmStage, firmsOf, scope, transfer } from "@/lib/stone/firms";
@@ -13,6 +13,7 @@ import { emptyParty } from "@/lib/stone/seed";
 import { PORTS, checks, eInvoice, eWayBill } from "@/lib/stone/gst";
 import type { Block, Party, Sale, SaleLine, SlabLot, StoneDB } from "@/lib/stone/types";
 import { returnSqft, slabCount, syncLot } from "@/lib/stone/slabs";
+import { isDirect, lotTonnes } from "@/lib/stone/directlot";
 import { nextInvoiceNo } from "@/lib/stone/numbering";
 import { freeCount, reservations, reservedMap, sellableSqft, sellableTo, tidyReserves } from "@/lib/stone/reserve";
 import { cleanAliases, knownAliases, lotAliases } from "@/lib/stone/aliases";
@@ -134,16 +135,20 @@ export default function Depot({ ctx }: { ctx: Ctx }) {
 export function LotForm({ ctx, lot, onSave, onClose, onSend }: { ctx: Ctx; lot: SlabLot; onSave: (l: SlabLot) => void; onClose: () => void; onSend?: () => void }) {
   const [l, setL] = useState<SlabLot>({ ...lot, photos: lot.photos ?? [] });
   const can = ctx.edit("stock");
+  // Slabs added without a block or bill have only the cost someone types: it can be filled in or corrected here.
+  const was = lot.sqft > 0 ? Math.round((lot.cost / lot.sqft) * 100) / 100 : 0;
+  const [costRate, setCostRate] = useState(was);
   const add = async (files: FileList | null) => {
     if (!files) return;
     const urls = await Promise.all([...files].slice(0, 8).map((f) => readPhoto(f, 1400)));
     setL((x) => ({ ...x, photos: [...(x.photos ?? []), ...urls].slice(0, 8) }));
   };
   return (
-    <Drawer open title={`Lot ${lot.lotNo}`} sub={`${lot.variety} · ${lot.thicknessMm} mm ${lot.finish}${ctx.costs ? ` · cost ${rs2(lotUnit(ctx.root, lot))}/sq ft` : ""}`} onClose={onClose}
-      footer={can ? <><button className="btn btn-primary" onClick={() => onSave({ ...l, aliases: cleanAliases(l.aliases, l.variety) })}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{onSend && <button className="btn btn-quiet btn-sm ml-auto" onClick={onSend}><ArrowRightLeft size={14} />Send to firm</button>}</> : <button className="btn btn-quiet" onClick={onClose}>Close</button>}>
+    <Drawer open title={`Lot ${lot.lotNo}`} sub={`${lot.variety} · ${lot.thicknessMm} mm ${lot.finish}${ctx.costs && !(isDirect(lot) && !lot.cost) ? ` · cost ${rs2(lotUnit(ctx.root, lot))}/sq ft` : ""}`} onClose={onClose}
+      footer={can ? <><button className="btn btn-primary" onClick={() => onSave({ ...l, aliases: cleanAliases(l.aliases, l.variety), ...(costRate !== was ? { cost: Math.round(costRate * l.sqft) } : {}) })}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{onSend && <button className="btn btn-quiet btn-sm ml-auto" onClick={onSend}><ArrowRightLeft size={14} />Send to firm</button>}</> : <button className="btn btn-quiet" onClick={onClose}>Close</button>}>
       <Grid>
         <F label="List price"><NumIn value={l.listRate} onChange={(v) => setL({ ...l, listRate: v })} suffix="₹/sq ft" /></F>
+        {ctx.costs && isDirect(l) && <F label="Cost price" hint="What it cost you, with freight. Margins need it."><NumIn value={costRate} onChange={setCostRate} suffix="₹/sq ft" /></F>}
         <F label="Rack / A-frame"><TextIn value={l.location} onChange={(v) => setL({ ...l, location: v })} /></F>
         {l.slabs?.length ? <F label="Sq ft in stock" hint="Change single slabs under By slab"><div className="field num">{n0(l.available)} sq ft · {l.slabs.filter((x) => x.status === "stock").length} slabs</div></F>
           : <F label="Sq ft in stock" hint="Correct after a physical count"><NumIn value={l.available} onChange={(v) => setL({ ...l, available: v })} suffix="sq ft" /></F>}
@@ -478,17 +483,17 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
             return (
               <div key={ln.lotId || ln.blockId} className={`grid items-end gap-2 rounded-xl bg-surface p-3 ${s.toFirm ? "sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto]" : "sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"}`}>
                 {b ? <div><div className="font-medium">Block {b.no} · {b.variety}</div><div className="text-[0.8rem] text-ink-3">{b.l}×{b.w}×{b.h} cm{C ? ` · cost ${rs(unitCost)}/t` : ""}</div></div>
-                  : <div><div className="font-medium">{lot?.lotNo} · {lot?.variety}</div><div className="text-[0.8rem] text-ink-3">{lot?.thicknessMm} mm {lot?.finish} · {n0(lot?.slabs?.length ? sellableSqft(lot, s.customerId) : avail(ln.lotId))} sq ft available{C && lot ? ` · cost ${rs2(lotUnit(ctx.root, lot))}` : ""}</div></div>}
-                {lot?.slabs?.length ? <F label="Sq ft"><div className="field num">{n2(ln.sqft)}</div></F> : <F label={b ? "Tonnes *" : "Sq ft *"} err={!b && ln.sqft > avail(ln.lotId) ? "Exceeds stock" : undefined}><NumIn value={ln.sqft} onChange={(v) => setS({ ...s, lines: s.lines.map((x, j) => j === i ? { ...x, sqft: v, ...(x.tonnes != null && lot ? { tonnes: slabTonnes(v, lot.thicknessMm, db.settings.density) } : {}) } : x) })} /></F>}
+                  : <div><div className="font-medium">{lot?.lotNo} · {lot?.variety}</div><div className="text-[0.8rem] text-ink-3">{lot?.thicknessMm} mm {lot?.finish} · {n0(lot?.slabs?.length ? sellableSqft(lot, s.customerId) : avail(ln.lotId))} sq ft available{C && lot && !(isDirect(lot) && !lot.cost) ? ` · cost ${rs2(lotUnit(ctx.root, lot))}` : ""}</div></div>}
+                {lot?.slabs?.length ? <F label="Sq ft"><div className="field num">{n2(ln.sqft)}</div></F> : <F label={b ? "Tonnes *" : "Sq ft *"} err={!b && ln.sqft > avail(ln.lotId) ? "Exceeds stock" : undefined}><NumIn value={ln.sqft} onChange={(v) => setS({ ...s, lines: s.lines.map((x, j) => j === i ? { ...x, sqft: v, ...(x.tonnes != null && lot ? { tonnes: lotTonnes(lot, v, db.settings.density) } : {}) } : x) })} /></F>}
                 <F label={self ? "Value rate *" : ln.tonnes != null ? "Rate per tonne *" : "Rate *"} hint={self && b ? "Usually the block's cost per tonne" : undefined} err={below && !self ? "Below cost" : undefined}><NumIn value={ln.rate} onChange={(v) => setS({ ...s, lines: s.lines.map((x, j) => j === i ? { ...x, rate: v } : x) })} suffix={b || ln.tonnes != null ? "₹/t" : "₹/sq ft"} /></F>
                 {!s.toFirm && <F label="Actual rate" hint={lineCash(ln) ? <>Cash part {rs(lineCash(ln))}</> : "If more than billed"} err={ln.actualRate && ln.actualRate < ln.rate ? "Below the billed rate" : undefined}><NumIn value={ln.actualRate ?? 0} onChange={(v) => setS({ ...s, lines: s.lines.map((x, j) => { if (j !== i) return x; const { actualRate: _a, ...rest } = x; void _a; return v > 0 ? { ...rest, actualRate: v } : rest; }) })} suffix={b || ln.tonnes != null ? "₹/t" : "₹/sq ft"} /></F>}
                 <button className="btn btn-quiet btn-sm !px-2" aria-label="Remove line" onClick={() => setS({ ...s, lines: s.lines.filter((_, j) => j !== i) })}><Trash2 size={14} /></button>
-                {lot?.slabs?.length ? <SlabCount lot={lot} saleId={s.id} customerId={s.customerId} line={ln} onChange={(slabIds) => setS({ ...s, lines: s.lines.map((x, j) => { if (j !== i) return x; const sq = Math.round(lot.slabs!.filter((y) => slabIds.includes(y.id)).reduce((a, y) => a + y.sqft, 0) * 100) / 100; return { ...x, slabIds, sqft: sq, ...(x.tonnes != null ? { tonnes: slabTonnes(sq, lot.thicknessMm, db.settings.density) } : {}) }; }) })} /> : null}
+                {lot?.slabs?.length ? <SlabCount lot={lot} saleId={s.id} customerId={s.customerId} line={ln} onChange={(slabIds) => setS({ ...s, lines: s.lines.map((x, j) => { if (j !== i) return x; const sq = Math.round(lot.slabs!.filter((y) => slabIds.includes(y.id)).reduce((a, y) => a + y.sqft, 0) * 100) / 100; return { ...x, slabIds, sqft: sq, ...(x.tonnes != null ? { tonnes: lotTonnes(lot, sq, db.settings.density) } : {}) }; }) })} /> : null}
                 {lot && <div className={`flex flex-wrap items-center gap-2 ${s.toFirm ? "sm:col-span-4" : "sm:col-span-5"}`}>
                   <span className="text-[0.8rem] text-ink-3">Bill by</span>
                   <button type="button" className="chip !px-2.5 !py-1 text-[0.78rem]" data-on={ln.tonnes == null} onClick={() => setS({ ...s, lines: s.lines.map((x, j) => { if (j !== i) return x; const { tonnes: _t, ...rest } = x; void _t; return rest; }) })}>sq ft</button>
-                  <button type="button" className="chip !px-2.5 !py-1 text-[0.78rem]" data-on={ln.tonnes != null} onClick={() => setS({ ...s, lines: s.lines.map((x, j) => j === i ? { ...x, tonnes: slabTonnes(x.sqft, lot.thicknessMm, db.settings.density), rate: 0 } : x) })}>tonne</button>
-                  {ln.tonnes != null && <><div className="w-36"><NumIn value={ln.tonnes} onChange={(v) => setS({ ...s, lines: s.lines.map((x, j) => j === i ? { ...x, tonnes: v } : x) })} suffix="t" /></div><span className="text-[0.78rem] text-ink-3">Worked out from {n2(ln.sqft)} sq ft × {lot.thicknessMm} mm × {db.settings.density} t/m³; type the weighbridge figure if you have it.{ln.rate && ln.sqft ? ` = ${rs2(lineValue(ln) / ln.sqft)}/sq ft` : ""}</span></>}
+                  <button type="button" className="chip !px-2.5 !py-1 text-[0.78rem]" data-on={ln.tonnes != null} onClick={() => setS({ ...s, lines: s.lines.map((x, j) => j === i ? { ...x, tonnes: lotTonnes(lot, x.sqft, db.settings.density), rate: 0 } : x) })}>tonne</button>
+                  {ln.tonnes != null && <><div className="w-36"><NumIn value={ln.tonnes} onChange={(v) => setS({ ...s, lines: s.lines.map((x, j) => j === i ? { ...x, tonnes: v } : x) })} suffix="t" /></div><span className="text-[0.78rem] text-ink-3">{lot.kgSqft ? <>From the weight entered for this lot; type the weighbridge figure if you have it.</> : <>Worked out from {n2(ln.sqft)} sq ft × {lot.thicknessMm} mm × {db.settings.density} t/m³; type the weighbridge figure if you have it.</>}{ln.rate && ln.sqft ? ` = ${rs2(lineValue(ln) / ln.sqft)}/sq ft` : ""}</span></>}
                 </div>}
               </div>
             );
