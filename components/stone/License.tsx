@@ -24,6 +24,8 @@ export const daysText = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
 
 /** A licence and the server's clock when it was read. Days left count on the server's clock, not the computer's. */
 type Src = { info: LicenseInfo; now: number; at: number };
+/** Least time between two check-ins of a window in use. */
+const CHECK_IN = 3 * 60e3;
 const serverNow = (s: Src) => s.now + Math.max(0, Date.now() - s.at);
 
 /**
@@ -56,6 +58,20 @@ export function useLicense(mode: StoneMode, owner: boolean, ready: boolean, seed
   }, [mode, ready, n, take]);
   // Re-check every hour so a trial ends on time in a long-open tab.
   useEffect(() => { const t = setInterval(reload, 3600e3); return () => clearInterval(t); }, [reload]);
+  // While someone is working, check in every few minutes (at most once per CHECK_IN), so /admin, sorted by
+  // "Last online", keeps whoever is using Sankhya OS now at the top. An idle or hidden window sends nothing.
+  useEffect(() => {
+    if (!ready || mode === "demo") return;
+    let sent = Date.now();
+    const used = () => {
+      if (document.visibilityState !== "visible" || Date.now() - sent < CHECK_IN) return;
+      sent = Date.now();
+      reload();
+    };
+    const evs = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"] as const;
+    evs.forEach((e) => window.addEventListener(e, used, { passive: true }));
+    return () => evs.forEach((e) => window.removeEventListener(e, used));
+  }, [mode, ready, reload]);
   // Pen drive: check in as soon as the internet comes back, so days used offline reach /admin without waiting an hour.
   useEffect(() => {
     if (mode !== "offline") return;
