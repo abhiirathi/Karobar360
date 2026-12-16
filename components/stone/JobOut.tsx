@@ -5,17 +5,17 @@ import { blockNames, cleanAliases, knownAliases } from "@/lib/stone/aliases";
 import type { Ctx } from "./StoneApp";
 import { Aka, AliasField } from "./Aliases";
 import { draftScope, readDraft, useDraftSaver } from "@/lib/stone/drafts";
-import { blockCost, dmy, n0, n2, rs, rs2, today, uid , moneyShown } from "@/lib/stone/calc";
+import { blockCost, dmy, n0, n2, rs, rs2, today, uid , moneyShown, nt } from "@/lib/stone/calc";
 import { whereIs } from "@/lib/stone/godowns";
 import { FINISHES } from "@/lib/stone/jobwork";
 import { nextLotNo, slabArea } from "@/lib/stone/slabs";
 import { emptyParty } from "@/lib/stone/seed";
 import {
   BASIS_LABEL, COST_PRESETS, addInward, atWorker, brokenPcs, cuttingCharge, daysOut, goodSlabs, goodSqft, jobTotal, jwDone,
-  otherCosts, removeInward, slabCostPerSqft, spreadJobCost, tripCount, tripLocked, tripSqft, type InwardDraft,
+  otherCosts, removeInward, slabCostPerSqft, sizeSqft, spreadJobCost, tripCount, tripLocked, tripSqft, type InwardDraft,
 } from "@/lib/stone/jobout";
 import type { Block, BlockJobWork, Grade, JwBasis, Party } from "@/lib/stone/types";
-import { Area, Badge, Drawer, Empty, F, Grid, Note, NumIn, Section, Seg, Sel, Stat, Table, TextIn, type Col, DimIn, DimUnitPick, useDimUnit, dimText } from "./ui";
+import { Area, Badge, Drawer, Empty, F, Grid, Note, NumIn, Section, Seg, Sel, Stat, Table, TextIn, type Col, DimIn, DimUnitPick, useDimUnit, dimText, sizeNums, DIM_UNITS } from "./ui";
 
 // Depot → Job work: send own blocks to an outside cutter, record what it costs, take the slabs back into stock.
 
@@ -24,6 +24,7 @@ const GRADES: Grade[] = ["A", "B", "C", "Commercial"];
 const THICK = [16, 18, 20, 25, 30];
 
 export default function JobOut({ ctx }: { ctx: Ctx }) {
+  const [dimU] = useDimUnit();
   const { db } = ctx;
   const C = ctx.costs;
   const can = ctx.edit("blocks");
@@ -61,8 +62,8 @@ export default function JobOut({ ctx }: { ctx: Ctx }) {
     ...(can ? [{ key: "x", label: "", render: (b: Block) => <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" aria-label={`Pick block ${b.no}`} checked={pick.has(b.id)} onChange={(e) => setPick((s) => { const n = new Set(s); if (e.target.checked) n.add(b.id); else n.delete(b.id); return n; })} onClick={(e) => e.stopPropagation()} /> }] : []),
     { key: "no", label: "Block", render: blockCell, sort: (b) => b.no },
     { key: "w", label: "Where", render: (b) => whereIs(b) },
-    { key: "t", label: "Tonnes", align: "right", render: (b) => n2(tonnes(b)), sort: tonnes },
-    { key: "size", label: "Size (cm)", align: "right", render: (b) => (b.l ? `${b.l} × ${b.w} × ${b.h}` : "—") },
+    { key: "t", label: "Tonnes", align: "right", render: (b) => nt(tonnes(b)), sort: tonnes },
+    { key: "size", label: `Size (${DIM_UNITS[dimU].label})`, align: "right", render: (b) => (b.l ? sizeNums([b.l, b.w, b.h], dimU) : "—") },
     ...(C ? [{ key: "c", label: "Block cost", align: "right" as const, render: (b: Block) => rs(blockCost(b)), sort: (b: Block) => blockCost(b) }] : []),
   ];
 
@@ -70,7 +71,7 @@ export default function JobOut({ ctx }: { ctx: Ctx }) {
     { key: "no", label: "Block", render: blockCell, sort: (b) => b.no }, jwNoCol,
     { key: "jw", label: "Job worker", render: (b) => <div><div>{nameOf(b.jw!.workerId)}</div><div className="text-[0.8rem] text-ink-3">{b.jw!.thicknessMm} mm {b.jw!.finish.toLowerCase()}</div></div>, sort: (b) => nameOf(b.jw!.workerId) },
     { key: "s", label: "Sent", render: (b) => { const d = daysOut(b.jw!); return <div><div className="num whitespace-nowrap">{dmy(b.jw!.sentOn)}</div><div className={`text-[0.8rem] ${d > 30 ? "font-medium text-warn" : "text-ink-3"}`}>{d} days out</div></div>; }, sort: (b) => b.jw!.sentOn },
-    { key: "t", label: "Tonnes", align: "right", render: (b) => n2(tonnes(b)), sort: tonnes },
+    { key: "t", label: "Tonnes", align: "right", render: (b) => nt(tonnes(b)), sort: tonnes },
     { key: "r", label: "Slabs back", align: "right", render: (b) => b.jw!.inwards.length ? <div><div>{goodSlabs(b.jw!)} · {n0(goodSqft(b.jw!))} sq ft</div><div className="text-[0.8rem] text-ink-3">{b.jw!.inwards.length} trip{b.jw!.inwards.length > 1 ? "s" : ""}</div></div> : <span className="text-ink-3">None yet</span>, sort: (b) => goodSqft(b.jw!) },
     { key: "st", label: "Status", render: (b) => <Badge tone={b.jw!.inwards.length ? "info" : "warn"}>{b.jw!.inwards.length ? "Part received" : "At job worker"}</Badge> },
     { key: "act", label: "", render: (b) => can ? <div className="flex justify-end" onClick={(e) => e.stopPropagation()}><button className="btn btn-primary btn-sm" onClick={() => setTripFor(b.id)}><PackageCheck size={14} />Slabs in</button></div> : null },
@@ -90,7 +91,7 @@ export default function JobOut({ ctx }: { ctx: Ctx }) {
 
   return (
     <div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="stats grid grid-cols-2 lg:grid-cols-4 lg:gap-3">
         <Stat label="At job workers" value={`${out.length} block${out.length === 1 ? "" : "s"}`} sub={`${n0(out.reduce((a, b) => a + tonnes(b), 0))} t${out.some((b) => daysOut(b.jw!) > 30) ? ` · ${out.filter((b) => daysOut(b.jw!) > 30).length} over 30 days` : ""}`} tone={out.some((b) => daysOut(b.jw!) > 30) ? "warn" : undefined} />
         <Stat label="Slabs back, last 30 days" value={`${n0(month.reduce((a, x) => a + x.sqft, 0))} sq ft`} sub={`${month.reduce((a, x) => a + x.slabs, 0)} slabs · ${tripCount(month)} trips`} />
         <Stat label="Average yield" value={doneT ? `${n0(doneSq / doneT)} sq ft/t` : "—"} sub={`${done.length} block${done.length === 1 ? "" : "s"} finished`} />
@@ -106,13 +107,13 @@ export default function JobOut({ ctx }: { ctx: Ctx }) {
 
       <div className="mt-4">
         {tab === "send" && <>
-          <Table rows={ready} cols={readyCols} find="Search block no., quality, godown…" search={(b) => `${b.no} ${b.jw?.workerBlockNo ?? ""} ${blockNames(b)} ${b.godown ?? ""}`} onRow={can ? (b) => setPick((s) => { const n = new Set(s); if (n.has(b.id)) n.delete(b.id); else n.add(b.id); return n; }) : undefined}
+          <Table card={{ title: "no", side: "t", facts: ["w", "size"], pick: "x" }} rows={ready} cols={readyCols} find="Search block no., quality, godown…" search={(b) => `${b.no} ${b.jw?.workerBlockNo ?? ""} ${blockNames(b)} ${b.godown ?? ""}`} onRow={can ? (b) => setPick((s) => { const n = new Set(s); if (n.has(b.id)) n.delete(b.id); else n.add(b.id); return n; }) : undefined}
             empty={<Empty title="No blocks in the godown">Blocks bought under Purchases land here, ready to send to a job worker.</Empty>} />
           {can && ready.length > 0 && <p className="mt-2 text-[0.82rem] text-ink-3">Tick the blocks going on one truck, then Send.</p>}
         </>}
-        {tab === "out" && <Table rows={out} cols={outCols} onRow={(b) => setOpenId(b.id)} find="Search block no., job worker…" search={(b) => `${b.no} ${b.jw?.workerBlockNo ?? ""} ${blockNames(b)} ${nameOf(b.jw!.workerId)}`} initialSort={{ key: "s", dir: 1 }}
+        {tab === "out" && <Table card={{ title: "no", side: "t", facts: ["jw", "s", "r"], foot: "act" }} rows={out} cols={outCols} onRow={(b) => setOpenId(b.id)} find="Search block no., job worker…" search={(b) => `${b.no} ${b.jw?.workerBlockNo ?? ""} ${blockNames(b)} ${nameOf(b.jw!.workerId)}`} initialSort={{ key: "s", dir: 1 }}
           empty={<Empty title="No blocks at job workers">Send blocks from Ready to send. They show here until all their slabs are back.</Empty>} />}
-        {tab === "done" && <Table rows={done} cols={doneCols} onRow={(b) => setOpenId(b.id)} find="Search block no., job worker…" search={(b) => `${b.no} ${b.jw?.workerBlockNo ?? ""} ${blockNames(b)} ${nameOf(b.jw!.workerId)}`} initialSort={{ key: "d", dir: -1 }}
+        {tab === "done" && <Table card={{ title: "no", side: "q", facts: ["jw", "d", "y"] }} rows={done} cols={doneCols} onRow={(b) => setOpenId(b.id)} find="Search block no., job worker…" search={(b) => `${b.no} ${b.jw?.workerBlockNo ?? ""} ${blockNames(b)} ${nameOf(b.jw!.workerId)}`} initialSort={{ key: "d", dir: -1 }}
           empty={<Empty title="Nothing finished yet">Blocks whose slabs are all back show here with yield and cost per sq ft.</Empty>} />}
       </div>
 
@@ -171,7 +172,7 @@ function SendForm({ ctx, blocks, workers, restore, onClose }: { ctx: Ctx; blocks
   };
 
   return (
-    <Drawer open title={`Send ${blocks.length} block${blocks.length > 1 ? "s" : ""} for job work`} sub={`${blocks.map((b) => b.no).join(", ")} · ${n2(tonnes)} t`} onClose={() => onClose(false)}
+    <Drawer open title={`Send ${blocks.length} block${blocks.length > 1 ? "s" : ""} for job work`} sub={`${blocks.map((b) => b.no).join(", ")} · ${nt(tonnes)} t`} onClose={() => onClose(false)}
       footer={<><button className="btn btn-primary" onClick={save}><Truck size={15} />Send</button><button className="btn btn-quiet" onClick={() => { discardDraft(); onClose(false); }}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}</>}>
       <Section title="Job worker">
         {workers.length > 0 && (
@@ -253,7 +254,7 @@ function JobDrawer({ ctx, block, onTrip, onClose }: { ctx: Ctx; block: Block; on
   };
 
   return (
-    <Drawer open wide title={`Block ${block.no} · ${worker?.company ?? "Job worker"}`} sub={`${block.variety} · ${n2(t)} t · sent ${dmy(jw.sentOn)}, ${daysOut(jw0)} days${closed ? ` · all received ${dmy(jw0.closedOn!)}` : ""}`} onClose={onClose}
+    <Drawer open wide title={`Block ${block.no} · ${worker?.company ?? "Job worker"}`} sub={`${block.variety} · ${nt(t)} t · sent ${dmy(jw.sentOn)}, ${daysOut(jw0)} days${closed ? ` · all received ${dmy(jw0.closedOn!)}` : ""}`} onClose={onClose}
       footer={can ? <>
         <button className="btn btn-primary" onClick={save}>Save</button>
         {!closed && <button className="btn btn-quiet" onClick={onTrip}><PackageCheck size={15} />Slabs in</button>}
@@ -273,7 +274,7 @@ function JobDrawer({ ctx, block, onTrip, onClose }: { ctx: Ctx; block: Block; on
                     <td className="num py-2 pr-3 whitespace-nowrap">{dmy(x.date)}</td>
                     <td className="pr-3"><button className="font-medium text-accent hover:underline" onClick={() => ctx.go("inventory", `slabs:open:${x.lotId}`)}>{lots.get(x.lotId)?.lotNo ?? "—"}</button></td>
                     <td className="pr-3 text-right">{x.slabs}</td>
-                    <td className="pr-3 text-right">{n0(x.sqft)}</td>
+                    <td className="pr-3 text-right">{n2(x.sqft)}</td>
                     <td className="pr-3 whitespace-nowrap">{x.thicknessMm} mm {x.finish.toLowerCase()} · {x.grade}</td>
                     <td className="pr-3 text-right">{x.broken || "—"}</td>
                     <td className="pr-3">{x.vehicleNo || "—"}</td>
@@ -302,7 +303,7 @@ function JobDrawer({ ctx, block, onTrip, onClose }: { ctx: Ctx; block: Block; on
           <div className="mb-3"><Seg value={jw.basis} onChange={(v) => set("basis", v)} tabs={[{ key: "sqft", label: "Per sq ft" }, { key: "tonne", label: "Per tonne" }, { key: "lump", label: "Lump sum" }]} /></div>
           <Grid cols={3}>
             {moneyShown() && <F label={jw.basis === "sqft" ? "Cutting rate per sq ft" : jw.basis === "tonne" ? "Cutting rate per tonne" : "Cutting, lump sum"}><NumIn value={jw.rate} onChange={(v) => set("rate", v)} suffix="₹" /></F>}
-            {moneyShown() && <F label="Cutting charge" hint={jw.basis === "sqft" ? `${n0(sq)} sq ft × ${rs2(jw.rate)}` : jw.basis === "tonne" ? `${n2(t)} t × ${rs(jw.rate)}` : undefined}><div className="field num">{rs(cuttingCharge(live))}</div></F>}
+            {moneyShown() && <F label="Cutting charge" hint={jw.basis === "sqft" ? `${n0(sq)} sq ft × ${rs2(jw.rate)}` : jw.basis === "tonne" ? `${nt(t)} t × ${rs(jw.rate)}` : undefined}><div className="field num">{rs(cuttingCharge(live))}</div></F>}
             <F label="Freight to job worker"><NumIn value={jw.freightOut} onChange={(v) => set("freightOut", v)} suffix="₹" /></F>
           </Grid>
           <datalist id="jw-costs">{COST_PRESETS.map((c) => <option key={c} value={c} />)}</datalist>
@@ -404,7 +405,7 @@ function TripForm({ ctx, block, onClose }: { ctx: Ctx; block: Block; onClose: ()
         <div className="mb-2"><DimUnitPick unit={dimU} onChange={setDimU} /></div>
         <div className="space-y-3">
           {f.rows.map((r, i) => {
-            const sq = sqOf(r);
+            const bySize = sizeSqft(r);
             return (
               <div key={i} className="rounded-2xl bg-surface-2/60 p-3">
                 <div className="mb-2 flex items-center gap-2 text-[0.9rem] font-semibold">
@@ -417,8 +418,8 @@ function TripForm({ ctx, block, onClose }: { ctx: Ctx; block: Block; onClose: ()
                   <F label="Slab size" hint={r.slabL && r.slabW ? `${n2(slabArea(r.slabL, r.slabW))} sq ft each · ${dimText(r.slabL, "in")} × ${dimText(r.slabW, "in")}` : "L × W"}>
                     <div className="flex items-center gap-1.5"><DimIn value={r.slabL} onChange={(v) => setRow(i, "slabL", v)} placeholder="L" unit={dimU} /><span className="text-ink-3">×</span><DimIn value={r.slabW} onChange={(v) => setRow(i, "slabW", v)} placeholder="W" unit={dimU} /></div>
                   </F>
-                  <F label={r.slabL && r.slabW ? "Total sq ft" : "Total sq ft *"} hint={r.slabL && r.slabW ? "From the size" : "As on the job worker's measurement"}>
-                    {r.slabL && r.slabW ? <div className="field num">{n0(sq)}</div> : <NumIn value={r.sqft} onChange={(v) => setRow(i, "sqft", v)} suffix="sq ft" />}
+                  <F label={bySize ? "Total sq ft" : "Total sq ft *"} hint={!bySize ? "As on the job worker's measurement" : r.sqft ? `${n2(bySize)} sq ft from the size` : "From the size. Type it if measured differently."}>
+                    <NumIn value={r.sqft} onChange={(v) => setRow(i, "sqft", v)} placeholder={bySize ? String(bySize) : "0"} suffix="sq ft" />
                   </F>
                   <F label="Grade"><Sel value={r.grade} onChange={(v) => setRow(i, "grade", v as Grade)} options={GRADES.map((g) => ({ v: g, l: g }))} /></F>
                   {C && <F label="List rate" hint="Optional"><NumIn value={r.listRate} onChange={(v) => setRow(i, "listRate", v)} suffix="₹/sq ft" /></F>}

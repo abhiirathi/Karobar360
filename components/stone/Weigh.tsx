@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { AlertTriangle, Check, Download, Scale } from "lucide-react";
-import { n0, n2, netFromTruck, rs, weightCheck, type WeightCheck } from "@/lib/stone/calc";
+import { n0, n2, netFromTruck, rs, weightCheck, type WeightCheck, nt } from "@/lib/stone/calc";
 import type { Block } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
 import { F, Grid, Note, NumIn, Section, TextIn } from "./ui";
@@ -81,7 +81,7 @@ export function Weighment({ ctx, block, onChange }: { ctx: Ctx; block: Block; on
         <F label="B · Empty truck" hint="After unloading" err={bad ? "Must be less than A" : undefined}><NumIn value={w.tare ?? 0} onChange={(v) => setTruck("tare", v)} suffix="kg" placeholder="13920" /></F>
         {fromTruck ? (
           <F label="Stone weight · A − B" box>
-            <div className={`field num flex items-center justify-between font-semibold ${bad ? "text-ink-3" : ""}`}>{block.tonnes && !bad ? n2(block.tonnes) : "—"}<span className="text-[0.8rem] font-normal text-ink-3">t</span></div>
+            <div className={`field num flex items-center justify-between font-semibold ${bad ? "text-ink-3" : ""}`}>{block.tonnes && !bad ? nt(block.tonnes) : "—"}<span className="text-[0.8rem] font-normal text-ink-3">t</span></div>
           </F>
         ) : (
           <F label="Stone weight" hint="Or type the net from the slip"><NumIn value={block.tonnes} onChange={(v) => onChange({ tonnes: v })} suffix="t" /></F>
@@ -132,7 +132,7 @@ export function WeightVerdict({ check, received, quoted, rate }: { check: Weight
         <div className="num mt-1.5 flex justify-between text-[0.72rem] text-ink-3"><span>−10%</span><span>−5%</span><span>0</span><span>+5%</span><span>+10%</span></div>
       </div>
       <p className="mt-2 text-[0.84rem] text-ink-2">
-        Supplier quoted <b className="num text-ink">{n2(quoted)} t</b>, the unit received <b className="num text-ink">{n2(received)} t</b>.
+        Supplier quoted <b className="num text-ink">{n2(quoted)} t</b>, the unit received <b className="num text-ink">{nt(received)} t</b>.
         {check.flag === "short" && <> The supplier billed for stone the unit didn&apos;t get{rate ? <>: about <b className="text-ink">{rs(-check.diff * rate)}</b></> : null}. Raise a debit note; it&apos;s listed under Weight flags.</>}
         {check.flag === "over" && <> Check the slip and the supplier&apos;s bill before accepting; it&apos;s listed under Weight flags.</>}
       </p>

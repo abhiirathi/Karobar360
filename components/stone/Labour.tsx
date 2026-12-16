@@ -49,10 +49,10 @@ export default function Labour({ ctx }: { ctx: Ctx }) {
 
   return (
     <div>
-      <p className="-mt-3 mb-5 text-ink-2">The supervisor marks each worker once a day. Monthly days worked{C ? " and wages" : ""} add up by themselves.</p>
+      <p className="-mt-3 mb-5 text-ink-2 max-lg:hidden">The supervisor marks each worker once a day. Monthly days worked{C ? " and wages" : ""} add up by themselves.</p>
       <div className="flex flex-wrap items-center gap-3">
         <Seg value={tab} onChange={setTab} tabs={[{ key: "today", label: "Mark attendance" }, { key: "register", label: "Monthly register" }, { key: "workers", label: "Workers", count: active.length }]} />
-        {can && <button className="btn btn-quiet btn-sm ml-auto" onClick={() => setForm(emptyWorker())}><Plus size={15} />Add worker</button>}
+        {can && <button className={`btn btn-quiet btn-sm ml-auto ${tab === "workers" ? "" : "max-lg:hidden"}`} onClick={() => setForm(emptyWorker())}><Plus size={15} />Add worker</button>}
       </div>
       <div className="mt-5">
         {tab === "today" && <MarkDay ctx={ctx} workers={active} can={can} onAdd={() => setForm(emptyWorker())} />}
@@ -105,7 +105,7 @@ function MarkDay({ ctx, workers, can, onAdd }: { ctx: Ctx; workers: Worker[]; ca
           <button type="button" className="btn btn-quiet btn-sm !px-2" aria-label="Next day" disabled={date >= today} onClick={() => setDate(shift(date, 1))}><ChevronRight size={16} /></button>
         </div>
         {date !== today && <button type="button" className="chip" onClick={() => setDate(today)}>Back to today</button>}
-        <span className="text-[0.88rem] text-ink-3">{longDate(date)}</span>
+        <span className="text-[0.88rem] text-ink-3 max-lg:hidden">{longDate(date)}</span>
       </div>
 
       <div className="mt-4 grid grid-cols-4 gap-2 sm:gap-3">
@@ -117,7 +117,7 @@ function MarkDay({ ctx, workers, can, onAdd }: { ctx: Ctx; workers: Worker[]; ca
       <p className="mt-2 text-[0.8rem] text-ink-3">{shown.length} workers{unmarked.length ? ` · ${unmarked.length} still to mark today` : " · all marked"}</p>
 
       <div className="mt-5 flex flex-wrap items-center gap-2">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or trade" className="field max-w-xs !py-2" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or trade" className="field !py-2 lg:max-w-xs" />
         {sites.length > 1 && <Filter label="Site" value={site} onChange={setSite} options={[{ key: "all", label: "All", count: workers.length }, ...sites.map((s) => ({ key: s, label: s, count: workers.filter((w) => w.site === s).length }))]} />}
         {can && !future && unmarked.length > 0 && <button className="btn btn-primary btn-sm ml-auto" onClick={() => mark(unmarked.map((w) => w.id), "P")}><UserCheck size={15} />Mark {unmarked.length} not marked as present</button>}
       </div>
@@ -232,7 +232,7 @@ function Workers({ workers, costs, onOpen, onDelete }: { workers: Worker[]; cost
     ...(costs ? [{ key: "w", label: "Wage", align: "right" as const, render: (w: Worker) => w.rate ? `${rs(w.rate)} / ${w.wageType === "month" ? "month" : "day"}` : <span className="text-ink-3">Not set</span>, sort: (w: Worker) => dayRate(w) }] : []),
     { key: "a", label: "", render: (w) => <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>{!w.active && <Badge>Left</Badge>}{w.phone && <a className="btn btn-quiet btn-sm !px-2" href={`tel:${w.phone}`} aria-label={`Call ${w.name}`}><Phone size={14} /></a>}</div> },
   ];
-  return <Table rows={workers} cols={cols} onRow={onOpen} search={(w) => `${w.name} ${w.trade} ${w.site} ${w.phone}`} del={onDelete ? { name: (w) => w.name || "this worker", why: (w) => Object.keys(w.att ?? {}).length ? "Attendance is marked for this worker, so the record is kept for wages. Open the worker and switch off “On the attendance list” instead." : null, onYes: onDelete } : undefined} empty="No workers yet. Use Add worker." />;
+  return <Table card={{ title: "n", side: "w", facts: ["t", "s", "d"], foot: "a" }} rows={workers} cols={cols} onRow={onOpen} search={(w) => `${w.name} ${w.trade} ${w.site} ${w.phone}`} del={onDelete ? { name: (w) => w.name || "this worker", why: (w) => Object.keys(w.att ?? {}).length ? "Attendance is marked for this worker, so the record is kept for wages. Open the worker and switch off “On the attendance list” instead." : null, onYes: onDelete } : undefined} empty="No workers yet. Use Add worker." />;
 }
 
 function WorkerForm({ initial, can, costs, onSave, onDelete, onClose }: { initial: Worker; can: boolean; costs: boolean; onSave: (w: Worker) => void; onDelete?: () => void; onClose: () => void }) {

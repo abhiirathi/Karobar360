@@ -3,6 +3,7 @@ import { adminLogin, adminLogout, adminUser } from "@/lib/server/adminAuth";
 import { SELLER_KEYS, config, freshConfig, type Seller } from "@/lib/server/config";
 import { rpc } from "@/lib/server/db";
 import { comboOfNotes } from "@/lib/license";
+import { totalUsage } from "@/lib/usage";
 import { infoWithPack, makeCodes, signInfo, type InstallRow } from "@/lib/server/license";
 import { exeDownloadUrl, latestExe } from "@/lib/server/exe";
 import { publish, published, updateBuilds } from "@/lib/server/updates";
@@ -26,7 +27,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ action: 
   const { action } = await params;
   if (action === "all") {
     const [installs, codes, referrals, c] = await Promise.all([rpc("k_admin_installs", {}), rpc("k_admin_codes", {}), rpc("k_admin_referrals", {}), config()]);
-    return json({ installs: (installs as { id: string; notes?: string | null }[]).map((i) => ({ ...i, combo_until: comboOfNotes(i.notes) ?? c.combo[i.id] ?? null })), codes, referrals, rules: { refereePct: c.refRefereePct, referrerPct: c.refReferrerPct, cashback: c.refCashback, cashbackAfter: c.refCashbackAfter }, me: u.me.login });
+    return json({ installs: (installs as { id: string; usage?: unknown; notes?: string | null }[]).map((i) => ({ ...i, usage: totalUsage(i.usage), combo_until: comboOfNotes(i.notes) ?? c.combo[i.id] ?? null })), codes, referrals, rules: { refereePct: c.refRefereePct, referrerPct: c.refReferrerPct, cashback: c.refCashback, cashbackAfter: c.refCashbackAfter }, me: u.me.login });
   }
   // Website visitors, WhatsApp taps, sign-ups and trials (the Meta Pixel events, kept in our database). Needs db/2026-12-12-web-events.sql.
   if (action === "web") {

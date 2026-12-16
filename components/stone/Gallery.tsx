@@ -2,10 +2,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Camera, ChevronLeft, ChevronRight, ImagePlus, Images, Trash2, Upload, X } from "lucide-react";
-import { blockCost, cbm, dmy, n0, n2, rs, rs2 } from "@/lib/stone/calc";
+import { blockCost, cbm, dmy, n0, n2, rs, rs2, nt } from "@/lib/stone/calc";
 import { lotUnit } from "@/lib/stone/costing";
 import { firmName, firmOf } from "@/lib/stone/firms";
-import { whereIs } from "@/lib/stone/godowns";
+import { blockIn, whereIs } from "@/lib/stone/godowns";
 import { MAX_PHOTOS, addPhotos, indexOf, kindLabel, matchFile, photosOf, removePhoto, type GKind, type GRef } from "@/lib/stone/gallery";
 import { SLAB_STATUS, slabCount } from "@/lib/stone/slabs";
 import type { Block, Slab, SlabLot } from "@/lib/stone/types";
@@ -13,7 +13,7 @@ import { fileSrc } from "./files";
 import { blockNames, lotAliases, lotNames } from "@/lib/stone/aliases";
 import { isDirectBlock } from "@/lib/stone/directblock";
 import type { Ctx } from "./StoneApp";
-import { Drawer, F, Filter, Note, Pick, Seg, Stat, readPhoto } from "./ui";
+import { Drawer, F, Filter, Note, Pick, Seg, Stat, readPhoto, sizeText, useDimUnit } from "./ui";
 
 type Item = { ref: GRef; title: string; sub: string; photos: string[]; facts: [string, string][]; find: string; quality: string; date: string };
 type Show = "all" | "with" | "without";
@@ -24,6 +24,7 @@ const BATCH = 5; // photos per save, so one request stays well under the upload 
  * on the phone (camera), one record at a time, or many at once matched to their block, lot or slab number by file name.
  */
 export default function Gallery({ ctx }: { ctx: Ctx }) {
+  const [dimU] = useDimUnit();
   const { db } = ctx;
   const R = ctx.root;
   const C = ctx.costs;
@@ -50,8 +51,8 @@ export default function Gallery({ ctx }: { ctx: Ctx }) {
       [b.source === "own_mine" ? "Quarry" : "Supplier", from],
       [b.source === "own_mine" ? "Extracted on" : "Bill date", b.date ? dmy(b.date) : "—"],
       ["Received on", b.receivedOn ? dmy(b.receivedOn) : "Not yet"],
-      ["Weight", b.tonnes ? `${n2(b.tonnes)} t weighed${b.billedTonnes ? ` · ${n2(b.billedTonnes)} t billed` : ""}` : `${n2(b.billedTonnes)} t ${b.source === "own_mine" || isDirectBlock(b) ? "estimated" : "billed"}`],
-      ["Size", b.l ? `${b.l} × ${b.w} × ${b.h} cm · ${n2(cbm(b))} CBM` : "—"],
+      ["Weight", b.tonnes ? `${nt(b.tonnes)} t weighed${b.billedTonnes ? ` · ${nt(b.billedTonnes)} t billed` : ""}` : `${nt(b.billedTonnes)} t ${b.source === "own_mine" || isDirectBlock(b) ? "estimated" : "billed"}`],
+      ["Size", b.l ? `${sizeText([b.l, b.w, b.h], dimU)} · ${n2(cbm(b))} CBM` : "—"],
       ["Where", whereIs(b)],
       ...(b.invoiceNo ? [["Bill no.", b.invoiceNo] as [string, string]] : []),
       ...(b.vehicleNo ? [["Vehicle", b.vehicleNo] as [string, string]] : []),
@@ -60,14 +61,16 @@ export default function Gallery({ ctx }: { ctx: Ctx }) {
       ...(multi ? [["Firm", firmName(S, firmOf(b, S))] as [string, string]] : []),
       ...(b.defects ? [["Defects", b.defects] as [string, string]] : []),
     ];
-    return { ref: { kind: "block", id: b.id, no: b.no }, title: b.no, sub: `${b.variety} · ${n2(t)} t · ${whereIs(b)}`, photos: b.photos ?? [], facts, find: `${b.no} ${blockNames(b)} ${from} ${b.vehicleNo} ${b.invoiceNo}`, quality: b.variety, date: b.receivedOn || b.date };
+    return { ref: { kind: "block", id: b.id, no: b.no }, title: b.no, sub: `${b.variety} · ${nt(t)} t · ${whereIs(b)}`, photos: b.photos ?? [], facts, find: `${b.no} ${blockNames(b)} ${from} ${b.vehicleNo} ${b.invoiceNo}`, quality: b.variety, date: b.receivedOn || b.date };
   };
   const lotItem = (l: SlabLot): Item => {
     const blk = R.blocks.find((b) => b.id === l.blockId);
+    const came = blockIn(blk);
     const facts: [string, string][] = [
       ["Quality", `${l.variety} · ${l.thicknessMm} mm ${l.finish.toLowerCase()} · grade ${l.grade}`],
       ...(lotAliases(R, l).length ? [["Alias names", lotAliases(R, l).join(", ")] as [string, string]] : []),
       ["From", blk ? `Block ${blk.no}` : l.source === "purchase" ? `Bought${party(l.supplierId) ? ` from ${party(l.supplierId)}` : ""}` : l.shipmentId ? "Import" : "—"],
+      ...(came ? [[`Block ${came.how} on`, dmy(came.date)] as [string, string]] : []),
       ["Date", `${dmy(l.createdAt)} · ${l.blockId ? "cut" : "bought"}`],
       ["Slabs", `${slabCount(l)} in stock of ${l.slabs?.length || l.pieces}`],
       ["Sq ft", `${n0(l.available)} in stock of ${n0(l.sqft)}`],
@@ -85,7 +88,7 @@ export default function Gallery({ ctx }: { ctx: Ctx }) {
       ...(lotAliases(R, l).length ? [["Alias names", lotAliases(R, l).join(", ")] as [string, string]] : []),
       ["Lot", l.lotNo],
       ["Block", blk?.no ?? "—"],
-      ["Size", x.l ? `${x.l} × ${x.w} cm · ${n2(x.sqft)} sq ft` : `${n2(x.sqft)} sq ft`],
+      ["Size", x.l ? `${sizeText([x.l, x.w], dimU)} · ${n2(x.sqft)} sq ft` : `${n2(x.sqft)} sq ft`],
       ["Status", SLAB_STATUS[x.status] ?? x.status],
       ["Where", `${l.site === "depot" ? "Depot" : "Unit"}${l.location ? ` · ${l.location}` : ""}`],
       ...(x.note ? [["Note", x.note] as [string, string]] : []),
@@ -112,14 +115,14 @@ export default function Gallery({ ctx }: { ctx: Ctx }) {
 
   return (
     <div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 max-lg:hidden lg:grid-cols-4 lg:gap-3">
         <Stat label="Blocks with photos" value={`${withPhotos("block")} of ${items.block.length}`} sub="Block no., supplier, weight, papers" />
         <Stat label="Lots with photos" value={`${withPhotos("lot")} of ${items.lot.length}`} sub="Slab lots at the unit and depot" />
         <Stat label="Slabs with photos" value={`${withPhotos("slab")} of ${items.slab.length}`} sub="Each slab, by its own number" />
         <Stat label="Photos" value={n0(total)} sub="From the PC or the phone" />
       </div>
 
-      <div className="mt-8 flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2 lg:mt-8 lg:gap-3">
         <Seg value={kind} onChange={(k) => { setKind(k); setQuality(""); setLimit(60); }} tabs={[{ key: "block", label: "Blocks", count: items.block.length }, { key: "lot", label: "Lots", count: items.lot.length }, { key: "slab", label: "Slabs", count: items.slab.length }]} />
         <Filter label="Show" value={show} onChange={setShow} options={[{ key: "all", label: "All" }, { key: "with", label: "With photos", count: list.filter((i) => i.photos.length).length }, { key: "without", label: "Without photos", count: list.filter((i) => !i.photos.length).length }]} />
         {qualities.length > 1 && <Filter label="Quality" value={quality} onChange={setQuality} options={[{ key: "", label: "All" }, ...qualities.map((v) => ({ key: v, label: v, count: list.filter((i) => i.quality === v).length }))]} />}
@@ -151,7 +154,7 @@ export default function Gallery({ ctx }: { ctx: Ctx }) {
       ) : null}
       {shown.length > limit && <div className="mt-4 text-center"><button className="btn btn-quiet" onClick={() => setLimit((n) => n + 120)}>Show more · {n0(shown.length - limit)} left</button></div>}
       {!shown.length && <div className="mt-4 rounded-2xl bg-surface px-4 py-12 text-center text-ink-3">{list.length ? "Nothing matches. Clear the search or filters." : kind === "block" ? "No blocks yet." : kind === "lot" ? "No slab lots yet." : "No slabs tracked one by one yet."}</div>}
-      <p className="mt-3 text-[0.8rem] text-ink-3">Photos taken on the phone go to the right record by number: open Add photos on the phone, type or pick the block, lot or slab no., and take the photo. Many photos at once are matched by their file names.</p>
+      <p className="mt-3 text-[0.8rem] text-ink-3 max-lg:hidden">Photos taken on the phone go to the right record by number: open Add photos on the phone, type or pick the block, lot or slab no., and take the photo. Many photos at once are matched by their file names.</p>
 
       {current && <Detail ctx={ctx} item={current} canEdit={canEdit(current.ref.kind)} onClose={() => setOpen(null)} />}
       {upload && <UploadDrawer ctx={ctx} canKind={canEdit} onClose={() => setUpload(false)} />}

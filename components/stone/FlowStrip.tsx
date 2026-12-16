@@ -36,7 +36,7 @@ export default function FlowStrip({ ctx, here }: { ctx: Ctx; here: "mine" | "uni
   };
 
   return (
-    <nav aria-label="Live inventory" className="mb-6">
+    <nav aria-label="Live inventory" className="mb-6 max-lg:hidden">
       <div className="mb-2 flex items-center gap-2 text-[0.82rem] font-medium text-ink-2"><span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />Live inventory</div>
       <ol className="scroll-thin -mx-1 flex items-stretch gap-0 overflow-x-auto px-1 pb-1">
         {steps.map((s, i) => (

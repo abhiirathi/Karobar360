@@ -40,7 +40,7 @@ export function MineStats({ ctx }: { ctx: Ctx }) {
   const prev = mineWindow(qdb, 30, 30);
   const pt = (x: number) => (m.tonnes ? x / m.tonnes : 0);
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div className="stats grid grid-cols-2 lg:grid-cols-4 lg:gap-3">
       <Stat label="Extracted, last 30 days" value={`${n0(m.tonnes)} t`} sub={`${m.blocks.length} blocks · ${n2(m.vol)} CBM`} />
       <Stat label="Extraction cost per tonne" value={rs(m.perTonne)} sub={prev.perTonne ? `${m.perTonne > prev.perTonne ? "▲" : "▼"} ${rs(Math.abs(m.perTonne - prev.perTonne))} vs the 30 days before` : "—"} tone={prev.perTonne && m.perTonne > prev.perTonne * 1.05 ? "warn" : undefined} />
       <Stat label="Diesel per tonne" value={`${n2(pt(m.qty("diesel")))} L`} sub={`${n0(m.qty("diesel"))} L in 30 days · ${rs(m.byCat.diesel ?? 0)}`} />
@@ -65,7 +65,7 @@ export function MineCostList({ ctx, onOpen }: { ctx: Ctx; onOpen: (c: MineCost) 
   return (
     <>
       <div className="mb-3"><Note>Enter every cost from cutting the block to loading it on the truck. Items issued to a mine from Stores are added on their own, as “Issued from stores”.</Note></div>
-      <Table rows={[...db.mineCosts].reverse()} cols={cols} onRow={onOpen} search={(c) => `${CAT[c.cat]?.label} ${c.machine} ${c.note} ${vendor(c.vendorId) ?? ""} ${c.mine}`} del={ctx.admin ? { name: (c) => `the ${(CAT[c.cat]?.label ?? "cost").toLowerCase()} entry of ${dmy(c.date)} (${rs(c.amount)})`, why: (c) => mineCostWhy(ctx.root, c.id), onYes: (c) => { ctx.update((d) => { d.mineCosts = d.mineCosts.filter((x) => x.id !== c.id); }); ctx.say("Cost entry deleted", "good"); } } : undefined} empty="Log machine hire, diesel, wire, consumables, labour and loading to see your cost per tonne." />
+      <Table card={{ title: "cat", side: "a", facts: ["d", "q", "n"] }} rows={[...db.mineCosts].reverse()} cols={cols} onRow={onOpen} search={(c) => `${CAT[c.cat]?.label} ${c.machine} ${c.note} ${vendor(c.vendorId) ?? ""} ${c.mine}`} del={ctx.admin ? { name: (c) => `the ${(CAT[c.cat]?.label ?? "cost").toLowerCase()} entry of ${dmy(c.date)} (${rs(c.amount)})`, why: (c) => mineCostWhy(ctx.root, c.id), onYes: (c) => { ctx.update((d) => { d.mineCosts = d.mineCosts.filter((x) => x.id !== c.id); }); ctx.say("Cost entry deleted", "good"); } } : undefined} empty="Log machine hire, diesel, wire, consumables, labour and loading to see your cost per tonne." />
     </>
   );
 }

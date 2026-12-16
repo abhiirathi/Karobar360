@@ -3,7 +3,7 @@ import { paymentsOf } from "@/lib/stone/ledger";
 import { jobOrderWhy } from "@/lib/stone/remove";
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Play, Plus, Printer, ReceiptText, Scissors, Trash2, Truck } from "lucide-react";
-import { STATES, cbm, daysSince, dmy, inWords, lakh, n0, n2, r2, rs, rs2, today, uid , moneyShown } from "@/lib/stone/calc";
+import { STATES, cbm, daysSince, dmy, inWords, lakh, n0, n2, r2, rs, rs2, today, uid , moneyShown, nt } from "@/lib/stone/calc";
 import { qualities, qualityOf } from "@/lib/stone/costing";
 import { EXTRA_LABELS, FINISHES, JOB_STATUS, autoLines, billTotals, billedIds, emptyJobBlock, holdReason, isCut, jobSettings, jobsOf, leftOf, lineAmount, nextBillNo, nextChallanNo, nextOrderNo, orderDone, sentOf, unbilled } from "@/lib/stone/jobwork";
 import type { JobBill, JobBillLine, JobBlock, JobCut, JobDispatch, JobExtra, JobOrder, Party, StoneType } from "@/lib/stone/types";
@@ -89,13 +89,13 @@ export default function JobWork({ ctx }: { ctx: Ctx }) {
 
   return (
     <div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="stats grid grid-cols-2 lg:grid-cols-4 lg:gap-3">
         <Stat label="Customer blocks at the unit" value={`${atUnit.length} · ${n0(atUnit.reduce((a, b) => a + b.tonnes, 0))} t`} sub={`${orders.flatMap((o) => o.blocks).filter((b) => b.status === "expected").length} still to arrive`} />
         <Stat label="Cut, last 30 days" value={`${n0(cut30.reduce((a, b) => a + (b.cut?.sqft ?? 0), 0))} sq ft`} sub={`${cut30.length} blocks · ${n0(cut30.reduce((a, b) => a + (b.cut?.brokenSqft ?? 0), 0))} sq ft broken`} />
         <Stat label="Slabs waiting to go back" value={`${n0(ready.reduce((a, x) => a + leftOf(x.o, x.b).sqft, 0))} sq ft`} sub={`${ready.length} block${ready.length === 1 ? "" : "s"}`} tone={ready.some((x) => daysSince(x.b.cut!.finishedOn) > 7) ? "warn" : undefined} />
         <Stat label="To collect" value={lakh(toCollect)} sub={toBill > 0 ? `${lakh(toBill)} of cutting not billed yet` : "All cut work is billed"} tone={toBill > 0 ? "warn" : undefined} />
       </div>
-      <div className="mt-8 flex flex-wrap items-center gap-3">
+      <div className="mt-4 flex flex-wrap items-center gap-2 lg:mt-8 lg:gap-3">
         <Seg value={tab} onChange={setTab} tabs={[
           { key: "open", label: "Open orders", count: open.length },
           { key: "ready", label: "Ready to send", count: ready.length },
@@ -107,9 +107,9 @@ export default function JobWork({ ctx }: { ctx: Ctx }) {
         </div>
       </div>
       <div className="mt-4">
-        {(tab === "open" || tab === "all") && <Table rows={[...(tab === "open" ? open : orders)].reverse()} cols={orderCols} onRow={(o) => setPage({ kind: "order", id: o.id })} find="Search block no., order no., customer…" search={(o) => `${o.no} ${cust(o.customerId)?.company ?? ""} ${o.blocks.map((b) => `${b.no} ${blockNames(b)} ${b.vehicleNo}`).join(" ")}`} del={ctx.admin ? { name: (o) => `job order ${o.no}`, why: jobOrderWhy, onYes: (o) => { ctx.update((d) => { d.jobwork = jobsOf(d).filter((x) => x.id !== o.id); }); ctx.say(`${o.no} deleted`, "good"); } } : undefined} empty={tab === "open" ? "No open job orders. When a customer sends a block to cut, make a job order for it." : "No job orders yet."} />}
-        {tab === "ready" && <Table rows={ready} cols={readyCols} onRow={(x) => setPage({ kind: "order", id: x.o.id })} find="Search block no., order no., customer…" search={(x) => `${x.b.no} ${blockNames(x.b)} ${x.o.no} ${cust(x.o.customerId)?.company ?? ""}`} empty="Nothing waiting. Slabs show here once they come off the saw." />}
-        {tab === "bills" && <Table rows={[...bills].reverse()} cols={billCols} find="Search block no., bill no., customer…" search={(x) => `${x.b.invoiceNo} ${x.o.no} ${cust(x.o.customerId)?.company ?? ""} ${x.o.blocks.filter((b) => x.b.blockIds.includes(b.id)).map((b) => b.no).join(" ")}`} del={ctx.admin ? { name: (x) => `bill ${x.b.invoiceNo}`, why: (x) => paymentsOf(ctx.root).some((y) => y.doc?.kind === "jobbill" && y.doc.id === x.b.id) ? "Receipts are recorded against this bill. Delete them in Accounts first." : null, onYes: (x) => { ctx.update((d) => { const ord = jobsOf(d).find((y) => y.id === x.o.id); if (ord) ord.bills = ord.bills.filter((z) => z.id !== x.b.id); }); ctx.say(`Bill ${x.b.invoiceNo} deleted`, "good"); } } : undefined} empty="No job work bills yet." />}
+        {(tab === "open" || tab === "all") && <Table rows={[...(tab === "open" ? open : orders)].reverse()} card={{ title: "c", facts: ["no", "b", "st"] }} cols={orderCols} onRow={(o) => setPage({ kind: "order", id: o.id })} find="Search block no., order no., customer…" search={(o) => `${o.no} ${cust(o.customerId)?.company ?? ""} ${o.blocks.map((b) => `${b.no} ${blockNames(b)} ${b.vehicleNo}`).join(" ")}`} del={ctx.admin ? { name: (o) => `job order ${o.no}`, why: jobOrderWhy, onYes: (o) => { ctx.update((d) => { d.jobwork = jobsOf(d).filter((x) => x.id !== o.id); }); ctx.say(`${o.no} deleted`, "good"); } } : undefined} empty={tab === "open" ? "No open job orders. When a customer sends a block to cut, make a job order for it." : "No job orders yet."} />}
+        {tab === "ready" && <Table card={{ title: "b", side: "s", facts: ["c", "d", "bl"] }} rows={ready} cols={readyCols} onRow={(x) => setPage({ kind: "order", id: x.o.id })} find="Search block no., order no., customer…" search={(x) => `${x.b.no} ${blockNames(x.b)} ${x.o.no} ${cust(x.o.customerId)?.company ?? ""}`} empty="Nothing waiting. Slabs show here once they come off the saw." />}
+        {tab === "bills" && <Table card={{ title: "c", side: "t", facts: ["n", "p"], foot: "a" }} rows={[...bills].reverse()} cols={billCols} find="Search block no., bill no., customer…" search={(x) => `${x.b.invoiceNo} ${x.o.no} ${cust(x.o.customerId)?.company ?? ""} ${x.o.blocks.filter((b) => x.b.blockIds.includes(b.id)).map((b) => b.no).join(" ")}`} del={ctx.admin ? { name: (x) => `bill ${x.b.invoiceNo}`, why: (x) => paymentsOf(ctx.root).some((y) => y.doc?.kind === "jobbill" && y.doc.id === x.b.id) ? "Receipts are recorded against this bill. Delete them in Accounts first." : null, onYes: (x) => { ctx.update((d) => { const ord = jobsOf(d).find((y) => y.id === x.o.id); if (ord) ord.bills = ord.bills.filter((z) => z.id !== x.b.id); }); ctx.say(`Bill ${x.b.invoiceNo} deleted`, "good"); } } : undefined} empty="No job work bills yet." />}
       </div>
       {printBill && <BillPrint ctx={ctx} order={orders.find((o) => o.id === printBill.o)!} bill={orders.find((o) => o.id === printBill.o)!.bills.find((b) => b.id === printBill.b)!} onClose={() => setPrintBill(null)} />}
     </div>
@@ -137,7 +137,7 @@ function OrderPage({ ctx, order: o, onClose, onEdit, onDispatch, onBill, onPrint
 
   const blockCols: Col<JobBlock>[] = [
     { key: "no", label: "Block", render: (b) => <div><div className="font-medium">{b.no}</div><div className="text-[0.8rem] text-ink-3">{b.variety}{b.l ? ` · ${b.l}×${b.w}×${b.h} cm` : ""}</div><Aka names={b.aliases} /></div> },
-    { key: "t", label: "Weight", align: "right", render: (b) => (b.tonnes ? `${n2(b.tonnes)} t` : "—") },
+    { key: "t", label: "Weight", align: "right", render: (b) => (b.tonnes ? `${nt(b.tonnes)} t` : "—") },
     { key: "r", label: "Arrived", render: (b) => (b.receivedOn ? <div><div>{dmy(b.receivedOn)}</div><div className="text-[0.8rem] text-ink-3">{b.vehicleNo}{b.challanNo ? ` · DC ${b.challanNo}` : ""}</div></div> : "—") },
     { key: "c", label: "Off the saw", align: "right", render: (b) => (b.cut ? <div><div>{b.cut.slabs} slabs · {n0(b.cut.sqft)} sq ft</div>{b.cut.brokenSlabs > 0 && <div className="text-[0.78rem] text-warn">{b.cut.brokenSlabs} broken · {n0(b.cut.brokenSqft)} sq ft</div>}</div> : "—") },
     { key: "s", label: "Sent back", align: "right", render: (b) => { const s = sentOf(o, b.id); return b.cut ? `${s.slabs} · ${n0(s.sqft)} sq ft` : "—"; } },
@@ -161,7 +161,7 @@ function OrderPage({ ctx, order: o, onClose, onEdit, onDispatch, onBill, onPrint
         <button className="btn btn-quiet" onClick={onClose}>Back</button>
         {can && <button className="btn btn-quiet btn-sm ml-auto" onClick={() => update((d) => { const x = jobsOf(d).find((y) => y.id === o.id); if (x) x.closed = !x.closed; })}>{o.closed ? "Reopen order" : "Close order"}</button>}
       </>}>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="stats grid grid-cols-2 lg:grid-cols-4 lg:gap-3">
         <Stat label="Blocks" value={`${o.blocks.length} · ${n0(o.blocks.reduce((a, b) => a + b.tonnes, 0))} t`} sub={`${o.blocks.filter((b) => b.status === "expected").length} still to arrive`} />
         <Stat label="Good slabs cut" value={`${n0(good)} sq ft`} sub={broken ? `${n0(broken)} sq ft broken` : "Nothing broken"} tone={broken ? "warn" : undefined} />
         <Stat label="Sent back" value={`${n0(sent)} sq ft`} sub={`${o.dispatches.length} vehicle${o.dispatches.length === 1 ? "" : "s"}`} />
@@ -180,7 +180,7 @@ function OrderPage({ ctx, order: o, onClose, onEdit, onDispatch, onBill, onPrint
       </div>
 
       <Section title="Blocks">
-        <Table rows={o.blocks} cols={blockCols} find="Search block no." search={(b) => `${b.no} ${blockNames(b)} ${b.vehicleNo}`} empty="No blocks on this order." />
+        <Table card={{ title: "no", side: "st", facts: ["t", "c", "s"], foot: "a" }} rows={o.blocks} cols={blockCols} find="Search block no." search={(b) => `${b.no} ${blockNames(b)} ${b.vehicleNo}`} empty="No blocks on this order." />
         {o.blocks.some((b) => b.condition) && <ul className="mt-3 space-y-1 text-[0.84rem] text-ink-2">{o.blocks.filter((b) => b.condition).map((b) => <li key={b.id}><b>{b.no}</b> on arrival: {b.condition}</li>)}</ul>}
       </Section>
 
@@ -701,9 +701,9 @@ function BillPrint({ ctx, order: o, bill: b, onClose }: { ctx: Ctx; order: JobOr
           </div>
         </div>
         <table className="mt-3 w-full">
-          <thead><tr className="border-b border-black/15 text-left"><th className="py-1.5">#</th><th>Description</th><th>SAC</th><th className="text-right">Qty</th><th className="text-right">Rate</th><th className="text-right">Amount</th></tr></thead>
+          <thead><tr className="border-b border-black/15 text-left"><th className="py-1.5">#</th><th>Description</th><th className="paper-wide">SAC</th><th className="text-right">Qty</th><th className="paper-wide text-right">Rate</th><th className="text-right">Amount</th></tr></thead>
           <tbody>
-            {b.lines.map((l, i) => <tr key={i} className="border-b border-black/10"><td className="py-1.5">{i + 1}</td><td>{l.label}{l.note ? <div className="text-[11px] text-black/60">{l.note}</div> : null}</td><td>{b.sac}</td><td className="whitespace-nowrap pl-2 text-right">{n2(l.qty)} {l.unit}</td><td className="whitespace-nowrap pl-2 text-right">{rs2(l.rate)}</td><td className="whitespace-nowrap pl-2 text-right">{rs2(lineAmount(l))}</td></tr>)}
+            {b.lines.map((l, i) => <tr key={i} className="border-b border-black/10"><td className="py-1.5">{i + 1}</td><td>{l.label}<div className="paper-phone text-[11px] text-black/60">{`SAC ${b.sac} · ${rs2(l.rate)}`}</div>{l.note ? <div className="text-[11px] text-black/60">{l.note}</div> : null}</td><td className="paper-wide">{b.sac}</td><td className="whitespace-nowrap pl-2 text-right">{n2(l.qty)} {l.unit}</td><td className="paper-wide whitespace-nowrap pl-2 text-right">{rs2(l.rate)}</td><td className="whitespace-nowrap pl-2 text-right">{rs2(lineAmount(l))}</td></tr>)}
           </tbody>
         </table>
         <div className="ml-auto mt-3 w-full max-w-xs space-y-1">

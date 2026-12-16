@@ -29,6 +29,8 @@ export const metadata: Metadata = {
 
 // Browser bar colour follows the page background in light and dark mode.
 export const viewport: Viewport = {
+  // Installed on a phone, the app reaches the screen edges; the bars keep clear of the home indicator themselves.
+  viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#d3d8d0" },
     { media: "(prefers-color-scheme: dark)", color: "#0d100f" },

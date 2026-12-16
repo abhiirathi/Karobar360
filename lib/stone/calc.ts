@@ -348,6 +348,8 @@ export const rs = (n: number) => (moneyHidden ? MONEY_HIDDEN : rsAlways(n));
 export const rs2 = (n: number) => (moneyHidden ? MONEY_HIDDEN : `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 export const n0 = (n: number) => Math.round(n).toLocaleString("en-IN");
 export const n2 = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+/** A weight in tonnes, to the kilo, as on the weighbridge slip: 19.285 t is not shown as 19.29. */
+export const nt = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 3 });
 export function lakhAlways(n: number) {
   const a = Math.abs(n);
   if (a >= 1e7) return `₹${(n / 1e7).toFixed(2)} Cr`;

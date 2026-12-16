@@ -4,7 +4,7 @@ import { rpc } from "./db";
 import { config } from "./config";
 import { comboOfNotes, CODE_ALPHABET, PACK_OF_LETTER, legacyCode, packOfCode, prettyCode, refCode, stateOf, tokenBody, usable, type Edition, type LicenseInfo, type LicenseState, type Pack } from "@/lib/license";
 import type { Me } from "@/lib/stone/perm";
-import { USAGE_SERVER_DAYS, cleanUsage, mergeUsage, trimUsage, type UsageLog } from "@/lib/usage";
+import { USAGE_SERVER_DAYS, addWebUsage, cleanUsage, mergeUsage, trimUsage, type UsageLog } from "@/lib/usage";
 
 /** An install row as the database returns it. */
 export type InstallRow = {
@@ -38,6 +38,14 @@ export async function saveUsage(row: InstallRow, incoming: UsageLog) {
     const merged = trimUsage(mergeUsage(cleanUsage(row.usage), incoming), USAGE_SERVER_DAYS);
     await rpc("k_install_usage_save", { p_id: row.id, p_usage: merged });
   } catch (e) { console.error("usage", e); }
+}
+
+/** Adds what one browser of a company account sent (lib/usage-web.ts). Throws when it could not be saved: the browser sends it again. */
+export async function saveWebUsage(row: InstallRow, dev: string, incoming: UsageLog) {
+  // Never write over a log we were not shown: a row without the usage column is looked up in full first.
+  const full = "usage" in row ? row : (await rpc<InstallRow[]>("k_admin_installs", {})).find((r) => r.id === row.id);
+  if (!full || (full !== row && !("usage" in full))) throw new Error("usage not readable");
+  await rpc("k_install_usage_save", { p_id: row.id, p_usage: addWebUsage(full.usage, dev, incoming) });
 }
 
 /** Two requests from one account at once can race on the first insert; the second try finds the row. */

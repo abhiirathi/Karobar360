@@ -6,7 +6,7 @@ import { Aka, AliasField } from "./Aliases";
 import { isDirectBlock } from "@/lib/stone/directblock";
 import { useEffect, useMemo, useState } from "react";
 import { PackagePlus, Plus, Trash2 } from "lucide-react";
-import { baseCost, cbm, daysSince, dmy, lakh, n0, n2, r2, rs, rs2, today, uid, weightCheck, WEIGHT_TOLERANCE , moneyShown } from "@/lib/stone/calc";
+import { baseCost, cbm, daysSince, dmy, lakh, n0, n2, r2, rs, rs2, today, uid, weightCheck, WEIGHT_TOLERANCE , moneyShown, nt } from "@/lib/stone/calc";
 import { nextBlockNo, qualities, qualityOf, split } from "@/lib/stone/costing";
 import { emptyBlock, emptyParty } from "@/lib/stone/seed";
 import type { Block, BlockJobWork, BlockStatus, Grade, ImportBill, JwBasis, Party, SlabLot, StoneType } from "@/lib/stone/types";
@@ -89,26 +89,26 @@ export default function Purchases({ ctx }: { ctx: Ctx }) {
   if (buy) return <BuyForm ctx={ctx} onClose={() => setBuy(false)} />;
   return (
     <div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="stats grid grid-cols-2 lg:grid-cols-4 lg:gap-3">
         {C ? <Stat label="Bought, last 30 days" value={lakh(month.reduce((a, x) => a + val(x), 0))} sub={`${month.length} bills · ${month.reduce((a, x) => a + x.blocks.length, 0)} blocks`} /> : <Stat label="Bills, last 30 days" value={`${month.length}`} sub={`${month.reduce((a, x) => a + x.blocks.length, 0)} blocks`} />}
         <Stat label="Received weight to enter" value={`${unweighed.length} blocks`} sub={unweighed.length ? `${n0(unweighed.reduce((a, b) => a + b.billedTonnes, 0))} t billed; costing uses it until then` : "Every block is weighed"} tone={unweighed.length ? "warn" : undefined} />
         <Stat label="Short weight" value={`${short.length} blocks`} sub={short.length ? `${n2(short.reduce((a, b) => a + b.billedTonnes - b.tonnes, 0))} t less than billed` : "All within ±5% of the bills"} tone={short.length ? "warn" : undefined} />
         <Stat label="Import bills" value={`${all.filter((x) => x.imp).length}`} sub={`${all.filter((x) => !x.imp).length} domestic`} />
       </div>
-      <div className="mt-8 flex flex-wrap items-center gap-3">
+      <div className="mt-4 flex flex-wrap items-center gap-2 lg:mt-8 lg:gap-3">
         <Seg value={tab} onChange={setTab} tabs={([
           { key: "domestic", label: "Domestic", count: all.filter((x) => !x.imp).length },
           { key: "import", label: "Import", count: all.filter((x) => x.imp).length },
           { key: "slabs", label: "Slabs bought", count: slabLots.length },
         ] as { key: Tab; label: string; count: number }[]).filter((t) => allowed.includes(t.key))} />
         <div className="ml-auto flex gap-2">
-          {tab !== "slabs" && ctx.edit("blocks") && <button className="btn btn-primary btn-sm" onClick={() => setOpen("new")}><Plus size={15} />{tab === "import" ? "New import purchase" : "New purchase"}</button>}
+          {tab !== "slabs" && ctx.edit("blocks") && <button className={`btn btn-primary btn-sm ${tab === "domestic" ? "max-lg:hidden" : ""}`} onClick={() => setOpen("new")}><Plus size={15} />{tab === "import" ? "New import purchase" : "New purchase"}</button>}
           {tab === "slabs" && ctx.edit("stock") && <button className="btn btn-primary btn-sm" onClick={() => setBuy(true)}><PackagePlus size={15} />Slabs bought</button>}
         </div>
       </div>
       <div className="mt-4">
-        {tab !== "slabs" && <Table rows={rows} cols={cols} onRow={setOpen} search={(x) => `${sup(x.blocks[0].supplierId)?.company ?? ""} ${x.blocks.map((b) => `${b.no} ${blockNames(b)} ${b.vehicleNo}`).join(" ")} ${x.blocks[0].invoiceNo} ${(x.blocks[0].imp || null)?.blNo ?? ""}`} del={ctx.admin ? { name: (x) => `the purchase${x.blocks[0].invoiceNo ? ` bill ${x.blocks[0].invoiceNo}` : ""} from ${sup(x.blocks[0].supplierId)?.company ?? "the supplier"} (${x.blocks.length} block${x.blocks.length > 1 ? "s" : ""})`, why: (x) => purchaseWhy(ctx.root, x.blocks), onYes: (x) => { ctx.update((d) => { d.blocks = d.blocks.filter((b) => !x.blocks.some((y) => y.id === b.id)); }); ctx.say("Purchase deleted", "good"); } } : undefined} empty={tab === "import" ? "No import purchases yet. Add the overseas supplier under Masters → Suppliers as Import first." : "No purchases yet."} />}
-        {tab === "slabs" && <Table rows={[...slabLots].reverse()} cols={lotCols} search={(l) => `${l.lotNo} ${lotNames(ctx.root, l)} ${l.invoiceNo ?? ""} ${sup(l.supplierId ?? "")?.company ?? ""}`} del={ctx.admin ? { name: (l) => `lot ${l.lotNo}`, why: (l) => lotWhy(ctx.root, l), onYes: (l) => { ctx.update((d) => { deleteLot(d, l.id); }); ctx.say(`Lot ${l.lotNo} deleted`, "good"); } } : undefined} empty="No slabs bought yet." />}
+        {tab !== "slabs" && <Table card={{ title: "s", side: C ? "v" : "bt", facts: ["d", "n", "q"] }} rows={rows} cols={cols} onRow={setOpen} search={(x) => `${sup(x.blocks[0].supplierId)?.company ?? ""} ${x.blocks.map((b) => `${b.no} ${blockNames(b)} ${b.vehicleNo}`).join(" ")} ${x.blocks[0].invoiceNo} ${(x.blocks[0].imp || null)?.blNo ?? ""}`} del={ctx.admin ? { name: (x) => `the purchase${x.blocks[0].invoiceNo ? ` bill ${x.blocks[0].invoiceNo}` : ""} from ${sup(x.blocks[0].supplierId)?.company ?? "the supplier"} (${x.blocks.length} block${x.blocks.length > 1 ? "s" : ""})`, why: (x) => purchaseWhy(ctx.root, x.blocks), onYes: (x) => { ctx.update((d) => { d.blocks = d.blocks.filter((b) => !x.blocks.some((y) => y.id === b.id)); }); ctx.say("Purchase deleted", "good"); } } : undefined} empty={tab === "import" ? "No import purchases yet. Add the overseas supplier under Masters → Suppliers as Import first." : "No purchases yet."} />}
+        {tab === "slabs" && <Table card={{ title: "s", side: "q", facts: ["d", "l", "c"] }} rows={[...slabLots].reverse()} cols={lotCols} search={(l) => `${l.lotNo} ${lotNames(ctx.root, l)} ${l.invoiceNo ?? ""} ${sup(l.supplierId ?? "")?.company ?? ""}`} del={ctx.admin ? { name: (l) => `lot ${l.lotNo}`, why: (l) => lotWhy(ctx.root, l), onYes: (l) => { ctx.update((d) => { deleteLot(d, l.id); }); ctx.say(`Lot ${l.lotNo} deleted`, "good"); } } : undefined} empty="No slabs bought yet." />}
       </div>
     </div>
   );
@@ -331,7 +331,7 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
               </div>
               <div className="mt-2 grid gap-2 sm:grid-cols-6">
                 <F label="Billed qty *"><NumIn value={x.billed} onChange={(v) => setLine(i, { billed: v })} suffix="t" /></F>
-                <F label="Received qty" hint={!x.received ? "Fill when it arrives" : x.billed && (x.billed - x.received) / x.billed > WEIGHT_TOLERANCE ? `${n2(x.billed - x.received)} t short` : undefined}><NumIn value={x.received} onChange={(v) => setLine(i, { received: v })} suffix="t" /></F>
+                <F label="Received qty" hint={!x.received ? "Fill when it arrives" : x.billed && (x.billed - x.received) / x.billed > WEIGHT_TOLERANCE ? `${nt(x.billed - x.received)} t short` : undefined}><NumIn value={x.received} onChange={(v) => setLine(i, { received: v })} suffix="t" /></F>
                 <F label="Length *"><DimIn value={x.l} onChange={(v) => setLine(i, { l: v })} unit={unit} /></F>
                 <F label="Width *"><DimIn value={x.w} onChange={(v) => setLine(i, { w: v })} unit={unit} /></F>
                 <F label="Height *"><DimIn value={x.h} onChange={(v) => setLine(i, { h: v })} unit={unit} /></F>
@@ -449,7 +449,7 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
               ["Freight, loading, other", h.freight + h.loading + h.otherCost],
             ] as [string, number][]).map(([l, v]) => <div key={l} className="flex justify-between py-1 text-ink-2"><span>{l}</span><span className="num text-ink">{rs(v)}</span></div>)}
             <div className="mt-1 flex justify-between border-t border-surface-2 pt-2 font-semibold"><span>Total</span><span className="num">{rs(total)}</span></div>
-            <div className="mt-1 flex justify-between text-ink-2"><span>Per tonne ({n2(tonnes)} t {lines.some((x) => x.received) ? "received" : "billed"})</span><span className="num">{tonnes ? rs(total / tonnes) : "—"}</span></div>
+            <div className="mt-1 flex justify-between text-ink-2"><span>Per tonne ({nt(tonnes)} t {lines.some((x) => x.received) ? "received" : "billed"})</span><span className="num">{tonnes ? rs(total / tonnes) : "—"}</span></div>
             {tonnes > 0 && <div className="mt-1 flex justify-between text-[0.82rem] text-ink-3"><span>Block · freight · loading per tonne</span><span className="num">{rs(stone / tonnes)} · {rs(h.freight / tonnes)} · {rs(h.loading / tonnes)}</span></div>}
             {lines.length > 1 && <p className="mt-2 text-[0.8rem] text-ink-3">{imp ? "CIF, charges" : "Royalty"}, freight and loading are split over the blocks by weight: {lines.map((x, i) => `${nos[i] || "?"} ${n2(r2(weights[i]))} t`).join(", ")}.</p>}
           </div>
