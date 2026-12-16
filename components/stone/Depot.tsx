@@ -12,7 +12,7 @@ import { saleMissing } from "@/lib/stone/required";
 import { emptyParty } from "@/lib/stone/seed";
 import { PORTS, checks, eInvoice, eWayBill } from "@/lib/stone/gst";
 import type { Block, Party, Sale, SaleLine, SlabLot, StoneDB } from "@/lib/stone/types";
-import { returnSqft, slabCount, syncLot } from "@/lib/stone/slabs";
+import { canSetSqft, returnSqft, slabCount, syncLot } from "@/lib/stone/slabs";
 import { isDirect, lotTonnes } from "@/lib/stone/directlot";
 import { isDirectBlock } from "@/lib/stone/directblock";
 import { nextInvoiceNo } from "@/lib/stone/numbering";
@@ -133,12 +133,15 @@ export default function Depot({ ctx }: { ctx: Ctx }) {
 }
 
 /** Price, rack, alias names and dealer photos of a lot. */
-export function LotForm({ ctx, lot, onSave, onClose, onSend }: { ctx: Ctx; lot: SlabLot; onSave: (l: SlabLot) => void; onClose: () => void; onSend?: () => void }) {
+export function LotForm({ ctx, lot, onSave, onClose, onSend }: { ctx: Ctx; lot: SlabLot; onSave: (l: SlabLot, sqft?: number) => void; onClose: () => void; onSend?: () => void }) {
   const [l, setL] = useState<SlabLot>({ ...lot, photos: lot.photos ?? [] });
   const can = ctx.edit("stock");
   // Slabs added without a block or bill have only the cost someone types: it can be filled in or corrected here.
   const was = lot.sqft > 0 ? Math.round((lot.cost / lot.sqft) * 100) / 100 : 0;
   const [costRate, setCostRate] = useState(was);
+  const [sqft, setSqft] = useState(lot.sqft);
+  const measured = can && canSetSqft(lot);
+  const newSqft = measured && sqft > 0 && sqft !== lot.sqft ? sqft : undefined;
   const add = async (files: FileList | null) => {
     if (!files) return;
     const urls = await Promise.all([...files].slice(0, 8).map((f) => readPhoto(f, 1400)));
@@ -146,12 +149,13 @@ export function LotForm({ ctx, lot, onSave, onClose, onSend }: { ctx: Ctx; lot: 
   };
   return (
     <Drawer open title={`Lot ${lot.lotNo}`} sub={`${lot.variety} · ${lot.thicknessMm} mm ${lot.finish}${ctx.costs && !(isDirect(lot) && !lot.cost) ? ` · cost ${rs2(lotUnit(ctx.root, lot))}/sq ft` : ""}`} onClose={onClose}
-      footer={can ? <><button className="btn btn-primary" onClick={() => onSave({ ...l, aliases: cleanAliases(l.aliases, l.variety), ...(costRate !== was ? { cost: Math.round(costRate * l.sqft) } : {}) })}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{onSend && <button className="btn btn-quiet btn-sm ml-auto" onClick={onSend}><ArrowRightLeft size={14} />Send to firm</button>}</> : <button className="btn btn-quiet" onClick={onClose}>Close</button>}>
+      footer={can ? <><button className="btn btn-primary" onClick={() => onSave({ ...l, aliases: cleanAliases(l.aliases, l.variety), ...(costRate !== was ? { cost: Math.round(costRate * (newSqft ?? l.sqft)) } : {}) }, newSqft)}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{onSend && <button className="btn btn-quiet btn-sm ml-auto" onClick={onSend}><ArrowRightLeft size={14} />Send to firm</button>}</> : <button className="btn btn-quiet" onClick={onClose}>Close</button>}>
       <Grid>
         <F label="List price"><NumIn value={l.listRate} onChange={(v) => setL({ ...l, listRate: v })} suffix="₹/sq ft" /></F>
         {ctx.costs && isDirect(l) && <F label="Cost price" hint="What it cost you, with freight. Margins need it."><NumIn value={costRate} onChange={setCostRate} suffix="₹/sq ft" /></F>}
         <F label="Rack / A-frame"><TextIn value={l.location} onChange={(v) => setL({ ...l, location: v })} /></F>
-        {l.slabs?.length ? <F label="Sq ft in stock" hint="Change single slabs under By slab"><div className="field num">{n0(l.available)} sq ft · {l.slabs.filter((x) => x.status === "stock").length} slabs</div></F>
+        {measured ? <F label="Total sq ft" hint={`${slabCount(lot)} slabs. Type the measured total; it is shared over them.`}><NumIn value={sqft} onChange={setSqft} suffix="sq ft" /></F>
+          : l.slabs?.length ? <F label="Sq ft in stock" hint="Change single slabs under By slab"><div className="field num">{n0(l.available)} sq ft · {l.slabs.filter((x) => x.status === "stock").length} slabs</div></F>
           : <F label="Sq ft in stock" hint="Correct after a physical count"><NumIn value={l.available} onChange={(v) => setL({ ...l, available: v })} suffix="sq ft" /></F>}
         <F label="Grade"><Sel value={l.grade} onChange={(v) => setL({ ...l, grade: v as SlabLot["grade"] })} options={["A", "B", "C", "Commercial"].map((v) => ({ v, l: v }))} /></F>
         <div className="sm:col-span-2"><AliasField value={l.aliases} onChange={(v) => setL((x) => ({ ...x, aliases: v }))} actual={l.variety} known={knownAliases(ctx.root, l.variety)} from={cleanAliases(ctx.root.blocks.find((b) => b.id === l.blockId)?.aliases, l.variety)} /></div>

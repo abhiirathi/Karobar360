@@ -37,6 +37,16 @@ export function unitBlocks(db: StoneDB) {
   };
 }
 
+/**
+ * When a block first came into stock, kept for good: it still shows on its slabs after the block is cut.
+ * Falls back to the date on the block when no received date was entered, and says which of the two it is.
+ */
+export function blockIn(b: Block | undefined): { date: string; how: "received" | "extracted" | "added" | "billed" } | null {
+  if (b?.receivedOn) return { date: b.receivedOn, how: "received" };
+  if (b?.date) return { date: b.date, how: b.source === "own_mine" ? "extracted" : b.direct ? "added" : "billed" };
+  return null;
+}
+
 /** Where a block is, in a few words. */
 export const whereIs = (b: Block) => (inTransit(b) ? "In transit" : b.status === "godown" ? b.godown || "Godown" : b.status === "processing" && b.jw && !b.jw.closedOn ? "At job worker" : STATUS_LABEL[b.status] ?? b.status);
 

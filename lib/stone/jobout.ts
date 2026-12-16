@@ -4,7 +4,7 @@
 // ways, resin, polish, netting, loading), spread over the good sq ft received.
 import { cleanAliases } from "./aliases";
 import { blockCost, uid } from "./calc";
-import { slabArea, slabNo, syncLot } from "./slabs";
+import { canSetSqft, shareSqft, slabArea, slabNo, syncLot } from "./slabs";
 import { firmOf } from "./firms";
 import type { Block, BlockJobWork, JwBasis, JwInward, Slab, SlabLot, StoneDB } from "./types";
 
@@ -57,19 +57,21 @@ export function spreadJobCost(d: StoneDB, blockId: string) {
 
 export type InwardDraft = Omit<JwInward, "id" | "lotId" | "truckId"> & { lotNo: string; slabL: number; slabW: number; location: string; listRate: number; aliases?: string[] };
 
-/** Sq ft of a trip: from the average slab size when given, else as typed. */
-export const tripSqft = (x: Pick<InwardDraft, "slabs" | "slabL" | "slabW" | "sqft">) => (x.slabL && x.slabW ? Math.round(slabArea(x.slabL, x.slabW) * x.slabs * 100) / 100 : x.sqft);
+/** Sq ft worked out from the average slab size, 0 when no size is given. */
+export const sizeSqft = (x: Pick<InwardDraft, "slabs" | "slabL" | "slabW">) => (x.slabL && x.slabW ? Math.round(slabArea(x.slabL, x.slabW) * x.slabs * 100) / 100 : 0);
+/** Sq ft of a trip: as measured when typed (slabs are not perfect rectangles), else from the average slab size. */
+export const tripSqft = (x: Pick<InwardDraft, "slabs" | "slabL" | "slabW" | "sqft">) => x.sqft || sizeSqft(x);
 
 /** Records one trip of slabs back: makes its lot in the depot and re-spreads the cost. */
 export function addInward(d: StoneDB, blockId: string, x: InwardDraft, truckId?: string) {
   const b = d.blocks.find((y) => y.id === blockId);
   if (!b?.jw) return null;
   const sqft = tripSqft(x);
-  const each = x.slabs > 0 ? Math.round((sqft / x.slabs) * 100) / 100 : 0;
   // Slab numbers carry on from any slabs this block already has.
   let n = d.lots.filter((l) => l.blockId === b.id).flatMap((l) => l.slabs ?? []).reduce((m, s) => Math.max(m, Number(/\/(\d+)$/.exec(s.no)?.[1] ?? 0)), 0);
   const slabs: Slab[] = [];
-  for (let i = 0; i < x.slabs; i++) slabs.push({ id: uid(), no: slabNo(b.no, ++n), blockId: b.id, l: x.slabL || 0, w: x.slabW || 0, sqft: x.slabL && x.slabW ? slabArea(x.slabL, x.slabW) : each, grade: x.grade, status: "stock" });
+  for (let i = 0; i < x.slabs; i++) slabs.push({ id: uid(), no: slabNo(b.no, ++n), blockId: b.id, l: x.slabL || 0, w: x.slabW || 0, sqft: x.slabL && x.slabW ? slabArea(x.slabL, x.slabW) : 0, grade: x.grade, status: "stock" });
+  shareSqft(slabs, sqft);
   const lot: SlabLot = {
     id: uid(), lotNo: x.lotNo.trim(), blockId: b.id, shipmentId: "", variety: b.variety, aliases: cleanAliases(x.aliases, b.variety), stoneType: b.stoneType, thicknessMm: x.thicknessMm, finish: x.finish, grade: x.grade,
     pieces: 0, sqft: 0, available: 0, cost: 0, listRate: x.listRate || 0, site: "depot", location: x.location, createdAt: x.date, source: "own", slabs, firmId: firmOf(b, d.settings),
@@ -81,6 +83,23 @@ export function addInward(d: StoneDB, blockId: string, x: InwardDraft, truckId?:
   b.jw.inwards.push(trip);
   spreadJobCost(d, b.id);
   return lot;
+}
+
+/**
+ * Corrects the measured sq ft of a lot already in stock. When the lot is a job worker's trip, the trip takes the new
+ * figure too, so a cutting charge per sq ft and the cost per sq ft follow it.
+ */
+export function setLotSqft(d: StoneDB, lotId: string, total: number) {
+  const lot = d.lots.find((l) => l.id === lotId);
+  if (!lot || !(total > 0) || !canSetSqft(lot)) return false;
+  const was = lot.sqft;
+  shareSqft(lot.slabs!, total);
+  syncLot(lot);
+  const b = d.blocks.find((x) => x.jw?.inwards.some((t) => t.lotId === lotId));
+  const trip = b?.jw?.inwards.find((t) => t.lotId === lotId);
+  // Slabs since moved to or from another lot: the trip no longer matches this lot, so it is left as it came in.
+  if (b && trip && Math.abs(trip.sqft - was) < 0.02) { trip.sqft = lot.sqft; spreadJobCost(d, b.id); }
+  return true;
 }
 
 /** A trip can be undone only while none of its slabs has been sold, reserved or moved. */
