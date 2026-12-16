@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { Plus, Settings2, TrendingDown, TrendingUp, Wrench } from "lucide-react";
-import { dmy, n0, n2, rs, today, uid } from "@/lib/stone/calc";
+import { dmy, n0, n2, rs, today, uid, nt } from "@/lib/stone/calc";
 import { cut, DEFAULT_CUT } from "@/lib/stone/cutplan";
 import { DEFAULT_KERF, LOW_PCT, machinesOf, maxSqftOf, operatorsOf, type Machine, type Run } from "@/lib/stone/machines";
 import type { MachineInfo, SawRun, StoneType } from "@/lib/stone/types";
@@ -152,7 +152,7 @@ function MachineDrawer({ m, C, onClose, onRun }: { m: Machine; C: boolean; onClo
   const ops = operatorsOf(m);
   const cols: Col<Run>[] = [
     { key: "d", label: "Date", render: (r) => <span className="num whitespace-nowrap">{dmy(r.date)}</span>, sort: (r) => r.date },
-    { key: "b", label: "Block", render: (r) => <div><div className="font-medium">{r.blockNo}{r.job ? <span className="ml-1.5 text-[0.75rem] text-ink-3">job</span> : null}{r.entry ? <span className="ml-1.5 text-[0.75rem] text-ink-3">typed in</span> : null}</div><div className="text-[0.8rem] text-ink-3">{r.variety} · {n2(r.tonnes)} t</div></div>, sort: (r) => r.blockNo },
+    { key: "b", label: "Block", render: (r) => <div><div className="font-medium">{r.blockNo}{r.job ? <span className="ml-1.5 text-[0.75rem] text-ink-3">job</span> : null}{r.entry ? <span className="ml-1.5 text-[0.75rem] text-ink-3">typed in</span> : null}</div><div className="text-[0.8rem] text-ink-3">{r.variety} · {nt(r.tonnes)} t</div></div>, sort: (r) => r.blockNo },
     { key: "s", label: "Slabs", align: "right", render: (r) => <span>{r.slabs}{r.slabsNormal && r.slabsNormal !== r.slabs ? <span className="text-ink-3"> / {r.slabsNormal}</span> : null}</span>, sort: (r) => r.slabs },
     { key: "y", label: "Sq ft per t", align: "right", render: (r) => n0(r.yield), sort: (r) => r.yield },
     { key: "e", label: "Efficiency", align: "right", render: (r) => r.maxSqft ? <span title={`${n0(r.sqft)} of ${n0(r.maxSqft)} sq ft`}>{n0(r.recovery)}%</span> : <span className="text-ink-3">—</span>, sort: (r) => r.recovery },
@@ -273,7 +273,7 @@ function RunForm({ ctx, run, ms, onClose }: { ctx: Ctx; run: SawRun | null; ms: 
             <F label="Length"><DimIn unit={u} value={r.l} onChange={(v) => set("l", v)} /></F>
             <F label="Width" hint="The side the saw cuts across"><DimIn unit={u} value={r.w} onChange={(v) => set("w", v)} /></F>
             <F label="Height"><DimIn unit={u} value={r.h} onChange={(v) => set("h", v)} /></F>
-            <F label="Weight *" err={err.tonnes} hint={!tTyped && autoT && !r.tonnes ? `${n2(autoT)} t from size × ${density} t/m³` : undefined}>
+            <F label="Weight *" err={err.tonnes} hint={!tTyped && autoT && !r.tonnes ? `${nt(autoT)} t from size × ${density} t/m³` : undefined}>
               <NumIn value={tTyped ? r.tonnes : r.tonnes || autoT} onChange={(v) => { setTTyped(true); set("tonnes", v); }} suffix="t" />
             </F>
           </div>
@@ -300,7 +300,7 @@ function RunForm({ ctx, run, ms, onClose }: { ctx: Ctx; run: SawRun | null; ms: 
           <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Mini label="Most this block could give" value={max ? `${n0(max)} sq ft` : "—"} sub={max ? `${maxSlabs} full slabs at ${r.thicknessMm} mm, blade ${kerf} mm` : "Enter the block size"} />
             <Mini label="Efficiency" value={rec ? `${n0(rec)}%` : "—"} sub={rec ? `${n0(sqft)} of ${n0(max)} sq ft` : undefined} />
-            <Mini label="Sq ft per tonne" value={perT ? n0(perT) : "—"} sub={tonnes ? `${n2(tonnes)} t in` : undefined} />
+            <Mini label="Sq ft per tonne" value={perT ? n0(perT) : "—"} sub={tonnes ? `${nt(tonnes)} t in` : undefined} />
             <Mini label="Against normal" value={vsNormal ? `${n0(vsNormal)}%` : "—"} sub={normal ? `Normal ${n0(normal)} sq ft/t` : "No normal yet: set a target"} tone={!vsNormal ? undefined : vsNormal < LOW_PCT ? "neg" : "good"} />
           </div>
         </section>

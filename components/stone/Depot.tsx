@@ -3,7 +3,7 @@ import { SendInvoiceWhatsApp } from "./WhatsApp";
 import { saleWhy } from "@/lib/stone/remove";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRightLeft, Camera, ChevronDown, Download, HandCoins, Plus, Printer, Trash2 } from "lucide-react";
-import { STATES, saleEarned, cashPart, lineCash, isInternal, lineValue, blockCost, checkGstin, daysSince, dmy, inWords, lakh, n0, n2, rs, rs2, saleCost, saleTaxable, saleTotals, today, uid, purgePlan , moneyShown } from "@/lib/stone/calc";
+import { STATES, saleEarned, cashPart, lineCash, isInternal, lineValue, blockCost, checkGstin, daysSince, dmy, inWords, lakh, n0, n2, rs, rs2, saleCost, saleTaxable, saleTotals, today, uid, purgePlan , moneyShown, nt } from "@/lib/stone/calc";
 import { lotUnit, qualities } from "@/lib/stone/costing";
 import { godowns, inStock } from "@/lib/stone/godowns";
 import { firmOf, firmStage, firmsOf, scope, transfer } from "@/lib/stone/firms";
@@ -476,7 +476,7 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
       <Section title={isBlockSale ? "Blocks" : "Slabs"} aside={
         <div className="flex flex-wrap gap-2">
           {!isBlockSale && !s.toFirm && <Pick onPick={(id) => setS({ ...s, lines: [...s.lines, { lotId: id, sqft: 0, rate: db.lots.find((l) => l.id === id)?.listRate ?? 0, ...(db.lots.find((l) => l.id === id)?.slabs?.length ? { slabIds: [] } : {}) }] })} placeholder="+ Add lot" search="Search lot, block, variety…" empty="No lot matches" options={lotsAvail.filter((l) => !s.lines.some((x) => x.lotId === l.id)).map((l) => { const bno = ctx.root.blocks.find((b) => b.id === l.blockId)?.no; return { v: l.id, l: `${l.lotNo} · ${l.variety} ${l.thicknessMm} mm`, sub: `${l.slabs?.length ? freeCount(l) : slabCount(l)} slabs · ${n0(sellableSqft(l, s.customerId))} sq ft${bno ? ` · block ${bno}` : ""} · ${l.site === "depot" ? "depot" : "unit"} ${l.location}`, find: `${bno ?? ""} ${l.finish} ${l.grade} ${lotAliases(ctx.root, l).join(" ")}` }; })} />}
-          {sellBlocks && (isBlockSale || !s.lines.length) && <Pick onPick={addBlock} placeholder="+ Add block" search="Search block, variety…" empty="No block matches" options={blocksAvail.filter((b) => !s.lines.some((x) => x.blockId === b.id)).map((b: Block) => ({ v: b.id, l: `${b.no} · ${b.variety}`, sub: `${n2(b.tonnes || b.billedTonnes)} t · ${STATUS_LABEL[b.status]}`, find: (b.aliases ?? []).join(" ") }))} />}
+          {sellBlocks && (isBlockSale || !s.lines.length) && <Pick onPick={addBlock} placeholder="+ Add block" search="Search block, variety…" empty="No block matches" options={blocksAvail.filter((b) => !s.lines.some((x) => x.blockId === b.id)).map((b: Block) => ({ v: b.id, l: `${b.no} · ${b.variety}`, sub: `${nt(b.tonnes || b.billedTonnes)} t · ${STATUS_LABEL[b.status]}`, find: (b.aliases ?? []).join(" ") }))} />}
         </div>}>
         {!s.lines.length && <div className="rounded-xl bg-surface px-4 py-6 text-center text-ink-3">Add a lot{sellBlocks ? " or a block" : ""} from the list above.</div>}
         {!isBlockSale && !s.toFirm && heldAtUnit > 0 && <p className="mb-2 text-[0.82rem] text-ink-3">{heldAtUnit} lot{heldAtUnit > 1 ? "s are" : " is"} still at the unit. Slabs are sold from distribution: send them on from Inventory → Slabs first.</p>}

@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Camera, Check, Factory, Truck } from "lucide-react";
-import { cbm, dmy, n2, today } from "@/lib/stone/calc";
+import { cbm, dmy, n2, today, nt } from "@/lib/stone/calc";
 import type { Ctx } from "./StoneApp";
 import { Aka } from "./Aliases";
 import { isDirectBlock } from "@/lib/stone/directblock";
@@ -53,7 +53,7 @@ export default function Scan({ ctx, blockId }: { ctx: Ctx; blockId: string }) {
           <div>
             <div className="text-sm text-ink-3">Block</div>
             <h1 className="text-[2rem] font-semibold leading-tight tracking-tight">{b.no}</h1>
-            <div className="text-ink-2">{b.variety} · {sizeText([b.l, b.w, b.h], dimU)} · {n2(b.tonnes || b.billedTonnes)} t · {n2(cbm(b))} CBM</div>
+            <div className="text-ink-2">{b.variety} · {sizeText([b.l, b.w, b.h], dimU)} · {nt(b.tonnes || b.billedTonnes)} t · {n2(cbm(b))} CBM</div>
             <Aka names={b.aliases} />
             <div className="mt-1 text-[0.86rem] text-ink-3">{b.source === "own_mine" ? b.mine : sup} · {dmy(b.date)} {b.vehicleNo && `· ${b.vehicleNo}`}</div>
           </div>

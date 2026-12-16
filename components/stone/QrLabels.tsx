@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
 import { Printer } from "lucide-react";
-import { cbm, dmy, n2 } from "@/lib/stone/calc";
+import { cbm, dmy, n2, nt } from "@/lib/stone/calc";
 import type { Block } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
 import { Drawer, Note } from "./ui";
@@ -44,7 +44,7 @@ export default function QrLabels({ ctx, blocks, onClose }: { ctx: Ctx; blocks: B
               <div className="font-semibold">{b.variety}</div>
               {!!b.aliases?.length && <div className="line-clamp-2">Alias: {b.aliases.join(", ")}</div>}
               <div>{b.l}×{b.w}×{b.h} cm</div>
-              <div>{n2(b.tonnes || b.billedTonnes)} t · {n2(cbm(b))} CBM</div>
+              <div>{nt(b.tonnes || b.billedTonnes)} t · {n2(cbm(b))} CBM</div>
               <div className="truncate">{b.source === "own_mine" ? b.mine : sup(b.supplierId) ?? ""}</div>
               <div>{dmy(b.date)}</div>
               <div className="mt-1 text-[10px] opacity-70">{ctx.db.settings.company}</div>

@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { PackagePlus, Plus, Trash2 } from "lucide-react";
-import { n0, n2, rs, rs2, slabTonnes } from "@/lib/stone/calc";
+import { n0, n2, rs, rs2, slabTonnes, nt } from "@/lib/stone/calc";
 import { knownAliases } from "@/lib/stone/aliases";
 import { qualities, qualityOf } from "@/lib/stone/costing";
 import { blankDirect, directMissing, directSlabs, directSqft, makeDirectLot, sizedSqft, type DirectLot, type SizeRow } from "@/lib/stone/directlot";
@@ -94,7 +94,7 @@ export default function AddSlabs({ ctx, keep, onAgain, onClose }: { ctx: Ctx; ke
         <div className="mt-4"><Grid cols={3}>
           <F label="Thickness *"><NumIn value={f.thicknessMm} onChange={(v) => set("thicknessMm", v)} suffix="mm" /></F>
           <F label="Total sq ft" hint={f.sqft ? (auto ? `${n2(auto)} sq ft from the size` : undefined) : "From the size. Type it if measured differently."}><NumIn value={f.sqft} onChange={(v) => set("sqft", v)} placeholder={auto ? String(auto) : "0"} suffix="sq ft" /></F>
-          <F label="Total weight" hint={f.tonnes ? (autoT ? `About ${n2(autoT)} t by size` : undefined) : "Worked out from size and thickness. Type it if weighed."}><NumIn value={f.tonnes} onChange={(v) => set("tonnes", v)} placeholder={autoT ? String(autoT) : "0"} suffix="t" /></F>
+          <F label="Total weight" hint={f.tonnes ? (autoT ? `About ${nt(autoT)} t by size` : undefined) : "Worked out from size and thickness. Type it if weighed."}><NumIn value={f.tonnes} onChange={(v) => set("tonnes", v)} placeholder={autoT ? String(autoT) : "0"} suffix="t" /></F>
         </Grid></div>
       </Section>
 
@@ -121,7 +121,7 @@ export default function AddSlabs({ ctx, keep, onAgain, onClose }: { ctx: Ctx; ke
         <div className="mt-5 flex flex-wrap gap-x-6 gap-y-1 rounded-2xl bg-surface px-4 py-3 text-[0.9rem]">
           <span><b className="num">{n0(directSlabs(f))}</b> slabs</span>
           <span><b className="num">{n2(total)}</b> sq ft</span>
-          <span><b className="num">{n2(f.tonnes || autoT)}</b> t</span>
+          <span><b className="num">{nt(f.tonnes || autoT)}</b> t</span>
           {C && f.costRate > 0 && <span>Stock value <b className="num">{rs(f.costRate * total)}</b></span>}
           {C && f.costRate > 0 && f.listRate > 0 && <span>Margin <b className="num">{rs2(f.listRate - f.costRate)}</b>/sq ft</span>}
         </div>

@@ -2,7 +2,7 @@
 import { blockWhy } from "@/lib/stone/remove";
 import { useMemo, useState } from "react";
 import { ArrowRightLeft, Camera, Trash2, Truck } from "lucide-react";
-import { baseCost, cbm, mineMonth, mineWindow, months, n2, purchaseValue, rs, today, uid, weightCheck } from "@/lib/stone/calc";
+import { baseCost, cbm, mineMonth, mineWindow, months, n2, purchaseValue, rs, today, uid, weightCheck, nt } from "@/lib/stone/calc";
 import { defaultFirm, kindLabel } from "@/lib/stone/firms";
 import { emptyBlock } from "@/lib/stone/seed";
 import { ownMines, qualities } from "@/lib/stone/costing";
@@ -209,7 +209,7 @@ export default function BlockForm({ db, group, rateDb, initial, mode, onSave, on
         </Grid>
         <DimScale dims={[["L", b.l], ["W", b.w], ["H", b.h]]} />
         {vol > 0 && <p className="mt-1.5 text-[0.8rem] text-ink-3">Volume {n2(vol)} CBM ({n2(vol * 35.3147)} cu ft) · volumetric weight ≈ {n2(estT)} t at {S.density} t/m³</p>}
-        {wc?.flag && <div className="mt-3"><Note tone="neg">Supplier quoted {n2(b.billedTonnes)} t but the gate weighed {n2(b.tonnes)} t: {(Math.abs(wc.pct) * 100).toFixed(1)}% {wc.flag === "short" ? "short" : "more"}, outside ±5%{wc.flag === "short" && costs ? `, about ${rs(-wc.diff * b.rate)} at this rate. Raise a debit note with the supplier` : ""}.</Note></div>}
+        {wc?.flag && <div className="mt-3"><Note tone="neg">Supplier quoted {nt(b.billedTonnes)} t but the gate weighed {nt(b.tonnes)} t: {(Math.abs(wc.pct) * 100).toFixed(1)}% {wc.flag === "short" ? "short" : "more"}, outside ±5%{wc.flag === "short" && costs ? `, about ${rs(-wc.diff * b.rate)} at this rate. Raise a debit note with the supplier` : ""}.</Note></div>}
       </Section>
 
       {b.source !== "import" && (

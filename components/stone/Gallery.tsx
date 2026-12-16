@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Camera, ChevronLeft, ChevronRight, ImagePlus, Images, Trash2, Upload, X } from "lucide-react";
-import { blockCost, cbm, dmy, n0, n2, rs, rs2 } from "@/lib/stone/calc";
+import { blockCost, cbm, dmy, n0, n2, rs, rs2, nt } from "@/lib/stone/calc";
 import { lotUnit } from "@/lib/stone/costing";
 import { firmName, firmOf } from "@/lib/stone/firms";
 import { blockIn, whereIs } from "@/lib/stone/godowns";
@@ -51,7 +51,7 @@ export default function Gallery({ ctx }: { ctx: Ctx }) {
       [b.source === "own_mine" ? "Quarry" : "Supplier", from],
       [b.source === "own_mine" ? "Extracted on" : "Bill date", b.date ? dmy(b.date) : "—"],
       ["Received on", b.receivedOn ? dmy(b.receivedOn) : "Not yet"],
-      ["Weight", b.tonnes ? `${n2(b.tonnes)} t weighed${b.billedTonnes ? ` · ${n2(b.billedTonnes)} t billed` : ""}` : `${n2(b.billedTonnes)} t ${b.source === "own_mine" || isDirectBlock(b) ? "estimated" : "billed"}`],
+      ["Weight", b.tonnes ? `${nt(b.tonnes)} t weighed${b.billedTonnes ? ` · ${nt(b.billedTonnes)} t billed` : ""}` : `${nt(b.billedTonnes)} t ${b.source === "own_mine" || isDirectBlock(b) ? "estimated" : "billed"}`],
       ["Size", b.l ? `${sizeText([b.l, b.w, b.h], dimU)} · ${n2(cbm(b))} CBM` : "—"],
       ["Where", whereIs(b)],
       ...(b.invoiceNo ? [["Bill no.", b.invoiceNo] as [string, string]] : []),
@@ -61,7 +61,7 @@ export default function Gallery({ ctx }: { ctx: Ctx }) {
       ...(multi ? [["Firm", firmName(S, firmOf(b, S))] as [string, string]] : []),
       ...(b.defects ? [["Defects", b.defects] as [string, string]] : []),
     ];
-    return { ref: { kind: "block", id: b.id, no: b.no }, title: b.no, sub: `${b.variety} · ${n2(t)} t · ${whereIs(b)}`, photos: b.photos ?? [], facts, find: `${b.no} ${blockNames(b)} ${from} ${b.vehicleNo} ${b.invoiceNo}`, quality: b.variety, date: b.receivedOn || b.date };
+    return { ref: { kind: "block", id: b.id, no: b.no }, title: b.no, sub: `${b.variety} · ${nt(t)} t · ${whereIs(b)}`, photos: b.photos ?? [], facts, find: `${b.no} ${blockNames(b)} ${from} ${b.vehicleNo} ${b.invoiceNo}`, quality: b.variety, date: b.receivedOn || b.date };
   };
   const lotItem = (l: SlabLot): Item => {
     const blk = R.blocks.find((b) => b.id === l.blockId);

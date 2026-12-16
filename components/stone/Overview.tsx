@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Check, Palette, ReceiptText, PackagePlus, ShoppingCart } from "lucide-react";
-import { blockCost, checkGstin, daysSince, freeDaysLeft, lakh, mipCheck, n0, n2, rs, rs2, weightCheck } from "@/lib/stone/calc";
+import { blockCost, checkGstin, daysSince, freeDaysLeft, lakh, mipCheck, n0, rs, rs2, weightCheck, nt } from "@/lib/stone/calc";
 import { billTotals, jobsOf, leftOf, rentDays, unbilled } from "@/lib/stone/jobwork";
 import { lotUnit } from "@/lib/stone/costing";
 import { onHand, storesOf } from "@/lib/stone/stores";
@@ -38,8 +38,8 @@ export function useAlerts(ctx: Ctx): Alert[] {
       const g = weightCheck(x);
       if (g?.flag && x.status !== "written_off") {
         out.push({ tone: "warn", text: g.flag === "short"
-          ? <><b>{x.no}</b> weighed {n2(x.tonnes)} t at the gate against {n2(x.billedTonnes)} t quoted ({(-g.pct * 100).toFixed(1)}% short, over the 5% limit). Debit note to {party(x.supplierId)?.company ?? "supplier"}{ctx.costs ? `: about ${rs(-g.diff * x.rate)}` : ""}.</>
-          : <><b>{x.no}</b> weighed {n2(x.tonnes)} t at the gate against {n2(x.billedTonnes)} t quoted ({(g.pct * 100).toFixed(1)}% more). Check the slip and the bill.</>, go: ["unit", "weight"] });
+          ? <><b>{x.no}</b> weighed {nt(x.tonnes)} t at the gate against {nt(x.billedTonnes)} t quoted ({(-g.pct * 100).toFixed(1)}% short, over the 5% limit). Debit note to {party(x.supplierId)?.company ?? "supplier"}{ctx.costs ? `: about ${rs(-g.diff * x.rate)}` : ""}.</>
+          : <><b>{x.no}</b> weighed {nt(x.tonnes)} t at the gate against {nt(x.billedTonnes)} t quoted ({(g.pct * 100).toFixed(1)}% more). Check the slip and the bill.</>, go: ["unit", "weight"] });
       }
       if (x.status === "godown" && x.receivedOn && daysSince(x.receivedOn) > 45) {
         out.push({ tone: "warn", text: <><b>{x.no}</b> ({x.variety}) has waited {daysSince(x.receivedOn)} days in {x.godown || "the godown"}.{ctx.costs ? ` ${lakh(blockCost(x))} is tied up in it.` : ""}</>, go: ["unit", "yard"] });

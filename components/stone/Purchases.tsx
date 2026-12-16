@@ -6,7 +6,7 @@ import { Aka, AliasField } from "./Aliases";
 import { isDirectBlock } from "@/lib/stone/directblock";
 import { useEffect, useMemo, useState } from "react";
 import { PackagePlus, Plus, Trash2 } from "lucide-react";
-import { baseCost, cbm, daysSince, dmy, lakh, n0, n2, r2, rs, rs2, today, uid, weightCheck, WEIGHT_TOLERANCE , moneyShown } from "@/lib/stone/calc";
+import { baseCost, cbm, daysSince, dmy, lakh, n0, n2, r2, rs, rs2, today, uid, weightCheck, WEIGHT_TOLERANCE , moneyShown, nt } from "@/lib/stone/calc";
 import { nextBlockNo, qualities, qualityOf, split } from "@/lib/stone/costing";
 import { emptyBlock, emptyParty } from "@/lib/stone/seed";
 import type { Block, BlockJobWork, BlockStatus, Grade, ImportBill, JwBasis, Party, SlabLot, StoneType } from "@/lib/stone/types";
@@ -331,7 +331,7 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
               </div>
               <div className="mt-2 grid gap-2 sm:grid-cols-6">
                 <F label="Billed qty *"><NumIn value={x.billed} onChange={(v) => setLine(i, { billed: v })} suffix="t" /></F>
-                <F label="Received qty" hint={!x.received ? "Fill when it arrives" : x.billed && (x.billed - x.received) / x.billed > WEIGHT_TOLERANCE ? `${n2(x.billed - x.received)} t short` : undefined}><NumIn value={x.received} onChange={(v) => setLine(i, { received: v })} suffix="t" /></F>
+                <F label="Received qty" hint={!x.received ? "Fill when it arrives" : x.billed && (x.billed - x.received) / x.billed > WEIGHT_TOLERANCE ? `${nt(x.billed - x.received)} t short` : undefined}><NumIn value={x.received} onChange={(v) => setLine(i, { received: v })} suffix="t" /></F>
                 <F label="Length *"><DimIn value={x.l} onChange={(v) => setLine(i, { l: v })} unit={unit} /></F>
                 <F label="Width *"><DimIn value={x.w} onChange={(v) => setLine(i, { w: v })} unit={unit} /></F>
                 <F label="Height *"><DimIn value={x.h} onChange={(v) => setLine(i, { h: v })} unit={unit} /></F>
@@ -449,7 +449,7 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
               ["Freight, loading, other", h.freight + h.loading + h.otherCost],
             ] as [string, number][]).map(([l, v]) => <div key={l} className="flex justify-between py-1 text-ink-2"><span>{l}</span><span className="num text-ink">{rs(v)}</span></div>)}
             <div className="mt-1 flex justify-between border-t border-surface-2 pt-2 font-semibold"><span>Total</span><span className="num">{rs(total)}</span></div>
-            <div className="mt-1 flex justify-between text-ink-2"><span>Per tonne ({n2(tonnes)} t {lines.some((x) => x.received) ? "received" : "billed"})</span><span className="num">{tonnes ? rs(total / tonnes) : "—"}</span></div>
+            <div className="mt-1 flex justify-between text-ink-2"><span>Per tonne ({nt(tonnes)} t {lines.some((x) => x.received) ? "received" : "billed"})</span><span className="num">{tonnes ? rs(total / tonnes) : "—"}</span></div>
             {tonnes > 0 && <div className="mt-1 flex justify-between text-[0.82rem] text-ink-3"><span>Block · freight · loading per tonne</span><span className="num">{rs(stone / tonnes)} · {rs(h.freight / tonnes)} · {rs(h.loading / tonnes)}</span></div>}
             {lines.length > 1 && <p className="mt-2 text-[0.8rem] text-ink-3">{imp ? "CIF, charges" : "Royalty"}, freight and loading are split over the blocks by weight: {lines.map((x, i) => `${nos[i] || "?"} ${n2(r2(weights[i]))} t`).join(", ")}.</p>}
           </div>

@@ -3,7 +3,7 @@ import { paymentsOf } from "@/lib/stone/ledger";
 import { jobOrderWhy } from "@/lib/stone/remove";
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Play, Plus, Printer, ReceiptText, Scissors, Trash2, Truck } from "lucide-react";
-import { STATES, cbm, daysSince, dmy, inWords, lakh, n0, n2, r2, rs, rs2, today, uid , moneyShown } from "@/lib/stone/calc";
+import { STATES, cbm, daysSince, dmy, inWords, lakh, n0, n2, r2, rs, rs2, today, uid , moneyShown, nt } from "@/lib/stone/calc";
 import { qualities, qualityOf } from "@/lib/stone/costing";
 import { EXTRA_LABELS, FINISHES, JOB_STATUS, autoLines, billTotals, billedIds, emptyJobBlock, holdReason, isCut, jobSettings, jobsOf, leftOf, lineAmount, nextBillNo, nextChallanNo, nextOrderNo, orderDone, sentOf, unbilled } from "@/lib/stone/jobwork";
 import type { JobBill, JobBillLine, JobBlock, JobCut, JobDispatch, JobExtra, JobOrder, Party, StoneType } from "@/lib/stone/types";
@@ -137,7 +137,7 @@ function OrderPage({ ctx, order: o, onClose, onEdit, onDispatch, onBill, onPrint
 
   const blockCols: Col<JobBlock>[] = [
     { key: "no", label: "Block", render: (b) => <div><div className="font-medium">{b.no}</div><div className="text-[0.8rem] text-ink-3">{b.variety}{b.l ? ` · ${b.l}×${b.w}×${b.h} cm` : ""}</div><Aka names={b.aliases} /></div> },
-    { key: "t", label: "Weight", align: "right", render: (b) => (b.tonnes ? `${n2(b.tonnes)} t` : "—") },
+    { key: "t", label: "Weight", align: "right", render: (b) => (b.tonnes ? `${nt(b.tonnes)} t` : "—") },
     { key: "r", label: "Arrived", render: (b) => (b.receivedOn ? <div><div>{dmy(b.receivedOn)}</div><div className="text-[0.8rem] text-ink-3">{b.vehicleNo}{b.challanNo ? ` · DC ${b.challanNo}` : ""}</div></div> : "—") },
     { key: "c", label: "Off the saw", align: "right", render: (b) => (b.cut ? <div><div>{b.cut.slabs} slabs · {n0(b.cut.sqft)} sq ft</div>{b.cut.brokenSlabs > 0 && <div className="text-[0.78rem] text-warn">{b.cut.brokenSlabs} broken · {n0(b.cut.brokenSqft)} sq ft</div>}</div> : "—") },
     { key: "s", label: "Sent back", align: "right", render: (b) => { const s = sentOf(o, b.id); return b.cut ? `${s.slabs} · ${n0(s.sqft)} sq ft` : "—"; } },

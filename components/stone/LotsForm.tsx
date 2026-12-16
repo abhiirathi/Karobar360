@@ -2,7 +2,7 @@
 import { cuttingWhy, deleteCutting } from "@/lib/stone/remove";
 import { useMemo, useState } from "react";
 import { Lock, Plus, Trash2 } from "lucide-react";
-import { blockCost, jobCost, n0, n2, r2, rs, rs2, today, uid } from "@/lib/stone/calc";
+import { blockCost, jobCost, n0, n2, r2, rs, rs2, today, uid, nt } from "@/lib/stone/calc";
 import { firmName, firmOf } from "@/lib/stone/firms";
 import { STATUS_LABEL } from "@/lib/stone/godowns";
 import { nextLotNo, shareSqft, slabArea, slabNo, syncLot } from "@/lib/stone/slabs";
@@ -191,8 +191,8 @@ export default function LotsForm({ ctx, blockId, onClose }: { ctx: Ctx; blockId?
       footer={<><button className="btn btn-primary" disabled={!block} onClick={save}>Save lots{good ? ` · ${n0(good)} sq ft` : ""}</button><button className="btn btn-quiet" onClick={() => onClose()}>Cancel</button>{err && <span className="text-sm text-neg">{err}</span>}{ctx.admin && block && oldLots.length > 0 && <DelButton label="Delete cutting entry" why={cuttingWhy(ctx.root, block.id)} onYes={() => { ctx.update((d) => { deleteCutting(d, block.id); }); ctx.say(`Cutting of block ${block.no} deleted; the block is back on the saw list`, "good"); onClose(); }} />}</>}>
       <Section title="Block">
         <div className="max-w-xl">
-          <F box label="Block *" hint={block ? `${block.variety} · ${n2(block.tonnes || block.billedTonnes)} t · ${block.l}×${block.w}×${block.h} cm · ${STATUS_LABEL[block.status]}` : !choosable.length ? "No block is in Processing. Click Processing on a block under Inventory → Blocks first." : "Blocks issued for processing, and processed blocks to add lots to"}>
-            <Pick align="left" onPick={pick} placeholder={block ? `${block.no} · ${block.variety}` : "Choose block"} empty="No block matches" options={choosable.map((b) => ({ v: b.id, l: `${b.no} · ${b.variety}`, find: blockNames(b), sub: `${STATUS_LABEL[b.status]}${b.processOn ? ` since ${b.processOn.split("-").reverse().join("/")}` : ""} · ${n2(b.tonnes || b.billedTonnes)} t` }))} />
+          <F box label="Block *" hint={block ? `${block.variety} · ${nt(block.tonnes || block.billedTonnes)} t · ${block.l}×${block.w}×${block.h} cm · ${STATUS_LABEL[block.status]}` : !choosable.length ? "No block is in Processing. Click Processing on a block under Inventory → Blocks first." : "Blocks issued for processing, and processed blocks to add lots to"}>
+            <Pick align="left" onPick={pick} placeholder={block ? `${block.no} · ${block.variety}` : "Choose block"} empty="No block matches" options={choosable.map((b) => ({ v: b.id, l: `${b.no} · ${b.variety}`, find: blockNames(b), sub: `${STATUS_LABEL[b.status]}${b.processOn ? ` since ${b.processOn.split("-").reverse().join("/")}` : ""} · ${nt(b.tonnes || b.billedTonnes)} t` }))} />
           </F>
         </div>
       </Section>
