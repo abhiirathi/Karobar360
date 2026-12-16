@@ -113,7 +113,7 @@ export default function LotsForm({ ctx, blockId, onClose }: { ctx: Ctx; blockId?
     for (const d of lots) {
       if (d.locked) continue;
       if (!d.lotNo.trim()) return setErr("Every lot needs a lot no.");
-      if ((d.slabs || d.broken) && (!d.slabL || !d.slabW)) return setErr(`Lot ${d.lotNo}: fill the slab size`);
+      if ((d.slabs || d.broken) && (!d.slabL || !d.slabW) && !(d.sqft > 0)) return setErr(`Lot ${d.lotNo}: fill the slab size`);
       if ((d.slabs || d.broken) && !(d.thicknessMm > 0)) return setErr(`Lot ${d.lotNo}: fill the thickness`);
       if ((d.slabs || d.broken) && !d.finish) return setErr(`Lot ${d.lotNo}: choose the finish`);
     }
@@ -242,10 +242,10 @@ export default function LotsForm({ ctx, blockId, onClose }: { ctx: Ctx; blockId?
                     <F label="Thickness *"><NumIn value={d.thicknessMm} onChange={(v) => setLot(i, { thicknessMm: v })} suffix="mm" /></F>
                     <F label="Finish *"><Sel value={d.finish} onChange={(v) => setLot(i, { finish: v })} options={[...new Set([...FINISHES, d.finish])].map((v) => ({ v, l: v }))} /></F>
                     <F label="Grade"><Sel value={d.grade} onChange={(v) => setLot(i, { grade: v as Grade })} options={GRADES.map((g) => ({ v: g, l: g }))} /></F>
-                    <F label="Slab length *"><DimIn value={d.slabL} onChange={(v) => setLot(i, resized(d, { slabL: v }))} unit={dimU} /></F>
-                    <F label="Slab height *"><DimIn value={d.slabW} onChange={(v) => setLot(i, resized(d, { slabW: v }))} unit={dimU} /></F>
+                    <F label={d.sqft ? "Slab length" : "Slab length *"}><DimIn value={d.slabL} onChange={(v) => setLot(i, resized(d, { slabL: v }))} unit={dimU} /></F>
+                    <F label={d.sqft ? "Slab height" : "Slab height *"}><DimIn value={d.slabW} onChange={(v) => setLot(i, resized(d, { slabW: v }))} unit={dimU} /></F>
                     <F label="Good slabs *"><NumIn value={d.slabs} onChange={(v) => setLot(i, resized(d, { slabs: Math.max(0, Math.round(v)) }))} /></F>
-                    <F label="Total sq ft" hint={d.sqft && sizeOf(d) ? `${n2(sizeOf(d))} sq ft from the size` : "From the size. Type it if measured differently."}><NumIn value={d.sqft} onChange={(v) => setLot(i, { sqft: v })} placeholder={sizeOf(d) ? String(sizeOf(d)) : "0"} suffix="sq ft" /></F>
+                    <F label="Total sq ft" hint={d.sqft && sizeOf(d) ? <>{`${n2(sizeOf(d))} sq ft from the size`} · <button type="button" className="underline" onClick={() => setLot(i, { sqft: 0 })}>Use the size</button></> : d.sqft ? "Typed. The size can be added later." : "From the size. Type it if measured differently; then the size is not needed."}><NumIn value={d.sqft} onChange={(v) => setLot(i, { sqft: v })} placeholder={sizeOf(d) ? String(sizeOf(d)) : "0"} suffix="sq ft" /></F>
                     <F label="Broken slabs"><NumIn value={d.broken} onChange={(v) => setLot(i, { broken: Math.max(0, Math.round(v)) })} /></F>
                     <F label="Rack / A-frame"><TextIn value={d.location} onChange={(v) => setLot(i, { location: v })} /></F>
                     <F label="List price" hint="Optional"><NumIn value={d.listRate} onChange={(v) => setLot(i, { listRate: v })} suffix="₹/sq ft" /></F>
