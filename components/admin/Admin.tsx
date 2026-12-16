@@ -30,7 +30,7 @@ const isPreview = (i: Install) => !!i.serial?.startsWith("WEB-");
 const isCombo = (i: Install) => i.kind === "web" && comboOn(i.combo_until);
 /** Combo column: until when, or when it ended. */
 const comboText = (i: Install) => (i.kind !== "web" || !i.combo_until ? "" : `${comboOn(i.combo_until) ? "Until" : "Ended"} ${d(`${i.combo_until}T12:00:00+05:30`)}`);
-const editionOf = (i: Install) => (isPreview(i) ? "Pen drive edition, tried in a browser" : i.kind === "web" && comboOn(i.combo_until) ? "Combo (web + pen drive)" : EDITION[i.kind]);
+const editionOf = (i: Install) => (isPreview(i) ? "Pen drive edition, tried in a browser" : i.kind === "web" && comboOn(i.combo_until) ? "Combo version" : EDITION[i.kind]);
 const d = (s?: string | null) => (s ? new Date(s).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "2-digit" }) : "—");
 const iso = (s?: string | null) => (s ? s.slice(0, 10) : "");
 /** Time of day in India, e.g. "6:40 pm". */
