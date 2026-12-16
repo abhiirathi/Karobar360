@@ -77,7 +77,7 @@ export default function Efficiency({ ctx }: { ctx: Ctx }) {
       {down.length > 0 && (
         <div className="mb-5"><Note tone="neg">{down.length === 1 ? <><b>{down[0].name}</b> is giving less slab than normal ({pctTxt(down[0].recent)}) on its last blocks.</> : <>Giving less slab than normal on their last blocks: {down.map((m, i) => <span key={m.name}>{i ? ", " : ""}<b>{m.name}</b> {pctTxt(m.recent)}</span>)}.</>} Check the blades, wire and tension, and who ran it.</Note></div>
       )}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="stats grid grid-cols-2 lg:grid-cols-4 lg:gap-3">
         <Stat label="Output lost" value={`${n0(lostSqft)} sq ft`} sub={C && lostRs ? `About ${rs(lostRs)} of slab at list price` : "Below each machine's normal"} tone={lostSqft ? "neg" : undefined} />
         <Stat label="Runs below normal" value={`${low} of ${runsIn.length}`} sub={`Under ${LOW_PCT}% of the machine's usual sq ft per tonne`} tone={low ? "warn" : undefined} />
         <Stat label="Efficiency" value={recovery ? `${n0(recovery)}%` : eff ? `${n0(eff)}%` : "—"}
@@ -86,7 +86,7 @@ export default function Efficiency({ ctx }: { ctx: Ctx }) {
         <Stat label="Slab per tonne" value={`${n0(runsIn.reduce((a, r) => a + r.sqft, 0) / (runsIn.reduce((a, r) => a + r.tonnes, 0) || 1))} sq ft`} sub="All machines, in this period" />
       </div>
 
-      <div className="mt-8 flex flex-wrap items-center gap-3">
+      <div className="mt-4 flex flex-wrap items-center gap-2 lg:mt-8 lg:gap-3">
         <h2 className="text-lg font-semibold">By machine</h2>
         <div className="ml-auto"><Filter label="Period" value={range} onChange={setRange} options={RANGES} /></div>
       </div>

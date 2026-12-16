@@ -9,7 +9,8 @@ import { jobOnly, jwOutOn } from "@/lib/stone/modules";
 import { axisTick } from "@/lib/format";
 import type { AreaKey } from "@/lib/stone/perm";
 import type { Ctx, View } from "./StoneApp";
-import { Filter } from "./ui";
+import { ChevronRight } from "lucide-react";
+import { Filter, usePhone } from "./ui";
 
 export type DashAlert = { tone: "neg" | "warn"; text: ReactNode; go: [View, string?] };
 type Seg = "mine" | "unit" | "dist";
@@ -25,6 +26,7 @@ const pct = (d?: number) => (d === undefined || !isFinite(d) ? null : `${d >= 0 
  */
 export default function Dashboard({ ctx, alerts, extra, actions, tools, lead }: { ctx: Ctx; alerts: DashAlert[]; extra?: ReactNode; actions?: ReactNode; tools?: ReactNode; lead?: ReactNode }) {
   const { db, go } = ctx;
+  const phone = usePhone();
   const [range, setRange] = useState<Range>("30d");
   useEffect(() => { try { const r = localStorage.getItem(RANGE_KEY); if (isRange(r)) setRange(r); } catch {} }, []);
   const pick = (r: Range) => { setRange(r); try { localStorage.setItem(RANGE_KEY, r); } catch {} };
@@ -86,6 +88,52 @@ export default function Dashboard({ ctx, alerts, extra, actions, tools, lead }: 
 
   const h = new Date().getHours();
   const hello = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+
+  // On a phone: what needs you, the headline numbers, money in and out, and one chart. The rest is a tap away.
+  if (phone) {
+    const urgent = alerts.some((a) => a.tone === "neg");
+    const [top, ...others] = cards;
+    return (
+      <div className="space-y-3">
+        <div className="no-print flex items-center justify-between gap-2">
+          <p className="min-w-0 truncate text-[0.95rem] font-medium">{hello}{ctx.me ? `, ${ctx.me.name.split(" ")[0]}` : ""}</p>
+          <Filter label="Range" value={range} onChange={pick} options={RANGES.map((x) => ({ key: x.key, label: x.label }))} />
+        </div>
+        {alerts.length > 0 && (
+          <button type="button" onClick={openInbox} className={`focusable no-print flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 py-2.5 text-left text-[0.92rem] font-medium ${urgent ? "bg-neg-soft text-neg" : "bg-warn-soft text-warn"}`}>
+            <span className={`h-2 w-2 shrink-0 rounded-full ${urgent ? "bg-neg" : "bg-warn"}`} />
+            <span className="flex-1">{alerts.length} thing{alerts.length === 1 ? " needs" : "s need"} you</span>
+            <ChevronRight size={17} className="shrink-0" />
+          </button>
+        )}
+        {lead}
+        {top && (
+          <button type="button" disabled={!top.go} onClick={top.go ? () => go(...top.go!) : undefined} className="focusable block w-full rounded-2xl bg-accent px-4 py-3.5 text-left text-accent-ink">
+            <span className="block text-[0.84rem] font-medium opacity-85">{top.label}</span>
+            <span className="num mt-1 block text-[1.75rem] font-semibold leading-none tracking-tight">{top.value}</span>
+            {top.sub && <span className="mt-2 block text-[0.84rem] opacity-85">{top.sub}</span>}
+          </button>
+        )}
+        {others.length > 0 && (
+          <ul className="divide-y divide-surface-2 overflow-hidden rounded-2xl bg-surface">
+            {[...others, ...(C ? cash : [])].map((c) => (
+              <li key={c.key}>
+                <button type="button" disabled={!c.go} onClick={c.go ? () => go(...c.go!) : undefined} className="focusable flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left active:bg-surface-2">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[0.92rem] font-medium">{c.label}</span>
+                    {c.sub && <span className="block truncate text-[0.78rem] text-ink-3">{c.sub}</span>}
+                  </span>
+                  <span className="num shrink-0 text-[1.05rem] font-semibold tracking-tight">{c.value}</span>
+                  <ChevronRight size={16} className="shrink-0 text-ink-3" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {making && own && segs.includes(own) ? <ProductionPanel f={f} kind={own as "mine" | "unit"} rangeShort={r.short} /> : money ? <RevenuePanel f={f} vs={f.sp.vs} /> : null}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">
@@ -164,7 +212,7 @@ function KeyCard({ c, lead, onOpen }: { c: Card; lead: boolean; onOpen?: () => v
 
 function Panel({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
   return (
-    <section className="rounded-[22px] bg-surface p-5 shadow-[0_10px_30px_-24px_rgba(20,24,60,0.35)] sm:p-6">
+    <section className="rounded-2xl bg-surface p-4 lg:rounded-[22px] lg:p-6 lg:shadow-[0_10px_30px_-24px_rgba(20,24,60,0.35)]">
       <div className="mb-1 flex flex-wrap items-start justify-between gap-3"><h3 className="text-[1.02rem] font-semibold tracking-tight">{title}</h3>{aside}</div>
       {children}
     </section>
@@ -188,11 +236,11 @@ function RevenuePanel({ f, vs }: { f: DashFigures; vs: string }) {
   return (
     <Panel title="Revenue">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="num text-[2rem] font-semibold tracking-tight">{lakh(f.now.revenue)}</span>
+        <span className="num text-[1.4rem] font-semibold tracking-tight lg:text-[2rem]">{lakh(f.now.revenue)}</span>
         {pct(d) && <span className={`num rounded-full px-2.5 py-1 text-[0.8rem] font-medium ${d! >= 0 ? "bg-accent-soft text-accent" : "bg-neg-soft text-neg"}`}>{pct(d)} {vs}</span>}
       </div>
-      <p className="mt-0.5 text-[0.84rem] text-ink-3">Invoiced before GST, adding up over the range · {f.now.invoices} invoice{f.now.invoices === 1 ? "" : "s"} · dotted: {lakh(f.before.revenue)} {vs.replace(/^on /, "in ")}</p>
-      <div className="mt-4 h-[260px]">
+      <p className="mt-0.5 text-[0.84rem] text-ink-3 max-lg:hidden">Invoiced before GST, adding up over the range · {f.now.invoices} invoice{f.now.invoices === 1 ? "" : "s"} · dotted: {lakh(f.before.revenue)} {vs.replace(/^on /, "in ")}</p>
+      <div className="mt-3 h-[180px] lg:mt-4 lg:h-[260px]">
         <ResponsiveContainer>
           <AreaChart data={f.series} margin={{ top: 8, right: 8, bottom: 0, left: -8 }}>
             <defs>
@@ -274,7 +322,7 @@ function ProductionPanel({ f, kind, rangeShort }: { f: DashFigures; kind: "mine"
   return (
     <Panel title={mine ? "Extraction" : "Slabs produced"} aside={<span className="num text-[0.9rem] text-ink-2">{mine ? `${n0(f.mine.extractedT)} t` : `${n0(f.unit.slabSqft)} sq ft`} in {rangeShort}</span>}>
       <p className="text-[0.84rem] text-ink-3">{mine ? "Tonnes of block out of the quarry, including blocks already sent to the unit" : "Good slab off the saws, in sq ft"}</p>
-      <div className="mt-4 h-[240px]">
+      <div className="mt-3 h-[180px] lg:mt-4 lg:h-[240px]">
         <ResponsiveContainer>
           <AreaChart data={f.series} margin={{ top: 8, right: 8, bottom: 0, left: -8 }}>
             <defs><linearGradient id="prodFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--accent)" stopOpacity={0.28} /><stop offset="100%" stopColor="var(--accent)" stopOpacity={0.02} /></linearGradient></defs>

@@ -132,14 +132,14 @@ export default function Unit({ ctx }: { ctx: Ctx }) {
   return (
     <div>
       {salesOn && dues ? (
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="stats grid grid-cols-2 lg:grid-cols-4 lg:gap-3">
         <Stat label="Slabs cut, last 30 days" value={`${n0(jobsMonth.reduce((a, j) => a + j.sqft, 0))} sq ft`} sub={`${jobsMonth.length} blocks sawn · yield ${avgYield}`} />
         <Stat label="Sales, last 30 days" value={lakh(sold30.reduce((a, x) => a + saleTaxable(x), 0))} sub={`${sold30.length} invoice${sold30.length === 1 ? "" : "s"} · ${lakh(soldFy)} this year`} />
         <Stat label="To collect" value={lakh(dues.due)} sub={dues.overdue >= 1 ? `${lakh(dues.overdue)} past credit days` : `${dues.parties} customer${dues.parties === 1 ? "" : "s"}`} tone={dues.overdue >= 1 ? "neg" : undefined} />
         {C ? <Stat label="Slab cost, last 60 days" value={`${rs2(avgCost)}/sq ft`} sub="Block, royalty, freight, damage, sawing and stores" /> : <Stat label="Blocks at the unit" value={`${ub.blocks.length} · ${n0(ub.tonnes)} t`} sub={`${ub.onSaw} in processing${ub.transit.length ? ` · ${ub.transit.length} in transit` : ""}`} />}
       </div>
       ) : (
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="stats grid grid-cols-2 lg:grid-cols-4 lg:gap-3">
         <Stat label="Blocks at the unit" value={`${ub.blocks.length} · ${n0(ub.tonnes)} t`} sub={`${C ? `${lakh(ub.cost)} at cost · ` : ""}${ub.onSaw} in processing${ub.transit.length ? ` · ${ub.transit.length} in transit` : ""}`} />
         <Stat label="Slabs cut, last 30 days" value={`${n0(jobsMonth.reduce((a, j) => a + j.sqft, 0))} sq ft`} sub={`${jobsMonth.length} blocks sawn`} />
         <Stat label="Average yield" value={`${n0(allT ? allSqft / allT : 0)} sq ft/t`} sub="All sawn blocks" />
@@ -163,10 +163,10 @@ export default function Unit({ ctx }: { ctx: Ctx }) {
         { key: "weight", label: "Weight flags", count: flagged.length, warn: true },
         { key: "damage", label: "Damage & loss", count: db.damages.length, warn: true },
       ]} actions={<>
-        {tab === "yard" && ctx.mode !== "offline" && <button className="btn btn-quiet btn-sm" onClick={() => setLabels(true)}><QrCode size={15} />QR labels</button>}
-        {(tab === "yard" || tab === "sawing") && !only && ctx.edit("processing") && <button className="btn btn-primary btn-sm" onClick={() => setLotsFor("")}><Layers size={15} />Create lots</button>}
-        {tab === "yard" && ctx.edit("blocks") && !only && <button className="btn btn-quiet btn-sm" onClick={() => ctx.go("purchases")}><Plus size={15} />New purchase</button>}
-        {tab === "yard" && ctx.mods.jobwork && ctx.edit("jobwork") && <button className="btn btn-quiet btn-sm" onClick={() => ctx.go("unit", "jobwork:new")}><Plus size={15} />New job order</button>}
+        {tab === "yard" && ctx.mode !== "offline" && <button className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => setLabels(true)}><QrCode size={15} />QR labels</button>}
+        {(tab === "yard" || tab === "sawing") && !only && ctx.edit("processing") && <button className="btn btn-primary btn-sm max-lg:hidden" onClick={() => setLotsFor("")}><Layers size={15} />Create lots</button>}
+        {tab === "yard" && ctx.edit("blocks") && !only && <button className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => ctx.go("purchases")}><Plus size={15} />New purchase</button>}
+        {tab === "yard" && ctx.mods.jobwork && ctx.edit("jobwork") && <button className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => ctx.go("unit", "jobwork:new")}><Plus size={15} />New job order</button>}
         {tab === "damage" && ctx.edit("processing") && <button className="btn btn-primary btn-sm" onClick={() => setDmg("new")}><AlertTriangle size={14} />Record damage</button>}
       </>} />
 
@@ -183,8 +183,8 @@ export default function Unit({ ctx }: { ctx: Ctx }) {
       )}
 
       <div className="mt-4">
-        {tab === "yard" && <Table rows={yard} cols={yardCols} onRow={(b) => (b.job ? ctx.go("unit", `jobwork:${b.job.o.id}`) : setEdit(b))} search={(b) => `${b.no} ${blockNames(b)} ${b.vehicleNo} ${b.job ? `job ${db.parties.find((p) => p.id === b.job!.o.customerId)?.company ?? ""} ${b.job.o.no}` : ""}`} empty={only ? "No customer blocks in the yard. Make a job order when a block comes in." : "No blocks in the yard. Blocks dispatched from mines show up here."} />}
-        {tab === "sawing" && <Table rows={[...db.jobs].reverse()} cols={jobCols} search={(j) => { const b = db.blocks.find((x) => x.id === j.blockId); return `${b?.no} ${b ? blockNames(b) : ""} ${j.machine}`; }} del={ctx.admin ? { name: (j) => `the cutting of block ${db.blocks.find((b) => b.id === j.blockId)?.no ?? ""} and its lots`, why: (j) => cuttingWhy(ctx.root, j.blockId), onYes: (j) => { const no = db.blocks.find((b) => b.id === j.blockId)?.no ?? ""; update((d) => { deleteCutting(d, j.blockId); }); ctx.say(`Cutting of block ${no} deleted; the block is back on the saw list`, "good"); } } : undefined} empty="No blocks sawn yet." />}
+        {tab === "yard" && <Table card={{ title: "no", side: "st", facts: ["t", "src", "age"], foot: "act" }} rows={yard} cols={yardCols} onRow={(b) => (b.job ? ctx.go("unit", `jobwork:${b.job.o.id}`) : setEdit(b))} search={(b) => `${b.no} ${blockNames(b)} ${b.vehicleNo} ${b.job ? `job ${db.parties.find((p) => p.id === b.job!.o.customerId)?.company ?? ""} ${b.job.o.no}` : ""}`} empty={only ? "No customer blocks in the yard. Make a job order when a block comes in." : "No blocks in the yard. Blocks dispatched from mines show up here."} />}
+        {tab === "sawing" && <Table card={{ title: "b", side: "q", facts: ["sd", "s", "y"] }} rows={[...db.jobs].reverse()} cols={jobCols} search={(j) => { const b = db.blocks.find((x) => x.id === j.blockId); return `${b?.no} ${b ? blockNames(b) : ""} ${j.machine}`; }} del={ctx.admin ? { name: (j) => `the cutting of block ${db.blocks.find((b) => b.id === j.blockId)?.no ?? ""} and its lots`, why: (j) => cuttingWhy(ctx.root, j.blockId), onYes: (j) => { const no = db.blocks.find((b) => b.id === j.blockId)?.no ?? ""; update((d) => { deleteCutting(d, j.blockId); }); ctx.say(`Cutting of block ${no} deleted; the block is back on the saw list`, "good"); } } : undefined} empty="No blocks sawn yet." />}
         {tab === "damage" && <DamageList ctx={ctx} onOpen={setDmg} />}
         {tab === "weight" && <WeightFlags ctx={ctx} rows={flagged} onOpen={setEdit} />}
       </div>
@@ -214,7 +214,7 @@ function WeightFlags({ ctx, rows, onOpen }: { ctx: Ctx; rows: Block[]; onOpen: (
   return (
     <div>
       <p className="mb-3 text-[0.86rem] text-ink-2">Gate weight (A − B) more than ±5% away from the supplier&apos;s bill or rawanna. Short ones mean the supplier billed for stone the unit didn&apos;t receive: raise a debit note.</p>
-      <Table rows={rows} cols={cols} onRow={onOpen} search={(b) => `${b.no} ${blockNames(b)} ${sup(b)}`} empty="No weight mismatches. Every received block is within ±5% of the supplier's weight." />
+      <Table card={{ title: "no", side: "d", facts: ["s", "q", "r"] }} rows={rows} cols={cols} onRow={onOpen} search={(b) => `${b.no} ${blockNames(b)} ${sup(b)}`} empty="No weight mismatches. Every received block is within ±5% of the supplier's weight." />
     </div>
   );
 }
@@ -269,7 +269,7 @@ function DamageList({ ctx, onOpen }: { ctx: Ctx; onOpen: (e: DamageEvent) => voi
   return (
     <div className="space-y-4">
       <Note>When a block breaks on the trolley or while unloading, its cost doesn’t vanish. Record it here and the loss is added to the other blocks of that load, so their slabs carry the true cost.</Note>
-      <Table rows={[...db.damages].reverse()} cols={cols} onRow={onOpen} del={ctx.admin ? { name: (e) => `the damage entry of ${dmy(e.date)}`, onYes: (e) => { ctx.update((d) => { const x = d.damages.find((y) => y.id === e.id); if (x) undoDamage(d, x); }); ctx.say("Damage entry deleted; the loss is taken off the other blocks", "good"); } } : undefined} empty="No damage recorded." />
+      <Table card={{ title: "v", side: "n", facts: ["d", "b"] }} rows={[...db.damages].reverse()} cols={cols} onRow={onOpen} del={ctx.admin ? { name: (e) => `the damage entry of ${dmy(e.date)}`, onYes: (e) => { ctx.update((d) => { const x = d.damages.find((y) => y.id === e.id); if (x) undoDamage(d, x); }); ctx.say("Damage entry deleted; the loss is taken off the other blocks", "good"); } } : undefined} empty="No damage recorded." />
     </div>
   );
 }
@@ -426,7 +426,7 @@ function ProcessChain({ tab, setTab, allowed, stages, links, filters, actions }:
   const active = (k: Tab) => tab === k || (k === "slabs" && tab === "lots");
   const cur = stages.find((s) => active(s.key));
   return (
-    <div className="mt-6">
+    <div className="mt-4 lg:mt-6">
       <ol className="scroll-thin -mx-1 flex items-center overflow-x-auto px-1 pb-1 pt-1 sm:pt-5" aria-label="Processing steps">
         {shown.map((s, i) => {
           const on = active(s.key);
@@ -435,14 +435,14 @@ function ProcessChain({ tab, setTab, allowed, stages, links, filters, actions }:
           return (
             <li key={s.key} className={`flex items-center ${last ? "shrink-0" : "flex-1 sm:min-w-[150px]"}`}>
               <button type="button" onClick={() => setTab(s.key)} aria-current={on ? "step" : undefined} title={s.todo?.text ?? "All caught up"}
-                className={`focusable relative inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full pl-1.5 pr-3.5 text-[0.88rem] font-medium transition-colors ${on ? "bg-accent text-accent-ink shadow-sm" : "bg-surface text-ink hover:bg-surface-2"}`}>
-                <span className={`num grid h-6 w-6 place-items-center rounded-full text-[0.72rem] font-semibold ${on ? "bg-accent-ink/20" : "bg-surface-2 text-ink-2"}`}>{idx + 1}</span>
+                className={`focusable relative inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full pl-3 pr-3 text-[0.88rem] lg:pl-1.5 lg:pr-3.5 font-medium transition-colors ${on ? "bg-accent text-accent-ink shadow-sm" : "bg-surface text-ink hover:bg-surface-2"}`}>
+                <span className={`num grid h-6 w-6 place-items-center max-lg:hidden rounded-full text-[0.72rem] font-semibold ${on ? "bg-accent-ink/20" : "bg-surface-2 text-ink-2"}`}>{idx + 1}</span>
                 {s.title}
                 <span className={`num ${on ? "opacity-80" : "text-ink-3"}`}>{n0(s.count)}</span>
                 {s.todo && <span className={`absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-warn ring-2 ${on ? "ring-accent" : "ring-ground"}`} aria-label="Needs attention" />}
               </button>
               {!last && (
-                <span className="relative flex min-w-[28px] flex-1 items-center pl-2 pr-1" aria-hidden>
+                <span className="relative flex min-w-[18px] flex-1 items-center pl-1 pr-0.5 lg:min-w-[28px] lg:pl-2 lg:pr-1" aria-hidden>
                   <span className="h-[2px] flex-1 rounded-full bg-accent/45" />
                   <ChevronRight size={16} strokeWidth={2.5} className="-ml-[7px] shrink-0 text-accent/70" />
                   <span className="absolute inset-x-0 -top-4 hidden text-center text-[0.68rem] sm:block font-medium uppercase tracking-wide text-ink-3">{links[idx]}</span>

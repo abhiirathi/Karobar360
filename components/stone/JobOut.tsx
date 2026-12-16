@@ -91,7 +91,7 @@ export default function JobOut({ ctx }: { ctx: Ctx }) {
 
   return (
     <div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="stats grid grid-cols-2 lg:grid-cols-4 lg:gap-3">
         <Stat label="At job workers" value={`${out.length} block${out.length === 1 ? "" : "s"}`} sub={`${n0(out.reduce((a, b) => a + tonnes(b), 0))} t${out.some((b) => daysOut(b.jw!) > 30) ? ` · ${out.filter((b) => daysOut(b.jw!) > 30).length} over 30 days` : ""}`} tone={out.some((b) => daysOut(b.jw!) > 30) ? "warn" : undefined} />
         <Stat label="Slabs back, last 30 days" value={`${n0(month.reduce((a, x) => a + x.sqft, 0))} sq ft`} sub={`${month.reduce((a, x) => a + x.slabs, 0)} slabs · ${tripCount(month)} trips`} />
         <Stat label="Average yield" value={doneT ? `${n0(doneSq / doneT)} sq ft/t` : "—"} sub={`${done.length} block${done.length === 1 ? "" : "s"} finished`} />
@@ -107,13 +107,13 @@ export default function JobOut({ ctx }: { ctx: Ctx }) {
 
       <div className="mt-4">
         {tab === "send" && <>
-          <Table rows={ready} cols={readyCols} find="Search block no., quality, godown…" search={(b) => `${b.no} ${b.jw?.workerBlockNo ?? ""} ${blockNames(b)} ${b.godown ?? ""}`} onRow={can ? (b) => setPick((s) => { const n = new Set(s); if (n.has(b.id)) n.delete(b.id); else n.add(b.id); return n; }) : undefined}
+          <Table card={{ title: "no", side: "t", facts: ["w", "size"], pick: "x" }} rows={ready} cols={readyCols} find="Search block no., quality, godown…" search={(b) => `${b.no} ${b.jw?.workerBlockNo ?? ""} ${blockNames(b)} ${b.godown ?? ""}`} onRow={can ? (b) => setPick((s) => { const n = new Set(s); if (n.has(b.id)) n.delete(b.id); else n.add(b.id); return n; }) : undefined}
             empty={<Empty title="No blocks in the godown">Blocks bought under Purchases land here, ready to send to a job worker.</Empty>} />
           {can && ready.length > 0 && <p className="mt-2 text-[0.82rem] text-ink-3">Tick the blocks going on one truck, then Send.</p>}
         </>}
-        {tab === "out" && <Table rows={out} cols={outCols} onRow={(b) => setOpenId(b.id)} find="Search block no., job worker…" search={(b) => `${b.no} ${b.jw?.workerBlockNo ?? ""} ${blockNames(b)} ${nameOf(b.jw!.workerId)}`} initialSort={{ key: "s", dir: 1 }}
+        {tab === "out" && <Table card={{ title: "no", side: "t", facts: ["jw", "s", "r"], foot: "act" }} rows={out} cols={outCols} onRow={(b) => setOpenId(b.id)} find="Search block no., job worker…" search={(b) => `${b.no} ${b.jw?.workerBlockNo ?? ""} ${blockNames(b)} ${nameOf(b.jw!.workerId)}`} initialSort={{ key: "s", dir: 1 }}
           empty={<Empty title="No blocks at job workers">Send blocks from Ready to send. They show here until all their slabs are back.</Empty>} />}
-        {tab === "done" && <Table rows={done} cols={doneCols} onRow={(b) => setOpenId(b.id)} find="Search block no., job worker…" search={(b) => `${b.no} ${b.jw?.workerBlockNo ?? ""} ${blockNames(b)} ${nameOf(b.jw!.workerId)}`} initialSort={{ key: "d", dir: -1 }}
+        {tab === "done" && <Table card={{ title: "no", side: "q", facts: ["jw", "d", "y"] }} rows={done} cols={doneCols} onRow={(b) => setOpenId(b.id)} find="Search block no., job worker…" search={(b) => `${b.no} ${b.jw?.workerBlockNo ?? ""} ${blockNames(b)} ${nameOf(b.jw!.workerId)}`} initialSort={{ key: "d", dir: -1 }}
           empty={<Empty title="Nothing finished yet">Blocks whose slabs are all back show here with yield and cost per sq ft.</Empty>} />}
       </div>
 

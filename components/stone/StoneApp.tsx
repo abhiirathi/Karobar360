@@ -52,6 +52,8 @@ import Help from "./Help";
 import Services from "./Services";
 import GlobalSearch from "./Search";
 import Pricing from "@/components/Pricing";
+import { PageTabs, PhoneTabs, PhoneTop, phoneMenu, type FirmItem } from "./Phone";
+import { usePhone } from "./ui";
 
 export type View = "overview" | "inventory" | "unit" | "jobout" | "trolley" | "stores" | "purchases" | "sales" | "parties" | "tally" | "team" | "settings" | "services" | "pricing" | "help" | "scan" | "labour" | "ledgers";
 
@@ -202,6 +204,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   const [openNav, setOpenNav] = useState<Set<View>>(new Set());
   // Groups the user folded up while a page inside them is open.
   const [closedNav, setClosedNav] = useState<Set<View>>(new Set());
+  const phone = usePhone();
 
   useEffect(() => {
     if (initialView) return;
@@ -225,9 +228,23 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
     if (v !== "overview") p.set("v", v);
     if (t) p.set("t", t);
     const qs = p.toString();
-    window.history.replaceState(null, "", `${base}${qs ? `?${qs}` : ""}`);
+    // On a phone the Back button goes to the section before, instead of leaving the app.
+    const url = `${base}${qs ? `?${qs}` : ""}`;
+    if (phone && url !== window.location.pathname + window.location.search) window.history.pushState(null, "", url);
+    else window.history.replaceState(null, "", url);
     window.scrollTo({ top: 0 });
   };
+  useEffect(() => {
+    if (!phone) return;
+    const back = () => {
+      const p = new URLSearchParams(window.location.search);
+      setNavN((n) => n + 1);
+      setView((p.get("v") as View) ?? initialView ?? "overview");
+      setSub(p.get("t") ?? (p.get("v") ? "" : initialSub ?? ""));
+    };
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  }, [phone, initialView, initialSub]);
 
   // Colour theme: the person's own pick, else the company's. Only inside the workspace.
   const orgTheme = db?.settings.dashboard?.theme;
@@ -317,23 +334,26 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   // A section with sub-items shows the one asked for, else its first; inner tabs (Extraction costs) belong to Blocks.
   const child = current?.children ? kids(current).find((c) => c.sub === sub.split(":")[0]) ?? (current.key === "inventory" && ["costs", "pertonne"].includes(sub) ? kids(current).find((c) => c.sub === "blocks") : undefined) ?? kids(current)[0] : undefined;
   const childSub = child?.sub ?? "";
-  const tools = <HeaderTools ctx={ctx} lic={mode === "demo" ? null : lic} onPlan={() => setPlan(true)} />;
+  const tools = <HeaderTools ctx={ctx} lic={mode === "demo" ? null : lic} onPlan={() => setPlan(true)} phone={phone} />;
+  const firmViewOnly = lock ? (id: string | null) => !lock.active.includes(id ?? "") : undefined;
+  const pickFirm = (id: string | null) => { setFirm(id); go("overview"); };
+  const openHit = (v: string, t: string, f?: string) => { if (firm && f && f !== firm.id) setFirm(f); go(v as View, t); };
+  // The phone's tabs of this section; a page kept off the phone still shows its tab while it is open.
+  const phoneKids = phone && current?.children ? kids(current).filter((c) => c.sub === childSub || (phoneMenu([current])[0]?.children ?? []).some((x) => x.show && x.sub === c.sub)) : [];
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[272px_minmax(0,1fr)]">
-      <aside className="side no-print sticky top-0 z-30 border-b border-surface-2 bg-ground/95 backdrop-blur lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r lg:bg-surface/60">
+      {phone && (
+        <PhoneTop title={shown === "scan" ? "Block" : current?.label ?? "Dashboard"} company={db.settings.company || me?.orgName || ""} firms={firms.length > 1 ? firmItems(myFirms, !lockedFirm, firmViewOnly) : []} current={firm?.id ?? null} onFirm={pickFirm} tools={tools} saving={saving}
+          search={(done) => <GlobalSearch db={db} scope={searchScope} firms={firms} onOpen={(v, t, f) => { done(); openHit(v, t, f); }} />} />
+      )}
+      {!phone && <aside className="side no-print sticky top-0 z-30 border-b border-surface-2 bg-ground/95 backdrop-blur lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r lg:bg-surface/60">
         <div className="flex items-center gap-3 px-4 py-3 lg:px-5 lg:pt-5">
           <Logo href={mode === "offline" ? "/stone/offline" : "/"} />
-          <div className="ml-auto flex items-center gap-2 lg:hidden">
-            <InstallApp variant="icon" />
-            <LangSwitch />
-            <ThemeToggle />
-            {mode === "cloud" && <button onClick={signOut} className="btn btn-quiet btn-sm" aria-label="Sign out"><LogOut size={14} /></button>}
-          </div>
         </div>
         {firms.length > 1 ? (
           <div className="px-3 pb-2 pt-1 lg:px-3 lg:pt-3">
-            <FirmSwitcher firms={myFirms} firm={firm} allowAll={!lockedFirm} viewOnly={lock ? (id) => !lock.active.includes(id ?? "") : undefined} onPick={(id) => { setFirm(id); go("overview"); }} />
+            <FirmSwitcher firms={myFirms} firm={firm} allowAll={!lockedFirm} viewOnly={firmViewOnly} onPick={pickFirm} />
           </div>
         ) : (
           <div className="hidden px-5 pb-2 pt-3 lg:block">
@@ -343,7 +363,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
           </div>
         )}
         <div className="px-3 pb-2 pt-1 lg:pt-2">
-          <GlobalSearch db={db} scope={searchScope} firms={firms} onOpen={(v, t, f) => { if (firm && f && f !== firm.id) setFirm(f); go(v as View, t); }} />
+          <GlobalSearch db={db} scope={searchScope} firms={firms} onOpen={openHit} />
         </div>
         <nav className="scroll-thin flex gap-1 overflow-x-auto px-3 pb-3 lg:mt-2 lg:flex-col lg:overflow-visible lg:px-3" aria-label="Sections">
           {nav.map((n) => {
@@ -397,9 +417,10 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
           <InstallApp variant="link" className="text-ink-2" />
           <div className="flex items-center gap-3"><ThemeToggle /><LangSwitch className="-ml-1" />{nav.some((n) => n.key === "services") ? <button onClick={() => go("services", "contact")} className="hover:text-ink">Contact us</button> : <Link href="/contact" className="hover:text-ink">Contact us</Link>}{mode !== "offline" && <Link href="/" className="hover:text-ink">All industries</Link>}</div>
         </div>
-      </aside>
+      </aside>}
 
-      <main className="min-w-0 px-4 pb-24 pt-5 sm:px-6 lg:px-10 lg:pt-8">
+      <main className={`min-w-0 px-4 sm:px-6 lg:px-10 lg:pb-24 lg:pt-8 ${phone ? "phone-main pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-4" : "pb-24 pt-5"}`}>
+        {phone && current && <PageTabs item={current} kids={phoneKids} on={childSub} onPick={(t) => go(current.key, t)} />}
         {/* Trial, new versions, unsaved forms and alerts live in the header's pill and bell (Inbox.tsx), not as banners.
             Only an update under way, or one waiting for a restart, stays on the page. */}
         {mode === "offline" && shown !== "settings" && <UpdateBanner up={up} onOpen={() => go("settings")} active />}
@@ -407,13 +428,13 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
         {lock && pack && <PackBanner lock={lock} pack={pack} firms={firms} firm={firm} onWork={(id) => { setFirm(id); go("overview"); }} onSettings={() => go("settings")} />}
         {plan && <PlanDrawer lic={lic} company={db.settings.company} onClose={() => setPlan(false)} />}
         {mode === "demo" && (
-          <div className="no-print mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-accent-soft px-4 py-3 text-[0.9rem]">
-            <span><b>Demo company.</b> Sample data, saved only in this browser.</span>
+          <div className="demo-note no-print mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl bg-accent-soft px-4 py-2.5 text-[0.86rem] lg:mb-5 lg:gap-y-2 lg:py-3 lg:text-[0.9rem]">
+            <span><b>Demo company.</b> <span className="max-lg:hidden">Sample data, saved only in this browser.</span></span>
             <Link href="/stone?signup=1" className="font-medium text-accent underline-offset-4 hover:underline">Create your company account</Link>
-            <Link href="/stone" className="text-ink-2 underline-offset-4 hover:underline">Sign in</Link>
+            <Link href="/stone" className="max-lg:hidden text-ink-2 underline-offset-4 hover:underline">Sign in</Link>
           </div>
         )}
-        {shown !== "overview" && shown !== "scan" && shown !== "pricing" && current && (
+        {!phone && shown !== "overview" && shown !== "scan" && shown !== "pricing" && current && (
           <div className="no-print mb-6 flex flex-wrap items-center gap-x-3 gap-y-2">
             <h1 className="text-[1.75rem] font-semibold tracking-tight sm:text-[2rem]">{child ? <><span className="text-ink-3">{current.label} / </span>{child.label}</> : current.label}</h1>
             {saving && <span className="text-sm text-ink-3">Saving…</span>}
@@ -421,11 +442,11 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
           </div>
         )}
         {saveError && mode !== "cloud" && <div className="no-print mb-4 rounded-full bg-neg-soft px-3 py-1 text-sm text-neg">{mode === "offline" && typeof window !== "undefined" && window.k360Desktop?.records ? "Could not save to the pen drive. Check it is still plugged in and has free space, then make the change again." : "Browser storage is full. Remove photos or export a backup."}</div>}
-        {shown === "overview" && <Overview ctx={ctx} tools={tools} />}
-        {shown === "inventory" && <Inventory ctx={ctx} page={childSub === "slabs" ? "slabs" : childSub === "gallery" ? "gallery" : childSub === "find" ? "find" : childSub === "cutplan" ? "cutplan" : "blocks"} key={sub || childSub} />}
+        {shown === "overview" && <Overview ctx={ctx} tools={phone ? undefined : tools} />}
+        {shown === "inventory" && <Inventory ctx={ctx} page={childSub === "slabs" ? "slabs" : childSub === "gallery" ? "gallery" : childSub === "find" ? "find" : childSub === "cutplan" ? "cutplan" : "blocks"} key={`${sub || childSub}:${navN}`} />}
         {shown === "unit" && (childSub === "jobwork" ? <JobWork ctx={ctx} key={navN} /> : childSub === "efficiency" ? <Efficiency ctx={ctx} /> : <Unit ctx={ctx} />)}
-        {shown === "stores" && <StoresView ctx={ctx} />}
-        {shown === "labour" && <Labour ctx={ctx} />}
+        {shown === "stores" && <StoresView ctx={ctx} key={navN} />}
+        {shown === "labour" && <Labour ctx={ctx} key={navN} />}
         {shown === "jobout" && <JobOut ctx={ctx} key={navN} />}
         {shown === "trolley" && <TrolleyPlanner ctx={ctx} />}
         {shown === "purchases" && <Purchases ctx={ctx} key={navN} />}
@@ -440,9 +461,10 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
         {shown === "pricing" && <Pricing prefill={{ name: me?.name, company: db.settings.company, phone: db.settings.phone }} />}
         {shown === "scan" && <Scan ctx={ctx} blockId={sub} />}
       </main>
+      {phone && <PhoneTabs ctx={ctx} nav={nav} shown={shown} onPlan={mode !== "demo" && lic.state ? () => setPlan(true) : undefined} onSignOut={mode === "cloud" ? signOut : undefined} />}
 
       {notice && (
-        <div role="status" className={`no-print fixed inset-x-0 bottom-5 z-50 mx-auto w-fit max-w-[92vw] rounded-full px-4 py-2.5 text-sm shadow-lg ${notice.tone === "neg" ? "bg-neg text-white" : notice.tone === "good" ? "bg-accent text-accent-ink" : "bg-ink text-ground"}`}>
+        <div role="status" className={`no-print fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 mx-auto w-fit max-w-[92vw] rounded-full px-4 py-2.5 text-sm shadow-lg lg:bottom-5 ${notice.tone === "neg" ? "bg-neg text-white" : notice.tone === "good" ? "bg-accent text-accent-ink" : "bg-ink text-ground"}`}>
           {notice.text}
         </div>
       )}
@@ -454,6 +476,12 @@ export const blocksOn = hasBlocks;
 
 function readFirm(key: string): string | null {
   try { return typeof window === "undefined" ? null : localStorage.getItem(key) || null; } catch { return null; }
+}
+
+/** The firms this person can switch between, the whole group first. */
+function firmItems(firms: Firm[], allowAll: boolean, viewOnly?: (id: string | null) => boolean): FirmItem[] {
+  return [...(allowAll ? [{ id: null, name: "All firms", sub: `Group view · ${firms.length} firms` }] : []), ...firms.map((f) => ({ id: f.id, name: f.name, sub: kindLabel(f.kind) }))]
+    .map((x) => (viewOnly?.(x.id) ? { ...x, sub: `${x.sub} · view only` } : x));
 }
 
 /** One control for the firm: shows where you are working, opens a short list to switch. */
@@ -468,8 +496,7 @@ function FirmSwitcher({ firms, firm, onPick, allowAll = true, viewOnly }: { firm
     document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", esc); };
   }, [open]);
-  const items: { id: string | null; name: string; sub: string }[] = [...(allowAll ? [{ id: null, name: "All firms", sub: `Group view · ${firms.length} firms` }] : []), ...firms.map((f) => ({ id: f.id, name: f.name, sub: kindLabel(f.kind) }))]
-    .map((x) => (viewOnly?.(x.id) ? { ...x, sub: `${x.sub} · view only` } : x));
+  const items = firmItems(firms, allowAll, viewOnly);
   const cur = items.find((x) => x.id === (firm?.id ?? null)) ?? items[0];
   return (
     <div ref={box} className="relative">

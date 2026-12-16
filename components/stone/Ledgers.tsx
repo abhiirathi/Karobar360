@@ -9,7 +9,7 @@ import { jobsOf } from "@/lib/stone/jobwork";
 import { BOOK_LABEL, ENTRY_LABEL, KIND_OF, MODE_LABEL, billWise, bookOf, deletePayments, isCharge, isMoney, ledgerOf, ledgers, openBills, paymentsOf, syncPaid, type Book, type Ledger, type LedgerKind } from "@/lib/stone/ledger";
 import type { LedgerEntry, Party, PayDoc, PayMode, Payment } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
-import { Badge, Drawer, F, Grid, Note, NumIn, Pick, Sel, Seg, Stat, Table, TextIn, type Col, Filter, DelButton, AskDelete } from "./ui";
+import { Badge, Drawer, F, Grid, Note, NumIn, Pick, Sel, Seg, Stat, Table, TextIn, type Col, Filter, DelButton, AskDelete, usePhone } from "./ui";
 
 export type LedgerTab = "customer" | "supplier" | "vendor" | "transporter" | "jobwork";
 
@@ -55,6 +55,7 @@ function EntryDelete({ ctx, pay, kind }: { ctx: Ctx; pay: Payment; kind: LedgerK
 export default function Ledgers({ ctx, tab }: { ctx: Ctx; tab: LedgerTab }) {
   const { db } = ctx;
   const [open, setOpen] = useState<{ p: Party; k: LedgerKind } | null>(null);
+  const phone = usePhone();
   const [pay, setPay] = useState<{ p: Party | null; k: LedgerKind; x?: Payment; entry?: LedgerEntry; bk?: Book } | null>(null);
   const [side, setSide] = useState<"out" | "in">("out");
   const kind: LedgerKind = tab === "jobwork" ? (side === "out" ? "jobworker" : "customer") : tab;
@@ -98,34 +99,34 @@ export default function Ledgers({ ctx, tab }: { ctx: Ctx; tab: LedgerTab }) {
 
   return (
     <div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="stats grid grid-cols-2 lg:grid-cols-4 lg:gap-3">
         <Stat label={kind === "customer" ? (tab === "customer" ? `${BOOK_LABEL[book]} to collect` : "To collect") : "To pay"} value={lakh(bal < 1 ? 0 : bal)} sub={`${all.filter((l) => l.balance >= 1).length} ${kind === "customer" ? "customers" : "parties"} with a balance`} />
         <Stat label="Past credit days" value={lakh(over)} sub={over ? `${all.filter((l) => l.overdue >= 1).length} parties` : "Nothing overdue"} tone={over ? "neg" : "good"} />
         <Stat label={kind === "customer" ? "Received, last 30 days" : "Paid, last 30 days"} value={lakh(recent.reduce((a, x) => a + x.amount, 0))} sub={book === "cash" ? `${recent.length} entries` : `${recent.length} entries · cash ${lakh(cash)}`} />
         <Stat label="Advances" value={lakh(all.reduce((a, l) => a + (l.balance < 0 ? -l.balance : 0), 0))} sub={kind === "customer" ? "Received ahead of bills" : "Paid ahead of bills"} />
       </div>
 
-      <div className="mt-8 flex flex-wrap items-center gap-3">
+      <div className="mt-4 flex flex-wrap items-center gap-2 lg:mt-8 lg:gap-3">
         {tab === "customer" && <Seg value={bookRaw} onChange={setBook} tabs={[{ key: "bank", label: BOOK_LABEL.bank }, { key: "cash", label: BOOK_LABEL.cash }, { key: "both", label: "Bank + cash" }]} />}
         {tab === "jobwork" && <Seg value={side} onChange={setSide} tabs={[{ key: "out", label: "Job workers you owe" }, { key: "in", label: "Job work customers who owe you" }]} />}
         <Filter label="Show" value={show} onChange={setShow} options={[{ key: "open", label: "Dues", count: all.filter((l) => Math.abs(l.balance) >= 1).length }, { key: "all", label: "Everyone", count: everyone.length }]} />
         <div className="ml-auto flex flex-wrap gap-2">
-          {tab === "customer" && <EmailUpdates ctx={ctx} label="Dues reminders" />}
-          <ExportMenu label="Export to Excel" items={[
+          {!phone && tab === "customer" && <EmailUpdates ctx={ctx} label="Dues reminders" />}
+          {!phone && <ExportMenu label="Export to Excel" items={[
             { label: "Excel: balances and every entry", run: () => downloadXlsx(fileName(ctx, kind, book), [balancesSheet(rows, kind), entriesSheet(ctx, rows, kind)]) },
             { label: "CSV: balances", run: () => downloadCsv(`${fileName(ctx, kind, book)}-balances`, balancesSheet(rows, kind)) },
             { label: "CSV: every entry", run: () => downloadCsv(`${fileName(ctx, kind, book)}-entries`, entriesSheet(ctx, rows, kind)) },
-          ]} />
-          {can && <button className="btn btn-quiet btn-sm" onClick={() => setPay({ p: null, k: kind, entry: "bill" })}><Plus size={14} />Other entry</button>}
+          ]} />}
+          {can && <button className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => setPay({ p: null, k: kind, entry: "bill" })}><Plus size={14} />Other entry</button>}
           {can && <button className="btn btn-primary btn-sm" onClick={() => setPay({ p: null, k: kind, entry: "payment" })}><HandCoins size={14} />{T.pay}</button>}
         </div>
       </div>
 
       {both ? <div className="mt-4"><CombinedList ctx={ctx} show={show} onOpen={(p) => setOpen({ p, k: "customer" })} /></div> : <div className="mt-4">
-        <Table rows={rows.map((l) => ({ ...l, id: l.party.id }))} cols={cols} onRow={(l) => setOpen({ p: l.party, k: kind })} search={(l) => `${l.party.company} ${l.party.name} ${l.party.city} ${l.party.phone}`}
+        <Table card={{ title: "p", side: "bal", facts: ["o", "lp"], foot: "a" }} rows={rows.map((l) => ({ ...l, id: l.party.id }))} cols={cols} onRow={(l) => setOpen({ p: l.party, k: kind })} search={(l) => `${l.party.company} ${l.party.name} ${l.party.city} ${l.party.phone}`}
           del={ctx.admin && can ? partyDelete<Ledger & { id: string }>(ctx, kind, (l) => l.party, book) : undefined}
           empty={book === "cash" ? "No cash dues. Type the actual rate on an invoice line, above the billed rate, and the difference shows up here." : kind === "customer" ? "No customer has a bill yet. Sales invoices and job work bills show up here." : kind === "supplier" ? "No supplier bills yet. Block purchases, slabs bought and stores bought show up here." : kind === "vendor" ? "No vendor bills yet. Stores bought and quarry costs with a vendor picked show up here." : kind === "transporter" ? "No freight yet. Pick the transporter on a purchase or sale and the freight shows up here." : "No job work charges yet. Blocks sent out for job work show up here."} />
-        <p className="mt-2 text-[0.8rem] text-ink-3">Click a {T.who.toLowerCase()} for the full statement. {book === "cash" ? "Cash dues = (actual rate − billed rate) × quantity on each invoice line; receipts and entries made here settle only cash dues. " : tab === "customer" ? "Bank dues are the billed amounts; cash dues are on their own page. " : ""}{kind === "customer" ? (book === "bank" ? "Invoices ticked “received” before ledgers count as paid on that date. " : "") : "Bills come from your purchases. "}{billWise(db.settings, kind) ? "Kept bill by bill: each entry names its bill or is an advance; the rest settles the oldest bill first." : "Money recorded here settles the oldest bill first. To set it against named bills, switch on bill by bill in Settings → Ledgers."}</p>
+        <p className="mt-2 text-[0.8rem] text-ink-3 max-lg:hidden">Click a {T.who.toLowerCase()} for the full statement. {book === "cash" ? "Cash dues = (actual rate − billed rate) × quantity on each invoice line; receipts and entries made here settle only cash dues. " : tab === "customer" ? "Bank dues are the billed amounts; cash dues are on their own page. " : ""}{kind === "customer" ? (book === "bank" ? "Invoices ticked “received” before ledgers count as paid on that date. " : "") : "Bills come from your purchases. "}{billWise(db.settings, kind) ? "Kept bill by bill: each entry names its bill or is an advance; the rest settles the oldest bill first." : "Money recorded here settles the oldest bill first. To set it against named bills, switch on bill by bill in Settings → Ledgers."}</p>
       </div>}
 
       {open && both && <CombinedStatement ctx={ctx} party={db.parties.find((p) => p.id === open.p.id) ?? open.p} onClose={() => setOpen(null)} onPay={(x, entry, bk) => setPay({ p: open.p, k: "customer", x, entry, bk })} />}
@@ -155,7 +156,7 @@ function CombinedList({ ctx, show, onOpen }: { ctx: Ctx; show: "open" | "all"; o
   return (
     <>
       <div className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-ink-2"><span>Bank dues <b className="num">{lakh(sum("bank"))}</b></span><span>Cash dues <b className="num">{lakh(sum("cash"))}</b></span><span>Total <b className="num">{lakh(sum("total"))}</b></span></div>
-      <Table rows={rows} cols={cols} onRow={(r) => onOpen(r.p)} search={(r) => `${r.p.company} ${r.p.name} ${r.p.city} ${r.p.phone}`} del={ctx.admin && canPay(ctx, "customer") ? partyDelete<(typeof rows)[number]>(ctx, "customer", (r) => r.p) : undefined} empty="No customer has dues yet." />
+      <Table card={{ title: "p", side: "t", facts: ["b", "c", "o"], foot: "w" }} rows={rows} cols={cols} onRow={(r) => onOpen(r.p)} search={(r) => `${r.p.company} ${r.p.name} ${r.p.city} ${r.p.phone}`} del={ctx.admin && canPay(ctx, "customer") ? partyDelete<(typeof rows)[number]>(ctx, "customer", (r) => r.p) : undefined} empty="No customer has dues yet." />
       <p className="mt-2 text-[0.8rem] text-ink-3">Click a customer for one statement with bank and cash entries together.</p>
     </>
   );
@@ -170,15 +171,15 @@ function CombinedStatement({ ctx, party, onClose, onPay }: { ctx: Ctx; party: Pa
   let rb = 0, rc = 0;
   return (
     <Drawer open wide title={party.company || party.name} sub={`Bank ${rs(B.balance)} · Cash ${rs(C.balance)} · Total ${rs(B.balance + C.balance)}`} onClose={onClose}
-      footer={<>{can && <button className="btn btn-primary" onClick={() => onPay(undefined, "payment", "bank")}><Plus size={15} />Bank receipt</button>}{can && <button className="btn btn-quiet" onClick={() => onPay(undefined, "payment", "cash")}><Plus size={15} />Cash receipt</button>}<button className="btn btn-quiet" onClick={() => window.print()}><Printer size={15} />Print statement</button><button className="btn btn-quiet" onClick={onClose}>Close</button></>}>
+      footer={<>{can && <button className="btn btn-primary" onClick={() => onPay(undefined, "payment", "bank")}><Plus size={15} />Bank receipt</button>}{can && <button className="btn btn-quiet" onClick={() => onPay(undefined, "payment", "cash")}><Plus size={15} />Cash receipt</button>}<button className="btn btn-quiet" onClick={() => window.print()}><Printer size={15} />Print statement</button><button className="btn btn-quiet max-sm:hidden" onClick={onClose}>Close</button></>}>
       <div className="print-area rounded-2xl bg-white p-5 text-[13px] text-black">
         <div className="flex flex-wrap justify-between gap-3 border-b border-black/15 pb-3">
           <div><div className="text-base font-bold">{ctx.firm?.name ?? S.company}</div></div>
           <div className="text-right"><div className="font-bold">STATEMENT · BANK AND CASH DUES</div><div>{party.company}</div><div>As on {dmy(today())}</div></div>
         </div>
         <div className="scroll-thin overflow-x-auto">
-          <table className="mt-3 w-full min-w-[720px]">
-            <thead><tr className="border-b border-black/15 text-left text-[11px] uppercase tracking-wide text-black/60"><th className="py-1.5">Date</th><th>Particulars</th><th>Dues</th><th className="text-right">Debit</th><th className="text-right">Credit</th><th className="text-right">Bank bal.</th><th className="text-right">Cash bal.</th><th className="text-right">Total bal.</th><th className="no-print" /></tr></thead>
+          <table className="mt-3 w-full sm:min-w-[720px]">
+            <thead><tr className="border-b border-black/15 text-left text-[11px] uppercase tracking-wide text-black/60"><th className="py-1.5">Date</th><th>Particulars</th><th className="paper-wide">Dues</th><th className="paper-wide text-right">Debit</th><th className="paper-wide text-right">Credit</th><th className="paper-wide text-right">Bank bal.</th><th className="paper-wide text-right">Cash bal.</th><th className="text-right">Total bal.</th><th className="no-print" /></tr></thead>
             <tbody>
               {rows.map(({ e, bk }, i) => {
                 if (bk === "bank") rb += e.bill - e.paid; else rc += e.bill - e.paid;
@@ -186,12 +187,12 @@ function CombinedStatement({ ctx, party, onClose, onPay }: { ctx: Ctx; party: Pa
                 return (
                   <tr key={i} className="border-b border-black/10 align-top">
                     <td className="whitespace-nowrap py-1.5 pr-2">{dmy(e.date)}</td>
-                    <td className="pr-2"><div className="font-medium">{e.title}</div>{e.detail && <div className="text-[11px] text-black/60">{e.detail}</div>}</td>
-                    <td className="pr-2">{bk === "bank" ? "Bank" : "Cash"}</td>
-                    <td className="whitespace-nowrap text-right">{e.bill ? rs(e.bill) : ""}</td>
-                    <td className="whitespace-nowrap text-right">{e.paid ? rs(e.paid) : ""}</td>
-                    <td className="whitespace-nowrap text-right">{rs(rb)}</td>
-                    <td className="whitespace-nowrap text-right">{rs(rc)}</td>
+                    <td className="pr-2"><div className="font-medium">{e.title}</div><div className="num paper-phone">{e.bill ? `+ ${rs(e.bill)}` : e.paid ? `− ${rs(e.paid)}` : ""}{bk === "bank" ? " · bank" : " · cash"}</div>{e.detail && <div className="text-[11px] text-black/60">{e.detail}</div>}</td>
+                    <td className="paper-wide pr-2">{bk === "bank" ? "Bank" : "Cash"}</td>
+                    <td className="paper-wide whitespace-nowrap text-right">{e.bill ? rs(e.bill) : ""}</td>
+                    <td className="paper-wide whitespace-nowrap text-right">{e.paid ? rs(e.paid) : ""}</td>
+                    <td className="paper-wide whitespace-nowrap text-right">{rs(rb)}</td>
+                    <td className="paper-wide whitespace-nowrap text-right">{rs(rc)}</td>
                     <td className="whitespace-nowrap text-right font-medium">{rs(rb + rc)}</td>
                     <td className="no-print pl-2 text-right"><span className="inline-flex items-center whitespace-nowrap">{pay && can && <button className="text-[11px] underline" onClick={() => onPay(pay, undefined, bk)}>Edit</button>}{pay && can && ctx.admin && <EntryDelete ctx={ctx} pay={pay} kind="customer" />}</span></td>
                   </tr>
@@ -199,7 +200,7 @@ function CombinedStatement({ ctx, party, onClose, onPay }: { ctx: Ctx; party: Pa
               })}
               {!rows.length && <tr><td colSpan={9} className="py-6 text-center text-black/50">Nothing yet.</td></tr>}
             </tbody>
-            <tfoot><tr className="font-semibold"><td className="py-2" colSpan={3}>Total</td><td className="text-right">{rs(B.billed + C.billed)}</td><td className="text-right">{rs(B.paid + C.paid)}</td><td className="text-right">{rs(B.balance)}</td><td className="text-right">{rs(C.balance)}</td><td className="text-right">{rs(B.balance + C.balance)}</td><td /></tr></tfoot>
+            <tfoot><tr className="font-semibold"><td className="py-2" colSpan={2}>Total</td><td className="paper-wide" /><td className="paper-wide text-right">{rs(B.billed + C.billed)}</td><td className="paper-wide text-right">{rs(B.paid + C.paid)}</td><td className="paper-wide text-right">{rs(B.balance)}</td><td className="paper-wide text-right">{rs(C.balance)}</td><td className="text-right">{rs(B.balance + C.balance)}</td><td /></tr></tfoot>
           </table>
         </div>
       </div>
@@ -214,21 +215,22 @@ export function Statement({ ctx, party, kind, book = "bank", onClose, onPay }: {
   const T = TITLE[kind];
   const can = canPay(ctx, kind);
   let run = 0;
+  const phone = usePhone();
   const S = ctx.db.settings;
   return (
     <Drawer open wide title={party.company || party.name} sub={`${isCash ? "Cash dues" : kind === "customer" ? "Bank dues" : T.bal} ${rs(L.balance)}${L.overdue >= 1 ? ` · ${rs(L.overdue)} past due` : ""}${party.creditDays ? ` · ${party.creditDays} days credit` : ""}`} onClose={onClose}
-      footer={<>{can && <button className="btn btn-primary" onClick={() => onPay(undefined, "payment")}><Plus size={15} />{T.pay}</button>}<ExportMenu label="Export to Excel" up items={[
+      footer={<>{can && <button className="btn btn-primary" onClick={() => onPay(undefined, "payment")}><Plus size={15} />{T.pay}</button>}{!phone && <ExportMenu label="Export to Excel" up items={[
         { label: "Excel", run: () => downloadXlsx(`${fileName(ctx, kind, book)}-${slug(party.company || party.name)}`, [statementSheet(ctx, L, kind)]) },
         { label: "CSV", run: () => downloadCsv(`${fileName(ctx, kind, book)}-${slug(party.company || party.name)}`, statementSheet(ctx, L, kind)) },
-      ]} />{can && <button className="btn btn-quiet" onClick={() => onPay(undefined, "bill")}><Plus size={15} />Other entry</button>}<button className="btn btn-quiet" onClick={() => window.print()}><Printer size={15} />Print statement</button><button className="btn btn-quiet" onClick={onClose}>Close</button></>}>
+      ]} />}{can && <button className="btn btn-quiet" onClick={() => onPay(undefined, "bill")}><Plus size={15} />Other entry</button>}<button className="btn btn-quiet" onClick={() => window.print()}><Printer size={15} />Print statement</button><button className="btn btn-quiet max-sm:hidden" onClick={onClose}>Close</button></>}>
       <div className="print-area rounded-2xl bg-white p-5 text-[13px] text-black">
         <div className="flex flex-wrap justify-between gap-3 border-b border-black/15 pb-3">
           {!ctx.firm && ctx.firms.length > 1 ? <div><div className="text-base font-bold">{ctx.firms.map((f) => f.name).join(" · ")}</div><div>All firms of the group · pick a firm on top for its own statement</div></div> : <div><div className="text-base font-bold">{S.company}</div><div>{S.city}{S.gstin ? ` · GSTIN ${S.gstin}` : ""}</div></div>}
           <div className="text-right"><div className="font-bold">{isCash ? "CASH DUES" : "STATEMENT OF ACCOUNT"}</div><div>{party.company}{party.gstin && !isCash ? ` · ${party.gstin}` : ""}</div><div>As on {dmy(today())}</div></div>
         </div>
         <div className="scroll-thin overflow-x-auto">
-          <table className="mt-3 w-full min-w-[560px]">
-            <thead><tr className="border-b border-black/15 text-left text-[11px] uppercase tracking-wide text-black/60"><th className="py-1.5">Date</th><th>Particulars</th><th className="text-right">{kind === "customer" ? "Debit" : "Bill"}</th><th className="text-right">{kind === "customer" ? "Credit" : "Paid"}</th><th className="text-right">Balance</th><th className="no-print" /></tr></thead>
+          <table className="mt-3 w-full sm:min-w-[560px]">
+            <thead><tr className="border-b border-black/15 text-left text-[11px] uppercase tracking-wide text-black/60"><th className="py-1.5">Date</th><th>Particulars</th><th className="paper-wide text-right">{kind === "customer" ? "Debit" : "Bill"}</th><th className="paper-wide text-right">{kind === "customer" ? "Credit" : "Paid"}</th><th className="text-right">Balance</th><th className="no-print" /></tr></thead>
             <tbody>
               {L.entries.map((e, i) => {
                 run += e.bill - e.paid;
@@ -236,9 +238,9 @@ export function Statement({ ctx, party, kind, book = "bank", onClose, onPay }: {
                 return (
                   <tr key={i} className="border-b border-black/10 align-top">
                     <td className="whitespace-nowrap py-1.5 pr-2">{dmy(e.date)}</td>
-                    <td className="pr-2"><div className="font-medium">{e.title}</div>{e.detail && <div className="text-[11px] text-black/60">{e.detail}</div>}{e.ref && (e.open ?? 0) >= 1 && e.due && daysSince(e.due) > 0 && <div className="text-[11px] text-red-700">{rs(e.open ?? 0)} open · {daysSince(e.due)} days past due</div>}</td>
-                    <td className="whitespace-nowrap text-right">{e.bill ? rs(e.bill) : ""}</td>
-                    <td className="whitespace-nowrap text-right">{e.paid ? rs(e.paid) : ""}</td>
+                    <td className="pr-2"><div className="font-medium">{e.title}</div><div className="num paper-phone">{e.bill ? `+ ${rs(e.bill)}` : e.paid ? `− ${rs(e.paid)}` : ""}</div>{e.detail && <div className="text-[11px] text-black/60">{e.detail}</div>}{e.ref && (e.open ?? 0) >= 1 && e.due && daysSince(e.due) > 0 && <div className="text-[11px] text-red-700">{rs(e.open ?? 0)} open · {daysSince(e.due)} days past due</div>}</td>
+                    <td className="paper-wide whitespace-nowrap text-right">{e.bill ? rs(e.bill) : ""}</td>
+                    <td className="paper-wide whitespace-nowrap text-right">{e.paid ? rs(e.paid) : ""}</td>
                     <td className="whitespace-nowrap text-right font-medium">{rs(run)}</td>
                     <td className="no-print pl-2 text-right"><span className="inline-flex items-center whitespace-nowrap">{pay && can && <button className="text-[11px] underline" onClick={() => onPay(pay)}>Edit</button>}{pay && can && ctx.admin && <EntryDelete ctx={ctx} pay={pay} kind={kind} />}</span></td>
                   </tr>
@@ -246,7 +248,7 @@ export function Statement({ ctx, party, kind, book = "bank", onClose, onPay }: {
               })}
               {!L.entries.length && <tr><td colSpan={6} className="py-6 text-center text-black/50">Nothing yet.</td></tr>}
             </tbody>
-            <tfoot><tr className="font-semibold"><td className="py-2" colSpan={2}>Total</td><td className="text-right">{rs(L.billed)}</td><td className="text-right">{rs(L.paid)}</td><td className="text-right">{rs(L.balance)}</td><td /></tr></tfoot>
+            <tfoot><tr className="font-semibold"><td className="py-2" colSpan={2}>Total</td><td className="paper-wide text-right">{rs(L.billed)}</td><td className="paper-wide text-right">{rs(L.paid)}</td><td className="text-right">{rs(L.balance)}</td><td /></tr></tfoot>
           </table>
         </div>
         <p className="mt-3 text-[11px] text-black/60">{L.balance >= 0 ? (kind === "customer" ? `Balance due from ${party.company}: ${rs(L.balance)}` : `Balance payable to ${party.company}: ${rs(L.balance)}`) : `Advance of ${rs(-L.balance)}`}</p>

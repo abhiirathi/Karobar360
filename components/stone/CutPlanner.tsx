@@ -239,7 +239,7 @@ export default function CutPlanner({ ctx }: { ctx: Ctx }) {
         </section>
 
         <section className="min-w-0 space-y-4">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="stats grid grid-cols-2 lg:grid-cols-4 lg:gap-3">
             <Stat label="Full slabs" value={n0(r.slabs)} sub={r.tapered ? `+ ${r.tapered} tapered off-cut pieces` : "No tapered pieces"} />
             <Stat label="Slab size" value={pair(r.slabA, r.slabB, u)} sub={`${n2(r.slabSqft)} sq ft each`} />
             <Stat label="Total sq ft" value={n0(r.sqft)} sub={`${n2(r.sqm)} m² of slabs`} />

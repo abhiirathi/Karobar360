@@ -62,7 +62,7 @@ export default function AddBlock({ ctx, keep, onAgain, onClose }: { ctx: Ctx; ke
       footer={<>
         <button className="btn btn-primary" onClick={() => save(false)}><PackagePlus size={15} />Add to stock</button>
         <button className="btn btn-quiet" onClick={() => save(true)}>Save and add another</button>
-        <button className="btn btn-quiet" onClick={() => { discardDraft(); onClose(); }}>Cancel</button>
+        <button className="btn btn-quiet max-sm:hidden" onClick={() => { discardDraft(); onClose(); }}>Cancel</button>
         {tried && missing && <span role="alert" className="text-sm text-neg">{missing}</span>}
       </>}>
       <Section title="Stone">

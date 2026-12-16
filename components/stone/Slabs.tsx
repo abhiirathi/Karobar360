@@ -61,7 +61,7 @@ export default function SlabsView({ ctx }: { ctx: Ctx }) {
 
   return (
     <div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="stats grid grid-cols-2 lg:grid-cols-4 lg:gap-3">
         <Stat label="Slabs in stock" value={n0(inStock.length)} sub={`${n0(inStock.reduce((a, r) => a + r.sqft, 0))} sq ft`} />
         <Stat label="Lots" value={n0(new Set(inStock.map((r) => r.lot.id)).size)} sub={`from ${new Set(inStock.map((r) => r.blockId).filter(Boolean)).size} blocks`} />
         <Stat label="Sold" value={n0(rows.filter((r) => r.status === "sold").length)} sub="slabs on invoices" />
@@ -106,19 +106,19 @@ export default function SlabsView({ ctx }: { ctx: Ctx }) {
         </div>
       )}
 
-      <div className="scroll-thin mt-3 overflow-x-auto rounded-2xl bg-surface">
-        <table className="w-full min-w-[760px] text-left text-[0.88rem]">
+      <div className="scroll-thin relative mt-3 overflow-x-auto rounded-2xl bg-surface">
+        <table className="w-full text-left lg:min-w-[760px] text-[0.88rem]">
           <thead>
             <tr className="text-[0.78rem] text-ink-3">
               {can && <th className="w-10 py-2.5 pl-4"><input type="checkbox" aria-label="Select all shown" checked={allOn} onChange={() => setSel(allOn ? new Set() : new Set(shown.map((r) => r.id)))} /></th>}
               <th className={`px-3 py-2.5 font-medium ${can ? "" : "pl-4"}`}>Block no.</th>
               <th className="px-3 py-2.5 font-medium">Slab</th>
-              <th className="px-3 py-2.5 font-medium">Lot</th>
-              <th className="px-3 py-2.5 font-medium">{`Size (${DIM_UNITS[dimU].label})`}</th>
+              <th className="max-lg:hidden px-3 py-2.5 font-medium">Lot</th>
+              <th className="max-lg:hidden px-3 py-2.5 font-medium">{`Size (${DIM_UNITS[dimU].label})`}</th>
               <th className="px-3 py-2.5 text-right font-medium">Sq ft</th>
-              <th className="px-3 py-2.5 font-medium">Grade</th>
+              <th className="max-lg:hidden px-3 py-2.5 font-medium">Grade</th>
               <th className="px-3 py-2.5 font-medium">Status</th>
-              <th className="px-3 py-2.5 pr-4 font-medium">Where</th>
+              <th className="max-lg:hidden px-3 py-2.5 pr-4 font-medium">Where</th>
             </tr>
           </thead>
           <tbody>
@@ -126,13 +126,13 @@ export default function SlabsView({ ctx }: { ctx: Ctx }) {
               <tr key={r.id} className={`cursor-pointer border-t border-surface-2 hover:bg-surface-2/50 ${sel.has(r.id) ? "bg-accent-soft/60" : ""}`} onClick={() => setOpen(r)}>
                 {can && <td className="py-2 pl-4" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${r.no}`} checked={sel.has(r.id)} onChange={() => toggle(r.id)} /></td>}
                 <td className={`px-3 py-2 font-medium ${can ? "" : "pl-4"}`}>{blockNo(r.blockId) || <span className="text-ink-3">—</span>}{cameIn(r.blockId) && <span className="num block whitespace-nowrap text-[0.78rem] font-normal text-ink-3">{cameIn(r.blockId)}</span>}</td>
-                <td className="num px-3 py-2">{r.no}</td>
-                <td className="px-3 py-2"><span className="font-medium">{r.lot.lotNo}</span><span className="block text-[0.78rem] text-ink-3">{r.lot.variety} · {r.lot.thicknessMm} mm</span><Aka names={lotAliases(ctx.root, r.lot)} /></td>
-                <td className="num px-3 py-2">{r.l && r.w ? sizeNums([r.l, r.w], dimU) : <span className="text-ink-3">Not measured</span>}</td>
+                <td className="num px-3 py-2">{r.no}<span className="block text-[0.78rem] text-ink-3 lg:hidden">{`Lot ${r.lot.lotNo}`}</span></td>
+                <td className="max-lg:hidden px-3 py-2"><span className="font-medium">{r.lot.lotNo}</span><span className="block text-[0.78rem] text-ink-3">{r.lot.variety} · {r.lot.thicknessMm} mm</span><Aka names={lotAliases(ctx.root, r.lot)} /></td>
+                <td className="max-lg:hidden num px-3 py-2">{r.l && r.w ? sizeNums([r.l, r.w], dimU) : <span className="text-ink-3">Not measured</span>}</td>
                 <td className="num px-3 py-2 text-right">{n2(r.sqft)}</td>
-                <td className="px-3 py-2">{r.grade}</td>
+                <td className="max-lg:hidden px-3 py-2">{r.grade}</td>
                 <td className="px-3 py-2">{held.has(r.id) ? <Badge tone="warn">Reserved · {who(r.id)}</Badge> : <Badge tone={r.status === "stock" ? "good" : r.status === "broken" || r.status === "missing" ? "neg" : "plain"}>{SLAB_STATUS[r.status]}</Badge>}</td>
-                <td className="px-3 py-2 pr-4"><span>{r.lot.site === "depot" ? "Depot" : "Unit"}</span><span className="block text-[0.78rem] text-ink-3">{r.lot.location}</span></td>
+                <td className="max-lg:hidden px-3 py-2 pr-4"><span>{r.lot.site === "depot" ? "Depot" : "Unit"}</span><span className="block text-[0.78rem] text-ink-3">{r.lot.location}</span></td>
               </tr>
             ))}
             {!shown.length && <tr><td colSpan={9} className="px-4 py-10 text-center text-ink-3">{rows.length ? "No slabs match these filters." : "No slabs yet. When a block comes off the saw, create its lots under Inventory → Blocks → Create lots."}</td></tr>}

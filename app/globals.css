@@ -504,3 +504,51 @@ body {
   .slab { transform: translateX(calc(var(--o) * clamp(4px, 0.9vw, 12px))) scale(0.92); border-radius: 4px; }
   .cut-line, .saw { opacity: 0; }
 }
+
+/* ─── Phone layout (below 1024px). The bars are in components/stone/Phone.tsx ─── */
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+.sheet-up { animation: sheet-up 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.no-bar { scrollbar-width: none; }
+.no-bar::-webkit-scrollbar { display: none; }
+
+/* A card shows the first line of a cell; the small second lines stay in the record. */
+.card-facts dd > div > div + div, .card-side > div > div + div { display: none; }
+.card-facts dd, .card-facts dd * { white-space: nowrap; }
+/* Nothing recorded ("—", "Not set"): no need to say so on a card. */
+.card-facts > div:has(> dd > .text-ink-3:only-child) { display: none; }
+.card-title .text-ink-3 { font-weight: 400; }
+.card-foot:not(:has(button, a, select, input)) { display: none; }
+.card-foot > div > div { justify-content: flex-start; flex-wrap: wrap; }
+
+@media (max-width: 1023px) {
+  /* 16px text: below that, iPhones zoom the whole page in when a box is tapped. */
+  .field, input:not([type="checkbox"]):not([type="radio"]), textarea { font-size: 16px; }
+  /* Nothing on a page may make it wider than the phone; wide papers scroll inside their own box. */
+  .phone-main { overflow-x: clip; }
+  /* The four figures above a list share one card, so the list starts higher up. */
+  .stats { gap: 1px; overflow: hidden; border-radius: 1rem; background: var(--surface-2); }
+  .stats > * { border-radius: 0; }
+  /* A full-page form takes the screen: no bars, tabs or banners around it, and its own heading stays in view. */
+  body:has([data-form-page]) :is(.phone-tabs, .phone-top, .page-tabs, .demo-note) { display: none; }
+  .phone-main:has([data-form-page]) { padding-top: 0; padding-bottom: 0; }
+  [data-form-page] .form-head {
+    position: sticky; top: 0; z-index: 20; margin-inline: -1rem; padding: calc(0.6rem + env(safe-area-inset-top)) 1rem 0.6rem;
+    background: var(--ground); border-bottom: 1px solid var(--surface-2);
+  }
+  .btn-sm { min-height: 2.25rem; }
+  /* Pickers beside a heading ("+ Add lot") take the line under it. */
+  fieldset > div:first-child:has(> .ml-auto [aria-haspopup="listbox"]) { flex-wrap: wrap; }
+  fieldset > div:first-child > .ml-auto:has([aria-haspopup="listbox"]) { width: 100%; }
+  fieldset > div:first-child > .ml-auto:has([aria-haspopup="listbox"]) > div { flex: 1 1 100%; }
+}
+/* Invoices and statements on a phone screen drop their middle columns and say the same under the entry. On paper and in
+   the PDF every column is there. */
+.paper-phone { display: none; }
+@media screen and (max-width: 639px) {
+  .paper-phone { display: block; }
+  .paper-wide { display: none; }
+}
+@media (max-width: 639px) {
+  .form-foot > .btn-primary { flex: 1 1 auto; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) { .sheet-up { animation: fade 200ms ease both; } }

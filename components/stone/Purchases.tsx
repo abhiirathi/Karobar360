@@ -89,26 +89,26 @@ export default function Purchases({ ctx }: { ctx: Ctx }) {
   if (buy) return <BuyForm ctx={ctx} onClose={() => setBuy(false)} />;
   return (
     <div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="stats grid grid-cols-2 lg:grid-cols-4 lg:gap-3">
         {C ? <Stat label="Bought, last 30 days" value={lakh(month.reduce((a, x) => a + val(x), 0))} sub={`${month.length} bills · ${month.reduce((a, x) => a + x.blocks.length, 0)} blocks`} /> : <Stat label="Bills, last 30 days" value={`${month.length}`} sub={`${month.reduce((a, x) => a + x.blocks.length, 0)} blocks`} />}
         <Stat label="Received weight to enter" value={`${unweighed.length} blocks`} sub={unweighed.length ? `${n0(unweighed.reduce((a, b) => a + b.billedTonnes, 0))} t billed; costing uses it until then` : "Every block is weighed"} tone={unweighed.length ? "warn" : undefined} />
         <Stat label="Short weight" value={`${short.length} blocks`} sub={short.length ? `${n2(short.reduce((a, b) => a + b.billedTonnes - b.tonnes, 0))} t less than billed` : "All within ±5% of the bills"} tone={short.length ? "warn" : undefined} />
         <Stat label="Import bills" value={`${all.filter((x) => x.imp).length}`} sub={`${all.filter((x) => !x.imp).length} domestic`} />
       </div>
-      <div className="mt-8 flex flex-wrap items-center gap-3">
+      <div className="mt-4 flex flex-wrap items-center gap-2 lg:mt-8 lg:gap-3">
         <Seg value={tab} onChange={setTab} tabs={([
           { key: "domestic", label: "Domestic", count: all.filter((x) => !x.imp).length },
           { key: "import", label: "Import", count: all.filter((x) => x.imp).length },
           { key: "slabs", label: "Slabs bought", count: slabLots.length },
         ] as { key: Tab; label: string; count: number }[]).filter((t) => allowed.includes(t.key))} />
         <div className="ml-auto flex gap-2">
-          {tab !== "slabs" && ctx.edit("blocks") && <button className="btn btn-primary btn-sm" onClick={() => setOpen("new")}><Plus size={15} />{tab === "import" ? "New import purchase" : "New purchase"}</button>}
+          {tab !== "slabs" && ctx.edit("blocks") && <button className={`btn btn-primary btn-sm ${tab === "domestic" ? "max-lg:hidden" : ""}`} onClick={() => setOpen("new")}><Plus size={15} />{tab === "import" ? "New import purchase" : "New purchase"}</button>}
           {tab === "slabs" && ctx.edit("stock") && <button className="btn btn-primary btn-sm" onClick={() => setBuy(true)}><PackagePlus size={15} />Slabs bought</button>}
         </div>
       </div>
       <div className="mt-4">
-        {tab !== "slabs" && <Table rows={rows} cols={cols} onRow={setOpen} search={(x) => `${sup(x.blocks[0].supplierId)?.company ?? ""} ${x.blocks.map((b) => `${b.no} ${blockNames(b)} ${b.vehicleNo}`).join(" ")} ${x.blocks[0].invoiceNo} ${(x.blocks[0].imp || null)?.blNo ?? ""}`} del={ctx.admin ? { name: (x) => `the purchase${x.blocks[0].invoiceNo ? ` bill ${x.blocks[0].invoiceNo}` : ""} from ${sup(x.blocks[0].supplierId)?.company ?? "the supplier"} (${x.blocks.length} block${x.blocks.length > 1 ? "s" : ""})`, why: (x) => purchaseWhy(ctx.root, x.blocks), onYes: (x) => { ctx.update((d) => { d.blocks = d.blocks.filter((b) => !x.blocks.some((y) => y.id === b.id)); }); ctx.say("Purchase deleted", "good"); } } : undefined} empty={tab === "import" ? "No import purchases yet. Add the overseas supplier under Masters → Suppliers as Import first." : "No purchases yet."} />}
-        {tab === "slabs" && <Table rows={[...slabLots].reverse()} cols={lotCols} search={(l) => `${l.lotNo} ${lotNames(ctx.root, l)} ${l.invoiceNo ?? ""} ${sup(l.supplierId ?? "")?.company ?? ""}`} del={ctx.admin ? { name: (l) => `lot ${l.lotNo}`, why: (l) => lotWhy(ctx.root, l), onYes: (l) => { ctx.update((d) => { deleteLot(d, l.id); }); ctx.say(`Lot ${l.lotNo} deleted`, "good"); } } : undefined} empty="No slabs bought yet." />}
+        {tab !== "slabs" && <Table card={{ title: "s", side: C ? "v" : "bt", facts: ["d", "n", "q"] }} rows={rows} cols={cols} onRow={setOpen} search={(x) => `${sup(x.blocks[0].supplierId)?.company ?? ""} ${x.blocks.map((b) => `${b.no} ${blockNames(b)} ${b.vehicleNo}`).join(" ")} ${x.blocks[0].invoiceNo} ${(x.blocks[0].imp || null)?.blNo ?? ""}`} del={ctx.admin ? { name: (x) => `the purchase${x.blocks[0].invoiceNo ? ` bill ${x.blocks[0].invoiceNo}` : ""} from ${sup(x.blocks[0].supplierId)?.company ?? "the supplier"} (${x.blocks.length} block${x.blocks.length > 1 ? "s" : ""})`, why: (x) => purchaseWhy(ctx.root, x.blocks), onYes: (x) => { ctx.update((d) => { d.blocks = d.blocks.filter((b) => !x.blocks.some((y) => y.id === b.id)); }); ctx.say("Purchase deleted", "good"); } } : undefined} empty={tab === "import" ? "No import purchases yet. Add the overseas supplier under Masters → Suppliers as Import first." : "No purchases yet."} />}
+        {tab === "slabs" && <Table card={{ title: "s", side: "q", facts: ["d", "l", "c"] }} rows={[...slabLots].reverse()} cols={lotCols} search={(l) => `${l.lotNo} ${lotNames(ctx.root, l)} ${l.invoiceNo ?? ""} ${sup(l.supplierId ?? "")?.company ?? ""}`} del={ctx.admin ? { name: (l) => `lot ${l.lotNo}`, why: (l) => lotWhy(ctx.root, l), onYes: (l) => { ctx.update((d) => { deleteLot(d, l.id); }); ctx.say(`Lot ${l.lotNo} deleted`, "good"); } } : undefined} empty="No slabs bought yet." />}
       </div>
     </div>
   );
