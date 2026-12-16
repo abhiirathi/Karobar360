@@ -29,6 +29,7 @@ import StartScreen from "./StartScreen";
 import { UpdateBanner, useUpdates, useWebUpdates, type Updates, type WebUpdates } from "./Updates";
 import { offlineAuth } from "@/lib/offline-auth";
 import { usageLog } from "@/lib/usage-offline";
+import { trackWebUse } from "@/lib/usage-web";
 import Overview from "./Overview";
 import Inventory from "./Inventory";
 import Unit from "./Unit";
@@ -194,6 +195,8 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   const webLic = mode === "offline" ? webPlan(driveSync.state) : null;
   // Pen drive: count days used and active minutes per screen on the drive, once the workspace is open.
   useEffect(() => { if (mode === "offline" && signedIn && status === "ready") return usageLog.start(); }, [mode, signedIn, status]);
+  // Company account (web and installed app): the same count, sent to /admin every few minutes. Never for the sample company.
+  useEffect(() => { if (mode === "cloud" && me?.orgId && status === "ready") return trackWebUse(me.orgId); }, [mode, me?.orgId, status]);
   const [view, setView] = useState<View>(MOVED[initialView ?? ""]?.[0] ?? initialView ?? "overview");
   const [sub, setSub] = useState(MOVED[initialView ?? ""]?.[1] ?? initialSub ?? "");
   const [openNav, setOpenNav] = useState<Set<View>>(new Set());
