@@ -479,6 +479,7 @@ export interface SaleLine {
   sqft: number; // quantity: sq ft for slabs, tonnes for blocks
   rate: number;
   slabIds?: string[]; // the exact slabs sold from the lot
+  measured?: boolean; // sq ft typed at the sale (billed); the picked slabs' own sq ft still leave stock
   tonnes?: number; // slabs sold by weight: billed tonnes, with rate in ₹ per tonne (sq ft still leaves stock)
   actualRate?: number; // the rate actually agreed, per the same unit; (actual − billed) × quantity is the cash part, kept in the customer's cash dues and never on the bill
 }
