@@ -29,6 +29,23 @@ export function syncLot(lot: SlabLot) {
   lot.available = r2(lot.slabs.filter((s) => s.status === "stock").reduce((a, s) => a + s.sqft, 0));
 }
 
+/**
+ * Shares a measured total over the good slabs, each in proportion to the size it had. Slabs are rarely perfect rectangles,
+ * so the total on the measurement sheet is not length × width. Rounding stays on the last slab: the total is exact.
+ */
+export function shareSqft(slabs: Slab[], total: number) {
+  const good = slabs.filter((s) => s.status !== "broken" && s.status !== "missing");
+  if (!good.length || !(total > 0)) return;
+  const was = good.reduce((a, s) => a + s.sqft, 0);
+  for (const s of good) s.sqft = r2(was > 0 ? (s.sqft * total) / was : total / good.length);
+  const last = good[good.length - 1];
+  last.sqft = r2(last.sqft + total - good.reduce((a, s) => a + s.sqft, 0));
+}
+
+/** The measured total of a lot can be corrected while every good slab is still in stock and none is reserved. */
+export const canSetSqft = (l: SlabLot) =>
+  !!l.slabs?.some((s) => s.status === "stock") && l.slabs.every((s) => s.status !== "sold") && !(l.reserves ?? []).some((r) => r.slabIds.length);
+
 /** Next free lot number, following the numbering just used (L-108 → L-109, 007 → 008). Pass the whole group's data: one series for all firms. */
 export function nextLotNo(db: StoneDB, skip: string[] = []) {
   const taken = new Set([...db.lots.map((l) => l.lotNo), ...skip]);

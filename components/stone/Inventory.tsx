@@ -3,12 +3,13 @@ import { blockWhy, deleteLot, lotWhy } from "@/lib/stone/remove";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowRight, ArrowRightLeft, Bookmark, ClipboardCheck, Factory, Images, Layers, Pencil, Plus, QrCode, SlidersHorizontal, Truck, TriangleAlert, Undo2 } from "lucide-react";
 import { lineValue, lineEarned, baseCost, blockCost, cbm, daysSince, dmy, lakh, n0, n2, perTonne, purchaseValue, rs, rs2, today } from "@/lib/stone/calc";
-import { IN_STOCK, godowns, inTransit, readyToProcess, unitBlocks, whereIs } from "@/lib/stone/godowns";
+import { IN_STOCK, blockIn, godowns, inTransit, readyToProcess, unitBlocks, whereIs } from "@/lib/stone/godowns";
 import IssueButton from "./IssueButton";
 import { lotCost, lotUnit, storesPerSqft, storesShare } from "@/lib/stone/costing";
 import { blockFullCost, lotLines, processLines } from "@/lib/stone/breakup";
 import { firmName, firmOf, journey } from "@/lib/stone/firms";
 import { slabCount } from "@/lib/stone/slabs";
+import { setLotSqft } from "@/lib/stone/jobout";
 import { freeCount, freeSqft, reservations, reservedCount, reservedSqft } from "@/lib/stone/reserve";
 import type { Block, BlockStatus, MineCost, Reservation, SlabLot } from "@/lib/stone/types";
 import { ReserveForm, ReservedList } from "./Reserved";
@@ -358,15 +359,17 @@ function SlabInventory({ ctx }: { ctx: Ctx }) {
   const slow = all.filter((l) => daysSince(l.createdAt) > 90);
   const inCat = all.filter((l) => l.catalogue).length;
   const blockNo = (l: SlabLot) => R.blocks.find((b) => b.id === l.blockId)?.no;
+  const cameIn = (l: SlabLot) => blockIn(R.blocks.find((b) => b.id === l.blockId));
   const src = (l: SlabLot) => blockNo(l) ?? (l.shipmentId ? "Import" : l.source === "purchase" ? "Bought" : "—");
 
   const cols: Col<SlabLot>[] = [
-    { key: "lot", label: "Lot", render: (l) => <div className="flex items-center gap-2.5">{l.photos?.[0] ? <img src={fileSrc(l.photos[0])} alt="" className="h-9 w-12 shrink-0 rounded-md object-cover" /> : null}<span className="font-medium">{l.lotNo}</span></div>, sort: (l) => l.lotNo },
-    { key: "blk", label: "Block no.", render: (l) => <span className={blockNo(l) ? "font-medium" : "text-ink-3"}>{src(l)}</span>, sort: (l) => src(l) },
+    { key: "lot", label: "Lot", render: (l) => <div className="flex items-center gap-2.5">{l.photos?.[0] ? <img src={fileSrc(l.photos[0])} alt="" className="h-9 w-12 shrink-0 rounded-md object-cover" /> : null}<span className="whitespace-nowrap font-medium">{l.lotNo}</span></div>, sort: (l) => l.lotNo },
+    { key: "blk", label: "Block no.", render: (l) => <span className={`whitespace-nowrap ${blockNo(l) ? "font-medium" : "text-ink-3"}`}>{src(l)}</span>, sort: (l) => src(l) },
+    ...(all.some(cameIn) ? [{ key: "bin", label: "Block received", render: (l: SlabLot) => { const x = cameIn(l); return x ? <div><div className="num whitespace-nowrap">{dmy(x.date)}</div>{x.how !== "received" && <div className="text-[0.8rem] text-ink-3">{x.how}</div>}</div> : <span className="text-ink-3">—</span>; }, sort: (l: SlabLot) => cameIn(l)?.date ?? "" }] : []),
     { key: "cd", label: "Date", render: (l) => <div><div className="num whitespace-nowrap">{dmy(l.createdAt)}</div><div className="text-[0.8rem] text-ink-3">{l.blockId ? "cut" : isDirect(l) ? "added" : "bought"}</div></div>, sort: (l) => l.createdAt },
     { key: "q", label: "Quality", render: (l) => <div><div>{l.variety}</div><div className="text-[0.8rem] text-ink-3">{l.thicknessMm} mm · {l.finish} · grade {l.grade}{l.catalogue ? " · in catalogue" : ""}</div><Aka names={lotAliases(R, l)} /></div>, sort: (l) => l.variety },
     { key: "n", label: "Slabs", align: "right", render: (l) => <div><div className="font-medium">{freeCount(l)}</div>{reservedCount(l) > 0 && <div className="text-[0.8rem] text-warn">+{reservedCount(l)} reserved</div>}</div>, sort: (l) => freeCount(l) },
-    { key: "s", label: "In stock", align: "right", render: (l) => { const rv = reservedSqft(l); return <div><div>{n0(freeSqft(l))} sq ft</div><div className={`text-[0.8rem] ${rv ? "text-warn" : "text-ink-3"}`}>{rv ? `${n0(rv)} reserved` : `of ${n0(l.sqft)}`}</div></div>; }, sort: (l) => freeSqft(l) },
+    { key: "s", label: "In stock", align: "right", render: (l) => { const rv = reservedSqft(l); return <div className="whitespace-nowrap"><div>{n0(freeSqft(l))} sq ft</div><div className={`text-[0.8rem] ${rv ? "text-warn" : "text-ink-3"}`}>{rv ? `${n0(rv)} reserved` : `of ${n0(l.sqft)}`}</div></div>; }, sort: (l) => freeSqft(l) },
     ...(C ? [{ key: "c", label: "Cost ₹/sq ft", align: "right" as const, render: (l: SlabLot) => { if (isDirect(l) && !l.cost) return <span className="text-ink-3">Not set</span>; const st = storesPerSqft(R, l); return <div><div className="font-medium">{rs2(unit(l))}</div>{st > 0 && <div className="text-[0.78rem] text-ink-3">incl. {rs2(st)} stores</div>}</div>; }, sort: (l: SlabLot) => unit(l) }] : []),
     { key: "p", label: "List", align: "right", render: (l) => l.listRate ? <div><div>{rs(l.listRate)}</div>{C && !(isDirect(l) && !l.cost) && <div className={`text-[0.8rem] ${l.listRate < unit(l) ? "text-neg" : "text-ink-3"}`}>{l.listRate < unit(l) ? "below cost" : `${Math.round(((l.listRate - unit(l)) / l.listRate) * 100)}% margin`}</div>}</div> : <span className="text-ink-3">Set</span> },
     { key: "w", label: "Where", render: (l) => <div><Badge tone={l.site === "depot" ? "good" : "plain"}>{l.site === "depot" ? "Depot" : "Unit"}</Badge><div className="mt-0.5 text-[0.8rem] text-ink-3">{l.location}</div></div> },
@@ -406,7 +409,7 @@ function SlabInventory({ ctx }: { ctx: Ctx }) {
         onMove={ctx.firms.length < 2 && ctx.edit("processing") && open.site === "unit" && hasDistribution(R) ? (l) => { setOpen(null); setMove(l); } : undefined}
         onAdjust={ctx.edit("stock") || ctx.edit("processing") ? (l) => { setOpen(null); setAdjust(l); } : undefined} />}
       {adjust && <AdjustForm ctx={ctx} lot={db.lots.find((x) => x.id === adjust.id) ?? adjust} onClose={() => setAdjust(null)} />}
-      {edit && <LotForm ctx={ctx} lot={edit} onClose={() => setEdit(null)} onSave={(l) => { update((d) => { const i = d.lots.findIndex((x) => x.id === l.id); d.lots[i] = l; }); setEdit(null); }} />}
+      {edit && <LotForm ctx={ctx} lot={edit} onClose={() => setEdit(null)} onSave={(l, sqft) => { update((d) => { const i = d.lots.findIndex((x) => x.id === l.id); d.lots[i] = l; if (sqft) setLotSqft(d, l.id, sqft); }); setEdit(null); }} />}
       {send && <TransferForm ctx={ctx} item={send} kind="lot" onClose={() => setSend(null)} />}
       {move && <MoveForm lot={move} onClose={() => setMove(null)} onSave={(freight, loc) => { update((d) => { const l = d.lots.find((x) => x.id === move.id)!; l.site = "depot"; l.location = loc; l.cost += freight; }); setMove(null); }} />}
       {share && <Catalogue ctx={ctx} onClose={() => setShare(false)} />}
@@ -438,18 +441,21 @@ function LotHistory({ ctx, lot: l, onClose, onEdit, onSend, onMove, onAdjust }: 
   const revenue = sales.reduce((a, x) => a + x.amount, 0);
   const soldCost = sales.reduce((a, x) => a + x.cost, 0);
   const margin = revenue - soldCost;
+  const came = blockIn(block);
+  const sentOn = block?.jw?.sentOn || job?.startedOn || block?.processOn;
   const origin = block ? `Cut from block ${block.no}${job ? ` on ${job.machine}` : ""}` : l.shipmentId ? "Imported as slabs" : l.source === "purchase" ? `Bought from ${party(l.supplierId ?? "")?.company ?? "supplier"}${l.invoiceNo ? `, bill ${l.invoiceNo}` : ""}` : "Added directly to stock";
   const row = "grid grid-cols-[72px_minmax(0,1fr)_auto] gap-3 px-4 py-2.5";
   const brk = C ? lotLines(R, l) : null;
 
   return (
     <Drawer open wide title={`Lot ${l.lotNo}`} sub={`${l.variety} · ${l.thicknessMm} mm ${l.finish} · grade ${l.grade} · ${l.site === "depot" ? "depot" : "unit"} ${l.location}`} onClose={onClose}
-      footer={<>{onEdit && <button className="btn btn-primary" onClick={() => onEdit(l)}><Pencil size={14} />Price, rack, alias and photos</button>}{onAdjust && <button className="btn btn-quiet" onClick={() => onAdjust(l)}><SlidersHorizontal size={14} />Adjust stock</button>}<button className="btn btn-quiet" onClick={onClose}>Close</button>
+      footer={<>{onEdit && <button className="btn btn-primary" onClick={() => onEdit(l)}><Pencil size={14} />Sq ft, price, rack, alias and photos</button>}{onAdjust && <button className="btn btn-quiet" onClick={() => onAdjust(l)}><SlidersHorizontal size={14} />Adjust stock</button>}<button className="btn btn-quiet" onClick={onClose}>Close</button>
         {ctx.admin && <DelButton label="Delete lot" className={onSend ? "" : "ml-auto"} why={lotWhy(ctx.root, l)} onYes={() => { ctx.update((d) => { deleteLot(d, l.id); }); ctx.say(`Lot ${l.lotNo} deleted`, "good"); onClose(); }} />}
         {onSend && <button className="btn btn-primary btn-sm ml-auto" onClick={() => onSend(l)}><ArrowRight size={14} />Send to distribution</button>}
         {onMove && l.site === "unit" && <button className="btn btn-primary btn-sm ml-auto" onClick={() => onMove(l)}><ArrowRight size={14} />Send to distribution</button>}</>}>
       <div className="mb-4 grid gap-x-6 gap-y-1 rounded-2xl bg-surface px-4 py-3 text-[0.9rem]">
         {lotAliases(R, l).length > 0 && <Fact l="Alias names" v={<span className="notranslate">{lotAliases(R, l).join(", ")}</span>} />}
+        {came && <Fact l={came.how === "received" ? "Block received on" : `Block ${came.how} on`} v={dmy(came.date)} />}
         <Fact l="Weight in stock" v={`${n2(lotTonnes(l, l.available, R.settings.density || 2.7))} t${l.kgSqft ? "" : " (worked out from size)"}`} />
       </div>
       {C && (
@@ -493,6 +499,20 @@ function LotHistory({ ctx, lot: l, onClose, onEdit, onSend, onMove, onAdjust }: 
       <div className="mt-5 font-semibold">History</div>
       <div className="mt-2 overflow-hidden rounded-2xl bg-surface text-[0.88rem]">
         <div className={`${row} text-[0.76rem] text-ink-3`}><span>Date</span><span>Entry</span><span className="text-right">Sq ft{C ? " · ₹" : ""}</span></div>
+        {block && came && (
+          <div className={`${row} border-t border-surface-2`}>
+            <span className="num">{dmy(came.date)}</span>
+            <span><b>{`Block ${block.no} ${came.how}`}</b><span className="block text-[0.8rem] text-ink-3">{[block.source === "own_mine" ? block.mine : party(block.supplierId)?.company, block.tonnes || block.billedTonnes ? `${n2(block.tonnes || block.billedTonnes)} t` : "", block.vehicleNo].filter(Boolean).join(" · ")}</span></span>
+            <span />
+          </div>
+        )}
+        {block && sentOn && (
+          <div className={`${row} border-t border-surface-2`}>
+            <span className="num">{dmy(sentOn)}</span>
+            <span>{block.jw ? `Sent to ${party(block.jw.workerId)?.company ?? "job worker"}` : "Issued for processing"}</span>
+            <span />
+          </div>
+        )}
         <div className={`${row} border-t border-surface-2`}>
           <span className="num">{dmy(l.createdAt)}</span>
           <span><b>Opening</b> · {origin}<span className="block text-[0.8rem] text-ink-3">{opening} slabs{broken ? ` · ${broken} broken on the saw` : ""}{C && stores > 0 ? ` · block and sawing ${rs(l.cost)}, stores ${rs(stores)}` : ""}</span></span>

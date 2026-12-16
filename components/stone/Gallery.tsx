@@ -5,7 +5,7 @@ import { Camera, ChevronLeft, ChevronRight, ImagePlus, Images, Trash2, Upload, X
 import { blockCost, cbm, dmy, n0, n2, rs, rs2 } from "@/lib/stone/calc";
 import { lotUnit } from "@/lib/stone/costing";
 import { firmName, firmOf } from "@/lib/stone/firms";
-import { whereIs } from "@/lib/stone/godowns";
+import { blockIn, whereIs } from "@/lib/stone/godowns";
 import { MAX_PHOTOS, addPhotos, indexOf, kindLabel, matchFile, photosOf, removePhoto, type GKind, type GRef } from "@/lib/stone/gallery";
 import { SLAB_STATUS, slabCount } from "@/lib/stone/slabs";
 import type { Block, Slab, SlabLot } from "@/lib/stone/types";
@@ -64,10 +64,12 @@ export default function Gallery({ ctx }: { ctx: Ctx }) {
   };
   const lotItem = (l: SlabLot): Item => {
     const blk = R.blocks.find((b) => b.id === l.blockId);
+    const came = blockIn(blk);
     const facts: [string, string][] = [
       ["Quality", `${l.variety} · ${l.thicknessMm} mm ${l.finish.toLowerCase()} · grade ${l.grade}`],
       ...(lotAliases(R, l).length ? [["Alias names", lotAliases(R, l).join(", ")] as [string, string]] : []),
       ["From", blk ? `Block ${blk.no}` : l.source === "purchase" ? `Bought${party(l.supplierId) ? ` from ${party(l.supplierId)}` : ""}` : l.shipmentId ? "Import" : "—"],
+      ...(came ? [[`Block ${came.how} on`, dmy(came.date)] as [string, string]] : []),
       ["Date", `${dmy(l.createdAt)} · ${l.blockId ? "cut" : "bought"}`],
       ["Slabs", `${slabCount(l)} in stock of ${l.slabs?.length || l.pieces}`],
       ["Sq ft", `${n0(l.available)} in stock of ${n0(l.sqft)}`],

@@ -5,7 +5,7 @@ import { Lock, Plus, Trash2 } from "lucide-react";
 import { blockCost, jobCost, n0, n2, r2, rs, rs2, today, uid } from "@/lib/stone/calc";
 import { firmName, firmOf } from "@/lib/stone/firms";
 import { STATUS_LABEL } from "@/lib/stone/godowns";
-import { nextLotNo, slabArea, slabNo, syncLot } from "@/lib/stone/slabs";
+import { nextLotNo, shareSqft, slabArea, slabNo, syncLot } from "@/lib/stone/slabs";
 import type { Block, Grade, SawJob, Slab, SlabLot } from "@/lib/stone/types";
 import { blockNames, cleanAliases, knownAliases } from "@/lib/stone/aliases";
 import type { Ctx } from "./StoneApp";
@@ -24,6 +24,8 @@ type Draft = {
   slabL: number; // cm
   slabW: number;
   slabs: number; // good slabs
+  sqft: number; // measured total of the good slabs, 0 = from the size
+  savedSqft?: number; // the measured total the lot was saved with
   broken: number;
   location: string;
   listRate: number;
@@ -43,14 +45,20 @@ function lockOf(l: SlabLot, block: Block, s: Ctx["root"]["settings"]) {
 function draftOf(l: SlabLot, block: Block, s: Ctx["root"]["settings"]): Draft {
   const good = (l.slabs ?? []).filter((x) => x.status !== "broken");
   const first = l.slabs?.[0];
+  // A total that differs from the size was measured: show it, so it is not lost.
+  const bySize = r2(good.length * slabArea(first?.l ?? 0, first?.w ?? 0));
+  const sqft = good.length && Math.abs(l.sqft - bySize) > 0.02 ? l.sqft : 0;
   return {
     id: l.id, lotNo: l.lotNo, thicknessMm: l.thicknessMm, finish: l.finish, grade: l.grade, slabL: first?.l ?? 0, slabW: first?.w ?? 0,
-    slabs: l.slabs?.length ? good.length : l.pieces, broken: (l.slabs ?? []).filter((x) => x.status === "broken").length,
+    slabs: l.slabs?.length ? good.length : l.pieces, sqft, savedSqft: sqft, broken: (l.slabs ?? []).filter((x) => x.status === "broken").length,
     location: l.location, listRate: l.listRate, aliases: l.aliases, locked: lockOf(l, block, s),
   };
 }
 
-const sqftOf = (d: Draft) => r2(d.slabs * slabArea(d.slabL, d.slabW));
+const sizeOf = (d: Draft) => r2(d.slabs * slabArea(d.slabL, d.slabW));
+const sqftOf = (d: Draft) => (d.slabs ? d.sqft || sizeOf(d) : 0);
+/** Another count or size: the total saved earlier no longer holds. One typed just now stays. */
+const resized = (d: Draft, p: Partial<Draft>): Partial<Draft> => (d.sqft && d.sqft === d.savedSqft ? { ...p, sqft: 0 } : p);
 
 /**
  * After processing: pick the block, then enter its lots one by one. The slabs go into slab inventory,
@@ -69,7 +77,7 @@ export default function LotsForm({ ctx, blockId, onClose }: { ctx: Ctx; blockId?
 
   const fresh = (b: Block, taken: string[]): Draft => ({
     id: "", lotNo: nextLotNo(ctx.root, taken), thicknessMm: b.stoneType === "granite" ? 17 : 18, finish: "Polished", grade: b.grade,
-    slabL: Math.max(0, b.l - 6), slabW: Math.max(0, b.w - 4), slabs: 0, broken: 0, location: "Unit rack 1", listRate: 0, locked: "",
+    slabL: Math.max(0, b.l - 6), slabW: Math.max(0, b.w - 4), slabs: 0, sqft: 0, broken: 0, location: "Unit rack 1", listRate: 0, locked: "",
   });
   const startJob = (b: Block): SawJob => oldJob ?? {
     id: uid(), blockId: b.id, machine: S.machines[0] || "Gang saw 1", startedOn: b.processOn || today(), finishedOn: today(), thicknessMm: 18, slabs: 0,
@@ -133,6 +141,8 @@ export default function LotsForm({ ctx, blockId, onClose }: { ctx: Ctx; blockId?
         const ex = d.id ? x.lots.find((l) => l.id === d.id) : undefined;
         if (ex && lockOf(ex, block, x.settings)) { ids.push(ex.id); continue; }
         if (ex && same(ex, d)) {
+          // Only the measured total changed: the slabs keep their numbers, grades and notes.
+          if (ex.slabs?.length && sqftOf(d) !== sqftOf(draftOf(ex, block, x.settings))) { shareSqft(ex.slabs, sqftOf(d)); syncLot(ex); }
           Object.assign(ex, { lotNo: d.lotNo.trim(), thicknessMm: d.thicknessMm, finish: d.finish, listRate: d.listRate, location: d.location, aliases: cleanAliases(d.aliases, block.variety) });
           ids.push(ex.id);
           continue;
@@ -141,6 +151,7 @@ export default function LotsForm({ ctx, blockId, onClose }: { ctx: Ctx; blockId?
         const area = slabArea(d.slabL, d.slabW);
         const slabs: Slab[] = [];
         for (let i = 0; i < d.slabs + d.broken; i++) slabs.push({ id: uid(), no: slabNo(block.no, ++n), blockId: block.id, l: d.slabL, w: d.slabW, sqft: area, grade: d.grade, status: i < d.slabs ? "stock" : "broken" });
+        shareSqft(slabs, sqftOf(d));
         const lot: SlabLot = {
           ...(ex ?? { id: uid(), blockId: block.id, shipmentId: "", stoneType: block.stoneType, cost: 0, site: "unit" as const, createdAt: job.finishedOn, firmId: firm }),
           lotNo: d.lotNo.trim(), variety: block.variety, thicknessMm: d.thicknessMm, finish: d.finish, grade: d.grade, pieces: 0, sqft: 0, available: 0,
@@ -231,9 +242,10 @@ export default function LotsForm({ ctx, blockId, onClose }: { ctx: Ctx; blockId?
                     <F label="Thickness *"><NumIn value={d.thicknessMm} onChange={(v) => setLot(i, { thicknessMm: v })} suffix="mm" /></F>
                     <F label="Finish *"><Sel value={d.finish} onChange={(v) => setLot(i, { finish: v })} options={[...new Set([...FINISHES, d.finish])].map((v) => ({ v, l: v }))} /></F>
                     <F label="Grade"><Sel value={d.grade} onChange={(v) => setLot(i, { grade: v as Grade })} options={GRADES.map((g) => ({ v: g, l: g }))} /></F>
-                    <F label="Slab length *"><DimIn value={d.slabL} onChange={(v) => setLot(i, { slabL: v })} unit={dimU} /></F>
-                    <F label="Slab height *"><DimIn value={d.slabW} onChange={(v) => setLot(i, { slabW: v })} unit={dimU} /></F>
-                    <F label="Good slabs *"><NumIn value={d.slabs} onChange={(v) => setLot(i, { slabs: Math.max(0, Math.round(v)) })} /></F>
+                    <F label="Slab length *"><DimIn value={d.slabL} onChange={(v) => setLot(i, resized(d, { slabL: v }))} unit={dimU} /></F>
+                    <F label="Slab height *"><DimIn value={d.slabW} onChange={(v) => setLot(i, resized(d, { slabW: v }))} unit={dimU} /></F>
+                    <F label="Good slabs *"><NumIn value={d.slabs} onChange={(v) => setLot(i, resized(d, { slabs: Math.max(0, Math.round(v)) }))} /></F>
+                    <F label="Total sq ft" hint={d.sqft && sizeOf(d) ? `${n2(sizeOf(d))} sq ft from the size` : "From the size. Type it if measured differently."}><NumIn value={d.sqft} onChange={(v) => setLot(i, { sqft: v })} placeholder={sizeOf(d) ? String(sizeOf(d)) : "0"} suffix="sq ft" /></F>
                     <F label="Broken slabs"><NumIn value={d.broken} onChange={(v) => setLot(i, { broken: Math.max(0, Math.round(v)) })} /></F>
                     <F label="Rack / A-frame"><TextIn value={d.location} onChange={(v) => setLot(i, { location: v })} /></F>
                     <F label="List price" hint="Optional"><NumIn value={d.listRate} onChange={(v) => setLot(i, { listRate: v })} suffix="₹/sq ft" /></F>
