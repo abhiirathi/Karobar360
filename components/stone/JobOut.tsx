@@ -15,7 +15,7 @@ import {
   otherCosts, removeInward, slabCostPerSqft, sizeSqft, spreadJobCost, tripCount, tripLocked, tripSqft, type InwardDraft,
 } from "@/lib/stone/jobout";
 import type { Block, BlockJobWork, Grade, JwBasis, Party } from "@/lib/stone/types";
-import { Area, Badge, Drawer, Empty, F, Grid, Note, NumIn, Section, Seg, Sel, Stat, Table, TextIn, type Col, DimIn, DimUnitPick, useDimUnit, dimText } from "./ui";
+import { Area, Badge, Drawer, Empty, F, Grid, Note, NumIn, Section, Seg, Sel, Stat, Table, TextIn, type Col, DimIn, DimUnitPick, useDimUnit, dimText, sizeNums, DIM_UNITS } from "./ui";
 
 // Depot → Job work: send own blocks to an outside cutter, record what it costs, take the slabs back into stock.
 
@@ -24,6 +24,7 @@ const GRADES: Grade[] = ["A", "B", "C", "Commercial"];
 const THICK = [16, 18, 20, 25, 30];
 
 export default function JobOut({ ctx }: { ctx: Ctx }) {
+  const [dimU] = useDimUnit();
   const { db } = ctx;
   const C = ctx.costs;
   const can = ctx.edit("blocks");
@@ -62,7 +63,7 @@ export default function JobOut({ ctx }: { ctx: Ctx }) {
     { key: "no", label: "Block", render: blockCell, sort: (b) => b.no },
     { key: "w", label: "Where", render: (b) => whereIs(b) },
     { key: "t", label: "Tonnes", align: "right", render: (b) => n2(tonnes(b)), sort: tonnes },
-    { key: "size", label: "Size (cm)", align: "right", render: (b) => (b.l ? `${b.l} × ${b.w} × ${b.h}` : "—") },
+    { key: "size", label: `Size (${DIM_UNITS[dimU].label})`, align: "right", render: (b) => (b.l ? sizeNums([b.l, b.w, b.h], dimU) : "—") },
     ...(C ? [{ key: "c", label: "Block cost", align: "right" as const, render: (b: Block) => rs(blockCost(b)), sort: (b: Block) => blockCost(b) }] : []),
   ];
 

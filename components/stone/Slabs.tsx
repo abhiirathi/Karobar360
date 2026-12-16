@@ -9,13 +9,14 @@ import type { Grade, Slab, SlabStatus } from "@/lib/stone/types";
 import { lotAliases, lotNames } from "@/lib/stone/aliases";
 import type { Ctx } from "./StoneApp";
 import { Aka } from "./Aliases";
-import { Badge, Drawer, F, Grid, Note, NumIn, Sel, Stat, TextIn, DimIn, DimUnitPick, useDimUnit, dimText } from "./ui";
+import { Badge, Drawer, F, Grid, Note, NumIn, Sel, Stat, TextIn, DimIn, DimUnitPick, useDimUnit, dimText, sizeNums, DIM_UNITS } from "./ui";
 
 type Where = "all" | "unit" | "depot";
 type St = "all" | SlabStatus;
 
 /** Every slab, one row each: which block it came from and which lot it sits in. */
 export default function SlabsView({ ctx }: { ctx: Ctx }) {
+  const [dimU] = useDimUnit();
   const { db, update } = ctx;
   const can = ctx.edit("processing") || ctx.edit("stock");
   const rows = useMemo(() => allSlabs(db), [db]);
@@ -113,7 +114,7 @@ export default function SlabsView({ ctx }: { ctx: Ctx }) {
               <th className={`px-3 py-2.5 font-medium ${can ? "" : "pl-4"}`}>Block no.</th>
               <th className="px-3 py-2.5 font-medium">Slab</th>
               <th className="px-3 py-2.5 font-medium">Lot</th>
-              <th className="px-3 py-2.5 font-medium">Size (cm)</th>
+              <th className="px-3 py-2.5 font-medium">{`Size (${DIM_UNITS[dimU].label})`}</th>
               <th className="px-3 py-2.5 text-right font-medium">Sq ft</th>
               <th className="px-3 py-2.5 font-medium">Grade</th>
               <th className="px-3 py-2.5 font-medium">Status</th>
@@ -127,7 +128,7 @@ export default function SlabsView({ ctx }: { ctx: Ctx }) {
                 <td className={`px-3 py-2 font-medium ${can ? "" : "pl-4"}`}>{blockNo(r.blockId) || <span className="text-ink-3">—</span>}{cameIn(r.blockId) && <span className="num block whitespace-nowrap text-[0.78rem] font-normal text-ink-3">{cameIn(r.blockId)}</span>}</td>
                 <td className="num px-3 py-2">{r.no}</td>
                 <td className="px-3 py-2"><span className="font-medium">{r.lot.lotNo}</span><span className="block text-[0.78rem] text-ink-3">{r.lot.variety} · {r.lot.thicknessMm} mm</span><Aka names={lotAliases(ctx.root, r.lot)} /></td>
-                <td className="num px-3 py-2">{r.l && r.w ? `${n0(r.l)} × ${n0(r.w)}` : <span className="text-ink-3">Not measured</span>}</td>
+                <td className="num px-3 py-2">{r.l && r.w ? sizeNums([r.l, r.w], dimU) : <span className="text-ink-3">Not measured</span>}</td>
                 <td className="num px-3 py-2 text-right">{n2(r.sqft)}</td>
                 <td className="px-3 py-2">{r.grade}</td>
                 <td className="px-3 py-2">{held.has(r.id) ? <Badge tone="warn">Reserved · {who(r.id)}</Badge> : <Badge tone={r.status === "stock" ? "good" : r.status === "broken" || r.status === "missing" ? "neg" : "plain"}>{SLAB_STATUS[r.status]}</Badge>}</td>

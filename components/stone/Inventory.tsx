@@ -39,7 +39,7 @@ import PhotoFind from "./PhotoFind";
 import CutPlanner from "./CutPlanner";
 import { AdjustForm, CountList } from "./StockCount";
 import { countsOf } from "@/lib/stone/stockcount";
-import { Badge, Drawer, F, Note, Seg, Sel, Stat, Table, TextIn, setUrlTab, type Col, Filter, DelButton } from "./ui";
+import { Badge, Drawer, F, Note, Seg, Sel, Stat, Table, TextIn, setUrlTab, type Col, Filter, DelButton, sizeText, useDimUnit } from "./ui";
 import { canBeDefective, defectEntry, markDefective, sharers, undoDamage } from "@/lib/stone/defective";
 
 export default function Inventory({ ctx, page }: { ctx: Ctx; page: "blocks" | "slabs" | "gallery" | "find" | "cutplan" }) {
@@ -231,6 +231,7 @@ const Fact = ({ l, v }: { l: string; v: ReactNode }) => (
 
 /** Everything about one block: where it came from, every cost on it, and each step it went through. */
 function BlockHistory({ ctx, block: b, onClose, onEdit, onSend, onLots }: { ctx: Ctx; block: Block; onClose: () => void; onEdit: (b: Block) => void; onSend?: (b: Block) => void; onLots?: (b: Block) => void }) {
+  const [dimU] = useDimUnit();
   const C = ctx.costs;
   const party = (id: string) => ctx.root.parties.find((p) => p.id === id);
   const t = b.tonnes || b.billedTonnes;
@@ -256,7 +257,7 @@ function BlockHistory({ ctx, block: b, onClose, onEdit, onSend, onLots }: { ctx:
         <Fact l="Transporter" v={party(b.transporterId)?.company} />
         <Fact l="e-Rawanna" v={b.source === "import" ? "Not needed" : b.eRawanna || (isDirectBlock(b) ? "" : <span className="text-neg">Not on record</span>)} />
         <Fact l="e-Way bill" v={b.ewayBill} />
-        <Fact l="Size" v={b.l ? `${b.l} × ${b.w} × ${b.h} cm · ${n2(cbm(b))} CBM` : ""} />
+        <Fact l="Size" v={b.l ? `${sizeText([b.l, b.w, b.h], dimU)} · ${n2(cbm(b))} CBM` : ""} />
         <Fact l={isDirectBlock(b) ? "Weight" : "Billed · received"} v={isDirectBlock(b) ? (b.tonnes ? `${n2(b.tonnes)} t` : `${n2(b.billedTonnes)} t (worked out from size)`) : `${n2(b.billedTonnes)} t · ${b.tonnes ? `${n2(b.tonnes)} t` : "not yet"}`} />
         <Fact l="Received on" v={b.receivedOn ? `${dmy(b.receivedOn)}${b.weighSlip ? ` · slip ${b.weighSlip}` : ""}` : ""} />
         <Fact l="Stone · grade" v={`${b.stoneType[0].toUpperCase() + b.stoneType.slice(1)} · ${b.grade}`} />
