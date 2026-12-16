@@ -84,8 +84,8 @@ export default function AddSlabs({ ctx, keep, onAgain, onClose }: { ctx: Ctx; ke
           {f.sizes.map((s, i) => (
             <div key={i} className="grid grid-cols-2 items-start gap-3 rounded-2xl bg-surface p-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
               <F label="Slabs *"><NumIn value={s.slabs} onChange={(v) => setSize(i, { slabs: Math.max(0, Math.round(v)) })} /></F>
-              <F label="Slab length *"><DimIn value={s.l} onChange={(v) => setSize(i, { l: v })} unit={dimU} /></F>
-              <F label="Slab height *" hint={s.l > 0 && s.w > 0 ? `${n2(slabArea(s.l, s.w))} sq ft per slab` : undefined}><DimIn value={s.w} onChange={(v) => setSize(i, { w: v })} unit={dimU} /></F>
+              <F label={f.sqft ? "Slab length" : "Slab length *"}><DimIn value={s.l} onChange={(v) => setSize(i, { l: v })} unit={dimU} /></F>
+              <F label={f.sqft ? "Slab height" : "Slab height *"} hint={s.l > 0 && s.w > 0 ? `${n2(slabArea(s.l, s.w))} sq ft per slab` : undefined}><DimIn value={s.w} onChange={(v) => setSize(i, { w: v })} unit={dimU} /></F>
               {f.sizes.length > 1 && <button type="button" className="btn btn-quiet btn-sm self-center justify-self-end !px-2" aria-label="Remove this size" onClick={() => setF((x) => ({ ...x, sizes: x.sizes.filter((_, j) => j !== i) }))}><Trash2 size={14} /></button>}
             </div>
           ))}
@@ -93,7 +93,7 @@ export default function AddSlabs({ ctx, keep, onAgain, onClose }: { ctx: Ctx; ke
         <button type="button" className="btn btn-quiet btn-sm mt-2" onClick={() => setF((x) => ({ ...x, sizes: [...x.sizes, { slabs: 0, l: 0, w: 0 }] }))}><Plus size={14} />Add another size</button>
         <div className="mt-4"><Grid cols={3}>
           <F label="Thickness *"><NumIn value={f.thicknessMm} onChange={(v) => set("thicknessMm", v)} suffix="mm" /></F>
-          <F label="Total sq ft" hint={f.sqft ? (auto ? `${n2(auto)} sq ft from the size` : undefined) : "From the size. Type it if measured differently."}><NumIn value={f.sqft} onChange={(v) => set("sqft", v)} placeholder={auto ? String(auto) : "0"} suffix="sq ft" /></F>
+          <F label="Total sq ft" hint={f.sqft ? (auto ? <>{`${n2(auto)} sq ft from the size`} · <button type="button" className="underline" onClick={() => set("sqft", 0)}>Use the size</button></> : "Typed. The size can be added later.") : "From the size. Type it if measured differently; then the size is not needed."}><NumIn value={f.sqft} onChange={(v) => set("sqft", v)} placeholder={auto ? String(auto) : "0"} suffix="sq ft" /></F>
           <F label="Total weight" hint={f.tonnes ? (autoT ? `About ${nt(autoT)} t by size` : undefined) : "Worked out from size and thickness. Type it if weighed."}><NumIn value={f.tonnes} onChange={(v) => set("tonnes", v)} placeholder={autoT ? String(autoT) : "0"} suffix="t" /></F>
         </Grid></div>
       </Section>
