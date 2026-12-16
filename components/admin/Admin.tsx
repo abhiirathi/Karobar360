@@ -26,6 +26,10 @@ type Data = { installs: Install[]; codes: Code[]; referrals: Ref[]; rules: Rules
 const EDITION: Record<Install["kind"], string> = { web: "Web", app: "Installed app", pendrive: "Pen drive", desktop: "Desktop" };
 /** The offline edition tried in a plain browser registers with a WEB-… id instead of a pen drive serial. */
 const isPreview = (i: Install) => !!i.serial?.startsWith("WEB-");
+/** A web account on the Combo version (web + pen drive in sync) right now. */
+const isCombo = (i: Install) => i.kind === "web" && comboOn(i.combo_until);
+/** Combo column: until when, or when it ended. */
+const comboText = (i: Install) => (i.kind !== "web" || !i.combo_until ? "" : `${comboOn(i.combo_until) ? "Until" : "Ended"} ${d(`${i.combo_until}T12:00:00+05:30`)}`);
 const editionOf = (i: Install) => (isPreview(i) ? "Pen drive edition, tried in a browser" : i.kind === "web" && comboOn(i.combo_until) ? "Combo (web + pen drive)" : EDITION[i.kind]);
 const d = (s?: string | null) => (s ? new Date(s).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "2-digit" }) : "—");
 const iso = (s?: string | null) => (s ? s.slice(0, 10) : "");
@@ -152,9 +156,10 @@ function Summary({ data }: { data: Data }) {
   const soon = ps.filter((p) => (p.phase === "trial" || p.phase === "paid") && p.daysLeft <= 7).length;
   const by = (k: Install["kind"]) => data.installs.filter((i) => i.kind === k && !isPreview(i)).length;
   const previews = data.installs.filter(isPreview).length;
+  const combos = data.installs.filter(isCombo).length;
   return (
     <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <Stat label="Installs" value={data.installs.length} sub={`Web ${by("web")} · app ${by("app")} · pen drive ${by("pendrive") + by("desktop")}${previews ? ` · ${previews} browser preview${previews > 1 ? "s" : ""}` : ""}`} />
+      <Stat label="Installs" value={data.installs.length} sub={`Web ${by("web") - combos} · Combo ${combos} · app ${by("app")} · pen drive ${by("pendrive") + by("desktop")}${previews ? ` · ${previews} browser preview${previews > 1 ? "s" : ""}` : ""}`} />
       <Stat label="On free trial" value={ps.filter((p) => p.phase === "trial").length} sub={`${soon} end within 7 days`} tone={soon ? "warn" : undefined} />
       <Stat label="Paid" value={ps.filter((p) => p.phase === "paid").length} sub={`${data.codes.filter((c) => c.status === "new").length} unused codes`} tone="good" />
       <Stat label="Expired or stopped" value={ps.filter((p) => p.phase === "expired" || p.phase === "revoked").length} sub={`${data.referrals.filter((r) => r.status === "bought" && r.reward === "cashback" && !r.paid_at).length} cashbacks to pay`} />
@@ -230,10 +235,10 @@ function Usage({ i }: { i: Install }) {
 }
 
 function Installs({ data, reload }: { data: Data; reload: () => void }) {
-  const [ed, setEd] = useState<"all" | "web" | "pendrive">("all");
+  const [ed, setEd] = useState<"all" | "web" | "combo" | "pendrive">("all");
   const [ph, setPh] = useState<"all" | "trial" | "paid" | "expired">("all");
   const [open, setOpen] = useState<Install | null>(null);
-  const rows = data.installs.filter((i) => (ed === "all" || (ed === "web" ? i.kind === "web" || i.kind === "app" : i.kind === "pendrive" || i.kind === "desktop")) && (ph === "all" || phase(i).phase === ph || (ph === "expired" && phase(i).phase === "revoked")));
+  const rows = data.installs.filter((i) => (ed === "all" || (ed === "combo" ? isCombo(i) : ed === "web" ? (i.kind === "web" && !isCombo(i)) || i.kind === "app" : i.kind === "pendrive" || i.kind === "desktop")) && (ph === "all" || phase(i).phase === ph || (ph === "expired" && phase(i).phase === "revoked")));
   const cols: Col<Install>[] = [
     { key: "c", label: "Company", render: (i) => <div><div className="font-medium">{i.company || i.org_name || "—"}</div><div className="text-[0.78rem] text-ink-3">{editionOf(i)}{i.city ? ` · ${i.city}` : ""}</div></div>, sort: (i) => i.company },
     { key: "e", label: "Contact", render: (i) => <div><div>{i.email || "—"}</div><div className="num text-[0.78rem] text-ink-3">{i.phone}</div></div> },
@@ -242,18 +247,19 @@ function Installs({ data, reload }: { data: Data; reload: () => void }) {
     { key: "st", label: "Status", render: (i) => { const p = phase(i); return <div><Badge tone={PHASE[p.phase].t}>{PHASE[p.phase].l}</Badge><div className="mt-0.5 text-[0.76rem] text-ink-3">{p.phase === "expired" || p.phase === "revoked" ? `since ${d(p.ends)}` : `${p.daysLeft} d · ${d(p.ends)}`}</div></div>; }, sort: (i) => phase(i).ends },
     { key: "code", label: "Code", render: (i) => <div><span className="num text-[0.8rem]">{i.code ?? "—"}</span>{i.code && <div className="text-[0.76rem] text-ink-3">{packName(i.code)}</div>}</div> },
     { key: "ref", label: "Referral", render: (i) => <div className="text-[0.82rem]"><div className="num">{i.ref_code}</div>{i.referrer && <div className="text-ink-3">by {i.referrer.company || i.referrer.ref_code}</div>}{i.referrals > 0 && <div className="text-accent">{i.referrals} referred</div>}</div> },
+    { key: "cb", label: "Combo", render: (i) => (comboText(i) ? <Badge tone={isCombo(i) ? "good" : "warn"}>{comboText(i)}</Badge> : <span className="text-ink-3">—</span>), sort: (i) => (i.kind === "web" ? i.combo_until ?? "" : "") },
     { key: "v", label: "Version", render: (i) => (i.kind === "pendrive" || i.kind === "desktop" ? <span className="num text-[0.82rem]">{i.version || "—"}</span> : <span className="text-ink-3">—</span>), sort: (i) => i.version ?? "" },
     { key: "u", label: "Used", render: (i) => <UsedCell i={i} />, sort: (i) => (isDrive(i) && i.usage ? summarize(i.usage, 14).daysUsed : -1) },
     { key: "l", label: "Last online", render: (i) => <When at={i.last_seen} muted />, sort: (i) => i.last_seen },
   ];
   const exportCsv = () => csv(`sankhyaos-installs-${new Date().toISOString().slice(0, 10)}.csv`, [
-    ["Edition", "Company", "Email", "Phone", "City", "Pen drive serial", "Admin password", "Account", "Installed", "Trial ends", "Paid until", "Status", "Code", "Package", "Own referral code", "Referred by", "Referred", "Version", "Computer", "Last seen online", "Days used (last 14)", "Active minutes (last 14)", "Last used", "Notes"],
-    ...data.installs.map((i) => [editionOf(i), i.company, i.email, i.phone, i.city, i.serial, adminPassOf(i), i.org_name, stamp(i.first_seen), stamp(i.trial_ends), stamp(i.license_until), PHASE[phase(i).phase].l, i.code, i.code ? packName(i.code) : "", i.ref_code, i.referrer?.company ?? "", i.referrals, i.version, i.machine, stamp(i.last_seen), ...(() => { if (!isDrive(i) || !i.usage) return ["", "", ""]; const u = summarize(i.usage, 14); return [u.daysUsed, u.minutes, u.lastDay ?? ""]; })(), i.notes]),
+    ["Edition", "Company", "Email", "Phone", "City", "Pen drive serial", "Admin password", "Account", "Installed", "Trial ends", "Paid until", "Status", "Code", "Package", "Own referral code", "Referred by", "Referred", "Version", "Computer", "Last seen online", "Days used (last 14)", "Active minutes (last 14)", "Last used", "Notes", "Combo until"],
+    ...data.installs.map((i) => [editionOf(i), i.company, i.email, i.phone, i.city, i.serial, adminPassOf(i), i.org_name, stamp(i.first_seen), stamp(i.trial_ends), stamp(i.license_until), PHASE[phase(i).phase].l, i.code, i.code ? packName(i.code) : "", i.ref_code, i.referrer?.company ?? "", i.referrals, i.version, i.machine, stamp(i.last_seen), ...(() => { if (!isDrive(i) || !i.usage) return ["", "", ""]; const u = summarize(i.usage, 14); return [u.daysUsed, u.minutes, u.lastDay ?? ""]; })(), i.notes, i.kind === "web" ? i.combo_until ?? "" : ""]),
   ]);
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <Filter label="Edition" value={ed} onChange={setEd} options={[{ key: "all", label: "All" }, { key: "web", label: "Web and app" }, { key: "pendrive", label: "Pen drive" }]} />
+        <Filter label="Edition" value={ed} onChange={setEd} options={[{ key: "all", label: "All" }, { key: "web", label: "Web only" }, { key: "combo", label: "Combo" }, { key: "pendrive", label: "Pen drive" }]} />
         <Filter label="Status" value={ph} onChange={setPh} options={[{ key: "all", label: "Any" }, { key: "trial", label: "Trial" }, { key: "paid", label: "Paid" }, { key: "expired", label: "Expired" }]} />
         <button className="btn btn-quiet btn-sm ml-auto" onClick={exportCsv}><Download size={14} />Download master sheet</button>
       </div>
