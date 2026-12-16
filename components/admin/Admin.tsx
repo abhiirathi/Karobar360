@@ -16,7 +16,7 @@ type Install = {
   ref_code: string | null; referrer: { company: string; ref_code: string } | null; referrals: number; trial_start: string; trial_ends: string; license_until: string | null; code: string | null;
   status: "active" | "revoked"; notes: string; first_seen: string; last_seen: string;
   combo_until?: string | null; // web accounts: Combo version (web + pen drive in sync) until
-  usage?: UsageLog | null; usage_at?: string | null; // pen drives only: days used, counted on the drive (lib/usage.ts)
+  usage?: UsageLog | null; usage_at?: string | null; // days used, minutes per screen (lib/usage.ts): a drive counts its own, a web account adds up its browsers
 };
 type Code = { id: string; code: string; days: number; batch: string; note: string; created_by: string; created_at: string; used_by: string | null; used_company: string | null; used_at: string | null; status: "new" | "used" | "revoked" };
 type Ref = { id: string; code: string; created_at: string; status: "joined" | "bought"; bought_at: string | null; reward: "" | "discount" | "cashback"; amount: number; paid_at: string | null; note: string; referrer_company: string; referrer_email: string; referrer_phone: string; referrer_since: string; referee_company: string; referee_email: string; referee_phone: string };
@@ -165,15 +165,14 @@ function Summary({ data }: { data: Data }) {
 /** A pen drive's admin password, which the drive sends on its first time online (first line of the notes). */
 const adminPassOf = (i: Install) => /^Admin password: (\S+)/m.exec(i.notes ?? "")?.[1] ?? "";
 
-/** Pen drives count their own use, also offline, and send it when online. Company accounts are online anyway. */
+/** Pen drives count their own use, also offline, and send it when online. Company accounts send theirs every few minutes. */
 const isDrive = (i: Install) => i.kind === "pendrive" || i.kind === "desktop";
 const dm = (day: string) => new Date(`${day}T12:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-const SCREEN: Record<string, string> = { overview: "Overview", inventory: "Inventory", unit: "Processing unit", jobout: "Job work out", stores: "Stores", purchases: "Purchases", sales: "Sales", parties: "Parties", tally: "Tally", settings: "Settings", services: "Services", help: "Help", scan: "Scan", labour: "Labour", ledgers: "Ledgers" };
+const SCREEN: Record<string, string> = { overview: "Overview", inventory: "Inventory", unit: "Processing unit", jobout: "Job work out", stores: "Stores", purchases: "Purchases", sales: "Sales", parties: "Parties", tally: "Tally", settings: "Settings", help: "Help", scan: "Scan", labour: "Labour", ledgers: "Ledgers", trolley: "Trolley planner", team: "Team", services: "Website and services", pricing: "Pricing" };
 const screenName = (k: string) => { const [v, t] = k.split("/"); const a = SCREEN[v] ?? v.charAt(0).toUpperCase() + v.slice(1); return t ? `${a} · ${t}` : a; };
 
 /** Master sheet cell: days used in the last 14, and when last used. */
 function UsedCell({ i }: { i: Install }) {
-  if (!isDrive(i)) return <span className="text-ink-3">—</span>;
   if (!i.usage) return <span className="text-[0.8rem] text-ink-3">No log yet</span>;
   const s = summarize(i.usage, 14);
   return (
@@ -184,19 +183,19 @@ function UsedCell({ i }: { i: Install }) {
   );
 }
 
-/** Drawer section: the last 30 days on the drive. */
+/** Drawer section: the last 30 days on the drive, or on the web. */
 function Usage({ i }: { i: Install }) {
   const s = summarize(i.usage, 30);
   const tone = (m: number, o: number) => (m >= 60 ? "bg-accent" : m >= 15 ? "bg-accent/70" : m > 0 ? "bg-accent/40" : o > 0 ? "bg-accent/20" : "bg-ink/10");
   return (
     <div className="mt-5">
-      <div className="font-semibold">Use on the drive, last 30 days</div>
+      <div className="font-semibold">Use on the {isDrive(i) ? "drive" : "web"}, last 30 days</div>
       <p className="mt-1 text-[0.86rem] text-ink-2">
-        Counted on the pen drive, also when it is offline, and sent the next time it is online. Only days, minutes and screens; never their records.
+        {isDrive(i) ? "Counted on the pen drive, also when it is offline, and sent the next time it is online." : "Counted while someone signed in is using it, on the website or the installed app. Everyone in the company is added up. Sent every few minutes."} Only days, minutes and screens; never their records.
         {i.usage_at ? ` Last sent ${d(i.usage_at)}, ${tm(i.usage_at)}.` : ""}
       </p>
       {!i.usage ? (
-        <Note>Nothing received yet. Only builds made from 6 Dec 2026 count use; older drives need the update published from this page first. A drive that never goes online sends nothing until it does.</Note>
+        <Note>{!isDrive(i) ? "Nothing received yet. Web accounts are counted from 16 Dec 2026, starting the next time someone in the company opens Sankhya OS." : "Nothing received yet. Only builds made from 6 Dec 2026 count use; older drives need the update published from this page first. A drive that never goes online sends nothing until it does."}</Note>
       ) : (
         <>
           <div className="mt-3 flex gap-[3px]" aria-label={`Used ${s.daysUsed} of the last 30 days`}>
@@ -243,12 +242,12 @@ function Installs({ data, reload }: { data: Data; reload: () => void }) {
     { key: "code", label: "Code", render: (i) => <div><span className="num text-[0.8rem]">{i.code ?? "—"}</span>{i.code && <div className="text-[0.76rem] text-ink-3">{packName(i.code)}</div>}</div> },
     { key: "ref", label: "Referral", render: (i) => <div className="text-[0.82rem]"><div className="num">{i.ref_code}</div>{i.referrer && <div className="text-ink-3">by {i.referrer.company || i.referrer.ref_code}</div>}{i.referrals > 0 && <div className="text-accent">{i.referrals} referred</div>}</div> },
     { key: "v", label: "Version", render: (i) => (i.kind === "pendrive" || i.kind === "desktop" ? <span className="num text-[0.82rem]">{i.version || "—"}</span> : <span className="text-ink-3">—</span>), sort: (i) => i.version ?? "" },
-    { key: "u", label: "Used", render: (i) => <UsedCell i={i} />, sort: (i) => (isDrive(i) && i.usage ? summarize(i.usage, 14).daysUsed : -1) },
+    { key: "u", label: "Used", render: (i) => <UsedCell i={i} />, sort: (i) => (i.usage ? summarize(i.usage, 14).daysUsed : -1) },
     { key: "l", label: "Last online", render: (i) => <When at={i.last_seen} muted />, sort: (i) => i.last_seen },
   ];
   const exportCsv = () => csv(`sankhyaos-installs-${new Date().toISOString().slice(0, 10)}.csv`, [
     ["Edition", "Company", "Email", "Phone", "City", "Pen drive serial", "Admin password", "Account", "Installed", "Trial ends", "Paid until", "Status", "Code", "Package", "Own referral code", "Referred by", "Referred", "Version", "Computer", "Last seen online", "Days used (last 14)", "Active minutes (last 14)", "Last used", "Notes"],
-    ...data.installs.map((i) => [editionOf(i), i.company, i.email, i.phone, i.city, i.serial, adminPassOf(i), i.org_name, stamp(i.first_seen), stamp(i.trial_ends), stamp(i.license_until), PHASE[phase(i).phase].l, i.code, i.code ? packName(i.code) : "", i.ref_code, i.referrer?.company ?? "", i.referrals, i.version, i.machine, stamp(i.last_seen), ...(() => { if (!isDrive(i) || !i.usage) return ["", "", ""]; const u = summarize(i.usage, 14); return [u.daysUsed, u.minutes, u.lastDay ?? ""]; })(), i.notes]),
+    ...data.installs.map((i) => [editionOf(i), i.company, i.email, i.phone, i.city, i.serial, adminPassOf(i), i.org_name, stamp(i.first_seen), stamp(i.trial_ends), stamp(i.license_until), PHASE[phase(i).phase].l, i.code, i.code ? packName(i.code) : "", i.ref_code, i.referrer?.company ?? "", i.referrals, i.version, i.machine, stamp(i.last_seen), ...(() => { if (!i.usage) return ["", "", ""]; const u = summarize(i.usage, 14); return [u.daysUsed, u.minutes, u.lastDay ?? ""]; })(), i.notes]),
   ]);
   return (
     <div>
@@ -302,7 +301,7 @@ function InstallForm({ i, onClose, onSaved }: { i: Install; onClose: () => void;
         <div><span className="text-ink-3">Referred by:</span> {i.referrer?.company ?? "—"}</div>
         <div><span className="text-ink-3">Version · computer:</span> {[i.version, i.machine].filter(Boolean).join(" · ") || "—"}</div>
       </div>
-      {isDrive(i) && <Usage i={i} />}
+      <Usage i={i} />
       {i.serial && (
         <div className="mt-5">
           <div className="font-semibold">Licence file for a drive that cannot go online</div>
