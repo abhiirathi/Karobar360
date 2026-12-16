@@ -69,7 +69,7 @@ export function HeaderTools({ ctx, lic, onPlan, phone }: { ctx: Ctx; lic: Lic | 
               )}
               {offNew && up?.info?.latest && (
                 <Row tone="good" text={<><b>Version {up.info.latest.version} is available.</b> {up.info.latest.notes || ""}</>}
-                  actions={<button className="btn btn-primary btn-sm" onClick={() => go("settings")}><Download size={14} />Update</button>} />
+                  actions={<button className="btn btn-primary btn-sm" onClick={() => go("settings", "account")}><Download size={14} />Update</button>} />
               )}
             </Group>
           )}
