@@ -284,7 +284,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
     parties: new Set<string>((nav.find((n) => n.key === "parties")?.children ?? []).filter((c) => c.show).map((c) => c.sub)),
   };
 
-  if (status === "signedout") return <><Auth onDone={reload} /><LangCorner /></>;
+  if (status === "signedout") return <Auth onDone={reload} />;
   if (status === "setup") return <><OfflineSetup onDone={(s) => { setSignedIn(true); createOffline(s); }} /><LangCorner /></>;
   if (status === "error") {
     return (

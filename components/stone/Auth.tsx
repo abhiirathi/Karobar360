@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Check, Factory, Globe, Mountain, Store } from "lucide-react";
 import Logo from "@/components/Logo";
 import InstallApp from "@/components/InstallApp";
+import { LangSwitch } from "./LangSwitch";
 import { STATE_LIST } from "@/lib/stone/calc";
 import { REF_KEY, TRIAL_DAYS, refCode, savedRef } from "@/lib/license";
 import { waLink } from "@/lib/contact";
@@ -44,6 +45,7 @@ export default function Auth({ onDone }: { onDone: () => void }) {
           <Logo />
           <div className="flex items-center gap-4 text-sm text-ink-2">
             <InstallApp variant="link" />
+            <LangSwitch className="-mr-2.5" />
           </div>
         </div>
         {err && <p className="mt-6 rounded-2xl bg-neg-soft px-4 py-3 text-sm text-neg" role="alert">{err}</p>}
