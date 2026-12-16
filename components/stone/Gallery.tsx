@@ -115,14 +115,14 @@ export default function Gallery({ ctx }: { ctx: Ctx }) {
 
   return (
     <div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 max-lg:hidden lg:grid-cols-4 lg:gap-3">
         <Stat label="Blocks with photos" value={`${withPhotos("block")} of ${items.block.length}`} sub="Block no., supplier, weight, papers" />
         <Stat label="Lots with photos" value={`${withPhotos("lot")} of ${items.lot.length}`} sub="Slab lots at the unit and depot" />
         <Stat label="Slabs with photos" value={`${withPhotos("slab")} of ${items.slab.length}`} sub="Each slab, by its own number" />
         <Stat label="Photos" value={n0(total)} sub="From the PC or the phone" />
       </div>
 
-      <div className="mt-8 flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2 lg:mt-8 lg:gap-3">
         <Seg value={kind} onChange={(k) => { setKind(k); setQuality(""); setLimit(60); }} tabs={[{ key: "block", label: "Blocks", count: items.block.length }, { key: "lot", label: "Lots", count: items.lot.length }, { key: "slab", label: "Slabs", count: items.slab.length }]} />
         <Filter label="Show" value={show} onChange={setShow} options={[{ key: "all", label: "All" }, { key: "with", label: "With photos", count: list.filter((i) => i.photos.length).length }, { key: "without", label: "Without photos", count: list.filter((i) => !i.photos.length).length }]} />
         {qualities.length > 1 && <Filter label="Quality" value={quality} onChange={setQuality} options={[{ key: "", label: "All" }, ...qualities.map((v) => ({ key: v, label: v, count: list.filter((i) => i.quality === v).length }))]} />}
@@ -154,7 +154,7 @@ export default function Gallery({ ctx }: { ctx: Ctx }) {
       ) : null}
       {shown.length > limit && <div className="mt-4 text-center"><button className="btn btn-quiet" onClick={() => setLimit((n) => n + 120)}>Show more · {n0(shown.length - limit)} left</button></div>}
       {!shown.length && <div className="mt-4 rounded-2xl bg-surface px-4 py-12 text-center text-ink-3">{list.length ? "Nothing matches. Clear the search or filters." : kind === "block" ? "No blocks yet." : kind === "lot" ? "No slab lots yet." : "No slabs tracked one by one yet."}</div>}
-      <p className="mt-3 text-[0.8rem] text-ink-3">Photos taken on the phone go to the right record by number: open Add photos on the phone, type or pick the block, lot or slab no., and take the photo. Many photos at once are matched by their file names.</p>
+      <p className="mt-3 text-[0.8rem] text-ink-3 max-lg:hidden">Photos taken on the phone go to the right record by number: open Add photos on the phone, type or pick the block, lot or slab no., and take the photo. Many photos at once are matched by their file names.</p>
 
       {current && <Detail ctx={ctx} item={current} canEdit={canEdit(current.ref.kind)} onClose={() => setOpen(null)} />}
       {upload && <UploadDrawer ctx={ctx} canKind={canEdit} onClose={() => setUpload(false)} />}

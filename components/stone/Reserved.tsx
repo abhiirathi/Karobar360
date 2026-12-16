@@ -133,16 +133,16 @@ export function ReservedList({ ctx, onEdit }: { ctx: Ctx; onEdit: (lot: SlabLot,
 
   const lines = (items: ResRow[], showCustomer: boolean) => (
     <div className="scroll-thin overflow-x-auto">
-      <table className="w-full min-w-[720px] text-left text-[0.88rem]">
+      <table className="w-full text-left lg:min-w-[720px] text-[0.88rem]">
         <thead>
           <tr className="text-[0.76rem] text-ink-3">
             {showCustomer && <th className="px-4 py-2 font-medium">Customer</th>}
             <th className={`py-2 font-medium ${showCustomer ? "px-3" : "px-4"}`}>Lot</th>
-            <th className="px-3 py-2 font-medium">Quality</th>
+            <th className="max-lg:hidden px-3 py-2 font-medium">Quality</th>
             <th className="px-3 py-2 text-right font-medium">Slabs</th>
-            <th className="px-3 py-2 text-right font-medium">Sq ft</th>
-            <th className="px-3 py-2 text-right font-medium">Rate</th>
-            {C && <th className="px-3 py-2 text-right font-medium">Cost</th>}
+            <th className="max-lg:hidden px-3 py-2 text-right font-medium">Sq ft</th>
+            <th className="max-lg:hidden px-3 py-2 text-right font-medium">Rate</th>
+            {C && <th className="max-lg:hidden px-3 py-2 text-right font-medium">Cost</th>}
             <th className="px-3 py-2 text-right font-medium">Amount</th>
             <th className="px-3 py-2 font-medium">Reserved</th>
             <th className="px-3 py-2 pr-4" />
@@ -156,15 +156,15 @@ export function ReservedList({ ctx, onEdit }: { ctx: Ctx; onEdit: (lot: SlabLot,
               <tr key={x.r.id} className="border-t border-surface-2 align-top">
                 {showCustomer && <td className="px-4 py-2.5 font-medium">{party(x.r.customerId)?.company ?? "—"}</td>}
                 <td className={`py-2.5 font-medium ${showCustomer ? "px-3" : "px-4"}`}>{x.lot.lotNo}{ctx.firms.length > 1 && !ctx.firm && <span className="block text-[0.78rem] font-normal text-ink-3">{firmName(R.settings, firmOf(x.lot, R.settings))}</span>}</td>
-                <td className="px-3 py-2.5">{quality(x.lot)}<span className="block text-[0.78rem] text-ink-3">grade {x.lot.grade} · {x.lot.site === "depot" ? "depot" : "unit"} {x.lot.location}</span></td>
+                <td className="max-lg:hidden px-3 py-2.5">{quality(x.lot)}<span className="block text-[0.78rem] text-ink-3">grade {x.lot.grade} · {x.lot.site === "depot" ? "depot" : "unit"} {x.lot.location}</span></td>
                 <td className="num px-3 py-2.5 text-right">{x.slabs.length}</td>
-                <td className="num px-3 py-2.5 text-right">{n2(x.sqft)}</td>
-                <td className="num px-3 py-2.5 text-right">{rs(x.r.rate)}</td>
-                {C && <td className={`num px-3 py-2.5 text-right ${x.r.rate < cost ? "text-neg" : "text-ink-3"}`}>{rs2(cost)}</td>}
+                <td className="max-lg:hidden num px-3 py-2.5 text-right">{n2(x.sqft)}</td>
+                <td className="max-lg:hidden num px-3 py-2.5 text-right">{rs(x.r.rate)}</td>
+                {C && <td className={`max-lg:hidden num px-3 py-2.5 text-right ${x.r.rate < cost ? "text-neg" : "text-ink-3"}`}>{rs2(cost)}</td>}
                 <td className="num px-3 py-2.5 text-right">{rs(x.sqft * x.r.rate)}{x.r.advance ? <span className="block text-[0.78rem] text-ink-3">adv. {rs(x.r.advance)}</span> : null}</td>
                 <td className="num px-3 py-2.5">{dmy(x.r.on)}<span className={`block text-[0.78rem] ${late ? "font-medium text-neg" : "text-ink-3"}`}>{late ? "expired" : "till"} {dmy(x.r.till)}</span>{x.r.note && <span className="block text-[0.78rem] text-ink-3">{x.r.note}</span>}</td>
                 <td className="px-3 py-2.5 pr-4">
-                  {can && <div className="flex justify-end gap-1.5">
+                  {can && <div className="flex justify-end gap-1.5 max-lg:flex-col">
                     <button className="btn btn-quiet btn-sm" onClick={() => onEdit(x.lot, x.r)}><Pencil size={13} />{late ? "Extend" : "Edit"}</button>
                     <button className={`btn btn-sm ${late ? "btn-primary" : "btn-quiet"}`} onClick={() => release(x)}><Undo2 size={13} />Release</button>
                   </div>}

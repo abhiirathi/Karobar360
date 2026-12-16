@@ -16,11 +16,11 @@ export default function StoresView({ ctx }: { ctx: Ctx }) {
   const S = storesOf(db);
   const C = ctx.costs;
   const can = ctx.edit("stores");
-  const [tab, setTab] = useState<Tab>((ctx.sub as Tab) || "stock");
+  const [tab, setTab] = useState<Tab>(ctx.sub === "log" ? "log" : "stock");
   const [cat, setCat] = useState<StoreCat | "all">("all");
   const [item, setItem] = useState<StoreItem | "new" | null>(null);
-  const [recv, setRecv] = useState(false);
-  const [issue, setIssue] = useState<StoreItem | null | "pick">(null);
+  const [recv, setRecv] = useState(ctx.sub === "receive" && ctx.edit("stores"));
+  const [issue, setIssue] = useState<StoreItem | null | "pick">(ctx.sub === "issue" && ctx.edit("stores") ? "pick" : null);
 
   // A quarry's view lists what a quarry uses (wire, diesel, spares), not the unit's epoxy and polish, unless asked.
   const quarryOnly = ctx.mods.quarry && !ctx.mods.processing && !ctx.mods.jobwork;
@@ -63,19 +63,19 @@ export default function StoresView({ ctx }: { ctx: Ctx }) {
 
   return (
     <div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="stats grid grid-cols-2 lg:grid-cols-4 lg:gap-3">
         <Stat label="Items to reorder" value={`${low.length}`} sub={low.length ? low.slice(0, 3).map((x) => x.name).join(", ") : "All above reorder level"} tone={low.length ? "neg" : undefined} />
         {C ? <Stat label="Stores value" value={lakh(value)} sub={`${S.items.length} items at average cost`} /> : <Stat label="Items" value={`${S.items.length}`} sub={`${cats.length} categories`} />}
         {C ? <Stat label="Used, last 30 days" value={lakh(out30Val)} sub={`${out30.length} issues`} /> : <Stat label="Issues, last 30 days" value={`${out30.length}`} />}
         {C && ctx.mods.processing ? <Stat label="Epoxy and resin per sq ft" value={sqft30 ? `${rs(epoxy30 / sqft30)}` : "—"} sub={sqft30 ? `${n0(sqft30)} sq ft sawn in 30 days` : "Log sawing to see this"} /> : <Stat label="Received, last 30 days" value={`${S.moves.filter((m) => m.kind === "in" && Date.now() - new Date(m.date).getTime() < 30 * 864e5).length} bills`} />}
       </div>
 
-      <div className="mt-8 flex flex-wrap items-center gap-3">
+      <div className="mt-4 flex flex-wrap items-center gap-2 lg:mt-8 lg:gap-3">
         <Seg value={tab} onChange={setTab} tabs={[{ key: "stock", label: "Stock", count: S.items.length }, { key: "log", label: "Received and issued", count: S.moves.length }]} />
         <div className="ml-auto flex flex-wrap gap-2">
-          {can && <button className="btn btn-quiet btn-sm" onClick={() => setItem("new")}><Plus size={15} />New item</button>}
-          {can && <button className="btn btn-quiet btn-sm" onClick={() => setIssue("pick")}><ArrowUpFromLine size={15} />Issue</button>}
-          {can && <button className="btn btn-primary btn-sm" onClick={() => setRecv(true)}><ArrowDownToLine size={15} />Received</button>}
+          {can && <button className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => setItem("new")}><Plus size={15} />New item</button>}
+          {can && <button className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => setIssue("pick")}><ArrowUpFromLine size={15} />Issue</button>}
+          {can && <button className="btn btn-primary btn-sm max-lg:hidden" onClick={() => setRecv(true)}><ArrowDownToLine size={15} />Received</button>}
         </div>
       </div>
       {tab === "stock" && quarryOnly && items.length < S.items.length + (everything ? 1 : 0) && (
@@ -87,8 +87,8 @@ export default function StoresView({ ctx }: { ctx: Ctx }) {
         </div>
       )}
       <div className="mt-4">
-        {tab === "stock" && <Table rows={shown} cols={cols} onRow={(r) => setItem(S.items.find((x) => x.id === r.id)!)} search={(r) => `${r.name} ${catLabel(r.cat)} ${r.location} ${sup(r.vendorId) ?? ""}`} del={ctx.admin ? { name: (r) => `${r.name} and its store log`, why: (r) => itemWhy(r.id), onYes: (r) => { put(ctx, (s) => { s.items = s.items.filter((x) => x.id !== r.id); s.moves = s.moves.filter((m) => m.itemId !== r.id); }); ctx.say(`${r.name} deleted`, "good"); } } : undefined} empty="No items yet. Add epoxy, resin, polishing powder, abrasives, blades and spares you keep in the store." initialSort={{ key: "h", dir: 1 }} />}
-        {tab === "log" && <Table rows={[...S.moves].reverse()} cols={logCols} search={(m) => `${S.items.find((x) => x.id === m.itemId)?.name} ${m.usedFor} ${m.billNo} ${m.note}`} del={ctx.admin ? { name: (m) => `this ${m.kind === "in" ? "receipt" : m.kind === "out" ? "issue" : "count"} of ${S.items.find((x) => x.id === m.itemId)?.name ?? "the item"} (${dmy(m.date)})`, why: moveWhy, onYes: (m) => { put(ctx, (s) => { s.moves = s.moves.filter((y) => y.id !== m.id); }); ctx.say("Entry deleted", "good"); } } : undefined} empty="Nothing received or issued yet." />}
+        {tab === "stock" && <Table card={{ title: "n", side: "h", facts: ["d", "m"], foot: "s" }} rows={shown} cols={cols} onRow={(r) => setItem(S.items.find((x) => x.id === r.id)!)} search={(r) => `${r.name} ${catLabel(r.cat)} ${r.location} ${sup(r.vendorId) ?? ""}`} del={ctx.admin ? { name: (r) => `${r.name} and its store log`, why: (r) => itemWhy(r.id), onYes: (r) => { put(ctx, (s) => { s.items = s.items.filter((x) => x.id !== r.id); s.moves = s.moves.filter((m) => m.itemId !== r.id); }); ctx.say(`${r.name} deleted`, "good"); } } : undefined} empty="No items yet. Add epoxy, resin, polishing powder, abrasives, blades and spares you keep in the store." initialSort={{ key: "h", dir: 1 }} />}
+        {tab === "log" && <Table card={{ title: "i", side: "q", facts: ["d", "w"] }} rows={[...S.moves].reverse()} cols={logCols} search={(m) => `${S.items.find((x) => x.id === m.itemId)?.name} ${m.usedFor} ${m.billNo} ${m.note}`} del={ctx.admin ? { name: (m) => `this ${m.kind === "in" ? "receipt" : m.kind === "out" ? "issue" : "count"} of ${S.items.find((x) => x.id === m.itemId)?.name ?? "the item"} (${dmy(m.date)})`, why: moveWhy, onYes: (m) => { put(ctx, (s) => { s.moves = s.moves.filter((y) => y.id !== m.id); }); ctx.say("Entry deleted", "good"); } } : undefined} empty="Nothing received or issued yet." />}
       </div>
 
       {item && <ItemForm ctx={ctx} S={S} item={item === "new" ? null : item} onClose={() => setItem(null)} />}

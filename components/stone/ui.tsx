@@ -1,16 +1,65 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Plus, Search, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, Plus, Search, X } from "lucide-react";
 import { moneyShown } from "@/lib/stone/calc";
+
+/** True while the window matches. Only used inside the workspace, which is drawn in the browser after its data loads. */
+export function useMedia(query: string): boolean {
+  return useSyncExternalStore(
+    (done) => { const m = window.matchMedia(query); m.addEventListener("change", done); return () => m.removeEventListener("change", done); },
+    () => window.matchMedia(query).matches,
+    () => false,
+  );
+}
+/** The phone and small tablet layout: top bar, bottom tabs, fewer sections (components/stone/Phone.tsx). */
+export const usePhone = () => useMedia("(max-width: 1023px)");
+/** Too narrow for a table: rows show as cards. */
+export const useNarrow = () => useMedia("(max-width: 767px)");
+
+/** A panel that slides up from the bottom of a phone: menus, pickers and short lists of choices. */
+export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", k);
+    const was = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", k); document.body.style.overflow = was; };
+  }, [onClose]);
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <div className="no-print fixed inset-0 z-50 flex flex-col justify-end" role="dialog" aria-modal="true" aria-label={title}>
+      <button type="button" className="fade-in absolute inset-0 bg-black/40" aria-label="Close" onClick={onClose} />
+      <div className="sheet-up relative max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-3xl bg-ground px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-4">
+        <div className="mb-3 flex items-center gap-3 px-1">
+          <h2 className="text-[1.05rem] font-semibold tracking-tight">{title}</h2>
+          <button type="button" onClick={onClose} className="focusable ml-auto grid h-9 w-9 place-items-center rounded-full bg-surface-2 text-ink-2" aria-label="Close"><X size={17} /></button>
+        </div>
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** One choice in a Sheet: a tick marks the one in use. */
+export function SheetOption({ on, label, sub, aside, onPick }: { on?: boolean; label: ReactNode; sub?: ReactNode; aside?: ReactNode; onPick: () => void }) {
+  return (
+    <button type="button" role="option" aria-selected={!!on} onClick={onPick} className={`focusable flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left ${on ? "font-medium text-accent" : ""}`}>
+      <span className="min-w-0 flex-1"><span className="block">{label}</span>{sub && <span className="block truncate text-[0.8rem] font-normal text-ink-3">{sub}</span>}</span>
+      {aside !== undefined && <span className="num text-[0.84rem] font-normal text-ink-3">{aside}</span>}
+      {on && <Check size={17} className="shrink-0" />}
+    </button>
+  );
+}
 
 export function Stat({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: "warn" | "neg" | "good" }) {
   const t = tone === "neg" ? "text-neg" : tone === "warn" ? "text-warn" : tone === "good" ? "text-accent" : "text-ink-3";
   return (
-    <div className="rounded-2xl bg-surface p-4">
-      <div className="text-sm text-ink-2">{label}</div>
-      <div className="num mt-1.5 text-[1.3rem] font-semibold leading-tight sm:text-[1.55rem] tracking-tight">{value}</div>
-      {sub && <div className={`mt-1 text-[0.8rem] ${t}`}>{sub}</div>}
+    <div className="min-w-0 rounded-2xl bg-surface px-3.5 py-2.5 lg:p-4">
+      <div className="truncate text-[0.8rem] text-ink-2 lg:whitespace-normal lg:text-sm">{label}</div>
+      <div className="num mt-0.5 text-[1.12rem] font-semibold leading-tight tracking-tight lg:mt-1.5 lg:text-[1.55rem]">{value}</div>
+      {sub && <div className={`${tone === "neg" || tone === "warn" ? "" : "max-lg:hidden"} mt-0.5 truncate text-[0.76rem] lg:mt-1 lg:whitespace-normal lg:text-[0.8rem] ${t}`}>{sub}</div>}
     </div>
   );
 }
@@ -44,7 +93,8 @@ export function Filter<T extends string>({ label, value, onChange, options }: { 
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const off = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    // On a phone the choices are a Sheet outside this box, which closes itself.
+    const off = (e: MouseEvent) => { if (!window.matchMedia("(max-width: 1023px)").matches && !box.current?.contains(e.target as Node)) setOpen(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
     document.addEventListener("mousedown", off);
     document.addEventListener("keydown", esc);
@@ -52,6 +102,7 @@ export function Filter<T extends string>({ label, value, onChange, options }: { 
   }, [open]);
   const cur = options.find((o) => o.key === value) ?? options[0];
   const filtered = cur && options[0] && cur.key !== options[0].key;
+  const phone = usePhone();
   return (
     <div ref={box} className="relative">
       <button type="button" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}
@@ -61,7 +112,14 @@ export function Filter<T extends string>({ label, value, onChange, options }: { 
         {cur?.count !== undefined && <span className="num shrink-0 text-[0.8rem] text-ink-3">{cur.count}</span>}
         <ChevronDown size={14} className={`shrink-0 text-ink-3 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
-      {open && (
+      {open && phone && (
+        <Sheet title={label} onClose={() => setOpen(false)}>
+          <div role="listbox" aria-label={label} className="divide-y divide-surface-2 overflow-hidden rounded-2xl bg-surface">
+            {options.map((o) => <SheetOption key={o.key} on={o.key === value} label={o.label} aside={o.count} onPick={() => { onChange(o.key); setOpen(false); }} />)}
+          </div>
+        </Sheet>
+      )}
+      {open && !phone && (
         <ul role="listbox" aria-label={label} className="absolute left-0 z-40 mt-1.5 max-h-80 min-w-[14rem] overflow-y-auto rounded-2xl border border-surface-2 bg-ground p-1 shadow-xl">
           {options.map((o) => {
             const on = o.key === value;
@@ -101,7 +159,46 @@ export type Col<T> = { key: string; label: string; render: (r: T) => ReactNode; 
  */
 export type RowDelete<T> = { name: (r: T) => string; why?: (r: T) => string | null | false; onYes: (r: T) => void };
 
-export function Table<T extends { id: string }>({ rows, cols, empty, onRow, search, initialSort, find, del }: {
+/**
+ * How a row reads as a card on a phone, by column key: the name on the left, the one figure that matters on the right,
+ * up to three short facts under it, and the row's buttons. Columns not named here are left for the record itself.
+ */
+export type CardSpec = { title: string; side?: string; facts?: string[]; foot?: string | string[]; pick?: string };
+
+function Cards<T extends { id: string }>({ rows, cols, card, onRow }: { rows: T[]; cols: Col<T>[]; card?: CardSpec; onRow?: (r: T) => void }) {
+  const [limit, setLimit] = useState(PAGE);
+  const named = cols.filter((c) => c.label);
+  const title = named.find((c) => c.key === card?.title) ?? named[0];
+  const side = card ? named.find((c) => c.key === card.side) : [...named].reverse().find((c) => c.align === "right" && c !== title);
+  const facts = card ? (card.facts ?? []).map((k) => named.find((c) => c.key === k)).filter((c): c is Col<T> => !!c) : named.filter((c) => c !== title && c !== side).slice(0, 3);
+  const foot = card ? cols.filter((c) => [card.foot].flat().includes(c.key)) : cols.filter((c) => !c.label).slice(0, 1);
+  const pick = cols.find((c) => c.key === card?.pick);
+  return (
+    <>
+      <ul className="divide-y divide-surface-2">
+        {rows.slice(0, limit).map((r) => (
+          <li key={r.id} onClick={onRow ? () => onRow(r) : undefined} className={`px-4 py-3 ${onRow ? "cursor-pointer active:bg-surface-2/60" : ""}`}>
+            <div className="flex items-start gap-3">
+              {pick && <div className="pt-0.5">{pick.render(r)}</div>}
+              <div className="card-title min-w-0 flex-1 text-[0.95rem] font-medium">{title?.render(r)}</div>
+              {side && <div className="card-side num max-w-[46%] shrink-0 text-right text-[0.95rem] font-semibold">{side.render(r)}</div>}
+            </div>
+            {facts.length > 0 && (
+              <dl className="card-facts mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[0.82rem]">
+                {facts.map((c) => <div key={c.key} className="flex min-w-0 max-w-full items-baseline gap-1.5"><dt className="shrink-0 text-ink-3">{c.label}</dt><dd className="min-w-0 truncate text-ink-2">{c.render(r)}</dd></div>)}
+              </dl>
+            )}
+            {foot.length > 0 && <div className="card-foot mt-2.5 flex flex-wrap items-center gap-2">{foot.map((c) => <div key={c.key}>{c.render(r)}</div>)}</div>}
+          </li>
+        ))}
+      </ul>
+      {rows.length > limit && <button type="button" onClick={() => setLimit((n) => n + PAGE)} className="w-full border-t border-surface-2 py-3.5 text-[0.9rem] font-medium text-accent">Show more <span className="num font-normal text-ink-3">{rows.length - limit}</span></button>}
+    </>
+  );
+}
+const PAGE = 15;
+
+export function Table<T extends { id: string }>({ rows, cols, empty, onRow, search, initialSort, find, del, card }: {
   rows: T[];
   cols: Col<T>[];
   empty: ReactNode;
@@ -110,9 +207,12 @@ export function Table<T extends { id: string }>({ rows, cols, empty, onRow, sear
   initialSort?: { key: string; dir: 1 | -1 };
   /** Always show the search box, with this hint (e.g. "Search block no., customer…"). Otherwise it shows past 6 rows. */
   find?: string;
-  /** Adds a delete × to every row. */
+  /** Adds a delete × to every row. Not on a phone, where it sits too close to the row itself. */
   del?: RowDelete<T>;
+  /** What a row shows as a card on a phone. */
+  card?: CardSpec;
 }) {
+  const narrow = useNarrow();
   const [ask, setAsk] = useState<T | null>(null);
   const [q, setQ] = useState("");
   const [sort, setSort] = useState(initialSort ?? null);
@@ -131,13 +231,13 @@ export function Table<T extends { id: string }>({ rows, cols, empty, onRow, sear
   return (
     <div>
       {search && (rows.length > 6 || (!!find && rows.length > 0)) && (
-        <label className="mb-3 flex max-w-sm items-center gap-2 rounded-xl bg-surface px-3 py-2 text-sm">
+        <label className="mb-3 flex items-center md:max-w-sm gap-2 rounded-xl bg-surface px-3 py-2 text-sm">
           <Search size={15} className="text-ink-3" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={find ?? "Search"} aria-label={find ?? "Search"} className="w-full bg-transparent outline-none placeholder:text-ink-3" />
         </label>
       )}
-      <div className="scroll-thin overflow-x-auto rounded-2xl bg-surface">
-        <table className="w-full min-w-[640px] text-left text-[0.88rem]">
+      <div className="scroll-thin relative overflow-x-auto rounded-2xl bg-surface">
+        {narrow ? <Cards rows={view} cols={cols} card={card} onRow={onRow} /> : <table className="w-full min-w-[640px] text-left text-[0.88rem]">
           <thead>
             <tr className="text-[0.78rem] text-ink-3">
               {cols.map((c) => (
@@ -169,7 +269,7 @@ export function Table<T extends { id: string }>({ rows, cols, empty, onRow, sear
               </tr>
             ))}
           </tbody>
-        </table>
+        </table>}
         {!view.length && <div className="px-4 py-10 text-center text-ink-3">{empty}</div>}
       </div>
       {del && ask && <AskDelete name={del.name(ask)} why={del.why?.(ask) || null} onYes={() => { const r = ask; setAsk(null); del.onYes(r); }} onNo={() => setAsk(null)} />}
@@ -201,16 +301,16 @@ export function Drawer({ open, title, sub, onClose, children, footer, wide, page
   }, [open, onClose, page]);
   if (!open) return null;
   if (page) return (
-    <section aria-label={title} className="enter">
-      <div className="mb-5 flex items-start gap-3">
-        <button onClick={onClose} className="btn btn-quiet btn-sm mt-0.5 !px-2" aria-label="Back"><ArrowLeft size={16} /></button>
-        <div>
-          <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
-          {sub && <p className="mt-0.5 text-sm text-ink-2">{sub}</p>}
+    <section aria-label={title} className="enter" data-form-page="">
+      <div className="form-head mb-4 flex items-center gap-3 lg:mb-5 lg:items-start">
+        <button onClick={onClose} className="btn btn-quiet btn-sm !px-2 lg:mt-0.5" aria-label="Back"><ArrowLeft size={16} /></button>
+        <div className="min-w-0">
+          <h2 className="truncate text-[1.08rem] font-semibold tracking-tight lg:whitespace-normal lg:text-xl">{title}</h2>
+          {sub && <p className="truncate text-[0.8rem] text-ink-2 lg:mt-0.5 lg:whitespace-normal lg:text-sm">{sub}</p>}
         </div>
       </div>
       <div className={wide ? "max-w-5xl" : "max-w-3xl"}>{children}</div>
-      {footer && <div className="sticky bottom-0 z-10 mt-6 flex flex-wrap items-center gap-2 border-t border-surface-2 bg-ground py-3">{footer}</div>}
+      {footer && <div className="form-foot sticky bottom-0 z-10 mt-6 flex flex-wrap items-center gap-2 border-t border-surface-2 bg-ground pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3">{footer}</div>}
     </section>
   );
   // Rendered into <body>: a parent page's entrance animation (.enter) would otherwise make this "fixed" panel
@@ -221,15 +321,15 @@ export function Drawer({ open, title, sub, onClose, children, footer, wide, page
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={title}>
       <button className="fade-in absolute inset-0 bg-black/35" aria-label="Close" onClick={onClose} />
       <div className={`slidein relative flex h-full w-full flex-col bg-ground shadow-2xl ${wide ? "max-w-3xl" : "max-w-xl"}`}>
-        <div className="flex items-start gap-3 px-5 pb-3 pt-5 sm:px-6">
+        <div className="flex items-start gap-3 px-4 pb-3 pt-4 sm:px-6 sm:pt-5">
           <div>
             <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
             {sub && <p className="mt-0.5 text-sm text-ink-2">{sub}</p>}
           </div>
           <button onClick={onClose} className="btn btn-quiet btn-sm ml-auto !px-2" aria-label="Close"><X size={16} /></button>
         </div>
-        <div className="scroll-thin flex-1 overflow-y-auto px-5 pb-6 sm:px-6">{children}</div>
-        {footer && <div className="flex flex-wrap items-center gap-2 border-t border-surface-2 bg-surface px-5 py-3 sm:px-6">{footer}</div>}
+        <div className="scroll-thin flex-1 overflow-y-auto overscroll-contain px-4 pb-6 sm:px-6">{children}</div>
+        {footer && <div className="form-foot flex flex-wrap items-center gap-2 border-t border-surface-2 bg-surface px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 sm:px-6">{footer}</div>}
       </div>
     </div>,
     document.body,

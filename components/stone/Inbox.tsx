@@ -19,7 +19,7 @@ export const openInbox = () => { try { window.dispatchEvent(new Event(OPEN_INBOX
  * everything that used to stack above the page as banners: what needs you, forms not saved yet, a new version,
  * and the first steps for a new company. The count on the bell leaves the first steps out.
  */
-export function HeaderTools({ ctx, lic, onPlan }: { ctx: Ctx; lic: Lic | null; onPlan: () => void }) {
+export function HeaderTools({ ctx, lic, onPlan, phone }: { ctx: Ctx; lic: Lic | null; onPlan: () => void; phone?: boolean }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const o = () => setOpen(true);
@@ -48,9 +48,9 @@ export function HeaderTools({ ctx, lic, onPlan }: { ctx: Ctx; lic: Lic | null; o
 
   return (
     <div className="no-print flex items-center gap-2">
-      {lic && <PlanPill lic={lic} onOpen={onPlan} />}
+      {lic && (!phone || (!!lic.state && lic.state.daysLeft <= 3)) && <PlanPill lic={lic} onOpen={onPlan} />}
       <button type="button" onClick={() => setOpen(true)} aria-label={count ? `Notifications, ${count}` : "Notifications"}
-        className="focusable relative grid h-9 w-9 place-items-center rounded-full bg-surface text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink">
+        className="focusable relative grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface text-ink-2 lg:h-9 lg:w-9 transition-colors hover:bg-surface-2 hover:text-ink">
         <Bell size={17} strokeWidth={1.9} />
         {count > 0 && (
           <span className={`num absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full px-1 text-[0.68rem] font-semibold leading-none ${urgent ? "bg-neg text-white" : "bg-accent text-accent-ink"}`}>

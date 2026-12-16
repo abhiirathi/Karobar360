@@ -239,7 +239,7 @@ function Result({ res, unit, rows }: { res: { plan: Plan; tr: Trolley }; unit: D
         <h2 className="text-[1.05rem] font-semibold">Loading plan · {tr.name || "trolley"}</h2>
         <button className="btn btn-quiet btn-sm no-print ml-auto" onClick={() => window.print()}><Printer size={15} />Print</button>
       </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="stats grid grid-cols-2 lg:grid-cols-4 lg:gap-3">
         <Stat label="Trolleys needed" value={n0(p.loads.length)} sub={p.atLeast && p.loads.length > p.atLeast ? `No plan can use fewer than ${p.atLeast}` : p.loads.length ? "The fewest possible" : undefined} />
         <Stat label="Blocks loaded" value={`${n0(placed)} of ${n0(placed + p.left.length)}`} tone={p.left.length ? "warn" : undefined} sub={p.left.length ? `${p.left.length} cannot go on this trolley` : undefined} />
         <Stat label="Floor used" value={`${n0(avgFloor)}%`} sub="Average per trolley" />

@@ -25,7 +25,7 @@ import { ledgerOf, owed, saleOpen } from "@/lib/stone/ledger";
 import { STATUS_LABEL } from "./BlockForm";
 import { fileSrc } from "./files";
 import { draftScope, readDraft, useDraftSaver } from "@/lib/stone/drafts";
-import { Badge, Drawer, F, Grid, Note, NumIn, Pick, Section, Sel, Seg, Stat, Table, TextIn, Area, readPhoto, setUrlTab, type Col, Filter, DelButton, sizeText, useDimUnit } from "./ui";
+import { Badge, Drawer, F, Grid, Note, NumIn, Pick, Section, Sel, Seg, Stat, Table, TextIn, Area, readPhoto, setUrlTab, type Col, Filter, DelButton, sizeText, useDimUnit, usePhone } from "./ui";
 
 const qtyUnit = (l: { blockId?: string }) => (l.blockId ? "t" : "sq ft");
 
@@ -99,24 +99,24 @@ export default function Depot({ ctx }: { ctx: Ctx }) {
   if (sale) return <SaleForm ctx={ctx} initial={sale === "new" ? null : sale} billFor={sale === "new" ? billFor : ""} blockFor={sale === "new" ? blockFor : ""} onClose={() => setSale(null)} onSaved={(s) => { setSale(null); setInv(s); }} />;
   return (
     <div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="stats grid grid-cols-2 lg:grid-cols-4 lg:gap-3">
         <Stat label="India sales, last 30 days" value={lakh(sum(recent.filter((x) => !exp(x))))} sub={`${recent.filter((x) => !exp(x)).length} invoices · ${lakh(sum(fy.filter((x) => !exp(x))))} this year`} />
         <Stat label="Export sales, last 30 days" value={lakh(sum(recent.filter(exp)))} sub={`${recent.filter(exp).length} invoices · ${lakh(sum(fy.filter(exp)))} this year`} />
         <Stat label="To collect" value={lakh(outstanding)} sub={`${rec.parties} customer${rec.parties === 1 ? "" : "s"}${rec.advances >= 1 ? ` · ${lakh(rec.advances)} advances held` : ""}`} />
         <Stat label="Past credit days" value={`${overdue.length}`} sub={overdue.length ? lakh(overdue.reduce((a, x) => a + openOf(x), 0)) : "Nothing overdue"} tone={overdue.length ? "neg" : undefined} />
       </div>
 
-      <div className="mt-8 flex flex-wrap items-center gap-3">
+      <div className="mt-4 flex flex-wrap items-center gap-2 lg:mt-8 lg:gap-3">
         {(ctx.mods.exports || db.parties.some((p) => p.intl) || market !== "all") && <Filter label="Market" value={market} onChange={setMarket} options={[{ key: "india", label: "India", count: db.sales.filter((x) => !exp(x)).length }, { key: "export", label: "Export", count: db.sales.filter(exp).length }, { key: "all", label: "Total", count: db.sales.length }]} />}
         <Filter label="Payment" value={pay} onChange={setPay} options={[{ key: "all", label: "Any" }, { key: "due", label: "Due", count: marketSales.filter(unpaid).length }, { key: "overdue", label: "Overdue", count: marketSales.filter(late).length }, { key: "paid", label: "Received" }]} />
         <div className="ml-auto flex flex-wrap gap-2">
-          {ctx.edit("sales") && <button className="btn btn-primary btn-sm" onClick={() => setSale("new")}><Plus size={15} />{market === "export" ? "New export sale" : "New sale"}</button>}
+          {ctx.edit("sales") && <button className="btn btn-primary btn-sm max-lg:hidden" onClick={() => setSale("new")}><Plus size={15} />{market === "export" ? "New export sale" : "New sale"}</button>}
         </div>
       </div>
       <div className="mt-4">
         {hiddenIds.size > 0 && <div className="mb-3 flex flex-wrap items-center gap-2 text-[0.86rem] text-ink-2">{showHidden ? "Showing settled invoices too." : `${hiddenIds.size} settled invoice${hiddenIds.size > 1 ? "s are" : " is"} hidden (kept for 72 months).`}<button className="font-medium text-accent underline-offset-4 hover:underline" onClick={() => setShowHidden((v) => !v)}>{showHidden ? "Hide them" : "Show them"}</button></div>}
         {market !== "all" && salesRows.length > 0 && <div className="mb-3 text-sm text-ink-2">{salesRows.length} invoices · {lakh(sum(salesRows))} before GST · {lakh(salesRows.reduce((a, x) => a + total(x), 0))} billed</div>}
-        <Table rows={salesRows} cols={saleCols} onRow={(s) => (ctx.edit("sales") ? setSale(s) : setInv(s))} search={(s) => `${s.invoiceNo} ${cust(s.customerId)?.company} ${cust(s.customerId)?.country ?? ""} ${s.vehicleNo} ${s.lines.map((l) => db.lots.find((x) => x.id === l.lotId)?.lotNo ?? "").join(" ")}`} del={ctx.admin ? { name: (s) => `invoice ${s.invoiceNo}`, why: (s) => saleWhy(ctx.root, s), onYes: (s) => { update((d) => { deleteSale(d, s); }); ctx.say(`Invoice ${s.invoiceNo} deleted; its stock is back`, "good"); } } : undefined} empty={market === "export" ? "No export sales yet. Add an international customer under Masters → Customers, then make a sale to them." : market === "india" ? "No sales in India yet." : "No sales yet."} />
+        <Table card={{ title: "c", side: "t", facts: ["no", "d"], foot: ["p", "a"] }} rows={salesRows} cols={saleCols} onRow={(s) => (ctx.edit("sales") ? setSale(s) : setInv(s))} search={(s) => `${s.invoiceNo} ${cust(s.customerId)?.company} ${cust(s.customerId)?.country ?? ""} ${s.vehicleNo} ${s.lines.map((l) => db.lots.find((x) => x.id === l.lotId)?.lotNo ?? "").join(" ")}`} del={ctx.admin ? { name: (s) => `invoice ${s.invoiceNo}`, why: (s) => saleWhy(ctx.root, s), onYes: (s) => { update((d) => { deleteSale(d, s); }); ctx.say(`Invoice ${s.invoiceNo} deleted; its stock is back`, "good"); } } : undefined} empty={market === "export" ? "No export sales yet. Add an international customer under Masters → Customers, then make a sale to them." : market === "india" ? "No sales in India yet." : "No sales yet."} />
       </div>
 
       {receipt && cust(receipt.customerId) && <PaymentForm ctx={ctx} party={cust(receipt.customerId)!} kind="customer" doc={{ kind: "sale", id: receipt.id }} amount={Math.max(0, Math.round(openOf(receipt)))} onClose={() => setReceipt(null)} />}
@@ -593,6 +593,7 @@ const qty2 = (n: number) => n.toLocaleString("en-IN", { minimumFractionDigits: 2
 
 function Invoice({ ctx, sale, onClose }: { ctx: Ctx; sale: Sale; onClose: () => void }) {
   const { db } = ctx;
+  const phone = usePhone();
   // In the group view, print the name, GSTIN and address of the firm that billed it.
   const S = !ctx.firm && ctx.firms.length > 1 ? scope(ctx.root, firmOf(sale, ctx.root.settings)).settings : db.settings;
   const c = db.parties.find((p) => p.id === sale.customerId) as Party | undefined;
@@ -600,8 +601,9 @@ function Invoice({ ctx, sale, onClose }: { ctx: Ctx; sale: Sale; onClose: () => 
   return (
     <Drawer open wide title={isInternal(sale) ? `Delivery challan ${sale.invoiceNo}` : `${c?.intl ? "Export" : "Tax"} invoice ${sale.invoiceNo}`} onClose={onClose}
       footer={<><button className="btn btn-primary" onClick={() => window.print()}><Printer size={15} />Print or save PDF</button>{!isInternal(sale) && <SendInvoiceWhatsApp ctx={ctx} sale={sale} total={Math.round(t.total)} area={() => document.querySelector<HTMLElement>(".print-area")} />}<button className="btn btn-quiet" onClick={onClose}>Close</button></>}>
-      <EDocs ctx={ctx} sale={sale} />
-      <div className="print-area rounded-2xl bg-white p-6 text-[13px] text-black">
+      {/* e-invoice and e-way files are uploaded to the government sites from a computer. */}
+      {!phone && <EDocs ctx={ctx} sale={sale} />}
+      <div className="print-area rounded-2xl bg-white p-6 max-sm:p-4 text-[13px] text-black">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-black/15 pb-4">
           <div>
             <div className="text-lg font-bold">{S.company}</div>
@@ -635,15 +637,15 @@ function Invoice({ ctx, sale, onClose }: { ctx: Ctx; sale: Sale; onClose: () => 
         </div>
         {c?.intl && <div className="border-b border-black/15 py-2 font-semibold">{sale.lut ? "Supply meant for export under LUT without payment of IGST" : "Supply meant for export on payment of IGST"}</div>}
         <table className="mt-3 w-full">
-          <thead><tr className="border-b border-black/15 text-left"><th className="py-1.5">#</th><th>Description</th><th>HSN</th><th className="text-right">Qty</th><th className="text-right">Rate</th><th className="text-right">Amount</th></tr></thead>
+          <thead><tr className="border-b border-black/15 text-left"><th className="py-1.5">#</th><th>Description</th><th className="paper-wide">HSN</th><th className="text-right">Qty</th><th className="paper-wide text-right">Rate</th><th className="text-right">Amount</th></tr></thead>
           <tbody>
             {sale.lines.map((l, i) => {
               const lot = db.lots.find((x) => x.id === l.lotId);
               const b = db.blocks.find((x) => x.id === l.blockId);
               const desc = b ? `${b.variety} ${b.stoneType} rough block no. ${b.no}, ${b.l}×${b.w}×${b.h} cm` : `${lot?.variety} ${lot?.stoneType} slabs, ${lot?.thicknessMm} mm ${lot?.finish?.toLowerCase()} (lot ${lot?.lotNo}${l.slabIds?.length ? `; ${l.slabIds.length} slab${l.slabIds.length > 1 ? "s" : ""}` : ""})`;
-              return <tr key={l.lotId || l.blockId} className="border-b border-black/10"><td className="py-1.5">{i + 1}</td><td>{desc}</td><td>{sale.hsn}</td><td className="whitespace-nowrap pl-2 text-right">{l.tonnes != null ? <>{qty2(l.tonnes)} t<div className="text-[10px] text-black/60">{qty2(l.sqft)} sq ft</div></> : <>{qty2(l.sqft)} {qtyUnit(l)}</>}</td><td className="whitespace-nowrap pl-2 text-right">{rs2(l.rate)}{l.tonnes != null ? "/t" : ""}</td><td className="whitespace-nowrap pl-2 text-right">{rs2(lineValue(l))}</td></tr>;
+              return <tr key={l.lotId || l.blockId} className="border-b border-black/10"><td className="py-1.5">{i + 1}</td><td>{desc}<div className="paper-phone text-[11px] text-black/60">{`HSN ${sale.hsn} · ${rs2(l.rate)}${l.tonnes != null ? "/t" : ""}`}</div></td><td className="paper-wide">{sale.hsn}</td><td className="whitespace-nowrap pl-2 text-right">{l.tonnes != null ? <>{qty2(l.tonnes)} t<div className="text-[10px] text-black/60">{qty2(l.sqft)} sq ft</div></> : <>{qty2(l.sqft)} {qtyUnit(l)}</>}</td><td className="paper-wide whitespace-nowrap pl-2 text-right">{rs2(l.rate)}{l.tonnes != null ? "/t" : ""}</td><td className="whitespace-nowrap pl-2 text-right">{rs2(lineValue(l))}</td></tr>;
             })}
-            {sale.freight > 0 && <tr className="border-b border-black/10"><td className="py-1.5" /><td>Freight</td><td>9965</td><td /><td /><td className="text-right">{rs2(sale.freight)}</td></tr>}
+            {sale.freight > 0 && <tr className="border-b border-black/10"><td className="py-1.5" /><td>Freight</td><td className="paper-wide">9965</td><td /><td className="paper-wide" /><td className="text-right">{rs2(sale.freight)}</td></tr>}
           </tbody>
         </table>
         <div className="ml-auto mt-3 w-full max-w-xs space-y-1">

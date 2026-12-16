@@ -139,12 +139,12 @@ export default function PhotoFind({ ctx }: { ctx: Ctx }) {
 
   return (
     <div className="space-y-6">
-      <p className="max-w-[68ch] text-ink-2">
+      <p className="max-lg:hidden max-w-[68ch] text-ink-2">
         A buyer liked a pattern? Upload 2–3 photos of it. Sankhya OS compares them with the photos of your lots, slabs and blocks and shows which
         lot it is, how much is left and where it stands. It works on this device, without internet.
       </p>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 max-sm:gap-2 sm:grid-cols-3">
         <Stat label="Lots in stock with photos" value={`${n0(lotsWithPhotos)} of ${n0(lotsInStock.length)}`} sub={lotsInStock.length && lotsWithPhotos < lotsInStock.length ? "Lots without a photo cannot be found" : undefined} tone={lotsInStock.length && lotsWithPhotos < lotsInStock.length * 0.6 ? "warn" : undefined} />
         <Stat label="Stock that can be searched" value={n0(stock.withPhotos)} sub="Lots and blocks with photos" />
         <div className="flex items-center rounded-2xl bg-surface p-4">

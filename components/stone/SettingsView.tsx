@@ -9,7 +9,7 @@ import type { StoneDB, StoneSettings } from "@/lib/stone/types";
 import { navFor, type Ctx } from "./StoneApp";
 import type { LedgerKind } from "@/lib/stone/ledger";
 import { MODULE_INFO, hasBlocks, modOn, modulesOf } from "@/lib/stone/modules";
-import { F, Grid, Note, NumIn, Section, Sel, TextIn } from "./ui";
+import { F, Grid, Note, NumIn, Section, Sel, TextIn, usePhone } from "./ui";
 import FirmsSettings from "./Firms";
 import MenuSettings, { Switch } from "./MenuSettings";
 import { jobSettings } from "@/lib/stone/jobwork";
@@ -24,6 +24,7 @@ import { TYPE_LABEL, TYPE_MODULES, activeChoice, changeFits, overPack, typesOf, 
 
 export default function SettingsView({ ctx }: { ctx: Ctx }) {
   const { db, update, reset, replace } = ctx;
+  const phone = usePhone();
   const [s, setS] = useState<StoneSettings>({ ...db.settings });
   const [msg, setMsg] = useState("");
   const [confirm, setConfirm] = useState<false | true | "sample">(false);
@@ -76,9 +77,9 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
   };
   return (
     <div className="max-w-3xl">
-      {/* Save stays in view while scrolling: top right on a computer, bottom right on a phone (the menu is on top there). */}
+      {/* Save stays in view while scrolling: top right on a computer, bottom right on a phone (above the tabs there). */}
       {canEdit && (
-        <div className="no-print fixed bottom-5 right-4 z-40 flex items-center gap-2 lg:bottom-auto lg:right-10 lg:top-6">
+        <div className="no-print fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-30 flex items-center gap-2 lg:bottom-auto lg:right-10 lg:top-6">
           {msg && <span className="rounded-full bg-surface px-3 py-1.5 text-sm text-ink-2 shadow">{msg}</span>}
           <button className="btn btn-primary shadow-lg" onClick={save}>Save settings</button>
         </div>
@@ -86,12 +87,12 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
       {!canEdit && !ctx.lock?.readOnly && <div className="mb-4"><Note>You can view these settings. Only the owner or a manager can change them.</Note></div>}
       {ctx.pack && <PackSection ctx={ctx} />}
       {ctx.updates && <UpdatesSection up={ctx.updates} />}
-      {ctx.web && <WebUpdatesSection web={ctx.web} />}
+      {ctx.web && !phone && <WebUpdatesSection web={ctx.web} />}
       {firm && <div className="mb-4"><Note>Settings for <b>{firm.name}</b>. Rates and clean-up apply to every firm.</Note></div>}
-      {!firm && ctx.firms.length > 1 && <div className="mb-4"><Note>All firms: pick a firm in the sidebar to change its own details.</Note></div>}
-      <MenuSettings ctx={ctx} />
-      {canEdit && <FirmsSettings ctx={ctx} />}
-      {(firm || ctx.firms.length < 2) && <Section title={firm ? `What ${firm.name} does` : "What your business does"}>
+      {!firm && ctx.firms.length > 1 && <div className="mb-4"><Note>{phone ? "All firms: pick a firm at the top to change its own details." : "All firms: pick a firm in the sidebar to change its own details."}</Note></div>}
+      {!phone && <MenuSettings ctx={ctx} />}
+      {canEdit && !phone && <FirmsSettings ctx={ctx} />}
+      {!phone && (firm || ctx.firms.length < 2) && <Section title={firm ? `What ${firm.name} does` : "What your business does"}>
         <p className="-mt-1 mb-3 text-[0.86rem] text-ink-3">Switching one off hides it; nothing is deleted.</p>
         <ul className="divide-y divide-surface-2 rounded-2xl bg-surface">
           {MODULE_INFO.map((m) => (
@@ -116,13 +117,13 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
           <F label="Invoice prefix"><TextIn value={s.invoicePrefix} onChange={(v) => set("invoicePrefix", v)} /></F>
         </Grid>
       </Section>
-      <Section title="Numbering">
+      {!phone && <Section title="Numbering">
                 <Grid>
           <F label="First invoice no." hint={`Next invoice: ${nextInvoiceNo({ ...db, settings: { ...db.settings, ...s } })}`}><TextIn value={s.firstInvoiceNo ?? ""} onChange={(v) => set("firstInvoiceNo", v.trim() ? v : undefined)} upper placeholder={`${s.invoicePrefix}0001`} /></F>
           {hasBlocks(M) && <F label="First block no." hint={s.firstBlockNo?.trim() ? `Next block: ${nextBlockFromFirst({ ...db, settings: { ...db.settings, ...s } })}` : "Blank: each quality numbers its own blocks (e.g. MA-001)"}><TextIn value={s.firstBlockNo ?? ""} onChange={(v) => set("firstBlockNo", v.trim() ? v : undefined)} upper placeholder="e.g. BL-001" /></F>}
         </Grid>
-      </Section>
-      {ctx.costs && ledgerKinds.length > 0 && <Section title="Ledgers">
+      </Section>}
+      {!phone && ctx.costs && ledgerKinds.length > 0 && <Section title="Ledgers">
         <p className="-mt-1 mb-3 text-[0.86rem] text-ink-3">Bill by bill: each receipt or payment names its bill. Off: it settles the oldest bill first.</p>
         <ul className="divide-y divide-surface-2 overflow-hidden rounded-2xl bg-surface">
           {ledgerKinds.map(({ k, label }) => (
@@ -133,7 +134,7 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
           ))}
         </ul>
       </Section>}
-      <details className="group mt-6">
+      {!phone && <details className="group mt-6">
         <summary className="cursor-pointer list-none text-[0.95rem] font-semibold [&::-webkit-details-marker]:hidden"><span className="inline-block transition-transform group-open:rotate-90">›</span> More settings <span className="text-[0.84rem] font-normal text-ink-3">quarries, rates, job work, weighbridge, old invoices</span></summary>
       {(M.quarry || M.processing) && <Section title="Quarries and machines">
         <Grid>
@@ -155,7 +156,7 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
       {M.jobwork && <JobDefaults s={s} onChange={(j) => set("jobwork", j)} />}
       {canEdit && hasBlocks(M) && ctx.mode !== "offline" && <WeighbridgeSettings ctx={ctx} />}
       {owner && <Cleanup s={s} db={db} onChange={(p) => set("purge", p)} />}
-      </details>
+      </details>}
 
       {(ctx.mode !== "cloud" || !!ctx.me?.isOwner) && <Section title="Valuations and prices">
         <div className="flex items-start justify-between gap-4">
@@ -172,7 +173,7 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
       {ctx.mode === "cloud" && owner && <ComboVersion until={ctx.webCombo ?? null} login={ctx.me?.login ?? ""} />}
       <Section title="Your data">
         <p className="-mt-1 mb-3 text-[0.86rem] text-ink-3">{ctx.mode === "offline" ? "Kept only on this pen drive: download a backup to another place regularly." : ctx.mode === "demo" ? "This demo is saved only in this browser." : "Stored online and shared with your team."}</p>
-        {canEdit && <div className="rounded-2xl bg-surface p-4">
+        {canEdit && !phone && <div className="rounded-2xl bg-surface p-4">
           <div className="font-medium">Import from Excel</div>
           <p className="mt-0.5 text-[0.84rem] text-ink-3">Fill the template and upload it. You see a preview first.</p>
           <div className="mt-3 flex flex-wrap gap-2"><ImportButtons ctx={ctx} /></div>
@@ -187,6 +188,8 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
       </Section>
       {ctx.mode === "offline" && owner && ctx.driveSync && <DriveSyncSection ctx={ctx} sync={ctx.driveSync} />}
       {ctx.mode === "offline" && <PasswordSection />}
+      {ctx.web && phone && <div className="mt-6"><WebUpdatesSection web={ctx.web} /></div>}
+      {phone && <p className="mt-6 text-[0.84rem] text-ink-3">Menu, firms, numbering, rates and Excel import are in Settings on the computer version.</p>}
     </div>
   );
 }
