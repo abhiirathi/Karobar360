@@ -175,7 +175,8 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   useHindi();
   const { db, update, reset, replace, saveError, saving, status, me, perms: perms0, notice, say, signOut, reload, createOffline, backupCloud } = store;
   // Settings → Valuations and prices off: nobody sees costs or ledgers, and every ₹ figure shows as "₹ —".
-  const money = !db?.settings.hideMoney;
+  // Each side has its own switch: the web follows hideMoney, the pen drive hideMoneyDrive. Both sync with the records.
+  const money = !(mode === "offline" ? db?.settings.hideMoneyDrive : db?.settings.hideMoney);
   setMoneyHidden(!money);
   const perms = useMemo(() => (money ? perms0 : { ...perms0, costs: false }), [perms0, money]);
   // Licence of this account or pen drive: trial, subscription, or locked. Never for the sample company.

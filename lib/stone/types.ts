@@ -608,6 +608,8 @@ export interface StoneSettings {
   shownNav?: string[];
   /** Settings → Valuations and prices off: nobody in the company sees costs, stock value, prices, rates, amounts, ledgers or dues. */
   hideMoney?: boolean;
+  /** The same switch for the pen drive edition. Each side keeps its own (often off on the web, on on the pen drive); both sync, each screen follows its own. */
+  hideMoneyDrive?: boolean;
   /** The day this company started using Sankhya OS (yyyy-mm-dd). The "bring in your data" banner shows for 30 days from it. */
   startedOn?: string;
   /** Pen drive over its package: the firms the owner keeps in use (ids). The others are view only until renewal. */

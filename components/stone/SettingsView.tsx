@@ -44,9 +44,9 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
         // Company details and sections belong to the selected firm; rates and clean-up are shared by the group.
         const firms = (d.settings.firms ?? []).map((x) => x.id === firm.id ? { ...x, name: s.company, gstin: s.gstin, address: s.address, city: s.city, state: s.state, pincode: s.pincode ?? "", phone: s.phone, invoicePrefix: s.invoicePrefix, firstInvoiceNo: s.firstInvoiceNo, modules: modulesOf(s) } : x);
         const keep = { company: d.settings.company, gstin: d.settings.gstin, address: d.settings.address, city: d.settings.city, state: d.settings.state, pincode: d.settings.pincode, phone: d.settings.phone, invoicePrefix: d.settings.invoicePrefix, firstInvoiceNo: d.settings.firstInvoiceNo, modules: d.settings.modules };
-        d.settings = { ...d.settings, ...s, ...keep, firms, catalogue: d.settings.catalogue, dashboard: d.settings.dashboard, hiddenNav: d.settings.hiddenNav, shownNav: d.settings.shownNav, hideMoney: d.settings.hideMoney };
+        d.settings = { ...d.settings, ...s, ...keep, firms, catalogue: d.settings.catalogue, dashboard: d.settings.dashboard, hiddenNav: d.settings.hiddenNav, shownNav: d.settings.shownNav, hideMoney: d.settings.hideMoney, hideMoneyDrive: d.settings.hideMoneyDrive };
       } else {
-        d.settings = { ...d.settings, ...s, firms: d.settings.firms, catalogue: d.settings.catalogue, dashboard: d.settings.dashboard, hiddenNav: d.settings.hiddenNav, shownNav: d.settings.shownNav, hideMoney: d.settings.hideMoney };
+        d.settings = { ...d.settings, ...s, firms: d.settings.firms, catalogue: d.settings.catalogue, dashboard: d.settings.dashboard, hiddenNav: d.settings.hiddenNav, shownNav: d.settings.shownNav, hideMoney: d.settings.hideMoney, hideMoneyDrive: d.settings.hideMoneyDrive };
       }
     });
     setMsg("Saved.");
@@ -161,12 +161,12 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
       {(ctx.mode !== "cloud" || !!ctx.me?.isOwner) && <Section title="Valuations and prices">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <p className="font-medium">Show valuations and prices</p>
-            <p className="mt-0.5 text-[0.86rem] text-ink-3">{ctx.root.settings.hideMoney
+            <p className="font-medium">Show valuations and prices</p>{(ctx.mode === "offline" ? !!ctx.driveSync?.state?.token : comboOn(ctx.webCombo)) && <p className="text-[0.82rem] text-ink-3">{ctx.mode === "offline" ? "For this pen drive. The web account has its own switch." : "For the web. A linked pen drive has its own switch."}</p>}
+            <p className="mt-0.5 text-[0.86rem] text-ink-3">{(ctx.mode === "offline" ? ctx.root.settings.hideMoneyDrive : ctx.root.settings.hideMoney)
               ? "Off: nobody in the company sees costs, stock value, prices, rates, amounts, ledgers or dues. Figures already entered are kept and come back when you switch this on."
               : "On: costs, stock value, prices, rates, amounts, ledgers and dues show as usual (each person still needs the 'sees costs' right for costs and ledgers)."}</p>
           </div>
-          <Switch label="Show valuations and prices" on={!ctx.root.settings.hideMoney} onChange={(v) => { update((d) => { d.settings.hideMoney = v ? undefined : true; }); ctx.say(v ? "Valuations and prices are shown again." : "Valuations and prices are hidden for everyone.", "good"); }} />
+          <Switch label="Show valuations and prices" on={!(ctx.mode === "offline" ? ctx.root.settings.hideMoneyDrive : ctx.root.settings.hideMoney)} onChange={(v) => { update((d) => { if (ctx.mode === "offline") d.settings.hideMoneyDrive = v ? undefined : true; else d.settings.hideMoney = v ? undefined : true; }); ctx.say(v ? "Valuations and prices are shown again." : "Valuations and prices are hidden for everyone.", "good"); }} />
         </div>
       </Section>}
 
