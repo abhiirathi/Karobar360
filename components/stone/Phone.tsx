@@ -17,7 +17,7 @@ import { Sheet, SheetOption } from "./ui";
  * Sankhya OS on a phone: a slim bar on top (where you are, which firm, search, notifications), four tabs and a "+" at
  * the bottom, and everything else under More. Work done at a desk stays off the phone's menus; a link to it still opens.
  */
-export const PHONE_OFF: string[] = ["tally", "trolley", "services", "pricing", "inventory:cutplan", "unit:efficiency", "parties:quality", "parties:godown", "parties:jobworker", "parties:mine"];
+export const PHONE_OFF: string[] = ["tally", "trolley", "services", "pricing", "inventory:cutplan", "unit:efficiency", "parties:quality", "parties:godown", "parties:jobworker", "parties:mine", "settings:menu", "settings:production"];
 export const phoneMenu = (nav: NavItem[]) => withMenu(nav, PHONE_OFF).filter((n) => n.show);
 
 /** Short names that fit a tab. */

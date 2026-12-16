@@ -6,7 +6,7 @@ import { DriveSyncSection } from "./DriveSync";
 import { useState } from "react";
 import { PURGE_DEFAULT, STATES, STATE_LIST, checkGstin, purgePlan , moneyShown } from "@/lib/stone/calc";
 import type { StoneDB, StoneSettings } from "@/lib/stone/types";
-import { navFor, type Ctx } from "./StoneApp";
+import { navFor, settingsTabs, type Ctx } from "./StoneApp";
 import type { LedgerKind } from "@/lib/stone/ledger";
 import { MODULE_INFO, hasBlocks, modOn, modulesOf } from "@/lib/stone/modules";
 import { F, Grid, Note, NumIn, Section, Sel, TextIn, usePhone } from "./ui";
@@ -21,6 +21,16 @@ import { offlineAuth } from "@/lib/offline-auth";
 import { PACKS } from "@/lib/license";
 import { UpdatesSection, WebUpdatesSection } from "./Updates";
 import { TYPE_LABEL, TYPE_MODULES, activeChoice, changeFits, overPack, typesOf, usage, type BizType } from "@/lib/stone/pack";
+
+/** One line under each Settings sub-page in the phone's list. */
+const SETTINGS_HINT: Record<string, string> = {
+  company: "Company on invoices, GSTIN, address",
+  money: "Valuations and prices, ledgers, settled invoices",
+  production: "Quarries, machines, rates, job work",
+  menu: "Sections in the menu",
+  data: "Backup, restore, Excel import",
+  account: "Plan, updates, Combo version",
+};
 
 export default function SettingsView({ ctx }: { ctx: Ctx }) {
   const { db, update, reset, replace } = ctx;
@@ -56,6 +66,8 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
   const LEDGER_LABEL: Record<string, [LedgerKind, string]> = { customer: ["customer", "Customers"], supplier: ["supplier", "Suppliers"], vendor: ["vendor", "Vendors"], transporter: ["transporter", "Transporters"], jobwork: ["jobworker", "Job workers"] };
   const ledgerKinds = (navFor(ctx.mods, ctx.can, ctx.perms).find((n) => n.key === "ledgers")?.children ?? []).filter((c) => c.show && LEDGER_LABEL[c.sub]).map((c) => ({ k: LEDGER_LABEL[c.sub][0], label: LEDGER_LABEL[c.sub][1] }));
   const canEdit = ctx.edit("settings");
+  const tabs = settingsTabs(ctx.mods).filter((t) => t.show && !(phone && (t.sub === "menu" || t.sub === "production")));
+  const tab = tabs.some((t) => t.sub === ctx.sub) ? ctx.sub : "company";
   const owner = ctx.mode !== "cloud" || !!ctx.me?.isOwner;
   const backup = () => {
     const a = document.createElement("a");
@@ -75,6 +87,21 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
       setMsg("That file isn't a Sankhya OS stone backup.");
     }
   };
+  if (phone && !ctx.sub) return (
+    <ul className="divide-y divide-surface-2 overflow-hidden rounded-2xl bg-surface">
+      {tabs.map((t) => (
+        <li key={t.sub}>
+          <button type="button" onClick={() => ctx.go("settings", t.sub)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-surface-2">
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">{t.label}</span>
+              <span className="block text-[0.82rem] text-ink-3">{SETTINGS_HINT[t.sub]}</span>
+            </span>
+            <span aria-hidden className="text-ink-3">›</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <div className="max-w-3xl">
       {/* Save stays in view while scrolling: top right on a computer, bottom right on a phone (above the tabs there). */}
@@ -85,12 +112,9 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
         </div>
       )}
       {!canEdit && !ctx.lock?.readOnly && <div className="mb-4"><Note>You can view these settings. Only the owner or a manager can change them.</Note></div>}
-      {ctx.pack && <PackSection ctx={ctx} />}
-      {ctx.updates && <UpdatesSection up={ctx.updates} />}
-      {ctx.web && !phone && <WebUpdatesSection web={ctx.web} />}
+      {tab === "company" && <>
       {firm && <div className="mb-4"><Note>Settings for <b>{firm.name}</b>. Rates and clean-up apply to every firm.</Note></div>}
       {!firm && ctx.firms.length > 1 && <div className="mb-4"><Note>{phone ? "All firms: pick a firm at the top to change its own details." : "All firms: pick a firm in the sidebar to change its own details."}</Note></div>}
-      {!phone && <MenuSettings ctx={ctx} />}
       {canEdit && !phone && <FirmsSettings ctx={ctx} />}
       {!phone && (firm || ctx.firms.length < 2) && <Section title={firm ? `What ${firm.name} does` : "What your business does"}>
         <p className="-mt-1 mb-3 text-[0.86rem] text-ink-3">Switching one off hides it; nothing is deleted.</p>
@@ -123,6 +147,20 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
           {hasBlocks(M) && <F label="First block no." hint={s.firstBlockNo?.trim() ? `Next block: ${nextBlockFromFirst({ ...db, settings: { ...db.settings, ...s } })}` : "Blank: each quality numbers its own blocks (e.g. MA-001)"}><TextIn value={s.firstBlockNo ?? ""} onChange={(v) => set("firstBlockNo", v.trim() ? v : undefined)} upper placeholder="e.g. BL-001" /></F>}
         </Grid>
       </Section>}
+      </>}
+      {tab === "money" && <>
+      {(ctx.mode !== "cloud" || !!ctx.me?.isOwner) && <Section title="Valuations and prices">
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <p className="font-medium">Show valuations and prices</p>{(ctx.mode === "offline" ? !!ctx.driveSync?.state?.token : comboOn(ctx.webCombo)) && <p className="text-[0.82rem] text-ink-3">{ctx.mode === "offline" ? "For this pen drive. The web account has its own switch." : "For the web. A linked pen drive has its own switch."}</p>}
+            <p className="mt-0.5 text-[0.86rem] text-ink-3">{(ctx.mode === "offline" ? ctx.root.settings.hideMoneyDrive : ctx.root.settings.hideMoney)
+              ? "Off: nobody in the company sees costs, stock value, prices, rates, amounts, ledgers or dues. Figures already entered are kept and come back when you switch this on."
+              : "On: costs, stock value, prices, rates, amounts, ledgers and dues show as usual (each person still needs the 'sees costs' right for costs and ledgers)."}</p>
+          </div>
+          <Switch label="Show valuations and prices" on={!(ctx.mode === "offline" ? ctx.root.settings.hideMoneyDrive : ctx.root.settings.hideMoney)} onChange={(v) => { update((d) => { if (ctx.mode === "offline") d.settings.hideMoneyDrive = v ? undefined : true; else d.settings.hideMoney = v ? undefined : true; }); ctx.say(v ? "Valuations and prices are shown again." : "Valuations and prices are hidden for everyone.", "good"); }} />
+        </div>
+      </Section>}
+
       {!phone && ctx.costs && ledgerKinds.length > 0 && <Section title="Ledgers">
         <p className="-mt-1 mb-3 text-[0.86rem] text-ink-3">Bill by bill: each receipt or payment names its bill. Off: it settles the oldest bill first.</p>
         <ul className="divide-y divide-surface-2 overflow-hidden rounded-2xl bg-surface">
@@ -134,8 +172,9 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
           ))}
         </ul>
       </Section>}
-      {!phone && <details className="group mt-6">
-        <summary className="cursor-pointer list-none text-[0.95rem] font-semibold [&::-webkit-details-marker]:hidden"><span className="inline-block transition-transform group-open:rotate-90">›</span> More settings <span className="text-[0.84rem] font-normal text-ink-3">quarries, rates, job work, weighbridge, old invoices</span></summary>
+      {owner && <Cleanup s={s} db={db} onChange={(p) => set("purge", p)} />}
+      </>}
+      {tab === "production" && <>
       {(M.quarry || M.processing) && <Section title="Quarries and machines">
         <Grid>
           <F label="Own quarries" hint="Separate with commas" span={2}><TextIn value={s.ownMines.join(", ")} onChange={(v) => set("ownMines", v.split(",").map((x) => x.trim()).filter(Boolean))} /></F>
@@ -155,22 +194,11 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
       </Section>}
       {M.jobwork && <JobDefaults s={s} onChange={(j) => set("jobwork", j)} />}
       {canEdit && hasBlocks(M) && ctx.mode !== "offline" && <WeighbridgeSettings ctx={ctx} />}
-      {owner && <Cleanup s={s} db={db} onChange={(p) => set("purge", p)} />}
-      </details>}
-
-      {(ctx.mode !== "cloud" || !!ctx.me?.isOwner) && <Section title="Valuations and prices">
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <p className="font-medium">Show valuations and prices</p>{(ctx.mode === "offline" ? !!ctx.driveSync?.state?.token : comboOn(ctx.webCombo)) && <p className="text-[0.82rem] text-ink-3">{ctx.mode === "offline" ? "For this pen drive. The web account has its own switch." : "For the web. A linked pen drive has its own switch."}</p>}
-            <p className="mt-0.5 text-[0.86rem] text-ink-3">{(ctx.mode === "offline" ? ctx.root.settings.hideMoneyDrive : ctx.root.settings.hideMoney)
-              ? "Off: nobody in the company sees costs, stock value, prices, rates, amounts, ledgers or dues. Figures already entered are kept and come back when you switch this on."
-              : "On: costs, stock value, prices, rates, amounts, ledgers and dues show as usual (each person still needs the 'sees costs' right for costs and ledgers)."}</p>
-          </div>
-          <Switch label="Show valuations and prices" on={!(ctx.mode === "offline" ? ctx.root.settings.hideMoneyDrive : ctx.root.settings.hideMoney)} onChange={(v) => { update((d) => { if (ctx.mode === "offline") d.settings.hideMoneyDrive = v ? undefined : true; else d.settings.hideMoney = v ? undefined : true; }); ctx.say(v ? "Valuations and prices are shown again." : "Valuations and prices are hidden for everyone.", "good"); }} />
-        </div>
-      </Section>}
-
-      {ctx.mode === "cloud" && owner && <ComboVersion until={ctx.webCombo ?? null} login={ctx.me?.login ?? ""} />}
+      </>}
+      {tab === "menu" && <>
+      {!phone && <MenuSettings ctx={ctx} />}
+      </>}
+      {tab === "data" && <>
       <Section title="Your data">
         <p className="-mt-1 mb-3 text-[0.86rem] text-ink-3">{ctx.mode === "offline" ? "Kept only on this pen drive: download a backup to another place regularly." : ctx.mode === "demo" ? "This demo is saved only in this browser." : "Stored online and shared with your team."}</p>
         {canEdit && !phone && <div className="rounded-2xl bg-surface p-4">
@@ -187,9 +215,16 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
       {owner && (ctx.mode === "cloud" || ctx.mode === "offline") && <RestorePoints mode={ctx.mode} replace={replace} />}
       </Section>
       {ctx.mode === "offline" && owner && ctx.driveSync && <DriveSyncSection ctx={ctx} sync={ctx.driveSync} />}
-      {ctx.mode === "offline" && <PasswordSection />}
+      </>}
+      {tab === "account" && <>
+      {ctx.pack && <PackSection ctx={ctx} />}
+      {ctx.updates && <UpdatesSection up={ctx.updates} />}
+      {ctx.web && !phone && <WebUpdatesSection web={ctx.web} />}
       {ctx.web && phone && <div className="mt-6"><WebUpdatesSection web={ctx.web} /></div>}
-      {phone && <p className="mt-6 text-[0.84rem] text-ink-3">Menu, firms, numbering, rates and Excel import are in Settings on the computer version.</p>}
+      {ctx.mode === "cloud" && owner && <ComboVersion until={ctx.webCombo ?? null} login={ctx.me?.login ?? ""} />}
+      {ctx.mode === "offline" && <PasswordSection />}
+      </>}
+      {phone && tab === "company" && <p className="mt-6 text-[0.84rem] text-ink-3">Firms, numbering, rates and Excel import are in Settings on the computer version.</p>}
     </div>
   );
 }

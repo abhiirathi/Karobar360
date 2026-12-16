@@ -61,7 +61,7 @@ export default function MenuSettings({ ctx }: { ctx: Ctx }) {
                 </span>
                 {!fixed && <Switch on={on} disabled={!canEdit} label={`Show ${n.label}`} onChange={(v) => toggleSection(n, v)} />}
               </div>
-              {kids.length > 1 && on && (
+              {kids.length > 1 && on && !fixed && (
                 <div className="mt-2.5 flex flex-wrap gap-1.5 pl-12">
                   {kids.map((c) => {
                     const k = isOn(`${n.key}:${c.sub}`);

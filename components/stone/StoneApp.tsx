@@ -115,6 +115,16 @@ export function masterKinds(mods: Modules): NavChild[] {
   ];
 }
 
+/** Settings, split into sub-pages by what they are about. */
+export const settingsTabs = (mods: Modules): NavChild[] => [
+  { sub: "company", label: "Company", show: true },
+  { sub: "money", label: "Prices & accounts", show: true },
+  { sub: "production", label: "Production", show: !!(mods.quarry || mods.processing || mods.jobwork || hasBlocks(mods)) },
+  { sub: "menu", label: "Menu", show: true },
+  { sub: "data", label: "Data & backup", show: true },
+  { sub: "account", label: "Plan & updates", show: true },
+];
+
 export function navFor(mods: Modules, can: (a: AreaKey) => Level, perms: Perms): NavItem[] {
   const v = (a: AreaKey) => can(a) !== "none";
   const blocksOn = (hasBlocks(mods) && (v("blocks") || v("processing"))) || ((mods.depot || mods.trading) && v("blocks")) || (mods.quarry && v("quarry"));
@@ -145,7 +155,7 @@ export function navFor(mods: Modules, can: (a: AreaKey) => Level, perms: Perms):
     { key: "parties", label: "Masters", icon: Users, show: v("parties"), children: masterKinds(mods) },
     { key: "tally", label: "Tally", icon: BookOpenCheck, show: v("tally") },
     { key: "team", label: "Team", icon: UserCog, show: perms.team },
-    { key: "settings", label: "Settings", icon: Settings, show: v("settings") },
+    { key: "settings", label: "Settings", icon: Settings, show: v("settings"), children: settingsTabs(mods) },
     { key: "services", label: "Website and services", icon: Globe, show: perms.team || can("settings") === "edit" },
     { key: "pricing", label: "Pricing", icon: IndianRupee, show: perms.team || can("settings") === "edit" },
     { key: "help", label: "How to use", icon: LifeBuoy, show: true },
@@ -163,8 +173,9 @@ export function withMenu(items: NavItem[], hidden?: string[]): NavItem[] {
   if (!hidden?.length) return items;
   const off = new Set(hidden);
   return items.map((n) => {
-    if (MENU_FIXED.includes(n.key)) return n;
     const children = n.children?.map((c) => ({ ...c, show: c.show && !off.has(`${n.key}:${c.sub}`) }));
+    // Always-shown sections stay; only their sub-pages can be left out (e.g. desktop-only Settings pages on a phone).
+    if (MENU_FIXED.includes(n.key)) return { ...n, children };
     const show = n.show && !off.has(n.key) && (!children || children.some((c) => c.show));
     return { ...n, show, children };
   });
@@ -360,7 +371,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
           <div className="hidden px-5 pb-2 pt-3 lg:block">
             <div className="font-semibold leading-tight">{db.settings.company || me?.orgName}</div>
             <div className="text-sm text-ink-3">{db.settings.city || "Natural stones"}</div>
-            {canFirms && <button onClick={() => go("settings", "firms")} className="mt-2 inline-flex items-center gap-1.5 text-[0.82rem] font-medium text-accent hover:underline"><Building2 size={14} />Add another firm</button>}
+            {canFirms && <button onClick={() => go("settings", "company")} className="mt-2 inline-flex items-center gap-1.5 text-[0.82rem] font-medium text-accent hover:underline"><Building2 size={14} />Add another firm</button>}
           </div>
         )}
         <div className="px-3 pb-2 pt-1 lg:pt-2">
@@ -421,12 +432,12 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
       </aside>}
 
       <main className={`min-w-0 px-4 sm:px-6 lg:px-10 lg:pb-24 lg:pt-8 ${phone ? "phone-main pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-4" : "pb-24 pt-5"}`}>
-        {phone && current && <PageTabs item={current} kids={phoneKids} on={childSub} onPick={(t) => go(current.key, t)} />}
+        {phone && current && !(shown === "settings" && !sub) && <PageTabs item={current} kids={phoneKids} on={childSub} onPick={(t) => go(current.key, t)} />}
         {/* Trial, new versions, unsaved forms and alerts live in the header's pill and bell (Inbox.tsx), not as banners.
             Only an update under way, or one waiting for a restart, stays on the page. */}
-        {mode === "offline" && shown !== "settings" && <UpdateBanner up={up} onOpen={() => go("settings")} active />}
+        {mode === "offline" && shown !== "settings" && <UpdateBanner up={up} onOpen={() => go("settings", "account")} active />}
         {mode === "offline" && <><ReminderSender ctx={ctx} /><WhatsAppSender ctx={ctx} /></>}
-        {lock && pack && <PackBanner lock={lock} pack={pack} firms={firms} firm={firm} onWork={(id) => { setFirm(id); go("overview"); }} onSettings={() => go("settings")} />}
+        {lock && pack && <PackBanner lock={lock} pack={pack} firms={firms} firm={firm} onWork={(id) => { setFirm(id); go("overview"); }} onSettings={() => go("settings", "account")} />}
         {plan && <PlanDrawer lic={lic} company={db.settings.company} onClose={() => setPlan(false)} />}
         {mode === "demo" && (
           <div className="demo-note no-print mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl bg-accent-soft px-4 py-2.5 text-[0.86rem] lg:mb-5 lg:gap-y-2 lg:py-3 lg:text-[0.9rem]">
