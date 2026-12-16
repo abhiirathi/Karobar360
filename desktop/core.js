@@ -149,10 +149,10 @@ function waitFor(port, ms = 240000) {
 }
 
 /**
- * The start screen, shown at once while the app server starts: a slowly moving blue gradient, a large logo
+ * The start screen, shown at once while the app server starts: light background, the logo floating with a soft green glow, a large logo
  * and name, a moving bar, how long it has been (so a slow first start doesn't look stuck) and short tips.
  */
-const SPLASH_BG = "#1b2560";
+const SPLASH_BG = "#dfe3dc";
 // The marble cube logo, read once from the app's own files (desktop/pack.mjs copies public/ beside the server).
 let markData = null;
 function mark() {
@@ -162,30 +162,28 @@ function mark() {
   return markData;
 }
 const splash = (version, expect) => `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><meta charset="utf-8"><style>
-html,body{margin:0;height:100%;font-family:"Segoe UI",system-ui,sans-serif;color:#fff;overflow:hidden;user-select:none;
-  background:linear-gradient(125deg,#151d4f,#26388f,#1b2560,#1d4a86,#151d4f);background-size:320% 320%;animation:flow 16s ease-in-out infinite}
-@keyframes flow{0%,100%{background-position:0% 40%}50%{background-position:100% 60%}}
-body::before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(900px 600px at 50% 28%,rgba(255,255,255,.16),transparent 70%)}
+html,body{margin:0;height:100%;font-family:"Segoe UI",system-ui,sans-serif;color:#111412;overflow:hidden;user-select:none;
+  background:radial-gradient(1100px 720px at 50% 30%,#ffffff 0%,#d3d8d0 70%)}
 .wrap>*{opacity:0;animation:rise .7s ease-out forwards}
 .wrap>*:nth-child(2){animation-delay:.12s}.wrap>*:nth-child(3){animation-delay:.24s}.wrap>*:nth-child(4){animation-delay:.36s}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px;text-align:center;padding:24px;box-sizing:border-box}
-.mark{width:clamp(130px,14vw,180px);height:auto;position:relative;filter:drop-shadow(0 20px 30px rgba(0,0,0,.35));animation:float 5.5s ease-in-out infinite}
+.mark{width:clamp(130px,14vw,180px);height:auto;position:relative;filter:drop-shadow(0 18px 28px rgba(13,107,78,.22));animation:float 5.5s ease-in-out infinite}
 @keyframes float{0%,100%{transform:translateY(0) rotate(0deg)}25%{transform:translateY(-9px) rotate(-2deg)}50%{transform:translateY(-4px) rotate(0deg)}75%{transform:translateY(-10px) rotate(2deg)}}
 .logo{position:relative;display:grid;place-items:center}
-.logo::before{content:"";position:absolute;width:150%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,rgba(129,140,248,.45),rgba(95,174,140,.18) 45%,transparent 70%);animation:glow 5.5s ease-in-out infinite}
+.logo::before{content:"";position:absolute;width:150%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,rgba(95,174,140,.32),rgba(13,107,78,.08) 45%,transparent 70%);animation:glow 5.5s ease-in-out infinite}
 @keyframes glow{0%,100%{transform:scale(.9);opacity:.6}50%{transform:scale(1.08);opacity:1}}
-@media (prefers-reduced-motion:reduce){.mark,html,body,.fill,.logo::before{animation:none}.wrap>*{animation:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.mark,.fill,.logo::before{animation:none}.wrap>*{animation:none;opacity:1}}
 h1{font-size:clamp(48px,6.4vw,88px);line-height:1;margin:0;letter-spacing:-.025em;font-weight:700}
-.tag{margin-top:14px;font-size:clamp(19px,2.1vw,26px);color:rgba(255,255,255,.75)}
-.track{width:min(620px,82vw);height:10px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}
-.fill{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#818cf8,#c7d2fe,#ffffff,#c7d2fe,#818cf8);background-size:200% 100%;animation:shine 2.4s linear infinite;transition:width .25s linear}
+.tag{margin-top:14px;font-size:clamp(19px,2.1vw,26px);color:#4a514c}
+.track{width:min(620px,82vw);height:10px;border-radius:99px;background:#e4e7e1;overflow:hidden}
+.fill{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#0d6b4e,#3f9a74,#8fd0b0,#3f9a74,#0d6b4e);background-size:200% 100%;animation:shine 2.4s linear infinite;transition:width .25s linear}
 @keyframes shine{from{background-position:200% 0}to{background-position:0 0}}
-.pct{margin-top:12px;font-size:clamp(16px,1.6vw,20px);color:rgba(255,255,255,.75);font-variant-numeric:tabular-nums}
+.pct{margin-top:12px;font-size:clamp(16px,1.6vw,20px);color:#4a514c;font-variant-numeric:tabular-nums}
 .status{font-size:clamp(22px,2.4vw,32px);font-weight:600}
-.sub{margin-top:10px;font-size:clamp(16px,1.6vw,20px);color:rgba(255,255,255,.75);min-height:28px;max-width:760px}
-.tip{position:fixed;left:0;right:0;bottom:44px;padding:0 24px;text-align:center;font-size:clamp(16px,1.6vw,20px);color:rgba(255,255,255,.6);transition:opacity .5s}
-.ver{position:fixed;top:18px;right:26px;font-size:15px;color:rgba(255,255,255,.55)}
+.sub{margin-top:10px;font-size:clamp(16px,1.6vw,20px);color:#4a514c;min-height:28px;max-width:760px}
+.tip{position:fixed;left:0;right:0;bottom:44px;padding:0 24px;text-align:center;font-size:clamp(16px,1.6vw,20px);color:#7a827c;transition:opacity .5s}
+.ver{position:fixed;top:18px;right:26px;font-size:15px;color:#7a827c}
 </style></head><body>
 <div class="ver">Version ${version}</div>
 <div class="wrap">
