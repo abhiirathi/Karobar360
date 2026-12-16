@@ -16,7 +16,7 @@ import { originOf, validEmail } from "@/lib/server/auth";
 import { sendMagicLink } from "@/lib/server/mail";
 import { sign } from "@/lib/server/sign";
 import { accountLicense, allowAttempt, clearAttempts, clientIp } from "@/lib/server/license";
-import { savePoint, type Snapshot } from "@/lib/server/backup";
+import { savePoint, snapshot, type Snapshot } from "@/lib/server/backup";
 import { ALL_SECTIONS, type Me, type Section } from "@/lib/stone/perm";
 import { comboOn } from "@/lib/license";
 import { DATA_URL, FILE_REF, mapFiles } from "@/lib/stone/syncfiles";
@@ -45,6 +45,22 @@ async function owner(req: Request): Promise<{ me: Me; token: string } | Response
   if (!L) return out({ error: "The server could not reach the database. Try again in a minute." }, 500);
   if (!comboOn(L.info.combo)) return out({ error: NO_COMBO, combo: false }, 403);
   return { me, token };
+}
+
+/**
+ * Keeps a copy of the company's records before a sync replaces them: as a restore point, or, where restore points
+ * are not set up on this database, as a JSON file of the company (opened at /api/stone/file/<id>). Throws only if both fail.
+ */
+async function keepCopy(org: string, label: string, snap?: Snapshot): Promise<string> {
+  const data = snap ?? (await snapshot(org));
+  try {
+    await savePoint(org, "manual", label, data);
+    return "point";
+  } catch (e) {
+    console.error("drive-sync restore point, keeping a file instead", e instanceof Error ? e.message : e);
+    const id = await rpc<string>("k_file_put", { p_org: org, p_mime: "application/json", p_data: Buffer.from(JSON.stringify(data)).toString("base64") });
+    return `file:${id}`;
+  }
 }
 
 /** Stores a data URL as a file of the company; anything else is left as it is. */
@@ -94,7 +110,10 @@ export async function PUT(req: Request, { params }: { params: Promise<{ action: 
     const L = await accountLicense(u.me);
     if (L.locked) return out({ error: "The web account's free trial or subscription has ended. Nothing was synced.", locked: true, lic: { info: L.info, now: L.now } }, 402);
     for (const it of items) it.data = await mapFiles(it.section, it.data, (v) => toFile(u.me.orgId, v));
-    if (body?.point) await savePoint(u.me.orgId, "manual", "Before pen drive sync").catch(() => null);
+    if (body?.point) {
+      const kept = await keepCopy(u.me.orgId, "Before pen drive sync").catch(() => null);
+      if (!kept) return out({ error: "Could not keep the web account's copy first, so nothing was changed. Try again in a minute." }, 500);
+    }
     const r = await rpc<{ ok: boolean; versions?: Record<string, number>; conflict?: string[] }>("k_data_put_many", { p_org: u.me.orgId, p_user: u.me.id, p_items: items });
     if (!r.ok) return out({ ok: false, conflict: r.conflict }, 409);
     return out({ ok: true, versions: r.versions });
@@ -150,8 +169,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
       const sections = (body.sections ?? {}) as Record<string, unknown>;
       for (const s of ALL_SECTIONS) if (s in sections) sections[s] = await mapFiles(s, sections[s], (v) => toFile(u.me.orgId, v));
       const snap: Snapshot = { v: 1, at: new Date().toISOString(), sections };
-      await savePoint(u.me.orgId, "manual", "Pen drive copy, before sync", snap);
-      return out({ ok: true });
+      const kept = await keepCopy(u.me.orgId, "Pen drive copy, before sync", snap).catch((e) => { console.error("drive-sync point", e); return null; });
+      if (!kept) return out({ error: "Could not keep the pen drive's copy on the web first, so nothing was changed. Try again in a minute." }, 500);
+      return out({ ok: true, kept });
     }
     if (action === "unlink") {
       await rpc("k_logout", { p_token: u.token }).catch(() => null);
