@@ -149,10 +149,12 @@ function waitFor(port, ms = 240000) {
 }
 
 /**
- * The start screen, shown at once while the app server starts: the whole window in the app's indigo, a large logo
+ * The start screen, shown at once while the app server starts: light background, the logo block cut into slabs by a saw, over and over, a large logo
  * and name, a moving bar, how long it has been (so a slow first start doesn't look stuck) and short tips.
  */
 const SPLASH_BG = "#dfe3dc";
+// The logo loop on the start screen: the block is cut into SLABS slabs, once every LOOP seconds.
+const SLABS = 8, LOOP = 9;
 // The marble cube logo, read once from the app's own files (desktop/pack.mjs copies public/ beside the server).
 let markData = null;
 function mark() {
@@ -164,14 +166,28 @@ function mark() {
 const splash = (version, expect) => `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><meta charset="utf-8"><style>
 html,body{margin:0;height:100%;font-family:"Segoe UI",system-ui,sans-serif;color:#111412;overflow:hidden;user-select:none;
   background:radial-gradient(1100px 720px at 50% 30%,#ffffff 0%,#d3d8d0 70%)}
+.wrap>*{opacity:0;animation:rise .7s ease-out forwards}
+.wrap>*:nth-child(2){animation-delay:.12s}.wrap>*:nth-child(3){animation-delay:.24s}.wrap>*:nth-child(4){animation-delay:.36s}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px;text-align:center;padding:24px;box-sizing:border-box}
-.mark{width:clamp(130px,14vw,180px);height:auto;filter:drop-shadow(0 18px 28px rgba(13,107,78,.22));animation:float 2.8s ease-in-out infinite}
-@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
-@media (prefers-reduced-motion:reduce){.mark{animation:none}}
+.mark{width:clamp(150px,16vw,210px);aspect-ratio:341/271;position:relative;filter:drop-shadow(0 18px 28px rgba(13,107,78,.22));animation:float ${LOOP}s ease-in-out infinite}
+.slab{position:absolute;inset:0;animation:part ${LOOP}s cubic-bezier(.45,0,.25,1) infinite}
+.slab{background:url("${mark()}") 0 0/100% 100% no-repeat}
+.cutl{position:absolute;top:4%;bottom:4%;width:2px;margin-left:-1px;background:rgba(10,40,28,.55);opacity:0;animation:cutl ${LOOP}s linear infinite}
+.saw{position:absolute;top:-6%;bottom:-6%;left:2%;width:3px;margin-left:-1.5px;border-radius:3px;background:linear-gradient(#fff0,#fff 20%,#e8fff4 80%,#fff0);box-shadow:0 0 10px 3px rgba(143,208,176,.9),0 0 22px 6px rgba(13,107,78,.35);opacity:0;animation:saw ${LOOP}s ease-in-out infinite}
+@keyframes saw{0%,14%{left:2%;opacity:0}17%{opacity:1}50%{left:94%;opacity:1}54%,100%{left:94%;opacity:0}}
+${Array.from({ length: SLABS - 1 }, (_, k) => k + 1).map((i) => { const x = (100 * i) / SLABS, t = (16 + ((x - 2) / 92) * 34).toFixed(1); return `.c${i}{left:${x}%;animation-name:cut${i}}@keyframes cut${i}{0%,${t}%{opacity:0}${(+t + 1.5).toFixed(1)}%,54%{opacity:1}60%,100%{opacity:0}}`; }).join("")}
+${Array.from({ length: SLABS }, (_, i) => i).map((i) => { const w = 100 / SLABS, mid = (SLABS - 1) / 2; return `.s${i}{clip-path:inset(0 ${(100 - w * (i + 1)).toFixed(2)}% 0 ${(w * i).toFixed(2)}%);animation-name:part${i}}@keyframes part${i}{0%,54%{transform:none}68%,86%{transform:translate(${((i - mid) * 11).toFixed(1)}px,${i % 2 ? -4 : 3}px) rotate(${((i - mid) * 1.2).toFixed(1)}deg)}100%{transform:none}}`; }).join("")}
+@keyframes float{0%,100%{transform:translateY(0) rotate(0deg)}25%{transform:translateY(-9px) rotate(-2deg)}50%{transform:translateY(-4px) rotate(0deg)}75%{transform:translateY(-10px) rotate(2deg)}}
+.logo{position:relative;display:grid;place-items:center}
+.logo::before{content:"";position:absolute;width:150%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,rgba(95,174,140,.32),rgba(13,107,78,.08) 45%,transparent 70%);animation:glow 5.5s ease-in-out infinite}
+@keyframes glow{0%,100%{transform:scale(.9);opacity:.6}50%{transform:scale(1.08);opacity:1}}
+@media (prefers-reduced-motion:reduce){.mark,.fill,.logo::before,.slab,.saw,.cutl{animation:none}.saw,.cutl{display:none}.wrap>*{animation:none;opacity:1}}
 h1{font-size:clamp(48px,6.4vw,88px);line-height:1;margin:0;letter-spacing:-.025em;font-weight:700}
 .tag{margin-top:14px;font-size:clamp(19px,2.1vw,26px);color:#4a514c}
 .track{width:min(620px,82vw);height:10px;border-radius:99px;background:#e4e7e1;overflow:hidden}
-.fill{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#0d6b4e,#5fae8c);transition:width .9s linear}
+.fill{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#0d6b4e,#3f9a74,#8fd0b0,#3f9a74,#0d6b4e);background-size:200% 100%;animation:shine 2.4s linear infinite;transition:width .25s linear}
+@keyframes shine{from{background-position:200% 0}to{background-position:0 0}}
 .pct{margin-top:12px;font-size:clamp(16px,1.6vw,20px);color:#4a514c;font-variant-numeric:tabular-nums}
 .status{font-size:clamp(22px,2.4vw,32px);font-weight:600}
 .sub{margin-top:10px;font-size:clamp(16px,1.6vw,20px);color:#4a514c;min-height:28px;max-width:760px}
@@ -180,7 +196,7 @@ h1{font-size:clamp(48px,6.4vw,88px);line-height:1;margin:0;letter-spacing:-.025e
 </style></head><body>
 <div class="ver">Version ${version}</div>
 <div class="wrap">
-  ${mark() ? `<img class="mark" src="${mark()}" alt="" aria-hidden="true">` : ""}
+  ${mark() ? `<div class="logo" aria-hidden="true"><div class="mark">${Array.from({ length: SLABS }, (_, i) => `<div class="slab s${i}"></div>`).join("")}${Array.from({ length: SLABS - 1 }, (_, i) => `<div class="cutl c${i + 1}"></div>`).join("")}<div class="saw"></div></div></div>` : ""}
   <div><h1>Sankhya OS</h1><div class="tag">Your stone business, on this pen drive</div></div>
   <div><div class="track"><div class="fill" id="fill"></div></div><div class="pct" id="pct">&nbsp;</div></div>
   <div><div class="status">Starting Sankhya OS&#8230;</div><div class="sub" id="sub">&nbsp;</div></div>
@@ -206,7 +222,7 @@ function bar() {
   pct.textContent = Math.floor(p) + "%" + (left > 0 ? " \u00b7 about " + (left >= 60 ? Math.round(left / 60) + " min" : left + " s") + " left" : " \u00b7 almost ready");
 }
 function done() { clearInterval(timer); fill.style.transition = "width .25s"; fill.style.width = "100%"; pct.textContent = "100%"; }
-bar(); var timer = setInterval(bar, 500);
+bar(); var timer = setInterval(bar, 200);
 function next() { tip.style.opacity = 0; setTimeout(function () { tip.textContent = "Tip: " + tips[i++ % tips.length]; tip.style.opacity = 1; }, 500); }
 next(); setInterval(next, 5000);
 setInterval(function () {
