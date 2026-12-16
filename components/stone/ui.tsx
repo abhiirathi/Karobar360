@@ -273,6 +273,15 @@ export function TextIn({ value, onChange, placeholder, type = "text", upper, lis
 }
 
 /** A number field. Negative numbers are refused unless `neg` (no weight, size, rate or amount here is below zero). */
+/**
+ * A number box changes only when someone types in it. Browsers also step it by one on the mouse wheel, the arrow keys and
+ * the small arrows (hidden in globals.css), so scrolling down the page after typing 50 quietly made it 47.
+ */
+const typedOnly = {
+  onWheel: (e: React.WheelEvent<HTMLInputElement>) => e.currentTarget.blur(),
+  onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => { if (e.key === "ArrowUp" || e.key === "ArrowDown") e.preventDefault(); },
+};
+
 export function NumIn({ value, onChange, placeholder, step = "any", suffix, neg }: { value: number; onChange: (v: number) => void; placeholder?: string; step?: string; suffix?: string; neg?: boolean }) {
   const [txt, setTxt] = useState(value ? String(value) : "");
   useEffect(() => {
@@ -282,7 +291,7 @@ export function NumIn({ value, onChange, placeholder, step = "any", suffix, neg 
   if (suffix?.startsWith("₹") && !moneyShown()) return <div className="relative"><input className="field num pr-12" value="—" readOnly disabled aria-label="Hidden: valuations and prices are off in Settings" /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[0.8rem] text-ink-3">{suffix}</span></div>;
   return (
     <div className="relative">
-      <input className={`field num ${suffix ? "pr-12" : ""}`} inputMode="decimal" type="number" step={step} min={neg ? undefined : 0} value={txt} placeholder={placeholder ?? "0"}
+      <input className={`field num ${suffix ? "pr-12" : ""}`} inputMode="decimal" type="number" {...typedOnly} step={step} min={neg ? undefined : 0} value={txt} placeholder={placeholder ?? "0"}
         onChange={(e) => { const v = e.target.value; if (!neg && v.trim().startsWith("-")) { setTxt(v.replace(/-/g, "")); onChange(Math.abs(Number(v) || 0)); return; } setTxt(v); onChange(Number(v) || 0); }} />
       {suffix && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[0.8rem] text-ink-3">{suffix}</span>}
     </div>
@@ -416,10 +425,17 @@ export const DIM_UNITS: Record<DimUnit, { label: string; cm: number }> = { cm: {
 const DIM_KEY = "k360-dim-unit";
 const dimListeners = new Set<(u: DimUnit) => void>();
 const roundTo = (x: number, d: number) => Math.round(x * 10 ** d) / 10 ** d;
-export const cmTo = (cm: number, u: DimUnit) => roundTo(cm / DIM_UNITS[u].cm, u === "ft" ? 3 : 2);
+export const cmTo = (cm: number, u: DimUnit) => roundTo(cm / DIM_UNITS[u].cm, u === "ft" ? 4 : 3); // fine enough that 75 1/8 inch comes back as typed
 export const toCm = (v: number, u: DimUnit) => roundTo(v * DIM_UNITS[u].cm, 3);
 /** A size in cm, written in the unit asked for: 305 cm → 120.08″ → 10.01 ft. */
 export const dimText = (cm: number, u: DimUnit) => `${(u === "ft" ? roundTo(cm / 30.48, 2) : u === "in" ? roundTo(cm / 2.54, 1) : roundTo(cm, 1)).toLocaleString("en-IN")} ${u === "cm" ? "cm" : u === "in" ? "in" : "ft"}`;
+
+/** A saved size in the unit picked: "116 × 75 × 50 inch". */
+export const sizeText = (dims: number[], u: DimUnit) => `${sizeNums(dims, u)} ${DIM_UNITS[u].label}`;
+export const sizeNums = (dims: number[], u: DimUnit) => dims.map((x) => {
+  const v = x / DIM_UNITS[u].cm, e = Math.round(v * 8); // halves, quarters and eighths read as typed: 75.125, not 75.13
+  return u !== "cm" && Math.abs(v * 8 - e) < 0.01 ? e / 8 : roundTo(v, 2);
+}).join(" × ");
 
 /** The size unit picked on this device, shared by every size field on screen. */
 export function useDimUnit(): [DimUnit, (u: DimUnit) => void] {
@@ -456,7 +472,7 @@ export function DimIn({ value, onChange, unit, placeholder }: { value: number; o
   }, [value, unit]);
   return (
     <div className="relative">
-      <input className="field num pr-12" inputMode="decimal" type="number" step="any" min={0} value={txt} placeholder={placeholder ?? "0"}
+      <input className="field num pr-12" inputMode="decimal" type="number" {...typedOnly} step="any" min={0} value={txt} placeholder={placeholder ?? "0"}
         onChange={(e) => { const v = e.target.value.replace(/-/g, ""); setTxt(v); onChange(toCm(Number(v) || 0, unit)); }} />
       <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[0.8rem] text-ink-3">{unit === "in" ? "inch" : unit}</span>
     </div>

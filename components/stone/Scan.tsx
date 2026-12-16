@@ -7,12 +7,13 @@ import { Aka } from "./Aliases";
 import { isDirectBlock } from "@/lib/stone/directblock";
 import type { Block } from "@/lib/stone/types";
 import { whereIs } from "@/lib/stone/godowns";
-import { Badge, Note, readPhoto } from "./ui";
+import { Badge, Note, readPhoto, sizeText, useDimUnit } from "./ui";
 import { Weighment } from "./Weigh";
 import { fileSrc } from "./files";
 
 /** What a phone sees after scanning a block's QR label. */
 export default function Scan({ ctx, blockId }: { ctx: Ctx; blockId: string }) {
+  const [dimU] = useDimUnit();
   const { db, update, go } = ctx;
   const b = ctx.root.blocks.find((x) => x.id === blockId);
   const [wb, setWb] = useState<Partial<Block>>({ tonnes: 0 });
@@ -52,7 +53,7 @@ export default function Scan({ ctx, blockId }: { ctx: Ctx; blockId: string }) {
           <div>
             <div className="text-sm text-ink-3">Block</div>
             <h1 className="text-[2rem] font-semibold leading-tight tracking-tight">{b.no}</h1>
-            <div className="text-ink-2">{b.variety} · {b.l}×{b.w}×{b.h} cm · {n2(b.tonnes || b.billedTonnes)} t · {n2(cbm(b))} CBM</div>
+            <div className="text-ink-2">{b.variety} · {sizeText([b.l, b.w, b.h], dimU)} · {n2(b.tonnes || b.billedTonnes)} t · {n2(cbm(b))} CBM</div>
             <Aka names={b.aliases} />
             <div className="mt-1 text-[0.86rem] text-ink-3">{b.source === "own_mine" ? b.mine : sup} · {dmy(b.date)} {b.vehicleNo && `· ${b.vehicleNo}`}</div>
           </div>

@@ -13,7 +13,7 @@ import { fileSrc } from "./files";
 import { blockNames, lotAliases, lotNames } from "@/lib/stone/aliases";
 import { isDirectBlock } from "@/lib/stone/directblock";
 import type { Ctx } from "./StoneApp";
-import { Drawer, F, Filter, Note, Pick, Seg, Stat, readPhoto } from "./ui";
+import { Drawer, F, Filter, Note, Pick, Seg, Stat, readPhoto, sizeText, useDimUnit } from "./ui";
 
 type Item = { ref: GRef; title: string; sub: string; photos: string[]; facts: [string, string][]; find: string; quality: string; date: string };
 type Show = "all" | "with" | "without";
@@ -24,6 +24,7 @@ const BATCH = 5; // photos per save, so one request stays well under the upload 
  * on the phone (camera), one record at a time, or many at once matched to their block, lot or slab number by file name.
  */
 export default function Gallery({ ctx }: { ctx: Ctx }) {
+  const [dimU] = useDimUnit();
   const { db } = ctx;
   const R = ctx.root;
   const C = ctx.costs;
@@ -51,7 +52,7 @@ export default function Gallery({ ctx }: { ctx: Ctx }) {
       [b.source === "own_mine" ? "Extracted on" : "Bill date", b.date ? dmy(b.date) : "—"],
       ["Received on", b.receivedOn ? dmy(b.receivedOn) : "Not yet"],
       ["Weight", b.tonnes ? `${n2(b.tonnes)} t weighed${b.billedTonnes ? ` · ${n2(b.billedTonnes)} t billed` : ""}` : `${n2(b.billedTonnes)} t ${b.source === "own_mine" || isDirectBlock(b) ? "estimated" : "billed"}`],
-      ["Size", b.l ? `${b.l} × ${b.w} × ${b.h} cm · ${n2(cbm(b))} CBM` : "—"],
+      ["Size", b.l ? `${sizeText([b.l, b.w, b.h], dimU)} · ${n2(cbm(b))} CBM` : "—"],
       ["Where", whereIs(b)],
       ...(b.invoiceNo ? [["Bill no.", b.invoiceNo] as [string, string]] : []),
       ...(b.vehicleNo ? [["Vehicle", b.vehicleNo] as [string, string]] : []),
@@ -87,7 +88,7 @@ export default function Gallery({ ctx }: { ctx: Ctx }) {
       ...(lotAliases(R, l).length ? [["Alias names", lotAliases(R, l).join(", ")] as [string, string]] : []),
       ["Lot", l.lotNo],
       ["Block", blk?.no ?? "—"],
-      ["Size", x.l ? `${x.l} × ${x.w} cm · ${n2(x.sqft)} sq ft` : `${n2(x.sqft)} sq ft`],
+      ["Size", x.l ? `${sizeText([x.l, x.w], dimU)} · ${n2(x.sqft)} sq ft` : `${n2(x.sqft)} sq ft`],
       ["Status", SLAB_STATUS[x.status] ?? x.status],
       ["Where", `${l.site === "depot" ? "Depot" : "Unit"}${l.location ? ` · ${l.location}` : ""}`],
       ...(x.note ? [["Note", x.note] as [string, string]] : []),
