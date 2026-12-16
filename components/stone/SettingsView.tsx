@@ -352,12 +352,10 @@ function ComboVersion({ until, login }: { until: string | null; login: string })
   const day = until ? new Date(`${until}T12:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "";
   return (
     <Section title="Your version">
-      <div className="-mt-1 text-[0.9rem]"><span className="font-medium">{on ? "Combo version: web + pen drive" : "Web only"}</span>{on && day && <span className="text-ink-3">{` · until ${day}`}</span>}</div>
-      <p className="mt-1 text-[0.86rem] text-ink-3">
-        {on
-          ? `A Sankhya OS pen drive can be kept in sync with this account. On the pen drive, open Settings → Combo version and link it with ${login.includes("@") ? login : "the owner's email"}.`
-          : <>{"To also work on a Sankhya OS pen drive, offline, kept in sync with this account, ask for the Combo version: "}<a className="underline" href={`https://wa.me/${SALES.whatsapp}?text=${encodeURIComponent("I want the Sankhya OS Combo version (web + pen drive).")}`} target="_blank" rel="noreferrer">{SALES.phoneLabel}</a>{" on WhatsApp."}</>}
-      </p>
+      <div className="-mt-1 text-[0.9rem]"><span className="font-medium">{on ? "Combo version" : "Web only"}</span>{on && day && <span className="text-ink-3">{` · until ${day}`}</span>}</div>
+      {!on && <p className="mt-1 text-[0.86rem] text-ink-3">
+        <>{"For the Combo version, message "}<a className="underline" href={`https://wa.me/${SALES.whatsapp}?text=${encodeURIComponent("I want the Sankhya OS Combo version.")}`} target="_blank" rel="noreferrer">{SALES.phoneLabel}</a>{" on WhatsApp."}</>
+      </p>}
     </Section>
   );
 }
