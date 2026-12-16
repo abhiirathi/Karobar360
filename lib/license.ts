@@ -39,6 +39,14 @@ export interface LicenseInfo {
 export type Pack = "silver" | "gold" | "platinum";
 
 /** Combo version: the web account and a pen drive kept in sync. Switched on per web account in /admin, until a day (India time, end of day). */
+/**
+ * Where the Combo date is kept: a line "Combo until: YYYY-MM-DD" in the web account's /admin notes, saved with the
+ * account row itself (like a pen drive's "Admin password:" line), so it is read with the licence every time.
+ */
+const COMBO_LINE = /^Combo until: (\d{4}-\d{2}-\d{2})[ \t]*$/m;
+export const comboOfNotes = (notes?: string | null) => COMBO_LINE.exec(notes ?? "")?.[1] ?? null;
+export const notesWithoutCombo = (notes?: string | null) => (notes ?? "").replace(/^Combo until: .*(\r?\n)?/m, "").trim();
+export const notesWithCombo = (notes: string, until: string) => { const rest = notesWithoutCombo(notes); return until ? `Combo until: ${until}${rest ? `\n${rest}` : ""}` : rest; };
 export const comboOn = (until?: string | null, now = Date.now()) => !!until && /^\d{4}-\d{2}-\d{2}$/.test(until) && now <= Date.parse(`${until}T23:59:59+05:30`);
 /** `price`: ₹ for one year, shown on the pricing page. Platinum has no firm limit (Infinity). */
 export const PACKS: Record<Pack, { label: string; firms: number; types: number; price: number; about: string }> = {
