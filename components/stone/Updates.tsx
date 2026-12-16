@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { Clock, Download, FileUp, RefreshCw, RotateCcw, TriangleAlert } from "lucide-react";
+import { Clock, Download, RefreshCw, RotateCcw, TriangleAlert } from "lucide-react";
 import type { UpdateProgress } from "@/lib/license-offline";
 import { BUILD_ID, BUILD_NO, buildLabel, versionLabel } from "@/lib/build";
 import { Note, Section } from "./ui";
@@ -125,7 +125,6 @@ export function UpdatesSection({ up }: { up: Updates }) {
         {i?.installed
           ? <button className="btn btn-primary" onClick={up.restart}><RotateCcw size={15} />Restart now</button>
           : <button className="btn btn-primary" disabled={up.busy || !i?.newer} onClick={up.online}><Download size={15} />{i?.newer && i.latest ? `Update to ${i.latest.version}` : "Update now"}</button>}
-        <button className="btn btn-quiet" disabled={up.busy} onClick={up.fromFile}><FileUp size={15} />Update from file</button>
         <button className="btn btn-quiet" disabled={up.busy} onClick={up.check}><RefreshCw size={15} />Check again</button>
       </div>
       {running && (
@@ -144,7 +143,7 @@ export function UpdatesSection({ up }: { up: Updates }) {
         </div>
       )}
       {p?.step === "error" && <div className="mt-3"><Note tone="neg">{p.text}</Note></div>}
-      <p className="mt-2 text-[0.8rem] text-ink-3">Only the program changes; your data is backed up first and stays. No internet? Use Update from file.</p>
+      <p className="mt-2 text-[0.8rem] text-ink-3">Only the program changes; your data is backed up first and stays. Updates come over the internet.</p>
     </Section>
   );
 }
