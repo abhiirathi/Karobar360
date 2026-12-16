@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { PackagePlus } from "lucide-react";
-import { cbm, n2, rs } from "@/lib/stone/calc";
+import { cbm, n2, rs, nt } from "@/lib/stone/calc";
 import { knownAliases } from "@/lib/stone/aliases";
 import { qualities, qualityOf } from "@/lib/stone/costing";
 import { blankDirectBlock, directBlockMissing, makeDirectBlock, sizeTonnes, type DirectBlock } from "@/lib/stone/directblock";
@@ -82,7 +82,7 @@ export default function AddBlock({ ctx, keep, onAgain, onClose }: { ctx: Ctx; ke
           <F label="Length *"><DimIn value={f.l} onChange={(v) => set("l", v)} unit={dimU} /></F>
           <F label="Width *"><DimIn value={f.w} onChange={(v) => set("w", v)} unit={dimU} /></F>
           <F label="Height *"><DimIn value={f.h} onChange={(v) => set("h", v)} unit={dimU} /></F>
-          <F label="Weight" hint={f.tonnes ? (autoT ? `About ${n2(autoT)} t by size` : undefined) : "Worked out from the size. Type it if weighed."}><NumIn value={f.tonnes} onChange={(v) => set("tonnes", v)} placeholder={autoT ? String(autoT) : "0"} suffix="t" /></F>
+          <F label="Weight" hint={f.tonnes ? (autoT ? `About ${nt(autoT)} t by size` : undefined) : "Worked out from the size. Type it if weighed."}><NumIn value={f.tonnes} onChange={(v) => set("tonnes", v)} placeholder={autoT ? String(autoT) : "0"} suffix="t" /></F>
         </Grid>
       </Section>
 
@@ -110,7 +110,7 @@ export default function AddBlock({ ctx, keep, onAgain, onClose }: { ctx: Ctx; ke
       {vol > 0 && (
         <div className="mt-5 flex flex-wrap gap-x-6 gap-y-1 rounded-2xl bg-surface px-4 py-3 text-[0.9rem]">
           <span><b className="num">{n2(vol)}</b> CBM</span>
-          <span><b className="num">{n2(t)}</b> t</span>
+          <span><b className="num">{nt(t)}</b> t</span>
           {C && value > 0 && <span>Stock value <b className="num">{rs(value)}</b></span>}
         </div>
       )}

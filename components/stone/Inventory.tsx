@@ -2,7 +2,7 @@
 import { blockWhy, deleteLot, lotWhy } from "@/lib/stone/remove";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowRight, ArrowRightLeft, Bookmark, ClipboardCheck, Factory, Images, Layers, Pencil, Plus, QrCode, SlidersHorizontal, Truck, TriangleAlert, Undo2 } from "lucide-react";
-import { lineValue, lineEarned, baseCost, blockCost, cbm, daysSince, dmy, lakh, n0, n2, perTonne, purchaseValue, rs, rs2, today } from "@/lib/stone/calc";
+import { lineValue, lineEarned, baseCost, blockCost, cbm, daysSince, dmy, lakh, n0, n2, perTonne, purchaseValue, rs, rs2, today, nt } from "@/lib/stone/calc";
 import { IN_STOCK, blockIn, godowns, inTransit, readyToProcess, unitBlocks, whereIs } from "@/lib/stone/godowns";
 import IssueButton from "./IssueButton";
 import { lotCost, lotUnit, storesPerSqft, storesShare } from "@/lib/stone/costing";
@@ -105,7 +105,7 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
     { key: "od", label: "Date", render: (b) => <div><div className="num whitespace-nowrap">{dmy(b.date)}</div><div className="text-[0.8rem] text-ink-3">{b.source === "own_mine" ? "extracted" : isDirectBlock(b) ? "added" : "billed"}</div></div>, sort: (b) => b.date },
     { key: "rd", label: "Received", render: (b) => b.receivedOn ? <span className="num whitespace-nowrap">{dmy(b.receivedOn)}</span> : <span className="text-ink-3">—</span>, sort: (b) => b.receivedOn || "" },
     { key: "s", label: "Supplier", render: (b) => from(b), sort: (b) => from(b) },
-    { key: "t", label: "Weight", align: "right", render: (b) => (b.tonnes ? `${n2(b.tonnes)} t` : <span className="text-ink-3">{n2(b.billedTonnes)} t {b.source === "own_mine" || isDirectBlock(b) ? "est." : "billed"}</span>), sort: (b) => b.tonnes || b.billedTonnes },
+    { key: "t", label: "Weight", align: "right", render: (b) => (b.tonnes ? `${nt(b.tonnes)} t` : <span className="text-ink-3">{nt(b.billedTonnes)} t {b.source === "own_mine" || isDirectBlock(b) ? "est." : "billed"}</span>), sort: (b) => b.tonnes || b.billedTonnes },
     ...(C ? [{ key: "c", label: "Cost till now ₹/t", align: "right" as const, render: (b: Block) => { const t = b.tonnes || b.billedTonnes; return isDirectBlock(b) && !blockCost(b) ? <span className="text-ink-3">Not set</span> : t ? rs(blockFullCost(ctx.root, b) / t) : "—"; }, sort: (b: Block) => { const t = b.tonnes || b.billedTonnes; return t ? blockFullCost(ctx.root, b) / t : 0; } }] : []),
     { key: "w", label: status === "processed" ? "Lots" : status === "processing" ? "Issued" : "Where", render: (b) => {
       if (b.status === "processed") { const ls = lotsOf(b); return <span>{ls.length} lot{ls.length === 1 ? "" : "s"} · {n0(ls.reduce((a, l) => a + l.sqft, 0))} sq ft</span>; }
@@ -200,7 +200,7 @@ function DefectiveForm({ ctx, block: b, onClose }: { ctx: Ctx; block: Block; onC
     onClose();
   };
   return (
-    <Drawer open title={`Mark block ${b.no} defective`} sub={`${b.variety} · ${n2(b.tonnes || b.billedTonnes)} t`} onClose={onClose}
+    <Drawer open title={`Mark block ${b.no} defective`} sub={`${b.variety} · ${nt(b.tonnes || b.billedTonnes)} t`} onClose={onClose}
       footer={<><button className="btn btn-primary" disabled={!others.length} onClick={save}><TriangleAlert size={14} />Mark defective</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button></>}>
       <div className="space-y-4">
         <F label="What is wrong"><TextIn value={reason} onChange={setReason} placeholder="Crack, colour patch, hollow…" /></F>
@@ -258,7 +258,7 @@ function BlockHistory({ ctx, block: b, onClose, onEdit, onSend, onLots }: { ctx:
         <Fact l="e-Rawanna" v={b.source === "import" ? "Not needed" : b.eRawanna || (isDirectBlock(b) ? "" : <span className="text-neg">Not on record</span>)} />
         <Fact l="e-Way bill" v={b.ewayBill} />
         <Fact l="Size" v={b.l ? `${sizeText([b.l, b.w, b.h], dimU)} · ${n2(cbm(b))} CBM` : ""} />
-        <Fact l={isDirectBlock(b) ? "Weight" : "Billed · received"} v={isDirectBlock(b) ? (b.tonnes ? `${n2(b.tonnes)} t` : `${n2(b.billedTonnes)} t (worked out from size)`) : `${n2(b.billedTonnes)} t · ${b.tonnes ? `${n2(b.tonnes)} t` : "not yet"}`} />
+        <Fact l={isDirectBlock(b) ? "Weight" : "Billed · received"} v={isDirectBlock(b) ? (b.tonnes ? `${nt(b.tonnes)} t` : `${nt(b.billedTonnes)} t (worked out from size)`) : `${nt(b.billedTonnes)} t · ${b.tonnes ? `${nt(b.tonnes)} t` : "not yet"}`} />
         <Fact l="Received on" v={b.receivedOn ? `${dmy(b.receivedOn)}${b.weighSlip ? ` · slip ${b.weighSlip}` : ""}` : ""} />
         <Fact l="Stone · grade" v={`${b.stoneType[0].toUpperCase() + b.stoneType.slice(1)} · ${b.grade}`} />
         <Fact l="Where" v={b.status === "godown" ? b.godown || "Godown" : `${STATUS_LABEL[b.status]}${b.processOn && b.status === "processing" ? ` since ${dmy(b.processOn)}` : ""}`} />
@@ -301,7 +301,7 @@ function BlockHistory({ ctx, block: b, onClose, onEdit, onSend, onLots }: { ctx:
         <div className="mt-5">
           <div className="mb-2 font-semibold">Slabs from this block</div>
           <ul className="space-y-1.5">
-            {lots.map((l) => <li key={l.id} className="flex flex-wrap justify-between gap-2 rounded-xl bg-surface px-3 py-2 text-[0.88rem]"><span><b>Lot {l.lotNo}</b> · {l.thicknessMm} mm {l.finish}</span><span className="text-ink-2">{slabCount(l)} slabs · {n0(l.available)} of {n0(l.sqft)} sq ft in stock</span></li>)}
+            {lots.map((l) => <li key={l.id} className="flex flex-wrap justify-between gap-2 rounded-xl bg-surface px-3 py-2 text-[0.88rem]"><span><b>Lot {l.lotNo}</b> · {l.thicknessMm} mm {l.finish}</span><span className="text-ink-2">{slabCount(l)} slabs · {n2(l.available)} of {n2(l.sqft)} sq ft in stock</span></li>)}
           </ul>
         </div>
       )}
@@ -370,7 +370,7 @@ function SlabInventory({ ctx }: { ctx: Ctx }) {
     { key: "cd", label: "Date", render: (l) => <div><div className="num whitespace-nowrap">{dmy(l.createdAt)}</div><div className="text-[0.8rem] text-ink-3">{l.blockId ? "cut" : isDirect(l) ? "added" : "bought"}</div></div>, sort: (l) => l.createdAt },
     { key: "q", label: "Quality", render: (l) => <div><div>{l.variety}</div><div className="text-[0.8rem] text-ink-3">{l.thicknessMm} mm · {l.finish} · grade {l.grade}{l.catalogue ? " · in catalogue" : ""}</div><Aka names={lotAliases(R, l)} /></div>, sort: (l) => l.variety },
     { key: "n", label: "Slabs", align: "right", render: (l) => <div><div className="font-medium">{freeCount(l)}</div>{reservedCount(l) > 0 && <div className="text-[0.8rem] text-warn">+{reservedCount(l)} reserved</div>}</div>, sort: (l) => freeCount(l) },
-    { key: "s", label: "In stock", align: "right", render: (l) => { const rv = reservedSqft(l); return <div className="whitespace-nowrap"><div>{n0(freeSqft(l))} sq ft</div><div className={`text-[0.8rem] ${rv ? "text-warn" : "text-ink-3"}`}>{rv ? `${n0(rv)} reserved` : `of ${n0(l.sqft)}`}</div></div>; }, sort: (l) => freeSqft(l) },
+    { key: "s", label: "In stock", align: "right", render: (l) => { const rv = reservedSqft(l); return <div className="whitespace-nowrap"><div>{n2(freeSqft(l))} sq ft</div><div className={`text-[0.8rem] ${rv ? "text-warn" : "text-ink-3"}`}>{rv ? `${n0(rv)} reserved` : `of ${n2(l.sqft)}`}</div></div>; }, sort: (l) => freeSqft(l) },
     ...(C ? [{ key: "c", label: "Cost ₹/sq ft", align: "right" as const, render: (l: SlabLot) => { if (isDirect(l) && !l.cost) return <span className="text-ink-3">Not set</span>; const st = storesPerSqft(R, l); return <div><div className="font-medium">{rs2(unit(l))}</div>{st > 0 && <div className="text-[0.78rem] text-ink-3">incl. {rs2(st)} stores</div>}</div>; }, sort: (l: SlabLot) => unit(l) }] : []),
     { key: "p", label: "List", align: "right", render: (l) => l.listRate ? <div><div>{rs(l.listRate)}</div>{C && !(isDirect(l) && !l.cost) && <div className={`text-[0.8rem] ${l.listRate < unit(l) ? "text-neg" : "text-ink-3"}`}>{l.listRate < unit(l) ? "below cost" : `${Math.round(((l.listRate - unit(l)) / l.listRate) * 100)}% margin`}</div>}</div> : <span className="text-ink-3">Set</span> },
     { key: "w", label: "Where", render: (l) => <div><Badge tone={l.site === "depot" ? "good" : "plain"}>{l.site === "depot" ? "Depot" : "Unit"}</Badge><div className="mt-0.5 text-[0.8rem] text-ink-3">{l.location}</div></div> },
@@ -457,12 +457,12 @@ function LotHistory({ ctx, lot: l, onClose, onEdit, onSend, onMove, onAdjust }: 
       <div className="mb-4 grid gap-x-6 gap-y-1 rounded-2xl bg-surface px-4 py-3 text-[0.9rem]">
         {lotAliases(R, l).length > 0 && <Fact l="Alias names" v={<span className="notranslate">{lotAliases(R, l).join(", ")}</span>} />}
         {came && <Fact l={came.how === "received" ? "Block received on" : `Block ${came.how} on`} v={dmy(came.date)} />}
-        <Fact l="Weight in stock" v={`${n2(lotTonnes(l, l.available, R.settings.density || 2.7))} t${l.kgSqft ? "" : " (worked out from size)"}`} />
+        <Fact l="Weight in stock" v={`${nt(lotTonnes(l, l.available, R.settings.density || 2.7))} t${l.kgSqft ? "" : " (worked out from size)"}`} />
       </div>
       {C && (
         <div className="grid gap-3 sm:grid-cols-3">
-          <div className="rounded-2xl bg-surface p-4"><div className="text-sm text-ink-2">Total cost of the lot so far</div><div className="num mt-1 text-xl font-semibold">{noCost ? "Not set" : rs(all)}</div><div className="text-[0.8rem] text-ink-3">{noCost ? "Add the cost price to see margins" : <>{rs2(unit)}/sq ft on {n0(l.sqft)} sq ft</>}</div></div>
-          <div className="rounded-2xl bg-surface p-4"><div className="text-sm text-ink-2">Sold so far</div><div className="num mt-1 text-xl font-semibold">{rs(revenue)}</div><div className="text-[0.8rem] text-ink-3">{n0(soldSqft)} sq ft · {sales.length} invoice{sales.length === 1 ? "" : "s"}, before GST</div></div>
+          <div className="rounded-2xl bg-surface p-4"><div className="text-sm text-ink-2">Total cost of the lot so far</div><div className="num mt-1 text-xl font-semibold">{noCost ? "Not set" : rs(all)}</div><div className="text-[0.8rem] text-ink-3">{noCost ? "Add the cost price to see margins" : <>{rs2(unit)}/sq ft on {n2(l.sqft)} sq ft</>}</div></div>
+          <div className="rounded-2xl bg-surface p-4"><div className="text-sm text-ink-2">Sold so far</div><div className="num mt-1 text-xl font-semibold">{rs(revenue)}</div><div className="text-[0.8rem] text-ink-3">{n2(soldSqft)} sq ft · {sales.length} invoice{sales.length === 1 ? "" : "s"}, before GST</div></div>
           <div className={`rounded-2xl p-4 ${margin < 0 ? "bg-neg-soft" : "bg-accent-soft"}`}><div className="text-sm text-ink-2">Net margin on slabs sold</div><div className="num mt-1 text-xl font-semibold">{sales.length && !noCost ? rs(margin) : "—"}</div><div className="text-[0.8rem] text-ink-2">{noCost ? "Cost price not set" : revenue ? `${Math.round((margin / revenue) * 100)}% on sales · cost of sold ${rs(soldCost)}` : "Nothing sold yet"}</div></div>
         </div>
       )}
@@ -470,7 +470,7 @@ function LotHistory({ ctx, lot: l, onClose, onEdit, onSend, onMove, onAdjust }: 
       {brk && brk.lines.length > 0 && (
         <>
           <div className="mt-5 font-semibold">Cost breakup</div>
-          {brk.block && <p className="mt-0.5 text-[0.82rem] text-ink-3">This lot is {n0(l.sqft)} sq ft of the {n0(l.sqft / Math.max(brk.share, 1e-9))} sq ft from block {brk.block.no} ({Math.round(brk.share * 1000) / 10}%), so it carries that share of the block's costs.</p>}
+          {brk.block && <p className="mt-0.5 text-[0.82rem] text-ink-3">This lot is {n2(l.sqft)} sq ft of the {n2(l.sqft / Math.max(brk.share, 1e-9))} sq ft from block {brk.block.no} ({Math.round(brk.share * 1000) / 10}%), so it carries that share of the block's costs.</p>}
           <div className="mt-2 overflow-hidden rounded-2xl bg-surface text-[0.88rem]">
             <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-4 px-4 py-2 text-[0.76rem] text-ink-3"><span>Cost</span><span className="text-right">₹</span><span className="w-20 text-right">₹/sq ft</span></div>
             {([["block", "Block"], ["process", "Processing"], ["after", "After processing"]] as const).map(([g, name]) => {
@@ -503,7 +503,7 @@ function LotHistory({ ctx, lot: l, onClose, onEdit, onSend, onMove, onAdjust }: 
         {block && came && (
           <div className={`${row} border-t border-surface-2`}>
             <span className="num">{dmy(came.date)}</span>
-            <span><b>{`Block ${block.no} ${came.how}`}</b><span className="block text-[0.8rem] text-ink-3">{[block.source === "own_mine" ? block.mine : party(block.supplierId)?.company, block.tonnes || block.billedTonnes ? `${n2(block.tonnes || block.billedTonnes)} t` : "", block.vehicleNo].filter(Boolean).join(" · ")}</span></span>
+            <span><b>{`Block ${block.no} ${came.how}`}</b><span className="block text-[0.8rem] text-ink-3">{[block.source === "own_mine" ? block.mine : party(block.supplierId)?.company, block.tonnes || block.billedTonnes ? `${nt(block.tonnes || block.billedTonnes)} t` : "", block.vehicleNo].filter(Boolean).join(" · ")}</span></span>
             <span />
           </div>
         )}
@@ -517,7 +517,7 @@ function LotHistory({ ctx, lot: l, onClose, onEdit, onSend, onMove, onAdjust }: 
         <div className={`${row} border-t border-surface-2`}>
           <span className="num">{dmy(l.createdAt)}</span>
           <span><b>Opening</b> · {origin}<span className="block text-[0.8rem] text-ink-3">{opening} slabs{broken ? ` · ${broken} broken on the saw` : ""}{C && stores > 0 ? ` · block and sawing ${rs(l.cost)}, stores ${rs(stores)}` : ""}</span></span>
-          <span className="num text-right">+{n0(l.sqft)}{C && <span className="block text-[0.8rem] text-ink-3">{rs(all)}</span>}</span>
+          <span className="num text-right">+{n2(l.sqft)}{C && <span className="block text-[0.8rem] text-ink-3">{rs(all)}</span>}</span>
         </div>
         {(l.trail ?? []).map((t, i) => (
           <div key={`t${i}`} className={`${row} border-t border-surface-2`}>
@@ -530,7 +530,7 @@ function LotHistory({ ctx, lot: l, onClose, onEdit, onSend, onMove, onAdjust }: 
           <div key={s.id} className={`${row} border-t border-surface-2`}>
             <span className="num">{dmy(s.date)}</span>
             <span><b>Sale</b> · {s.invoiceNo} · {party(s.customerId)?.company ?? "—"}<span className="block text-[0.8rem] text-ink-3">{ln.slabIds?.length ? `${ln.slabIds.length} slab${ln.slabIds.length > 1 ? "s" : ""} · ` : ""}{rs2(ln.rate)}/sq ft{C ? ` · cost ${rs(cost)} · margin ${rs(m)}` : ""}{s.paid ? "" : " · payment due"}</span></span>
-            <span className="num text-right">−{n0(ln.sqft)}{C && <span className={`block text-[0.8rem] ${m < 0 ? "text-neg" : "text-ink-3"}`}>{rs(amount)}</span>}</span>
+            <span className="num text-right">−{n2(ln.sqft)}{C && <span className={`block text-[0.8rem] ${m < 0 ? "text-neg" : "text-ink-3"}`}>{rs(amount)}</span>}</span>
           </div>
         ))}
         {(l.adjust ?? []).map((a) => (
@@ -543,7 +543,7 @@ function LotHistory({ ctx, lot: l, onClose, onEdit, onSend, onMove, onAdjust }: 
         <div className={`${row} border-t border-surface-2 bg-surface-2/50 font-semibold`}>
           <span />
           <span>In stock now<span className="block text-[0.8rem] font-normal text-ink-3">{slabCount(l)} slabs{reservedCount(l) ? ` · ${reservedCount(l)} reserved` : ""}{C ? ` · ${rs(l.available * unit)} at cost` : ""}</span></span>
-          <span className="num text-right">{n0(l.available)}</span>
+          <span className="num text-right">{n2(l.available)}</span>
         </div>
       </div>
       {!sales.length && <div className="mt-3"><Note>No sales from this lot yet.</Note></div>}

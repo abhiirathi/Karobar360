@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { AlertTriangle, Check, ChevronRight, Layers, Play, Plus, QrCode, Scissors } from "lucide-react";
-import { baseCost, blockCost, cbm, daysSince, dmy, isInternal, jobCost, n0, n2, perTonne, r2, rs, rs2, saleTaxable, spreadDamage, theoreticalSlabs, today, uid, weightCheck, damageNet, lakh } from "@/lib/stone/calc";
+import { baseCost, blockCost, cbm, daysSince, dmy, isInternal, jobCost, n0, n2, perTonne, r2, rs, rs2, saleTaxable, spreadDamage, theoreticalSlabs, today, uid, weightCheck, damageNet, lakh, nt } from "@/lib/stone/calc";
 import { owed } from "@/lib/stone/ledger";
 import type { Block, DamageEvent, JobBlock, JobOrder, SawJob, Slab, SlabLot } from "@/lib/stone/types";
 import { jobsOf, leftOf } from "@/lib/stone/jobwork";
@@ -94,7 +94,7 @@ export default function Unit({ ctx }: { ctx: Ctx }) {
     { key: "no", label: "Block", render: (b) => <div><div className="flex items-center gap-1.5 whitespace-nowrap font-medium">{b.no}{b.job && <Badge tone="info">Job</Badge>}</div><div className="text-[0.8rem] text-ink-3">{b.variety}{b.job ? "" : ` · ${b.grade}`}</div><Aka names={b.aliases} /></div>, sort: (b) => b.no },
     { key: "od", label: "Date", render: (b) => <span className="num whitespace-nowrap">{dmy(b.date)}</span>, sort: (b) => b.date },
     { key: "src", label: "From", render: (b) => b.job ? <div><div>{db.parties.find((p) => p.id === b.job!.o.customerId)?.company ?? "—"}</div><div className="text-[0.8rem] text-ink-3">{b.job.o.no} · {b.job.o.thicknessMm} mm</div></div> : <div><div>{b.source === "own_mine" ? "Own quarry" : b.source === "import" ? "Import" : db.parties.find((p) => p.id === b.supplierId)?.company ?? "—"}</div><div className="text-[0.8rem] text-ink-3">{b.vehicleNo}</div></div> },
-    { key: "t", label: "Tonnes", align: "right", render: (b) => { const c = weightCheck(b); return <div><div>{n2(b.tonnes || b.billedTonnes)}</div>{c?.flag && <div className="text-[0.78rem] font-medium text-neg">{c.flag === "short" ? "short" : "over"} {(Math.abs(c.pct) * 100).toFixed(1)}% vs {n2(b.billedTonnes)}</div>}</div>; }, sort: (b) => b.tonnes },
+    { key: "t", label: "Tonnes", align: "right", render: (b) => { const c = weightCheck(b); return <div><div>{nt(b.tonnes || b.billedTonnes)}</div>{c?.flag && <div className="text-[0.78rem] font-medium text-neg">{c.flag === "short" ? "short" : "over"} {(Math.abs(c.pct) * 100).toFixed(1)}% vs {nt(b.billedTonnes)}</div>}</div>; }, sort: (b) => b.tonnes },
     ...(C ? [{ key: "c", label: "₹ / tonne", align: "right" as const, render: (b: YardRow) => b.job ? <span className="text-ink-3">Customer&apos;s</span> : <div><div>{b.tonnes ? rs(perTonne(b)) : "—"}</div>{b.damageAlloc > 0 && <div className="text-[0.78rem] text-warn">+{rs(b.damageAlloc)} damage</div>}</div>, sort: (b: YardRow) => (b.job ? 0 : perTonne(b)) }] : []),
     { key: "age", label: "In yard", align: "right", render: (b) => b.receivedOn ? `${daysSince(b.receivedOn)} d` : "—", sort: (b) => (b.receivedOn ? daysSince(b.receivedOn) : -1) },
     { key: "st", label: "Status", render: (b) => <Badge tone={b.stage === "arrive" ? "warn" : b.stage === "saw" ? "good" : "plain"}>{b.job ? (b.stage === "arrive" ? "Not arrived" : b.stage === "saw" ? "On the saw" : "In yard") : whereIs(b)}</Badge> },
@@ -175,7 +175,7 @@ export default function Unit({ ctx }: { ctx: Ctx }) {
           {onSaw.map((b) => (
             <div key={b.id} className="flex items-center gap-3 rounded-2xl bg-accent-soft px-4 py-3">
               <Scissors size={16} className="shrink-0 text-accent" />
-              <div className="min-w-0 flex-1"><div className="font-medium">{b.no} {b.job ? "is on the saw · job work" : "is being processed"}</div><div className="text-[0.82rem] text-ink-2">{b.variety} · {n2(b.tonnes || b.billedTonnes)} t{b.job ? ` · ${db.parties.find((p) => p.id === b.job!.o.customerId)?.company ?? ""}, ${b.job.o.thicknessMm} mm` : ""}</div></div>
+              <div className="min-w-0 flex-1"><div className="font-medium">{b.no} {b.job ? "is on the saw · job work" : "is being processed"}</div><div className="text-[0.82rem] text-ink-2">{b.variety} · {nt(b.tonnes || b.billedTonnes)} t{b.job ? ` · ${db.parties.find((p) => p.id === b.job!.o.customerId)?.company ?? ""}, ${b.job.o.thicknessMm} mm` : ""}</div></div>
               {ctx.edit("processing") && <button className="btn btn-primary btn-sm" onClick={() => (b.job ? setJobCut(b.job) : setLotsFor(b.id))}>{b.job ? "Slabs out" : "Create lots"}</button>}
             </div>
           ))}
@@ -205,8 +205,8 @@ function WeightFlags({ ctx, rows, onOpen }: { ctx: Ctx; rows: Block[]; onOpen: (
   const cols: Col<Block>[] = [
     { key: "no", label: "Block", render: (b) => <div><div className="font-medium">{b.no}</div><div className="text-[0.8rem] text-ink-3">{b.variety} · {b.receivedOn ? dmy(b.receivedOn) : "—"}</div></div>, sort: (b) => b.receivedOn ?? "" },
     { key: "s", label: "Supplier", render: (b) => <div><div>{sup(b)}</div><div className="text-[0.8rem] text-ink-3">{b.invoiceNo || b.eRawanna || "No bill no."}</div></div>, sort: sup },
-    { key: "q", label: "Quoted", align: "right", render: (b) => `${n2(b.billedTonnes)} t` },
-    { key: "r", label: "Received", align: "right", render: (b) => `${n2(b.tonnes)} t` },
+    { key: "q", label: "Quoted", align: "right", render: (b) => `${nt(b.billedTonnes)} t` },
+    { key: "r", label: "Received", align: "right", render: (b) => `${nt(b.tonnes)} t` },
     { key: "d", label: "Difference", align: "right", render: (b) => { const c = weightCheck(b)!; return <div className="font-medium text-neg"><div>{c.diff > 0 ? "+" : "−"}{n2(Math.abs(c.diff))} t</div><div className="text-[0.78rem]">{c.diff > 0 ? "+" : "−"}{(Math.abs(c.pct) * 100).toFixed(1)}%</div></div>; }, sort: (b) => weightCheck(b)!.pct },
     ...(ctx.costs ? [{ key: "v", label: "Value", align: "right" as const, render: (b: Block) => rs(Math.abs(weightCheck(b)!.diff) * b.rate) }] : []),
     { key: "f", label: "", render: (b) => <Badge tone="neg">{weightCheck(b)!.flag === "short" ? "Received less" : "Received more"}</Badge> },
@@ -346,7 +346,7 @@ function DamageForm({ ctx, initial, onClose }: { ctx: Ctx; initial: DamageEvent 
                 <div key={b.id} className={`flex flex-wrap items-center gap-3 rounded-xl px-3 py-2.5 ${line ? "bg-neg-soft" : "bg-surface"}`}>
                   <label className={`flex items-center gap-2.5 ${!canDamage(b) && !line ? "opacity-55" : ""}`}>
                     <input type="checkbox" disabled={locked || (!canDamage(b) && !line)} checked={Boolean(line)} onChange={() => toggleDamaged(b)} className="h-4 w-4 accent-[var(--neg)]" />
-                    <span className="font-medium">{b.no}</span><span className="text-sm text-ink-2">{b.variety} · {n2(b.tonnes || b.billedTonnes)} t · {rs(baseCost(b))}{!canDamage(b) && !line ? ` · ${STATUS_LABEL[b.status].toLowerCase()}` : ""}</span>
+                    <span className="font-medium">{b.no}</span><span className="text-sm text-ink-2">{b.variety} · {nt(b.tonnes || b.billedTonnes)} t · {rs(baseCost(b))}{!canDamage(b) && !line ? ` · ${STATUS_LABEL[b.status].toLowerCase()}` : ""}</span>
                   </label>
                   {line && (
                     <div className="ml-auto flex items-center gap-2">
@@ -383,7 +383,7 @@ function DamageForm({ ctx, initial, onClose }: { ctx: Ctx; initial: DamageEvent 
                     return (
                       <tr key={b.id} className="border-t border-surface-2">
                         <td className="px-4 py-2 text-left"><label className="flex items-center gap-2"><input type="checkbox" disabled={locked} checked={on} onChange={() => toggleSpread(b.id)} />{b.no}<span className="text-ink-3">{load.includes(b) ? "" : "· same variety"}</span></label></td>
-                        <td className="px-3 py-2 text-right">{n2(b.tonnes)}</td>
+                        <td className="px-3 py-2 text-right">{nt(b.tonnes)}</td>
                         <td className="px-3 py-2 text-right">{on ? rs(share) : "—"}</td>
                         <td className="px-3 py-2 text-right">{rs(before)}</td>
                         <td className="px-4 py-2 text-right font-medium">{on && b.tonnes ? rs(before + share / b.tonnes) : "—"}</td>

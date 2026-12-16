@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { Pencil, Plus, Printer, Search, Truck, X } from "lucide-react";
-import { n0, n2, uid } from "@/lib/stone/calc";
+import { n0, n2, uid, nt } from "@/lib/stone/calc";
 import { whereIs } from "@/lib/stone/godowns";
 import { blockTonnes, cannotLoad, newTrolley, plan, WHY_LABEL, type Load, type LoadBlock, type Plan, type Trolley, type TrolleyKind } from "@/lib/stone/trolley";
 import type { Ctx } from "./StoneApp";
@@ -101,7 +101,7 @@ export default function TrolleyPlanner({ ctx }: { ctx: Ctx }) {
                   <div className="num mt-1 text-[0.82rem] text-ink-3">
                     {dimText(t.l, u)} × {dimText(t.w, u)} floor
                     {t.maxH ? ` · up to ${dimText(t.maxH, u)} high` : ""}
-                    {t.maxT ? ` · ${n2(t.maxT)} t` : ""}
+                    {t.maxT ? ` · ${nt(t.maxT)} t` : ""}
                     {t.gap ? ` · gap ${dimText(t.gap, u)}` : ""}
                   </div>
                 </button>
@@ -148,7 +148,7 @@ export default function TrolleyPlanner({ ctx }: { ctx: Ctx }) {
                       <td className="px-3 py-1.5"><input type="checkbox" checked={picked.has(r.id)} onChange={() => toggle(r.id)} aria-label={`Pick block ${r.no}`} /></td>
                       <td className="px-2 py-1.5"><div className="font-medium">{r.no}</div><div className="text-[0.78rem] text-ink-3">{r.variety}<span className="sm:hidden"> · {r.where}</span>{why ? <span className="ml-1 text-warn">· {WHY_LABEL[why]}</span> : null}</div></td>
                       <td className="num px-2 py-1.5 text-right">{r.l && r.w && r.h ? triple(r.l, r.w, r.h, u) : <span className="text-warn">No size</span>}</td>
-                      <td className="num px-2 py-1.5 text-right">{n2(r.t)} t{!r.weighed && <div className="text-[0.72rem] text-ink-3">from size</div>}</td>
+                      <td className="num px-2 py-1.5 text-right">{nt(r.t)} t{!r.weighed && <div className="text-[0.72rem] text-ink-3">from size</div>}</td>
                       <td className="hidden px-3 py-1.5 text-ink-2 sm:table-cell">{r.where}{r.from === "typed" && <button className="ml-2 text-ink-3 hover:text-neg" aria-label="Remove" onClick={() => { setTyped((x) => x.filter((y) => y.id !== r.id)); setPicked((p) => { const x = new Set(p); x.delete(r.id); return x; }); setRes(null); }}><X size={13} /></button>}</td>
                     </tr>
                   );
@@ -218,7 +218,7 @@ function TypedBlock({ unit, density, onAdd, count }: { unit: DimUnit; density: n
       <F label="Length"><DimIn unit={unit} value={b.l} onChange={(v) => setB({ ...b, l: v })} /></F>
       <F label="Width"><DimIn unit={unit} value={b.w} onChange={(v) => setB({ ...b, w: v })} /></F>
       <F label="Height"><DimIn unit={unit} value={b.h} onChange={(v) => setB({ ...b, h: v })} /></F>
-      <F label="Weight" hint={b.t ? undefined : t ? `${n2(t)} t from size` : undefined}><NumIn value={b.t} onChange={(v) => setB({ ...b, t: v })} suffix="t" /></F>
+      <F label="Weight" hint={b.t ? undefined : t ? `${nt(t)} t from size` : undefined}><NumIn value={b.t} onChange={(v) => setB({ ...b, t: v })} suffix="t" /></F>
       <div className="flex gap-2 pb-0.5">
         <button className="btn btn-primary btn-sm" disabled={!(b.l > 0 && b.w > 0 && b.h > 0)} onClick={() => { const id = `typed-${uid()}`; onAdd({ id, no: b.no || `New ${count + 1}`, l: b.l, w: b.w, h: b.h, t, variety: "Entered by size", where: "Entered here", from: "typed", weighed: !!b.t }); setB({ no: "", l: 0, w: 0, h: 0, t: 0 }); }}>Add</button>
         <button className="btn btn-quiet btn-sm !px-2" aria-label="Close" onClick={() => setOpen(false)}><X size={14} /></button>
@@ -266,7 +266,7 @@ function LoadCard({ n, load, tr, unit, variety }: { n: number; load: Load; tr: T
     <div className="rounded-2xl bg-surface p-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="font-semibold">Trolley {n}</span>
-        <span className="text-sm text-ink-2">{load.placed.length} blocks · floor {n0(load.floorPct)}%{tr.maxT ? ` · ${n2(load.tonnes)} of ${n2(tr.maxT)} t` : ` · ${n2(load.tonnes)} t`}</span>
+        <span className="text-sm text-ink-2">{load.placed.length} blocks · floor {n0(load.floorPct)}%{tr.maxT ? ` · ${nt(load.tonnes)} of ${nt(tr.maxT)} t` : ` · ${nt(load.tonnes)} t`}</span>
         {tr.kind === "saw" && load.placed.length > 1 && <span className="text-sm text-ink-3">heights {dimText(load.hMin, unit)}–{dimText(load.hMax, unit)}</span>}
       </div>
       <svg viewBox={`-14 -6 ${W + 20} ${H + 26}`} className="mt-3 h-auto w-full" role="img" aria-label={`Top view of trolley ${n}`}>
@@ -280,7 +280,7 @@ function LoadCard({ n, load, tr, unit, variety }: { n: number; load: Load; tr: T
             <g key={b.id}>
               <rect x={x} y={y} width={w} height={h} rx={2} fill={COLORS[i % COLORS.length]} stroke="#3b342c" strokeOpacity={0.6} strokeWidth={1} />
               <text x={x + w / 2} y={y + h / 2 - (small ? 0 : 5)} textAnchor="middle" dominantBaseline="middle" fontSize={small ? 9 : 12} fontWeight={600} fill="#1d1a16">{b.no}</text>
-              {!small && w >= 84 && <text x={x + w / 2} y={y + h / 2 + 10} textAnchor="middle" dominantBaseline="middle" fontSize={9.5} fill="#1d1a16" opacity={0.75}>{n2(b.t)} t{b.turned ? " · turned" : ""}</text>}
+              {!small && w >= 84 && <text x={x + w / 2} y={y + h / 2 + 10} textAnchor="middle" dominantBaseline="middle" fontSize={9.5} fill="#1d1a16" opacity={0.75}>{nt(b.t)} t{b.turned ? " · turned" : ""}</text>}
             </g>
           );
         })}
@@ -292,7 +292,7 @@ function LoadCard({ n, load, tr, unit, variety }: { n: number; load: Load; tr: T
               <td className="py-1 pr-2 font-medium">{b.no}</td>
               <td className="py-1 pr-2 text-ink-3">{variety(b.id)}</td>
               <td className="num py-1 pr-2 text-right">{triple(b.l, b.w, b.h, unit)}</td>
-              <td className="num py-1 text-right">{n2(b.t)} t</td>
+              <td className="num py-1 text-right">{nt(b.t)} t</td>
             </tr>
           ))}
         </tbody>
