@@ -153,6 +153,8 @@ function waitFor(port, ms = 240000) {
  * and name, a moving bar, how long it has been (so a slow first start doesn't look stuck) and short tips.
  */
 const SPLASH_BG = "#dfe3dc";
+// The logo loop on the start screen: the block is cut into SLABS slabs, once every LOOP seconds.
+const SLABS = 8, LOOP = 9;
 // The marble cube logo, read once from the app's own files (desktop/pack.mjs copies public/ beside the server).
 let markData = null;
 function mark() {
@@ -168,14 +170,14 @@ html,body{margin:0;height:100%;font-family:"Segoe UI",system-ui,sans-serif;color
 .wrap>*:nth-child(2){animation-delay:.12s}.wrap>*:nth-child(3){animation-delay:.24s}.wrap>*:nth-child(4){animation-delay:.36s}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px;text-align:center;padding:24px;box-sizing:border-box}
-.mark{width:clamp(150px,16vw,210px);aspect-ratio:341/271;position:relative;filter:drop-shadow(0 18px 28px rgba(13,107,78,.22));animation:float 6s ease-in-out infinite}
-.slab{position:absolute;inset:0;animation:part 6s cubic-bezier(.45,0,.25,1) infinite}
+.mark{width:clamp(150px,16vw,210px);aspect-ratio:341/271;position:relative;filter:drop-shadow(0 18px 28px rgba(13,107,78,.22));animation:float ${LOOP}s ease-in-out infinite}
+.slab{position:absolute;inset:0;animation:part ${LOOP}s cubic-bezier(.45,0,.25,1) infinite}
 .slab{background:url("${mark()}") 0 0/100% 100% no-repeat}
-.cutl{position:absolute;top:4%;bottom:4%;width:2px;margin-left:-1px;background:rgba(10,40,28,.55);opacity:0;animation:cutl 6s linear infinite}
-.saw{position:absolute;top:-6%;bottom:-6%;left:2%;width:3px;margin-left:-1.5px;border-radius:3px;background:linear-gradient(#fff0,#fff 20%,#e8fff4 80%,#fff0);box-shadow:0 0 10px 3px rgba(143,208,176,.9),0 0 22px 6px rgba(13,107,78,.35);opacity:0;animation:saw 6s ease-in-out infinite}
-@keyframes saw{0%,16%{left:2%;opacity:0}19%{opacity:1}46%{left:78%;opacity:1}50%,100%{left:78%;opacity:0}}
-${[1, 2, 3, 4].map((i) => { const t = (18 + ((20 * i - 2) / 76) * 28).toFixed(1); return `.c${i}{left:${20 * i}%;animation-name:cut${i}}@keyframes cut${i}{0%,${t}%{opacity:0}${(+t + 1.5).toFixed(1)}%,50%{opacity:1}56%,100%{opacity:0}}`; }).join("")}
-${[0, 1, 2, 3, 4].map((i) => `.s${i}{clip-path:inset(0 ${100 - 20 * (i + 1)}% 0 ${20 * i}%);animation-name:part${i}}@keyframes part${i}{0%,50%{transform:none}62%,86%{transform:translate(${(i - 2) * 15}px,${i % 2 ? -5 : 3}px) rotate(${(i - 2) * 1.5}deg)}100%{transform:none}}`).join("")}
+.cutl{position:absolute;top:4%;bottom:4%;width:2px;margin-left:-1px;background:rgba(10,40,28,.55);opacity:0;animation:cutl ${LOOP}s linear infinite}
+.saw{position:absolute;top:-6%;bottom:-6%;left:2%;width:3px;margin-left:-1.5px;border-radius:3px;background:linear-gradient(#fff0,#fff 20%,#e8fff4 80%,#fff0);box-shadow:0 0 10px 3px rgba(143,208,176,.9),0 0 22px 6px rgba(13,107,78,.35);opacity:0;animation:saw ${LOOP}s ease-in-out infinite}
+@keyframes saw{0%,14%{left:2%;opacity:0}17%{opacity:1}50%{left:94%;opacity:1}54%,100%{left:94%;opacity:0}}
+${Array.from({ length: SLABS - 1 }, (_, k) => k + 1).map((i) => { const x = (100 * i) / SLABS, t = (16 + ((x - 2) / 92) * 34).toFixed(1); return `.c${i}{left:${x}%;animation-name:cut${i}}@keyframes cut${i}{0%,${t}%{opacity:0}${(+t + 1.5).toFixed(1)}%,54%{opacity:1}60%,100%{opacity:0}}`; }).join("")}
+${Array.from({ length: SLABS }, (_, i) => i).map((i) => { const w = 100 / SLABS, mid = (SLABS - 1) / 2; return `.s${i}{clip-path:inset(0 ${(100 - w * (i + 1)).toFixed(2)}% 0 ${(w * i).toFixed(2)}%);animation-name:part${i}}@keyframes part${i}{0%,54%{transform:none}68%,86%{transform:translate(${((i - mid) * 11).toFixed(1)}px,${i % 2 ? -4 : 3}px) rotate(${((i - mid) * 1.2).toFixed(1)}deg)}100%{transform:none}}`; }).join("")}
 @keyframes float{0%,100%{transform:translateY(0) rotate(0deg)}25%{transform:translateY(-9px) rotate(-2deg)}50%{transform:translateY(-4px) rotate(0deg)}75%{transform:translateY(-10px) rotate(2deg)}}
 .logo{position:relative;display:grid;place-items:center}
 .logo::before{content:"";position:absolute;width:150%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,rgba(95,174,140,.32),rgba(13,107,78,.08) 45%,transparent 70%);animation:glow 5.5s ease-in-out infinite}
@@ -194,7 +196,7 @@ h1{font-size:clamp(48px,6.4vw,88px);line-height:1;margin:0;letter-spacing:-.025e
 </style></head><body>
 <div class="ver">Version ${version}</div>
 <div class="wrap">
-  ${mark() ? `<div class="logo" aria-hidden="true"><div class="mark">${[0, 1, 2, 3, 4].map((i) => `<div class="slab s${i}"></div>`).join("")}${[1, 2, 3, 4].map((i) => `<div class="cutl c${i}"></div>`).join("")}<div class="saw"></div></div></div>` : ""}
+  ${mark() ? `<div class="logo" aria-hidden="true"><div class="mark">${Array.from({ length: SLABS }, (_, i) => `<div class="slab s${i}"></div>`).join("")}${Array.from({ length: SLABS - 1 }, (_, i) => `<div class="cutl c${i + 1}"></div>`).join("")}<div class="saw"></div></div></div>` : ""}
   <div><h1>Sankhya OS</h1><div class="tag">Your stone business, on this pen drive</div></div>
   <div><div class="track"><div class="fill" id="fill"></div></div><div class="pct" id="pct">&nbsp;</div></div>
   <div><div class="status">Starting Sankhya OS&#8230;</div><div class="sub" id="sub">&nbsp;</div></div>
