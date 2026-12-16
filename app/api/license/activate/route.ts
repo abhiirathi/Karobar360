@@ -1,5 +1,6 @@
 import { currentUser, json } from "@/lib/server/auth";
 import { config } from "@/lib/server/config";
+import { comboOfNotes } from "@/lib/license";
 import { CODE_ERRORS, TOO_MANY, accountRow, allowAttempt, clearAttempts, clientIp, infoOf, redeem, startAfterTrial } from "@/lib/server/license";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +21,7 @@ export async function POST(req: Request) {
     if (out.error) return json({ error: CODE_ERRORS[out.error] ?? "Could not activate. Try again." }, 400);
     await clearAttempts([keys[0]]);
     const fixed = await startAfterTrial(row, out);
-    return json({ info: { ...infoOf(fixed), combo: (await config()).combo[fixed.id] ?? null }, now: Date.now() });
+    return json({ info: { ...infoOf(fixed), combo: comboOfNotes(fixed.notes) ?? (await config()).combo[fixed.id] ?? null }, now: Date.now() });
   } catch (e) {
     console.error("activate", e);
     return json({ error: "Could not reach the licence server. Try again in a minute." }, 503);

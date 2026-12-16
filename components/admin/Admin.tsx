@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Copy, Download, KeyRound, LogOut, Plus, RefreshCw } from "lucide-react";
 import Logo from "@/components/Logo";
 import ThemeToggle from "@/components/ThemeToggle";
-import { PACKS, comboOn, packOfCode, stateOf, type LicenseInfo, type Pack } from "@/lib/license";
+import { PACKS, comboOn, notesWithCombo, notesWithoutCombo, packOfCode, stateOf, type LicenseInfo, type Pack } from "@/lib/license";
 import { inWords } from "@/lib/stone/calc";
 import { hm, summarize, type UsageLog } from "@/lib/usage";
 import Website from "./Website";
@@ -270,12 +270,12 @@ function Installs({ data, reload }: { data: Data; reload: () => void }) {
 }
 
 function InstallForm({ i, onClose, onSaved }: { i: Install; onClose: () => void; onSaved: () => void }) {
-  const [f, setF] = useState({ company: i.company, email: i.email, phone: i.phone, trial_ends: iso(i.trial_ends), license_until: iso(i.license_until), status: i.status, notes: i.notes, combo: iso(i.combo_until) });
+  const [f, setF] = useState({ company: i.company, email: i.email, phone: i.phone, trial_ends: iso(i.trial_ends), license_until: iso(i.license_until), status: i.status, notes: i.kind === "web" ? notesWithoutCombo(i.notes) : i.notes, combo: iso(i.combo_until) });
   const [err, setErr] = useState("");
   const [token, setToken] = useState("");
   const add = (iso0: string, days: number) => { const t = new Date(Math.max(Date.now(), iso0 ? Date.parse(iso0) : 0) + days * 864e5); return t.toISOString().slice(0, 10); };
   const save = async () => {
-    try { if (i.kind === "web" && f.combo !== iso(i.combo_until)) await post("combo", { id: i.id, until: f.combo }); await post("install", { id: i.id, ...f, trial_ends: f.trial_ends ? `${f.trial_ends}T23:59:59+05:30` : null, license_until: f.license_until ? `${f.license_until}T23:59:59+05:30` : null }); onSaved(); } catch (e) { setErr((e as Error).message); }
+    try { await post("install", { id: i.id, ...f, notes: i.kind === "web" ? notesWithCombo(f.notes, f.combo) : f.notes, trial_ends: f.trial_ends ? `${f.trial_ends}T23:59:59+05:30` : null, license_until: f.license_until ? `${f.license_until}T23:59:59+05:30` : null }); onSaved(); } catch (e) { setErr((e as Error).message); }
   };
   const file = async () => { try { const j = await post("token", { id: i.id }); setToken(j.token); } catch (e) { setErr((e as Error).message); } };
   const del = async () => {

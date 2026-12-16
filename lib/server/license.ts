@@ -2,7 +2,7 @@
 import { createPrivateKey, randomInt, sign } from "node:crypto";
 import { rpc } from "./db";
 import { config } from "./config";
-import { CODE_ALPHABET, PACK_OF_LETTER, legacyCode, packOfCode, prettyCode, refCode, stateOf, tokenBody, usable, type Edition, type LicenseInfo, type LicenseState, type Pack } from "@/lib/license";
+import { comboOfNotes, CODE_ALPHABET, PACK_OF_LETTER, legacyCode, packOfCode, prettyCode, refCode, stateOf, tokenBody, usable, type Edition, type LicenseInfo, type LicenseState, type Pack } from "@/lib/license";
 import type { Me } from "@/lib/stone/perm";
 import { USAGE_SERVER_DAYS, cleanUsage, mergeUsage, trimUsage, type UsageLog } from "@/lib/usage";
 
@@ -67,7 +67,7 @@ export async function accountRow(me: Me): Promise<InstallRow> {
  */
 export async function accountLicense(me: Me): Promise<{ info: LicenseInfo; state: LicenseState; now: number; locked: boolean }> {
   const row = await accountRow(me);
-  const info: LicenseInfo = { ...infoOf(row), combo: (await config()).combo[row.id] ?? null };
+  const info: LicenseInfo = { ...infoOf(row), combo: comboOfNotes(row.notes) ?? (await config()).combo[row.id] ?? null };
   const now = Date.now();
   const state = stateOf(info, now);
   return { info, state, now, locked: !usable(state) };
