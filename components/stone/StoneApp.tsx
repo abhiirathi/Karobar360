@@ -432,7 +432,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
       </aside>}
 
       <main className={`min-w-0 px-4 sm:px-6 lg:px-10 lg:pb-24 lg:pt-8 ${phone ? "phone-main pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-4" : "pb-24 pt-5"}`}>
-        {phone && current && <PageTabs item={current} kids={phoneKids} on={childSub} onPick={(t) => go(current.key, t)} />}
+        {phone && current && !(shown === "settings" && !sub) && <PageTabs item={current} kids={phoneKids} on={childSub} onPick={(t) => go(current.key, t)} />}
         {/* Trial, new versions, unsaved forms and alerts live in the header's pill and bell (Inbox.tsx), not as banners.
             Only an update under way, or one waiting for a restart, stays on the page. */}
         {mode === "offline" && shown !== "settings" && <UpdateBanner up={up} onOpen={() => go("settings", "account")} active />}

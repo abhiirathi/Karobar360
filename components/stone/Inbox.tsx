@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
-import { ArrowRight, Bell, BookOpen, Download, PencilLine, RefreshCw } from "lucide-react";
+import { ArrowRight, Bell, BookOpen, Download, PencilLine, RefreshCw, Settings } from "lucide-react";
 import { ago, clearDraft, draftScope, useDrafts } from "@/lib/stone/drafts";
 import { daysSince } from "@/lib/stone/calc";
 import { usable } from "@/lib/license";
@@ -49,6 +49,12 @@ export function HeaderTools({ ctx, lic, onPlan, phone }: { ctx: Ctx; lic: Lic | 
   return (
     <div className="no-print flex items-center gap-2">
       {lic && (!phone || (!!lic.state && lic.state.daysLeft <= 3)) && <PlanPill lic={lic} onOpen={onPlan} />}
+      {phone && ctx.can("settings") !== "none" && (
+        <button type="button" onClick={() => ctx.go("settings", "")} aria-label="Settings"
+          className="focusable grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink">
+          <Settings size={17} strokeWidth={1.9} />
+        </button>
+      )}
       <button type="button" onClick={() => setOpen(true)} aria-label={count ? `Notifications, ${count}` : "Notifications"}
         className="focusable relative grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface text-ink-2 lg:h-9 lg:w-9 transition-colors hover:bg-surface-2 hover:text-ink">
         <Bell size={17} strokeWidth={1.9} />

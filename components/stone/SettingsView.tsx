@@ -22,6 +22,16 @@ import { PACKS } from "@/lib/license";
 import { UpdatesSection, WebUpdatesSection } from "./Updates";
 import { TYPE_LABEL, TYPE_MODULES, activeChoice, changeFits, overPack, typesOf, usage, type BizType } from "@/lib/stone/pack";
 
+/** One line under each Settings sub-page in the phone's list. */
+const SETTINGS_HINT: Record<string, string> = {
+  company: "Company on invoices, GSTIN, address",
+  money: "Valuations and prices, ledgers, settled invoices",
+  production: "Quarries, machines, rates, job work",
+  menu: "Sections in the menu",
+  data: "Backup, restore, Excel import",
+  account: "Plan, updates, Combo version",
+};
+
 export default function SettingsView({ ctx }: { ctx: Ctx }) {
   const { db, update, reset, replace } = ctx;
   const phone = usePhone();
@@ -77,6 +87,21 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
       setMsg("That file isn't a Sankhya OS stone backup.");
     }
   };
+  if (phone && !ctx.sub) return (
+    <ul className="divide-y divide-surface-2 overflow-hidden rounded-2xl bg-surface">
+      {tabs.map((t) => (
+        <li key={t.sub}>
+          <button type="button" onClick={() => ctx.go("settings", t.sub)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-surface-2">
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">{t.label}</span>
+              <span className="block text-[0.82rem] text-ink-3">{SETTINGS_HINT[t.sub]}</span>
+            </span>
+            <span aria-hidden className="text-ink-3">›</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <div className="max-w-3xl">
       {/* Save stays in view while scrolling: top right on a computer, bottom right on a phone (above the tabs there). */}
