@@ -1,5 +1,6 @@
 "use client";
 import { SendInvoiceWhatsApp } from "./WhatsApp";
+import { Key } from "./Shortcuts";
 import { saleWhy } from "@/lib/stone/remove";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRightLeft, Camera, ChevronDown, Download, HandCoins, Plus, Printer, Trash2 } from "lucide-react";
@@ -110,7 +111,7 @@ export default function Depot({ ctx }: { ctx: Ctx }) {
         {(ctx.mods.exports || db.parties.some((p) => p.intl) || market !== "all") && <Filter label="Market" value={market} onChange={setMarket} options={[{ key: "india", label: "India", count: db.sales.filter((x) => !exp(x)).length }, { key: "export", label: "Export", count: db.sales.filter(exp).length }, { key: "all", label: "Total", count: db.sales.length }]} />}
         <Filter label="Payment" value={pay} onChange={setPay} options={[{ key: "all", label: "Any" }, { key: "due", label: "Due", count: marketSales.filter(unpaid).length }, { key: "overdue", label: "Overdue", count: marketSales.filter(late).length }, { key: "paid", label: "Received" }]} />
         <div className="ml-auto flex flex-wrap gap-2">
-          {ctx.edit("sales") && <button className="btn btn-primary btn-sm max-lg:hidden" onClick={() => setSale("new")}><Plus size={15} />{market === "export" ? "New export sale" : "New sale"}</button>}
+          {ctx.edit("sales") && <button className="btn btn-primary btn-sm max-lg:hidden" onClick={() => setSale("new")}><Plus size={15} />{market === "export" ? "New export sale" : "New sale"}<Key k="Alt+N" /></button>}
         </div>
       </div>
       <div className="mt-4">

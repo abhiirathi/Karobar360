@@ -1,5 +1,6 @@
 "use client";
 import { blockWhy, deleteLot, lotWhy } from "@/lib/stone/remove";
+import { Key } from "./Shortcuts";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowRight, ArrowRightLeft, Bookmark, ClipboardCheck, Factory, Images, Layers, Pencil, Plus, QrCode, SlidersHorizontal, Truck, TriangleAlert, Undo2 } from "lucide-react";
 import { lineValue, lineEarned, baseCost, blockCost, cbm, daysSince, dmy, lakh, n0, n2, perTonne, purchaseValue, rs, rs2, today, nt } from "@/lib/stone/calc";
@@ -395,7 +396,7 @@ function SlabInventory({ ctx }: { ctx: Ctx }) {
       <div className="mt-4 flex flex-wrap items-center gap-2 lg:mt-8 lg:gap-3">
         <Seg value={view} onChange={setView} tabs={[{ key: "lots", label: "By lot" }, { key: "slabs", label: "By slab" }, { key: "reserved", label: "Reserved", count: resRows.length }, { key: "count", label: liveCount ? `Stock count · ${liveCount.no} open` : "Stock count" }]} />
         {view === "lots" && ctx.mods.processing && <Filter label="Where" value={site} onChange={setSite} options={[{ key: "all", label: "Unit and depot" }, { key: "depot", label: "Depot" }, { key: "unit", label: "Unit" }]} />}
-        <div className="ml-auto flex flex-wrap gap-2">{view !== "count" && (ctx.edit("stock") || ctx.edit("processing")) && <button className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => setView("count")}><ClipboardCheck size={15} />{liveCount ? "Continue count" : "Count stock"}</button>}<button className="btn btn-quiet btn-sm" onClick={() => setShare(true)}><Images size={15} />Dealer catalogue</button>{canAdd && view !== "count" && <button className="btn btn-primary btn-sm max-lg:hidden" onClick={() => setAdd({ n: 0 })}><Plus size={15} />Create new slab</button>}</div>
+        <div className="ml-auto flex flex-wrap gap-2">{view !== "count" && (ctx.edit("stock") || ctx.edit("processing")) && <button className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => setView("count")}><ClipboardCheck size={15} />{liveCount ? "Continue count" : "Count stock"}</button>}<button className="btn btn-quiet btn-sm" onClick={() => setShare(true)}><Images size={15} />Dealer catalogue</button>{canAdd && view !== "count" && <button className="btn btn-primary btn-sm max-lg:hidden" onClick={() => setAdd({ n: 0 })}><Plus size={15} />Create new slab<Key k="Alt+L" /></button>}</div>
       </div>
       <div className="mt-4">
         {view === "count" ? <CountList ctx={ctx} /> : view === "reserved" ? <ReservedList ctx={ctx} onEdit={(lot, r) => setReserve({ lot, r })} /> : view === "slabs" ? <SlabsView ctx={ctx} /> : (

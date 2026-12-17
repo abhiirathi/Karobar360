@@ -38,6 +38,7 @@ export default function GlobalSearch({ db, scope, firms, onOpen }: { db: StoneDB
             else if (e.key === "Enter") { e.preventDefault(); pick(hi); }
             else if (e.key === "Escape") { setQ(""); input.current?.blur(); }
           }} />
+        {!q && <kbd aria-hidden className="hidden shrink-0 rounded border border-surface-3 px-1 py-px text-[0.68rem] font-semibold leading-none text-ink-3 lg:inline-block">Ctrl+F</kbd>}
         {q && <button type="button" aria-label="Clear search" className="shrink-0 text-ink-3 hover:text-ink" onMouseDown={(e) => e.preventDefault()} onClick={() => { setQ(""); input.current?.focus(); }}><X size={14} /></button>}
       </label>
       {show && (

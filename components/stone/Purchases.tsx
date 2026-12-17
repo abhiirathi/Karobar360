@@ -1,5 +1,6 @@
 "use client";
 import { deleteLot, lotWhy, purchaseWhy } from "@/lib/stone/remove";
+import { Key } from "./Shortcuts";
 import { defaultFirm, kindLabel } from "@/lib/stone/firms";
 import { blockNames, cleanAliases, knownAliases, lotNames } from "@/lib/stone/aliases";
 import { Aka, AliasField } from "./Aliases";
@@ -103,7 +104,7 @@ export default function Purchases({ ctx }: { ctx: Ctx }) {
           { key: "slabs", label: "Slabs bought", count: slabLots.length },
         ] as { key: Tab; label: string; count: number }[]).filter((t) => allowed.includes(t.key))} />
         <div className="ml-auto flex gap-2">
-          {tab !== "slabs" && ctx.edit("blocks") && <button className={`btn btn-primary btn-sm ${tab === "domestic" ? "max-lg:hidden" : ""}`} onClick={() => setOpen("new")}><Plus size={15} />{tab === "import" ? "New import purchase" : "New purchase"}</button>}
+          {tab !== "slabs" && ctx.edit("blocks") && <button className={`btn btn-primary btn-sm ${tab === "domestic" ? "max-lg:hidden" : ""}`} onClick={() => setOpen("new")}><Plus size={15} />{tab === "import" ? "New import purchase" : "New purchase"}{tab !== "import" && <Key k="Alt+P" />}</button>}
           {tab === "slabs" && ctx.edit("stock") && <button className="btn btn-primary btn-sm" onClick={() => setBuy(true)}><PackagePlus size={15} />Slabs bought</button>}
         </div>
       </div>

@@ -310,7 +310,7 @@ export function Drawer({ open, title, sub, onClose, children, footer, wide, page
         </div>
       </div>
       <div className={wide ? "max-w-5xl" : "max-w-3xl"}>{children}</div>
-      {footer && <div className="form-foot sticky bottom-0 z-10 mt-6 flex flex-wrap items-center gap-2 border-t border-surface-2 bg-ground pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3">{footer}</div>}
+      {footer && <div className="form-foot sticky bottom-0 z-10 mt-6 flex flex-wrap items-center gap-2 border-t border-surface-2 bg-ground pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3">{footer}<FootKeys /></div>}
     </section>
   );
   // Rendered into <body>: a parent page's entrance animation (.enter) would otherwise make this "fixed" panel
@@ -329,7 +329,7 @@ export function Drawer({ open, title, sub, onClose, children, footer, wide, page
           <button onClick={onClose} className="btn btn-quiet btn-sm ml-auto !px-2" aria-label="Close"><X size={16} /></button>
         </div>
         <div className="scroll-thin flex-1 overflow-y-auto overscroll-contain px-4 pb-6 sm:px-6">{children}</div>
-        {footer && <div className="form-foot flex flex-wrap items-center gap-2 border-t border-surface-2 bg-surface px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 sm:px-6">{footer}</div>}
+        {footer && <div className="form-foot flex flex-wrap items-center gap-2 border-t border-surface-2 bg-surface px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 sm:px-6">{footer}<FootKeys /></div>}
       </div>
     </div>,
     document.body,
@@ -692,4 +692,15 @@ export function AskDelete({ name, why, onYes, onNo }: { name: string; why: strin
     </div>,
     document.body,
   );
+}
+
+/** On a computer, a form's footer reminds that Ctrl + S saves it. */
+function FootKeys() {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const b = ref.current?.parentElement?.querySelector("button.btn-primary");
+    setOn(!!b && !/receipt|payment|entry|print|share|whatsapp|send|download/i.test(b.textContent ?? ""));
+  });
+  return <span ref={ref} className={`ml-auto text-[0.78rem] text-ink-3 ${on ? "hidden lg:inline" : "hidden"}`}>Ctrl + S saves</span>;
 }

@@ -1,5 +1,6 @@
 "use client";
 import { EmailUpdates } from "./Reminders";
+import { Key } from "./Shortcuts";
 import { RemindWhatsApp } from "./WhatsApp";
 import { useMemo, useState } from "react";
 import { Download, HandCoins, Plus, Printer, Trash2, X } from "lucide-react";
@@ -122,7 +123,7 @@ export default function Ledgers({ ctx, tab }: { ctx: Ctx; tab: LedgerTab }) {
             { label: "CSV: every entry", run: () => downloadCsv(`${fileName(ctx, kind, book)}-entries`, entriesSheet(ctx, rows, kind)) },
           ]} />}
           {can && <button className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => setPay({ p: null, k: kind, entry: "bill" })}><Plus size={14} />Other entry</button>}
-          {can && <button className="btn btn-primary btn-sm" onClick={() => setPay({ p: null, k: kind, entry: "payment" })}><HandCoins size={14} />{T.pay}</button>}
+          {can && <button className="btn btn-primary btn-sm" onClick={() => setPay({ p: null, k: kind, entry: "payment" })}><HandCoins size={14} />{T.pay}{kind === "customer" && tab === "customer" ? <Key k="Alt+R" /> : kind === "supplier" ? <Key k="Alt+Y" /> : null}</button>}
         </div>
       </div>
 
