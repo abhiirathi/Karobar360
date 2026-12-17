@@ -60,7 +60,7 @@ export default function Ledgers({ ctx, tab }: { ctx: Ctx; tab: LedgerTab }) {
   const { db } = ctx;
   const [open, setOpen] = useState<{ p: Party; k: LedgerKind } | null>(null);
   const phone = usePhone();
-  const [pay, setPay] = useState<{ p: Party | null; k: LedgerKind; x?: Payment; entry?: LedgerEntry; bk?: Book } | null>(null);
+  const [pay, setPay] = useState<{ p: Party | null; k: LedgerKind; x?: Payment; entry?: LedgerEntry; bk?: Book } | null>(() => (ctx.sub === `${tab}:new` && (tab === "customer" || tab === "supplier") && canPay(ctx, tab) ? { p: null, k: tab, entry: "payment" } : null));
   const [side, setSide] = useState<"out" | "in">("out");
   const kind: LedgerKind = tab === "jobwork" ? (side === "out" ? "jobworker" : "customer") : tab;
   // Customers: two pages, bank dues (billed amounts) and cash dues (actual rate above the billed rate).
