@@ -231,10 +231,6 @@ body {
 .dark .field:hover {
   background: var(--surface-3);
 }
-/* No step arrows in number boxes: one stray click changed the figure by 1. */
-.field[type="number"] { appearance: textfield; -moz-appearance: textfield; }
-.field[type="number"]::-webkit-inner-spin-button,
-.field[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .field:focus {
   outline: 2px solid var(--accent);
   outline-offset: 0;

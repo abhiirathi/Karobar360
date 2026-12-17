@@ -418,8 +418,8 @@ function TripForm({ ctx, block, onClose }: { ctx: Ctx; block: Block; onClose: ()
                   <F label="Slab size" hint={r.slabL && r.slabW ? `${n2(slabArea(r.slabL, r.slabW))} sq ft each · ${dimText(r.slabL, "in")} × ${dimText(r.slabW, "in")}` : "L × W"}>
                     <div className="flex items-center gap-1.5"><DimIn value={r.slabL} onChange={(v) => setRow(i, "slabL", v)} placeholder="L" unit={dimU} /><span className="text-ink-3">×</span><DimIn value={r.slabW} onChange={(v) => setRow(i, "slabW", v)} placeholder="W" unit={dimU} /></div>
                   </F>
-                  <F label={bySize ? "Total sq ft" : "Total sq ft *"} hint={!bySize ? "As on the job worker's measurement" : r.sqft ? <>{`${n2(bySize)} sq ft from the size`} · <button type="button" className="underline" onClick={() => setRow(i, "sqft", 0)}>Use the size</button></> : "From the size. Type it if measured differently."}>
-                    <NumIn value={r.sqft} onChange={(v) => setRow(i, "sqft", v)} placeholder={bySize ? String(bySize) : "0"} suffix="sq ft" />
+                  <F label={bySize ? "Total sq ft" : "Total sq ft *"} hint={!bySize ? "As on the job worker's measurement" : r.sqft ? <>{`${n2(bySize)} sq ft from the size`} · <button type="button" className="underline" onClick={() => setRow(i, "sqft", 0)}>Use the size</button></> : `Empty = ${n2(bySize)} sq ft from the size`}>
+                    <NumIn value={r.sqft} onChange={(v) => setRow(i, "sqft", v)} suffix="sq ft" />
                   </F>
                   <F label="Grade"><Sel value={r.grade} onChange={(v) => setRow(i, "grade", v as Grade)} options={GRADES.map((g) => ({ v: g, l: g }))} /></F>
                   {C && <F label="List rate" hint="Optional"><NumIn value={r.listRate} onChange={(v) => setRow(i, "listRate", v)} suffix="₹/sq ft" /></F>}
