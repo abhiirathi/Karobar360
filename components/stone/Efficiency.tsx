@@ -283,7 +283,7 @@ function RunForm({ ctx, run, ms, onClose }: { ctx: Ctx; run: SawRun | null; ms: 
           <h3 className="mb-2 text-[0.95rem] font-semibold">Slabs out</h3>
           <div className="grid gap-3.5 sm:grid-cols-3">
             <F label="Slab thickness *" err={err.thick}><NumIn value={r.thicknessMm} onChange={(v) => set("thicknessMm", v)} suffix="mm" /></F>
-            <F label="Good slabs"><NumIn value={r.slabs} onChange={(v) => set("slabs", Math.round(v))} step="1" /></F>
+            <F label="Good slabs"><NumIn value={r.slabs} onChange={(v) => set("slabs", Math.round(v))} /></F>
             <F label="Broken on the saw" hint="Sq ft rejected or broken"><NumIn value={r.brokenSqft} onChange={(v) => set("brokenSqft", v)} suffix="sq ft" /></F>
             <F label="Average slab length"><DimIn unit={u} value={r.slabL} onChange={(v) => set("slabL", v)} /></F>
             <F label="Average slab height"><DimIn unit={u} value={r.slabW} onChange={(v) => set("slabW", v)} /></F>
