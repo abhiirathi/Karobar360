@@ -82,15 +82,24 @@ export function useShortcuts(state: RefObject<ShortcutState>, openHelp: () => vo
 
 /** The list of shortcuts, opened with ? or from Settings. */
 export function ShortcutHelp({ ctx, nav, onClose }: { ctx: Ctx; nav: NavItem[]; onClose: () => void }) {
+  return (
+    <Drawer open title="Keyboard shortcuts" sub="On a computer: the web app and the pen drive" onClose={onClose}>
+      <ShortcutList ctx={ctx} nav={nav} />
+    </Drawer>
+  );
+}
+
+/** Every shortcut this person can use, with its keys. */
+export function ShortcutList({ ctx, nav }: { ctx: Ctx; nav: NavItem[] }) {
   const rows: [string, string][] = [
     ...shortcutsFor(ctx, nav).map((s) => [`Alt + ${s.key}`, s.label] as [string, string]),
     ["Ctrl + S", "Save the open form"],
-    ["Esc", "Close the open form or panel"],
+    ["Esc", "Close the open panel"],
     ["Ctrl + F  or  /", "Search everything"],
     ["?", "Show this list"],
   ];
   return (
-    <Drawer open title="Keyboard shortcuts" sub="On a computer: the web app and the pen drive" onClose={onClose}>
+    <>
       <ul className="divide-y divide-surface-2 overflow-hidden rounded-2xl bg-surface">
         {rows.map(([k, l]) => (
           <li key={k} className="flex items-center gap-4 px-4 py-2.5">
@@ -99,9 +108,14 @@ export function ShortcutHelp({ ctx, nav, onClose }: { ctx: Ctx; nav: NavItem[]; 
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-[0.84rem] text-ink-3">New entries open only when no other form is open, so nothing typed is lost.</p>
-    </Drawer>
+      <p className="mt-3 text-[0.84rem] text-ink-3">New entries open only when no other form is open, so nothing typed is lost. The keys also show beside the buttons.</p>
+    </>
   );
+}
+
+/** The keys beside a button, on a computer only (phones have no shortcuts). */
+export function Key({ k }: { k: string }) {
+  return <kbd aria-hidden className="ml-1 hidden rounded border border-current px-1 py-px text-[0.68rem] font-semibold leading-none opacity-55 lg:inline-block">{k}</kbd>;
 }
 
 /** Settings asks for the list with this window event. */

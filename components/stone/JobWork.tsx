@@ -1,5 +1,6 @@
 "use client";
 import { paymentsOf } from "@/lib/stone/ledger";
+import { Key } from "./Shortcuts";
 import { jobOrderWhy } from "@/lib/stone/remove";
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Play, Plus, Printer, ReceiptText, Scissors, Trash2, Truck } from "lucide-react";
@@ -103,7 +104,7 @@ export default function JobWork({ ctx }: { ctx: Ctx }) {
           { key: "all", label: "All orders", count: orders.length },
         ]} />
         <div className="ml-auto flex gap-2">
-          {ctx.edit("jobwork") && <button className="btn btn-primary btn-sm" onClick={() => setPage({ kind: "edit", id: null })}><Plus size={15} />New job order</button>}
+          {ctx.edit("jobwork") && <button className="btn btn-primary btn-sm" onClick={() => setPage({ kind: "edit", id: null })}><Plus size={15} />New job order<Key k="Alt+J" /></button>}
         </div>
       </div>
       <div className="mt-4">
