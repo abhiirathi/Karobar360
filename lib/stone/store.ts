@@ -1,8 +1,9 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as Sentry from "@sentry/nextjs";
 import { applyPurge } from "./calc";
 import { DEFAULT_SETTINGS, seed, seedLabour } from "./seed";
+import { driveSave, driveView, seesAll } from "./access";
 import { ALL_SECTIONS, permsOf, type Me, type Perms, type Section } from "./perm";
 import type { StoneDB } from "./types";
 import { migrateBlocks } from "./godowns";
@@ -113,7 +114,12 @@ function build(p: Payload): StoneDB {
 
 const sec = (db: StoneDB, k: Section) => (db as unknown as Record<string, unknown>)[k];
 
-export function useStone(mode: StoneMode) {
+const NO_EDIT = "You can view this but not change it. Ask your owner for edit access.";
+
+/** `member`: pen drive edition, the person of the team who is signed in (null: the owner). */
+export function useStone(mode: StoneMode, member: Me | null = null) {
+  const who = useRef(member);
+  who.current = member;
   const [db, setDb] = useState<StoneDB | null>(null);
   const [status, setStatus] = useState<Status>("loading");
   const [me, setMe] = useState<Me | null>(null);
@@ -123,7 +129,7 @@ export function useStone(mode: StoneMode) {
   const [lic, setLic] = useState<LicSeed | null>(null);
   const dbRef = useRef<StoneDB | null>(null);
   const versions = useRef<Record<string, number>>({});
-  const access = useRef<{ read: Set<Section>; write: Set<Section> }>({ read: new Set(ALL_SECTIONS), write: new Set(ALL_SECTIONS) });
+  const access = useRef<{ read: Set<Section>; write: Set<Section>; all: boolean }>({ read: new Set(ALL_SECTIONS), write: new Set(ALL_SECTIONS), all: true });
   const queue = useRef<Promise<void>>(Promise.resolve());
   const pending = useRef(0);
 
@@ -148,7 +154,7 @@ export function useStone(mode: StoneMode) {
     const p = (await r.json()) as Payload;
     if (p.lic?.info) setLic({ ...p.lic, at: Date.now() });
     versions.current = Object.fromEntries(Object.entries(p.sections).map(([k, v]) => [k, v.version]));
-    access.current = { read: new Set(p.read), write: new Set(p.write) };
+    access.current = { read: new Set(p.read), write: new Set(p.write), all: seesAll(permsOf(p.me)) };
     setMe(p.me);
     const d = build(p);
     migrateBlocks(d);
@@ -186,11 +192,12 @@ export function useStone(mode: StoneMode) {
     const next = structuredClone(base);
     fn(next);
     const W = access.current.write;
-    if (W.has("sales") && W.has("lots") && W.has("blocks")) applyPurge(next);
+    // Old records are cleared only by someone who sees them whole.
+    if (access.current.all && W.has("sales") && W.has("lots") && W.has("blocks")) applyPurge(next);
     const changed = ALL_SECTIONS.filter((k) => k !== "tally" && JSON.stringify(sec(base, k)) !== JSON.stringify(sec(next, k)));
     if (!changed.length) return;
     const blocked = changed.filter((k) => !W.has(k));
-    if (blocked.length) { say("You can view this but not change it. Ask your owner for edit access.", "neg"); return; }
+    if (blocked.length) { say(NO_EDIT, "neg"); return; }
     set(next);
     const items = changed.map((k) => ({ section: k, data: sec(next, k), base: versions.current[k] ?? null }));
     setSaving(true);
@@ -235,20 +242,31 @@ export function useStone(mode: StoneMode) {
     if (local(mode)) {
       const prev = dbRef.current;
       if (!prev) return;
-      const next = structuredClone(prev);
-      fn(next);
-      applyPurge(next);
+      let next: StoneDB;
+      if (mode === "offline" && who.current) {
+        // Someone of the team: they change what they see, and it goes over the full records within their access.
+        const p = permsOf(who.current), seen = driveView(prev, p), after = structuredClone(seen);
+        fn(after);
+        const merged = driveSave(prev, seen, after, p);
+        if (!merged) { say(NO_EDIT, "neg"); return; }
+        next = merged;
+      } else {
+        next = structuredClone(prev);
+        fn(next);
+        applyPurge(next);
+      }
       setSaveError(!(mode === "offline" ? saveOffline(next, () => setSaveError(true)) : saveLocal(next, KEY)));
       set(next);
       return;
     }
     pending.current++;
     queue.current = queue.current.then(() => push(fn)).finally(() => { pending.current--; });
-  }, [mode, push]);
+  }, [mode, push, say]);
 
   const reset = useCallback((empty = false) => {
     const fresh = seed();
     const cur = dbRef.current;
+    if (mode === "offline" && who.current) return; // only the owner starts over
     if (mode === "demo") {
       const next: StoneDB = empty ? { ...fresh, ...EMPTY, settings: { ...fresh.settings, firms: [] } } : fresh;
       saveLocal(next);
@@ -304,6 +322,8 @@ export function useStone(mode: StoneMode) {
     setStatus("ready");
   }, []);
 
-  const perms: Perms = local(mode) ? permsOf({ isOwner: true, perms: { areas: {}, costs: true, team: true } }) : permsOf(me);
-  return { db, update, reset, replace, saveError, saving, status, me, perms, notice, say, signOut, reload, createOffline, lic, backupCloud };
+  // Pen drive: `full` is everything on the drive (for the sync with the web account); `db` is what this person may see.
+  const view = useMemo(() => (mode === "offline" && member && db ? driveView(db, permsOf(member)) : db), [mode, member, db]);
+  const perms: Perms = mode === "offline" && member ? permsOf(member) : local(mode) ? permsOf({ isOwner: true, perms: { areas: {}, costs: true, team: true } }) : permsOf(me);
+  return { db: view, full: db, update, reset, replace, saveError, saving, status, me: mode === "offline" ? member : me, perms, notice, say, signOut, reload, createOffline, lic, backupCloud };
 }

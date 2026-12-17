@@ -8,6 +8,7 @@ import { daysSince, dmy, lakh, rs, today, uid } from "@/lib/stone/calc";
 import { jobsOf } from "@/lib/stone/jobwork";
 import { BOOK_LABEL, ENTRY_LABEL, KIND_OF, MODE_LABEL, billWise, bookOf, deletePayments, isCharge, isMoney, ledgerOf, ledgers, openBills, paymentsOf, syncPaid, type Book, type Ledger, type LedgerKind } from "@/lib/stone/ledger";
 import type { LedgerEntry, Party, PayDoc, PayMode, Payment } from "@/lib/stone/types";
+import { ledgersSet } from "@/lib/stone/perm";
 import type { Ctx } from "./StoneApp";
 import { Badge, Drawer, F, Grid, Note, NumIn, Pick, Sel, Seg, Stat, Table, TextIn, type Col, Filter, DelButton, AskDelete, usePhone } from "./ui";
 
@@ -21,8 +22,11 @@ export const TITLE: Record<LedgerKind, { who: string; owes: string; pay: string;
   jobworker: { who: "Job worker", owes: "You owe", pay: "Record payment", bal: "Payable" },
 };
 
-/** Who may record money for a kind of party. Needs cost rights too: ledgers show money. */
-export const canPay = (ctx: Ctx, k: LedgerKind) => ctx.costs && (k === "customer" ? ctx.edit("sales") || ctx.edit("jobwork") : k === "jobworker" ? ctx.edit("blocks") || ctx.edit("jobwork") : k === "vendor" ? ctx.edit("blocks") || ctx.edit("stores") || ctx.edit("quarry") : ctx.edit("blocks"));
+/** Who may record money for a kind of party. Money paid out needs cost rights too. */
+export const canPay = (ctx: Ctx, k: LedgerKind) => ledgersSet(ctx.perms)
+  ? ctx.money && ctx.edit("ledgers") && (k === "customer" || ctx.costs)
+  // People saved before Ledgers was an access of its own: by the sections the entries come from.
+  : ctx.costs && (k === "customer" ? ctx.edit("sales") || ctx.edit("jobwork") : k === "jobworker" ? ctx.edit("blocks") || ctx.edit("jobwork") : k === "vendor" ? ctx.edit("blocks") || ctx.edit("stores") || ctx.edit("quarry") : ctx.edit("blocks"));
 
 /** How a typed entry is named in the delete question: "the receipt of ₹50,000 on 12/12/26". */
 const entryName = (x: Payment, kind: LedgerKind) => `the ${(isMoney(x) ? (kind === "customer" ? "receipt" : "payment") : ENTRY_LABEL[x.entry!][kind === "customer" ? 0 : 1]).toLowerCase()} of ${rs(x.amount)} on ${dmy(x.date)}`;

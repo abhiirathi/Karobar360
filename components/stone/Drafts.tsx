@@ -5,7 +5,7 @@ import type { Ctx } from "./StoneApp";
 
 /** On every screen: forms filled in part and not saved yet, with Continue (opens the form as it was) and Discard. */
 export function DraftBar({ ctx }: { ctx: Ctx }) {
-  const list = useDrafts(draftScope(ctx.mode, ctx.me?.orgId));
+  const list = useDrafts(draftScope(ctx.mode, ctx.me));
   if (!list.length) return null;
   return (
     <div className="no-print mb-5 space-y-2">

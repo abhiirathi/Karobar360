@@ -147,7 +147,7 @@ const GUIDES: Guide[] = [
   {
     key: "team", view: "team", title: "Team",
     what: "Logins for your staff, each seeing only what you allow.",
-    steps: ["Click Add person and enter the name and email. If your group has a mine, a unit and a depot as separate firms, pick the firms they work in.", "Pick a role such as Gate, Yard and saw supervisor, Sales or Accountant, or choose Custom and set what they can see and change.", "Choose whether they can see costs and margins.", "Save. They get an invite email and sign in with Google or an email code, on the website or the installed app."],
+    steps: ["Click Add person and enter the name and email. If your group has a mine, a unit and a depot as separate firms, pick the firms they work in.", "Pick a role such as Gate, Yard and saw supervisor, Sales or Accountant, or choose Custom and set what they can see and change.", "Choose whether they can see costs and margins.", "Save. They get an invite email and sign in with Google or an email code, on the website or the installed app.", "On the pen drive you set a password for each person. They pick their name when the pen drive opens and see only what you allow."],
   },
   {
     key: "settings", view: "settings", title: "Settings and firms",
@@ -176,7 +176,7 @@ const WORDS: [string, string][] = [
 export default function Help({ ctx }: { ctx: Ctx }) {
   const [open, setOpen] = useState<string>("inventory");
   const [sure, setSure] = useState(false);
-  const owner = ctx.mode !== "cloud" || !!ctx.me?.isOwner;
+  const owner = ctx.owner;
   const hasData = ctx.root.blocks.length + ctx.root.sales.length + ctx.root.parties.length > 0;
   const loadSample = () => {
     if (hasData && !sure) { setSure(true); return; }

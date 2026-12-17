@@ -8,10 +8,14 @@ import { PEN_DRIVE, waLink } from "@/lib/contact";
 /**
  * Pen drive edition: asks for the password each time Sankhya OS opens. The owner's password or this drive's
  * admin password (kept by Sankhya OS) opens it; after the admin password the owner sets a new password.
+ * Once the owner has added a team, each person picks their name and uses the password the owner gave them.
  */
 export default function OfflineLogin({ company, onDone }: { company: string; onDone: () => void }) {
   const first = !offlineAuth.hasOwner(); // set up before passwords existed: choose one now
   const [step, setStep] = useState<"in" | "new">(first ? "new" : "in");
+  const [team] = useState(() => offlineAuth.team().filter((m) => m.active));
+  const [who, setWho] = useState(() => { const l = offlineAuth.lastUser(); return team.some((m) => m.id === l) ? l : ""; }); // "": the owner
+  const [wrong, setWrong] = useState(0);
   const [pass, setPass] = useState("");
   const [p1, setP1] = useState("");
   const [p2, setP2] = useState("");
@@ -22,15 +26,16 @@ export default function OfflineLogin({ company, onDone }: { company: string; onD
   const signIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setErr("");
-    const who = await offlineAuth.check(pass);
-    if (!who) {
-      await new Promise((r) => setTimeout(r, 1000)); // slows down guessing
+    const ok = who ? await offlineAuth.checkMember(who, pass) : await offlineAuth.check(pass);
+    if (!ok) {
+      setWrong(wrong + 1);
+      await new Promise((r) => setTimeout(r, Math.min(30, 2 ** Math.max(0, wrong - 2)) * 1000)); // slows down guessing
       setBusy(false);
       return setErr("That password is not right.");
     }
     setBusy(false);
-    if (who === "admin") { setByAdmin(true); setStep("new"); return; }
-    offlineAuth.markSignedIn();
+    if (ok === "admin") { setByAdmin(true); setStep("new"); return; }
+    offlineAuth.markSignedIn(who || undefined);
     onDone();
   };
   const choose = async (e: React.FormEvent) => {
@@ -53,13 +58,21 @@ export default function OfflineLogin({ company, onDone }: { company: string; onD
           <div className="mt-4 text-[0.84rem] font-medium text-ink-3">{company || "Sankhya OS"}</div>
           {step === "in" ? (
             <form onSubmit={signIn}>
-              <h1 className="mt-1 text-[1.6rem] font-semibold tracking-tight">Enter your password</h1>
+              <h1 className="mt-1 text-[1.6rem] font-semibold tracking-tight">{team.length ? "Sign in" : "Enter your password"}</h1>
+              {team.length > 0 && (
+                <label className="mt-5 block"><span className="mb-1.5 block text-[0.86rem] font-medium">Who is signing in</span>
+                  <select className="field" value={who} onChange={(e) => { setWho(e.target.value); setPass(""); setErr(""); }}>
+                    <option value="">Owner</option>
+                    {team.map((m) => <option key={m.id} value={m.id}>{m.name} · {m.login}</option>)}
+                  </select>
+                </label>
+              )}
               <label className="mt-5 block"><span className="mb-1.5 block text-[0.86rem] font-medium">Password</span>
                 <input className="field" type="password" autoFocus value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="current-password" />
               </label>
               {err && <p className="mt-2 text-sm text-neg" role="alert">{err}</p>}
               <button className="btn btn-primary mt-5 w-full justify-center" disabled={busy || !pass}>{busy ? "Checking…" : "Open Sankhya OS"}</button>
-              <p className="mt-4 text-[0.84rem] text-ink-2">If password is forgotten, <a className="font-medium text-accent underline-offset-4 hover:underline" href={waLink(`Hi, I have forgotten the Sankhya OS password${company ? ` for ${company}` : ""}.`, PEN_DRIVE.whatsapp)} target="_blank" rel="noreferrer">contact us</a>.</p>
+              {who ? <p className="mt-4 text-[0.84rem] text-ink-2">Forgotten your password? The owner can set a new one in Team.</p> : <p className="mt-4 text-[0.84rem] text-ink-2">If password is forgotten, <a className="font-medium text-accent underline-offset-4 hover:underline" href={waLink(`Hi, I have forgotten the Sankhya OS password${company ? ` for ${company}` : ""}.`, PEN_DRIVE.whatsapp)} target="_blank" rel="noreferrer">contact us</a>.</p>}
             </form>
           ) : (
             <form onSubmit={choose}>

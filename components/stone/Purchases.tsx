@@ -12,6 +12,7 @@ import { emptyBlock, emptyParty } from "@/lib/stone/seed";
 import type { Block, BlockJobWork, BlockStatus, Grade, ImportBill, JwBasis, Party, SlabLot, StoneType } from "@/lib/stone/types";
 import { FINISHES } from "@/lib/stone/jobwork";
 import type { Ctx } from "./StoneApp";
+import { slabBuys } from "./StoneApp";
 import { jwOutOn } from "@/lib/stone/modules";
 import { STATUS_LABEL } from "./BlockForm";
 import { godowns, whereIs } from "@/lib/stone/godowns";
@@ -40,7 +41,7 @@ export default function Purchases({ ctx }: { ctx: Ctx }) {
   const { db } = ctx;
   const C = ctx.costs;
   const blocksOk = ctx.can("blocks") !== "none" && (ctx.mods.buyBlocks || ctx.mods.imports || ctx.mods.processing || jwOutOn(ctx.mods));
-  const slabsOk = ctx.can("stock") !== "none" && (ctx.mods.trading || ctx.mods.depot);
+  const slabsOk = slabBuys(ctx.can) && (ctx.mods.trading || ctx.mods.depot);
   const allowed: Tab[] = [...(blocksOk ? (["domestic", "import"] as Tab[]) : []), ...(slabsOk ? (["slabs"] as Tab[]) : [])];
   // A dashboard shortcut sends "domestic:new" etc. to open the form straight away
   const [sub0, act, arg] = ctx.sub.split(":");
@@ -142,7 +143,7 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
   const started = startSupplier ? db.parties.find((p) => p.id === startSupplier) : undefined;
   // A new purchase keeps a draft as you type (see lib/stone/drafts.ts); opening it again picks up where you left off.
   // Opened for a supplier of the other type (startSupplier), it starts fresh with that supplier.
-  const dKey = bill ? null : `${draftScope(ctx.mode, ctx.me?.orgId)}:purchase:${imp ? "import" : "domestic"}`;
+  const dKey = bill ? null : `${draftScope(ctx.mode, ctx.me)}:purchase:${imp ? "import" : "domestic"}`;
   const [draft] = useState(() => (startSupplier ? null : readDraft<PDraft>(dKey)));
   const transporters = db.parties.filter((p) => p.kind === "transporter");
   const quals = qualities(db);

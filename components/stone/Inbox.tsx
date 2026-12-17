@@ -28,7 +28,7 @@ export function HeaderTools({ ctx, lic, onPlan, phone }: { ctx: Ctx; lic: Lic | 
   }, []);
 
   const alerts = useAlerts(ctx);
-  const drafts = useDrafts(draftScope(ctx.mode, ctx.me?.orgId));
+  const drafts = useDrafts(draftScope(ctx.mode, ctx.me));
   const web = ctx.web;
   const up = ctx.updates;
   const webNew = !!web && ctx.mode !== "offline" && web.on && web.newer && !!web.live;
@@ -39,7 +39,7 @@ export function HeaderTools({ ctx, lic, onPlan, phone }: { ctx: Ctx; lic: Lic | 
   const fewRecords = root.blocks.length + root.sales.length + root.lots.length < 3;
   const started = root.settings.startedOn;
   const importStep = ctx.edit("settings") && (ctx.mode === "demo" ? fewRecords : !started || daysSince(started) <= 30);
-  const owner = ctx.mode !== "cloud" || !!ctx.me?.isOwner;
+  const owner = ctx.owner;
   const sampleStep = owner && fewRecords && ctx.mode !== "offline";
 
   const count = alerts.length + drafts.length + updates;

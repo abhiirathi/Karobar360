@@ -10,7 +10,7 @@ import { Section } from "./ui";
 export default function MenuSettings({ ctx }: { ctx: Ctx }) {
   const canEdit = ctx.edit("settings");
   const hidden = new Set(menuOff(ctx.root.settings));
-  const items = navFor(ctx.mods, ctx.can, ctx.perms).filter((n) => n.show && !(ctx.mode === "offline" && n.key === "team"));
+  const items = navFor(ctx.mods, ctx.can, ctx.perms).filter((n) => n.show);
   const toggleable = items.filter((n) => !MENU_FIXED.includes(n.key));
   const kidsOf = (n: (typeof items)[number]) => (n.children ?? []).filter((c) => c.show);
   const isOn = (key: string) => !hidden.has(key);

@@ -21,7 +21,7 @@ export function WaIcon({ size = 15 }: { size?: number }) {
 }
 
 /** Only the owner sets the WhatsApp summary (any admin on the pen drive). Not in the sample company. */
-const canSet = (ctx: Ctx) => ctx.mode !== "demo" && ctx.edit("settings") && (ctx.mode !== "cloud" || !!ctx.me?.isOwner);
+const canSet = (ctx: Ctx) => ctx.mode !== "demo" && ctx.edit("settings") && ctx.owner;
 
 async function sendNow(ctx: Ctx, w: WhatsAppSettings): Promise<{ ok: boolean; error?: string }> {
   try {

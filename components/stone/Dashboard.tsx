@@ -8,6 +8,7 @@ import { firmStage, quarryDb } from "@/lib/stone/flow";
 import { jobOnly, jwOutOn } from "@/lib/stone/modules";
 import { axisTick } from "@/lib/format";
 import type { AreaKey } from "@/lib/stone/perm";
+import { ledgersSet } from "@/lib/stone/perm";
 import type { Ctx, View } from "./StoneApp";
 import { ChevronRight } from "lucide-react";
 import { Filter, usePhone } from "./ui";
@@ -79,11 +80,11 @@ export default function Dashboard({ ctx, alerts, extra, actions, tools, lead }: 
   cards = cards.slice(0, 4);
 
   // Money in and out, beside the headline numbers: what we owe, what came in, what we bought.
-  const ledgerOn = ctx.perms.costs && (see("sales") || see("blocks") || see("jobwork"));
+  const ledgerOn = ctx.money && see("ledgers");
   const cash: Card[] = [
-    ...(ledgerOn && (see("blocks") || see("stores") || see("jobwork")) ? [{ key: "pay", label: "To pay", value: lakh(f.cash.payable), sub: <>suppliers, vendors, transporters, job workers</>, go: ["ledgers", "supplier"] } as Card] : []),
+    ...(ledgerOn && ctx.costs && (ledgersSet(ctx.perms) || see("blocks") || see("stores") || see("jobwork")) ? [{ key: "pay", label: "To pay", value: lakh(f.cash.payable), sub: <>suppliers, vendors, transporters, job workers</>, go: ["ledgers", "supplier"] } as Card] : []),
     ...(ledgerOn && sales ? [{ key: "got", label: `Received, ${r.short}`, value: lakh(f.cash.collected), sub: <>receipts from customers</>, go: ["ledgers", "customer"] } as Card] : []),
-    ...(!jobOnly(M) && (see("blocks") || see("stock") || see("stores")) ? [{ key: "buy", label: `Purchases, ${r.short}`, value: lakh(f.cash.bought), sub: <>blocks, slabs and stores, before GST</>, go: ["purchases"] } as Card] : []),
+    ...(ctx.costs && !jobOnly(M) && (see("blocks") || see("stock") || see("stores")) ? [{ key: "buy", label: `Purchases, ${r.short}`, value: lakh(f.cash.bought), sub: <>blocks, slabs and stores, before GST</>, go: ["purchases"] } as Card] : []),
   ];
 
   const h = new Date().getHours();
@@ -116,7 +117,7 @@ export default function Dashboard({ ctx, alerts, extra, actions, tools, lead }: 
         )}
         {others.length > 0 && (
           <ul className="divide-y divide-surface-2 overflow-hidden rounded-2xl bg-surface">
-            {[...others, ...(C ? cash : [])].map((c) => (
+            {[...others, ...cash].map((c) => (
               <li key={c.key}>
                 <button type="button" disabled={!c.go} onClick={c.go ? () => go(...c.go!) : undefined} className="focusable flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left active:bg-surface-2">
                   <span className="min-w-0 flex-1">
@@ -162,7 +163,7 @@ export default function Dashboard({ ctx, alerts, extra, actions, tools, lead }: 
         </div>
       )}
 
-      {C && cash.length > 0 && (
+      {cash.length > 0 && (
         <div className={`grid grid-cols-1 gap-3 ${cash.length >= 3 ? "sm:grid-cols-3" : cash.length === 2 ? "sm:grid-cols-2" : ""}`}>
           {cash.map((c) => (
             <button key={c.key} type="button" onClick={() => go(...c.go!)} className="focusable flex items-center gap-4 rounded-2xl bg-surface px-5 py-3.5 text-left transition-colors hover:bg-surface-2">

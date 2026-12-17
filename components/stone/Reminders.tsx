@@ -10,7 +10,7 @@ import { useLater } from "@/lib/useLater";
 import type { Ctx } from "./StoneApp";
 
 /** Only the owner sets the email updates (any admin on the pen drive, which has one owner). Not in the sample company. */
-const canSet = (ctx: Ctx) => ctx.mode !== "demo" && ctx.edit("settings") && (ctx.mode !== "cloud" || !!ctx.me?.isOwner);
+const canSet = (ctx: Ctx) => ctx.mode !== "demo" && ctx.edit("settings") && ctx.owner;
 
 async function send(ctx: Ctx, keys: ReminderKey[]): Promise<{ ok: boolean; to?: string; error?: string }> {
   try {
