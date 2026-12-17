@@ -232,14 +232,77 @@ setInterval(function () {
 </script></body></html>`)}`;
 
 let server = null;
+const localDir = (...p) => path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "Karobar360", ...p);
 function compileCache() {
-  const local = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
-  return path.join(local, "Karobar360", "code-cache", String(ctx.version));
+  return localDir("code-cache", String(ctx.version));
 }
+
+/**
+ * Faster starts: a pen drive is slow at opening its ~2,000 small app files, so the app server runs from a copy on
+ * this computer's own disk. Only the program is copied, never the data (that stays on the pen drive and is read
+ * by the window, not the server). The copy is made once per computer and version:
+ * - from the update's single package file kept on the drive (quick to read), before the app starts, or
+ * - file by file in the background after the app has opened, when there is no package (the first version on a drive).
+ * Anything wrong with the copy: the server simply runs from the pen drive, as before.
+ */
+const PACK = "package.zip";
+const cacheFor = (v) => localDir("app-cache", String(v));
+const cacheOk = (d) => fs.existsSync(path.join(d, ".ok")) && fs.existsSync(path.join(d, "server", "server.js"));
+function dropOldCaches() {
+  try { for (const d of fs.readdirSync(localDir("app-cache"))) if (d !== String(ctx.version)) fs.rmSync(localDir("app-cache", d), { recursive: true, force: true }); } catch {}
+}
+async function cacheFromPack() {
+  const pack = path.join(ctx.appDir, PACK), dir = cacheFor(ctx.version), part = `${dir}.part`;
+  if (ctx.bundled || !fs.existsSync(pack)) return false;
+  try {
+    await fs.promises.rm(part, { recursive: true, force: true });
+    await fs.promises.mkdir(part, { recursive: true });
+    await new Promise((res, rej) => {
+      const t = spawn(winTar(), ["-xmf", pack, "-C", part], { windowsHide: true });
+      const kill = setTimeout(() => t.kill(), 120000);
+      t.on("error", (e) => { clearTimeout(kill); rej(e); });
+      t.on("close", (c) => { clearTimeout(kill); c === 0 ? res() : rej(new Error("unpack")); });
+    });
+    if (!fs.existsSync(path.join(part, "server", "server.js"))) throw new Error("incomplete");
+    await fs.promises.rm(dir, { recursive: true, force: true });
+    await fs.promises.rename(part, dir);
+    fs.writeFileSync(path.join(dir, ".ok"), String(ctx.version));
+    return true;
+  } catch { await fs.promises.rm(part, { recursive: true, force: true }).catch(() => {}); return false; }
+}
+/** After the app has opened: copy the server from the drive at an easy pace, for the next start. */
+async function cacheInBackground() {
+  const dir = cacheFor(ctx.version), part = `${dir}.part`;
+  if (cacheOk(dir)) return;
+  try {
+    await fs.promises.rm(part, { recursive: true, force: true });
+    await fs.promises.cp(ctx.serverDir, path.join(part, "server"), { recursive: true });
+    await fs.promises.rm(dir, { recursive: true, force: true });
+    await fs.promises.rename(part, dir);
+    fs.writeFileSync(path.join(dir, ".ok"), String(ctx.version));
+  } catch { await fs.promises.rm(part, { recursive: true, force: true }).catch(() => {}); }
+}
+/** Where to run the server from this time: the local copy when it is ready (or can be made at once), else the drive. */
+async function serverDirNow() {
+  dropOldCaches();
+  const dir = cacheFor(ctx.version);
+  if (cacheOk(dir) || (await cacheFromPack())) return path.join(dir, "server");
+  return null;
+}
+
 async function startServer() {
-  const dir = ctx.serverDir;
+  const local = await serverDirNow().catch(() => null);
+  try { return await runServer(local ?? ctx.serverDir); } catch (e) {
+    if (!local) throw e;
+    // The local copy would not start: remove it and run from the pen drive.
+    try { server?.kill(); } catch {}
+    fs.rmSync(cacheFor(ctx.version), { recursive: true, force: true });
+    return runServer(ctx.serverDir);
+  } finally { if (!local) setTimeout(() => { cacheInBackground(); }, 20000); }
+}
+async function runServer(dir) {
   const port = await freePort();
-  server = spawn(process.execPath, [path.join(dir, "server.js")], {
+  const p = spawn(process.execPath, [path.join(dir, "server.js")], {
     cwd: dir,
     // NODE_COMPILE_CACHE: the server's compiled code is kept on this computer's own disk (not the pen drive), so later
     // starts skip compiling it again. A computer without room for it simply compiles as before.
@@ -247,8 +310,12 @@ async function startServer() {
     windowsHide: true,
     stdio: "ignore",
   });
-  server.on("exit", (code) => { if (code && !app.isQuitting) dialog.showErrorBox("Sankhya OS", "Sankhya OS stopped unexpectedly. Please open it again."); });
+  server = p;
+  // While starting, a failure is handled by the caller (try the pen drive, or the version before); after that, say so.
+  let up = false;
+  p.on("exit", (code) => { if (up && code && !app.isQuitting) dialog.showErrorBox("Sankhya OS", "Sankhya OS stopped unexpectedly. Please open it again."); });
   await waitFor(port);
+  up = true;
   return port;
 }
 
@@ -495,14 +562,16 @@ async function installFile(file) {
     r.pipe(fs.createWriteStream(zip)).on("finish", res).on("error", rej);
   });
   let done = 0;
-  try { await unzip(zip, part, (k) => { done += k; tick(zipSize + Math.min(done, files) * 40000); }); } finally { await fs.promises.rm(zip, { force: true }).catch(() => {}); }
+  try { await unzip(zip, part, (k) => { done += k; tick(zipSize + Math.min(done, files) * 40000); }); } catch (e) { await fs.promises.rm(zip, { force: true }).catch(() => {}); throw e; }
   const v = (() => { try { return JSON.parse(fs.readFileSync(path.join(part, "version.json"), "utf8")).version; } catch { return null; } })();
   if (v !== man.version || !fs.existsSync(path.join(part, "core.js")) || !fs.existsSync(path.join(part, "server", "server.js"))) {
     await fs.promises.rm(part, { recursive: true, force: true });
+    await fs.promises.rm(zip, { force: true }).catch(() => {});
     throw new Error("The update is incomplete. It was not installed.");
   }
   await fs.promises.rm(dir, { recursive: true, force: true });
   await fs.promises.rename(part, dir);
+  await fs.promises.rename(zip, path.join(dir, PACK)).catch(() => fs.promises.rm(zip, { force: true }).catch(() => {}));
   fs.writeFileSync(path.join(dir, ".ok"), man.sha256);
   // Keep only this version and the one running now; older copies just take space on the drive.
   for (const d of fs.readdirSync(updatesDir())) {
@@ -643,6 +712,7 @@ async function main() {
 
 exports.start = (c) => {
   ctx = c;
+  try { app.commandLine.appendSwitch("disk-cache-dir", localDir("web-cache")); } catch {}
   app.on("second-instance", () => { const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
   app.on("before-quit", () => { app.isQuitting = true; server?.kill(); });
   app.on("window-all-closed", () => app.quit());
