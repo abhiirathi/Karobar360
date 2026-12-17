@@ -68,7 +68,7 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
   const canEdit = ctx.edit("settings");
   const tabs = settingsTabs(ctx.mods).filter((t) => t.show && !(phone && (t.sub === "menu" || t.sub === "production")));
   const tab = tabs.some((t) => t.sub === ctx.sub) ? ctx.sub : "company";
-  const owner = ctx.mode !== "cloud" || !!ctx.me?.isOwner;
+  const owner = ctx.owner;
   const backup = () => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(db)], { type: "application/json" }));
@@ -149,7 +149,7 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
       </Section>}
       </>}
       {tab === "money" && <>
-      {(ctx.mode !== "cloud" || !!ctx.me?.isOwner) && <Section title="Valuations and prices">
+      {ctx.owner && <Section title="Valuations and prices">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <p className="font-medium">Show valuations and prices</p>{(ctx.mode === "offline" ? !!ctx.driveSync?.state?.token : comboOn(ctx.webCombo)) && <p className="text-[0.82rem] text-ink-3">{ctx.mode === "offline" ? "For this pen drive. The web account has its own switch." : "For the web. A linked pen drive has its own switch."}</p>}
@@ -222,7 +222,7 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
       {ctx.web && !phone && <WebUpdatesSection web={ctx.web} />}
       {ctx.web && phone && <div className="mt-6"><WebUpdatesSection web={ctx.web} /></div>}
       {ctx.mode === "cloud" && owner && <ComboVersion until={ctx.webCombo ?? null} login={ctx.me?.login ?? ""} />}
-      {ctx.mode === "offline" && <PasswordSection />}
+      {ctx.mode === "offline" && owner && <PasswordSection />}
       </>}
       {phone && tab === "company" && <p className="mt-6 text-[0.84rem] text-ink-3">Firms, numbering, rates and Excel import are in Settings on the computer version.</p>}
     </div>

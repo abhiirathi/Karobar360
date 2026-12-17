@@ -17,7 +17,8 @@ const active = new Set<string>(); // drafts whose form is open right now: the ba
 const ping = () => { try { window.dispatchEvent(new Event(EVENT)); } catch {} };
 
 /** The part of the key that keeps companies apart: the signed-in company, or the edition (pen drive, demo). */
-export const draftScope = (mode: string, orgId?: string | null) => `${mode}:${orgId || "local"}`;
+/** Unsaved forms are kept per person: someone else signing in on the same computer or pen drive does not see them. */
+export const draftScope = (mode: string, me?: { id: string; orgId: string; isOwner: boolean } | null) => `${mode}:${me?.orgId || "local"}${me && !me.isOwner ? `:${me.id}` : ""}`;
 
 export function readDraft<T>(key: string | null): T | null {
   if (!key) return null;

@@ -172,7 +172,7 @@ export function PhoneTabs({ ctx, nav, shown, onPlan, onSignOut }: { ctx: Ctx; na
             {row("settings") && <li><Row icon={Settings} label="Settings" onClick={() => go("settings")} /></li>}
             {onPlan && <li><Row icon={CreditCard} label="Plan and referrals" onClick={() => { close(); onPlan(); }} /></li>}
             {row("help") && <li><Row icon={LifeBuoy} label="How to use" onClick={() => go("help")} /></li>}
-            {onSignOut && <li><Row icon={LogOut} label="Sign out" sub={ctx.me?.name} onClick={() => { close(); onSignOut(); }} /></li>}
+            {onSignOut && <li><Row icon={LogOut} label="Sign out" sub={ctx.me?.name ?? (ctx.mode === "offline" ? "Owner" : undefined)} onClick={() => { close(); onSignOut(); }} /></li>}
           </ul>
           <div className="mt-3 flex flex-wrap items-center gap-2 px-1 text-[0.86rem] text-ink-2">
             <ThemeToggle /><LangSwitch className="!bg-surface-2 !py-2" /><WhatsAppUpdates ctx={ctx} /><EmailUpdates ctx={ctx} /><InstallApp variant="icon" />

@@ -190,7 +190,7 @@ export function BuyForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   const { db, update } = ctx;
   const suppliers = db.parties.filter((p) => p.kind === "supplier");
   // Keeps a draft as you type (lib/stone/drafts.ts), so leaving this screen loses nothing.
-  const dKey = `${draftScope(ctx.mode, ctx.me?.orgId)}:slabbuy`;
+  const dKey = `${draftScope(ctx.mode, ctx.me)}:slabbuy`;
   const blankBuy = { supplierId: "", invoiceNo: "", date: today(), variety: "", aliases: undefined as string[] | undefined, stoneType: "marble" as SlabLot["stoneType"], thicknessMm: 18, finish: "Polished", grade: "A" as SlabLot["grade"], pieces: 0, sqft: 0, rate: 0, freight: 0, freightIncl: false, gstRate: 18, listRate: 0, location: "" };
   const [f, setF] = useState(() => ({ ...blankBuy, ...(readDraft<typeof blankBuy>(dKey) ?? {}) }));
   const value = f.sqft * f.rate;
@@ -354,7 +354,7 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
   // A draft's invoice no. may have been used by a sale saved since: then it takes the next free one.
   const restoreSale = (d: Sale | null) => (d ? { ...d, id: "", invoiceNo: db.sales.some((x) => x.invoiceNo === d.invoiceNo) ? nextNo : d.invoiceNo } : null);
   // A new sale (not one opened for a customer's reserved slabs or a block) keeps a draft as you type.
-  const dKey = !initial && !billFor && !blockFor ? `${draftScope(ctx.mode, ctx.me?.orgId)}:sale` : null;
+  const dKey = !initial && !billFor && !blockFor ? `${draftScope(ctx.mode, ctx.me)}:sale` : null;
   const [s, setS] = useState<Sale>(() => initial ? structuredClone(initial) : restoreSale(readDraft<Sale>(dKey)) ?? { id: "", invoiceNo: nextNo, date: today(), customerId: billFor, lines: billFor ? reservedLines(db, billFor) : [], freight: 0, vehicleNo: "", ewayBill: "", gstRate: 18, hsn: "6802", paid: false, notes: "" });
   const discardDraft = useDraftSaver(dKey, { label: "New sale", detail: db.parties.find((p) => p.id === s.customerId)?.company, view: "sales", sub: "new" }, s);
   // Slabs are sold from distribution: lots still at the unit appear once they are sent on.

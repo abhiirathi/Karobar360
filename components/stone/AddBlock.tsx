@@ -25,7 +25,7 @@ export default function AddBlock({ ctx, keep, onAgain, onClose }: { ctx: Ctx; ke
   const pickFirm = !ctx.firm && depots.length > 1;
   const gds = godowns(ctx.db);
   const density = ctx.root.settings.density || 2.7;
-  const dKey = `${draftScope(ctx.mode, ctx.me?.orgId)}:addblock`;
+  const dKey = `${draftScope(ctx.mode, ctx.me)}:addblock`;
   const [f, setF] = useState<DirectBlock>(() => {
     const blank = blankDirectBlock(nextBlockNoOffered(ctx.root), ctx.firm ? "" : depots[0]?.id ?? "", gds[0] ?? "");
     if (keep) return { ...keep, no: blank.no, l: 0, w: 0, h: 0, tonnes: 0, note: "" };

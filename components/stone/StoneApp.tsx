@@ -5,13 +5,13 @@ import { WhatsAppSender } from "./WhatsApp";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { setMoneyHidden } from "@/lib/stone/calc";
 import Link from "next/link";
-import { BookOpenCheck, Boxes, Building2, Check, ChevronDown, ChevronsUpDown, Globe, IndianRupee, LifeBuoy, Factory, ReceiptText, HardHat, LayoutDashboard, LogOut, Mountain, Package, Scissors, Settings, ShoppingCart, Truck, UserCog, Users, Wallet } from "lucide-react";
+import { BookOpenCheck, Boxes, Building2, Check, ChevronDown, ChevronsUpDown, Eye, Globe, IndianRupee, LifeBuoy, Factory, ReceiptText, HardHat, LayoutDashboard, LogOut, Mountain, Package, Scissors, Settings, ShoppingCart, Truck, UserCog, Users, Wallet } from "lucide-react";
 import Logo from "@/components/Logo";
 import ThemeToggle from "@/components/ThemeToggle";
 import { LangCorner, LangSwitch, useHindi } from "./LangSwitch";
 import InstallApp from "@/components/InstallApp";
 import { useStone, type StoneMode } from "@/lib/stone/store";
-import { level, roleLabel, type AreaKey, type Level, type Me, type Perms } from "@/lib/stone/perm";
+import { ledgersSet, level, roleLabel, type AreaKey, type Level, type Me, type Perms } from "@/lib/stone/perm";
 import { hasBlocks, jobOnly, jwOutOn, modulesOf } from "@/lib/stone/modules";
 import type { Firm, Modules, PartyKind, StoneDB } from "@/lib/stone/types";
 import { kindLabel, orderedFirms, scope, tagNew } from "@/lib/stone/firms";
@@ -27,7 +27,7 @@ import OfflineSetup from "./OfflineSetup";
 import OfflineLogin from "./OfflineLogin";
 import StartScreen from "./StartScreen";
 import { UpdateBanner, useUpdates, useWebUpdates, type Updates, type WebUpdates } from "./Updates";
-import { offlineAuth } from "@/lib/offline-auth";
+import { offlineAuth, type DriveUser } from "@/lib/offline-auth";
 import { usageLog } from "@/lib/usage-offline";
 import { trackWebUse } from "@/lib/usage-web";
 import Overview from "./Overview";
@@ -72,6 +72,8 @@ export type Ctx = {
   webCombo?: string | null;
   mode: StoneMode;
   me: Me | null;
+  /** The owner: of the account on the web, of the drive in the pen drive edition. The demo is always the owner's view. */
+  owner: boolean;
   /** Owner / admin: the pen drive and installed app, the account owner, or the Manager / partner role. Only they may delete entries. */
   admin: boolean;
   perms: Perms;
@@ -127,9 +129,10 @@ export const settingsTabs = (mods: Modules): NavChild[] => [
 
 export function navFor(mods: Modules, can: (a: AreaKey) => Level, perms: Perms): NavItem[] {
   const v = (a: AreaKey) => can(a) !== "none";
+  const own = ledgersSet(perms); // Ledgers given as an access of its own
   const blocksOn = (hasBlocks(mods) && (v("blocks") || v("processing"))) || ((mods.depot || mods.trading) && v("blocks")) || (mods.quarry && v("quarry"));
   const slabsOn = (mods.depot || mods.trading || mods.processing || mods.imports) && (v("stock") || v("processing") || v("sales"));
-  const buyOn = !jobOnly(mods) && (((mods.buyBlocks || mods.imports || mods.processing || jwOutOn(mods)) && v("blocks")) || ((mods.trading || mods.depot) && v("stock")));
+  const buyOn = !jobOnly(mods) && (((mods.buyBlocks || mods.imports || mods.processing || jwOutOn(mods)) && v("blocks")) || ((mods.trading || mods.depot) && slabBuys(can)));
   const floorOn = v("blocks") || v("processing");
   const jobOn = !!mods.jobwork && v("jobwork");
   // The unit opens into its floor, its efficiency (slab output per machine) and, when it cuts for others, its job orders
@@ -145,12 +148,13 @@ export function navFor(mods: Modules, can: (a: AreaKey) => Level, perms: Perms):
     { key: "labour", label: "Labour", icon: HardHat, show: v("labour") && (mods.processing || mods.quarry || mods.stores) },
     { key: "purchases", label: "Purchases", icon: ShoppingCart, show: buyOn },
     { key: "sales", label: "Sales", icon: ReceiptText, show: v("sales") && !jobOnly(mods) },
-    { key: "ledgers", label: "Ledgers", icon: Wallet, show: perms.costs && (v("sales") || v("blocks") || v("jobwork")), children: [
-      { sub: "customer", label: "Customers (receivable)", show: v("sales") || v("jobwork") },
-      { sub: "supplier", label: "Suppliers (payable)", show: v("blocks") && !jobOnly(mods) },
-      { sub: "vendor", label: "Vendors (payable)", show: (v("blocks") || v("stores") || v("quarry")) && !jobOnly(mods) },
-      { sub: "transporter", label: "Transporters", show: v("blocks") || v("sales") },
-      { sub: "jobwork", label: "Job work", show: (jwOutOn(mods) && v("blocks")) || (!!mods.jobwork && v("jobwork")) },
+    // Without the costs right only what customers owe: the other ledgers show what was paid for stone and work.
+    { key: "ledgers", label: "Ledgers", icon: Wallet, show: v("ledgers"), children: [
+      { sub: "customer", label: "Customers (receivable)", show: own || v("sales") || v("jobwork") },
+      { sub: "supplier", label: "Suppliers (payable)", show: perms.costs && (own || v("blocks")) && !jobOnly(mods) },
+      { sub: "vendor", label: "Vendors (payable)", show: perms.costs && (own || v("blocks") || v("stores") || v("quarry")) && !jobOnly(mods) },
+      { sub: "transporter", label: "Transporters", show: perms.costs && (own || v("blocks") || v("sales")) },
+      { sub: "jobwork", label: "Job work", show: perms.costs && ((jwOutOn(mods) && (own || v("blocks"))) || (!!mods.jobwork && (own || v("jobwork")))) },
     ] },
     { key: "parties", label: "Masters", icon: Users, show: v("parties"), children: masterKinds(mods) },
     { key: "tally", label: "Tally", icon: BookOpenCheck, show: v("tally") },
@@ -182,14 +186,20 @@ export function withMenu(items: NavItem[], hidden?: string[]): NavItem[] {
 }
 
 export default function StoneApp({ mode, initialView, initialSub }: { mode: StoneMode; initialView?: View; initialSub?: string }) {
-  const store = useStone(mode);
+  // Pen drive edition: who signed in. The password is asked once each time Sankhya OS opens.
+  const [driveUser, setDriveUser] = useState<DriveUser | null>(null);
+  useEffect(() => { if (mode === "offline") setDriveUser(offlineAuth.current()); }, [mode]);
+  const member = driveUser && driveUser !== "owner" ? driveUser : null;
+  const signedIn = !!driveUser;
+  const store = useStone(mode, member);
   useHindi();
   const { db, update, reset, replace, saveError, saving, status, me, perms: perms0, notice, say, signOut, reload, createOffline, backupCloud } = store;
   // Settings → Valuations and prices off: nobody sees costs or ledgers, and every ₹ figure shows as "₹ —".
   // Each side has its own switch: the web follows hideMoney, the pen drive hideMoneyDrive. Both sync with the records.
   const money = !(mode === "offline" ? db?.settings.hideMoneyDrive : db?.settings.hideMoney);
   setMoneyHidden(!money);
-  const perms = useMemo(() => (money ? perms0 : { ...perms0, costs: false }), [perms0, money]);
+  const perms = useMemo<Perms>(() => (money ? perms0 : { ...perms0, costs: false, areas: { ...perms0.areas, ledgers: "none" } }), [perms0, money]);
+  const owner = mode === "demo" || (mode === "offline" ? !member : !!me?.isOwner);
   // Licence of this account or pen drive: trial, subscription, or locked. Never for the sample company.
   // A company account's licence arrives with its data and is enforced by the server on every read and save.
   const lic0 = useLicense(mode, mode === "offline" || !!me?.isOwner, status === "ready" || status === "locked", store.lic);
@@ -201,11 +211,8 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   const [plan, setPlan] = useState(false);
   const up = useUpdates();
   const web = useWebUpdates(mode !== "offline");
-  // Pen drive edition: the password is asked once each time Sankhya OS opens.
-  const [signedIn, setSignedIn] = useState(false);
-  useEffect(() => { if (mode === "offline") setSignedIn(offlineAuth.signedIn()); }, [mode]);
   // Pen drive linked to the web account: records kept the same both ways whenever online.
-  const driveSync = useDriveSync(mode === "offline" && signedIn && status === "ready", db, replace);
+  const driveSync = useDriveSync(mode === "offline" && signedIn && status === "ready", store.full, replace);
   const webLic = mode === "offline" ? webPlan(driveSync.state) : null;
   // Pen drive: count days used and active minutes per screen on the drive, once the workspace is open.
   useEffect(() => { if (mode === "offline" && signedIn && status === "ready") return usageLog.start(); }, [mode, signedIn, status]);
@@ -288,8 +295,8 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
     const l = mode === "offline" && a === "tally" ? "none" : level(perms, a);
     return lock?.readOnly && l === "edit" ? "view" : l;
   };
-  const nav = withMenu(navFor(mods, can, perms), menuOff(db?.settings)).filter((n) => n.show && !(mode === "offline" && (n.key === "team" || n.key === "pricing")));
-  const canFirms = (mode !== "cloud" || !!me?.isOwner) && can("settings") === "edit";
+  const nav = withMenu(navFor(mods, can, perms), menuOff(db?.settings)).filter((n) => n.show && !(mode === "offline" && n.key === "pricing"));
+  const canFirms = owner && can("settings") === "edit";
   // What the search box may open: only sections this person can see.
   const searchScope = {
     views: new Set<string>(nav.filter((n) => n.key !== "unit" || (n.children ?? []).some((c) => c.sub === "jobwork" && c.show)).map((n) => n.key)),
@@ -297,7 +304,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   };
 
   if (status === "signedout") return <Auth onDone={reload} />;
-  if (status === "setup") return <><OfflineSetup onDone={(s) => { setSignedIn(true); createOffline(s); }} /><LangCorner /></>;
+  if (status === "setup") return <><OfflineSetup onDone={(s) => { setDriveUser("owner"); createOffline(s); }} /><LangCorner /></>;
   if (status === "error") {
     return (
       <div className="grid min-h-screen place-items-center px-6 text-center">
@@ -319,10 +326,12 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   if (!db || status === "loading") {
     return <StartScreen />;
   }
-  if (mode === "offline" && !signedIn) return <><OfflineLogin company={db.settings.company} onDone={() => setSignedIn(true)} /><LangCorner /></>;
+  if (mode === "offline" && !signedIn) return <><OfflineLogin company={db.settings.company} onDone={() => setDriveUser(offlineAuth.current())} /><LangCorner /></>;
   if (mode !== "demo" && !lic.state) return <StartScreen />;
   if (mode !== "demo" && lic.state && !usable(lic.state) && !webLic) return <LockScreen lic={lic} company={db.settings.company} onBackup={() => download(db)} />;
 
+  // Pen drive: back to the password screen, so someone else can sign in.
+  const leaveDrive = () => { offlineAuth.signOut(); setFirm(null); go("overview"); setDriveUser(null); };
   const fUpdate = (fn: (d: StoneDB) => void) => {
     // View only: a change is tried on a copy first and refused unless it only picks firms or switches sections off.
     if (lock?.readOnly) {
@@ -338,7 +347,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
     fn(d);
     tagNew(before, d, firm.id);
   });
-  const ctx: Ctx = { db: vdb!, update: fUpdate, go, sub, reset, replace, driveSync, webCombo: mode === "cloud" ? lic.state?.info.combo ?? null : null, mode, me, admin: mode !== "cloud" || !!me?.isOwner || me?.role === "manager", perms, can, edit: (a) => can(a) === "edit", costs: perms.costs, money, mods, say, root: db, firms, firm, setFirm, pack, lock, updates: up, web };
+  const ctx: Ctx = { db: vdb!, update: fUpdate, go, sub, reset, replace: member ? () => say("Only the owner can do this.", "neg") : replace, driveSync, webCombo: mode === "cloud" ? lic.state?.info.combo ?? null : null, mode, me, owner, admin: owner || me?.role === "manager", perms, can, edit: (a) => can(a) === "edit", costs: perms.costs, money, mods, say, root: db, firms, firm, setFirm, pack, lock, updates: up, web };
   const allowed = view === "scan" || nav.some((n) => n.key === view);
   const shown: View = allowed ? view : "overview";
   const current = nav.find((n) => n.key === shown);
@@ -346,6 +355,9 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   // A section with sub-items shows the one asked for, else its first; inner tabs (Extraction costs) belong to Blocks.
   const child = current?.children ? kids(current).find((c) => c.sub === sub.split(":")[0]) ?? (current.key === "inventory" && ["costs", "pertonne"].includes(sub) ? kids(current).find((c) => c.sub === "blocks") : undefined) ?? kids(current)[0] : undefined;
   const childSub = child?.sub ?? "";
+  // This person may look at the open section but change nothing in it.
+  const areasHere = AREAS_OF[shown]?.(childSub).filter((a) => can(a) !== "none") ?? [];
+  const viewOnly = !lock?.readOnly && areasHere.length > 0 && areasHere.every((a) => can(a) === "view");
   const tools = <HeaderTools ctx={ctx} lic={mode === "demo" ? null : lic} onPlan={() => setPlan(true)} phone={phone} />;
   const firmViewOnly = lock ? (id: string | null) => !lock.active.includes(id ?? "") : undefined;
   const pickFirm = (id: string | null) => { setFirm(id); go("overview"); };
@@ -418,11 +430,11 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
           })}
         </nav>
         <div className="hidden space-y-3 px-5 pb-5 pt-6 text-[0.8rem] text-ink-3 lg:block">
-          {mode === "cloud" && me && (
+          {(mode === "cloud" ? !!me : mode === "offline") && (
             <div className="rounded-xl bg-surface-2/60 px-3 py-2.5">
-              <div className="font-medium text-ink">{me.name}</div>
-              <div>{roleLabel(me.role)} · {me.login}</div>
-              <button onClick={signOut} className="mt-1.5 inline-flex items-center gap-1.5 text-ink-2 hover:text-ink"><LogOut size={13} />Sign out</button>
+              <div className="font-medium text-ink">{me?.name ?? "Owner"}</div>
+              <div>{me ? `${roleLabel(me.role)}${me.login ? ` · ${me.login}` : ""}` : "Full access"}</div>
+              <button onClick={mode === "offline" ? leaveDrive : signOut} className="mt-1.5 inline-flex items-center gap-1.5 text-ink-2 hover:text-ink"><LogOut size={13} />Sign out</button>
             </div>
           )}
           {mode !== "demo" && lic.state?.phase === "paid" && <button onClick={() => setPlan(true)} className="block text-ink-2 hover:text-ink">Plan and referrals</button>}
@@ -432,11 +444,12 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
       </aside>}
 
       <main className={`min-w-0 px-4 sm:px-6 lg:px-10 lg:pb-24 lg:pt-8 ${phone ? "phone-main pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-4" : "pb-24 pt-5"}`}>
+        {phone && viewOnly && <div className="mb-3"><ViewOnly /></div>}
         {phone && current && !(shown === "settings" && !sub) && <PageTabs item={current} kids={phoneKids} on={childSub} onPick={(t) => go(current.key, t)} />}
         {/* Trial, new versions, unsaved forms and alerts live in the header's pill and bell (Inbox.tsx), not as banners.
             Only an update under way, or one waiting for a restart, stays on the page. */}
         {mode === "offline" && shown !== "settings" && <UpdateBanner up={up} onOpen={() => go("settings", "account")} active />}
-        {mode === "offline" && <><ReminderSender ctx={ctx} /><WhatsAppSender ctx={ctx} /></>}
+        {mode === "offline" && owner && <><ReminderSender ctx={ctx} /><WhatsAppSender ctx={ctx} /></>}
         {lock && pack && <PackBanner lock={lock} pack={pack} firms={firms} firm={firm} onWork={(id) => { setFirm(id); go("overview"); }} onSettings={() => go("settings", "account")} />}
         {plan && <PlanDrawer lic={lic} company={db.settings.company} onClose={() => setPlan(false)} />}
         {mode === "demo" && (
@@ -449,6 +462,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
         {!phone && shown !== "overview" && shown !== "scan" && shown !== "pricing" && current && (
           <div className="no-print mb-6 flex flex-wrap items-center gap-x-3 gap-y-2">
             <h1 className="text-[1.75rem] font-semibold tracking-tight sm:text-[2rem]">{child ? <><span className="text-ink-3">{current.label} / </span>{child.label}</> : current.label}</h1>
+            {viewOnly && <ViewOnly />}
             {saving && <span className="text-sm text-ink-3">Saving…</span>}
             <div className="ml-auto">{tools}</div>
           </div>
@@ -473,7 +487,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
         {shown === "pricing" && <Pricing prefill={{ name: me?.name, company: db.settings.company, phone: db.settings.phone }} />}
         {shown === "scan" && <Scan ctx={ctx} blockId={sub} />}
       </main>
-      {phone && <PhoneTabs ctx={ctx} nav={nav} shown={shown} onPlan={mode !== "demo" && lic.state ? () => setPlan(true) : undefined} onSignOut={mode === "cloud" ? signOut : undefined} />}
+      {phone && <PhoneTabs ctx={ctx} nav={nav} shown={shown} onPlan={mode !== "demo" && lic.state ? () => setPlan(true) : undefined} onSignOut={mode === "cloud" ? signOut : mode === "offline" ? leaveDrive : undefined} />}
 
       {notice && (
         <div role="status" className={`no-print fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 mx-auto w-fit max-w-[92vw] rounded-full px-4 py-2.5 text-sm shadow-lg lg:bottom-5 ${notice.tone === "neg" ? "bg-neg text-white" : notice.tone === "good" ? "bg-accent text-accent-ink" : "bg-ink text-ground"}`}>
@@ -483,6 +497,17 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
     </div>
   );
 }
+
+/** The access each section goes by, to say so when someone may only look. */
+const AREAS_OF: Partial<Record<View, (child: string) => AreaKey[]>> = {
+  inventory: (c) => (c === "slabs" ? ["stock", "processing", "sales"] : c === "gallery" ? ["stock", "processing", "blocks", "quarry"] : c === "find" ? [] : ["blocks", "quarry", "processing"]),
+  unit: (c) => (c === "jobwork" ? ["jobwork"] : ["blocks", "processing", "jobwork"]),
+  jobout: () => ["blocks"], stores: () => ["stores"], labour: () => ["labour"], purchases: () => ["blocks", "stock"], sales: () => ["sales"],
+  ledgers: () => ["ledgers"], parties: () => ["parties"], tally: () => ["tally"],
+};
+/** Slab purchases show to whoever keeps the slab stock. Someone who may only look at stock needs Blocks and purchases too. */
+export const slabBuys = (can: (a: AreaKey) => Level) => can("stock") === "edit" || (can("stock") !== "none" && can("blocks") !== "none");
+const ViewOnly = () => <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-[0.78rem] font-medium text-ink-2"><Eye size={13} />View only</span>;
 
 export const blocksOn = hasBlocks;
 

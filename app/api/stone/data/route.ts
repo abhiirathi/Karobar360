@@ -1,6 +1,7 @@
 import { rpc } from "@/lib/server/db";
 import { currentUser, json } from "@/lib/server/auth";
-import { ALL_SECTIONS, COST_FIELDS, permsOf, sectionAccess, type Me, type Section } from "@/lib/stone/perm";
+import { ALL_SECTIONS, permsOf, sectionAccess, type Me, type Section } from "@/lib/stone/perm";
+import { NEEDED, mergeFor, seesAll, viewFor, type Secs } from "@/lib/stone/access";
 import { accountLicense } from "@/lib/server/license";
 import { dailyPointBeforeSave } from "@/lib/server/backup";
 
@@ -8,20 +9,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 type Stored = Record<string, { data: unknown; version: number; at: string }>;
+const dataOf = (g: Stored): Secs => Object.fromEntries(Object.entries(g).map(([k, v]) => [k, v.data]));
 type Item = { section: Section; data: unknown; base: number | null };
-
-type StoresData = { items?: Record<string, unknown>[]; moves?: Record<string, unknown>[] };
-const zeroRate = (xs: Record<string, unknown>[] = []) => xs.map((x) => ({ ...x, rate: 0 }));
-
-function strip(section: Section, data: unknown) {
-  if (section === "stores" && data && typeof data === "object") {
-    const d = data as StoresData;
-    return { ...d, items: zeroRate(d.items), moves: zeroRate(d.moves) };
-  }
-  const f = COST_FIELDS[section];
-  if (!f || !Array.isArray(data)) return data;
-  return data.map((x) => { const y = { ...(x as Record<string, unknown>) }; for (const k of f) if (k in y) y[k] = 0; return y; });
-}
 
 /**
  * The trial or the paid year, checked on the server for every read and save. Locked → 402 with what the lock screen
@@ -47,12 +36,11 @@ export async function GET(req: Request) {
   if (gate.locked && !(backup && u.me.isOwner)) return json({ error: "Your free trial or subscription has ended.", locked: true, me: u.me, lic: gate.lic }, 402);
   const p = permsOf(u.me);
   const { read, write } = sectionAccess(p);
-  const got = await rpc<Stored>("k_data_get", { p_org: u.me.orgId, p_sections: [...read] });
+  const got = await rpc<Stored>("k_data_get", { p_org: u.me.orgId, p_sections: [...new Set([...read, ...(seesAll(p) ? [] : NEEDED)])] });
+  // Only what this person may have leaves the server: their firms, and no purchase costs without that right.
+  const seen = viewFor(dataOf(got), p, read);
   const sections: Record<string, { data: unknown; version: number }> = {};
-  for (const s of read) {
-    const g = got[s];
-    sections[s] = { data: g ? (p.costs ? g.data : strip(s, g.data)) : null, version: g?.version ?? 0 };
-  }
+  for (const s of read) sections[s] = { data: got[s] ? seen[s] ?? null : null, version: got[s]?.version ?? 0 };
   return json({ me: u.me, sections, read: [...read], write: [...write], lic: gate.lic, locked: gate.locked });
 }
 
@@ -110,25 +98,15 @@ export async function PUT(req: Request) {
   const denied = items.filter((i) => !write.has(i.section)).map((i) => i.section);
   if (denied.length) return json({ error: `You can view but not change: ${denied.join(", ")}.`, denied }, 403);
 
-  // People who cannot see money fields send zeros; keep the stored amounts for records that already exist.
-  const needMerge = p.costs ? [] : items.filter((i) => (COST_FIELDS[i.section] && Array.isArray(i.data)) || i.section === "stores").map((i) => i.section);
-  const stored = needMerge.length ? await rpc<Stored>("k_data_get", { p_org: u.me.orgId, p_sections: needMerge }) : {};
-  for (const it of items) {
-    if (!needMerge.includes(it.section)) continue;
-    if (it.section === "stores") {
-      const old = (stored.stores?.data ?? {}) as StoresData;
-      const d = (it.data ?? {}) as StoresData;
-      for (const key of ["items", "moves"] as const) {
-        const prev = new Map((old[key] ?? []).map((x) => [x.id as string, x]));
-        for (const x of d[key] ?? []) { const o = prev.get(x.id as string); if (o) x.rate = o.rate; }
-      }
-      continue;
-    }
-    const prev = new Map(((stored[it.section]?.data as { id: string }[]) ?? []).map((x) => [x.id, x as Record<string, unknown>]));
-    for (const x of it.data as Record<string, unknown>[]) {
-      const old = prev.get(x.id as string);
-      if (old) for (const k of COST_FIELDS[it.section]!) x[k] = old[k];
-    }
+  const full: Secs = {};
+  // Someone with limits never had the hidden records and figures: their save is put back over what is stored.
+  // The save is refused below if anyone else changed these sections since this person last loaded them.
+  if (!u.me.isOwner) {
+    const stored = await rpc<Stored>("k_data_get", { p_org: u.me.orgId, p_sections: [...new Set([...items.map((i) => i.section), ...NEEDED])] });
+    const merged = mergeFor(dataOf(stored), Object.fromEntries(items.map((i) => [i.section, i.data])) as Secs, p);
+    for (const it of items) { it.data = merged[it.section]; it.base ??= stored[it.section]?.version ?? null; }
+    for (const it of items) full[it.section] = it.data;
+    for (const s of NEEDED) full[s] ??= stored[s]?.data;
   }
   let jobFiles = false; // photos stored from customers' job-work blocks
   try {
@@ -144,6 +122,7 @@ export async function PUT(req: Request) {
   const r = await rpc<{ ok: boolean; versions?: Record<string, number>; conflict?: string[] }>("k_data_put_many", { p_org: u.me.orgId, p_user: u.me.id, p_items: items });
   if (!r.ok) return json({ ok: false, conflict: r.conflict }, 409);
   // Send back what was stored when files were extracted, so the browser drops the heavy data URLs.
-  const echo = Object.fromEntries(items.filter((i) => i.section === "blocks" || i.section === "lots" || i.section === "shipments" || (i.section === "jobwork" && jobFiles)).map((i) => [i.section, p.costs ? i.data : strip(i.section, i.data)]));
+  const back = items.filter((i) => i.section === "blocks" || i.section === "lots" || i.section === "shipments" || (i.section === "jobwork" && jobFiles)).map((i) => i.section);
+  const echo = u.me.isOwner ? Object.fromEntries(items.filter((i) => back.includes(i.section)).map((i) => [i.section, i.data])) : viewFor(full, p, back);
   return json({ ok: true, versions: r.versions, echo });
 }

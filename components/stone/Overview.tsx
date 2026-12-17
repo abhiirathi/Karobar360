@@ -114,7 +114,7 @@ export default function Overview({ ctx, tools }: { ctx: Ctx; tools?: ReactNode }
       {menu.includes("sales") && ctx.edit("sales") && <button className="btn btn-primary btn-sm" onClick={() => go("sales", "new")}><ReceiptText size={14} />New sale</button>}
     </>
   );
-  const owner = ctx.mode !== "cloud" || !!ctx.me?.isOwner;
+  const owner = ctx.owner;
   const fewRecords = ctx.root.blocks.length + ctx.root.sales.length + ctx.root.lots.length < 3;
   const anyRecords = ctx.root.blocks.length + ctx.root.sales.length + ctx.root.parties.length > 0;
   // "Bring in your existing data" sits on the dashboard for the first 30 days, then only in Settings → Your data.

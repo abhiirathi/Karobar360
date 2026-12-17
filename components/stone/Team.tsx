@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, ChevronDown, ChevronRight, Plus } from "lucide-react";
 import WhatsAppIcon from "@/components/WhatsAppIcon";
+import { offlineAuth } from "@/lib/offline-auth";
 import { AREAS, ROLES, clampPerms, level, roleLabel, type AreaKey, type Level, type Me, type Perms } from "@/lib/stone/perm";
 import { hasBlocks, jobOnly } from "@/lib/stone/modules";
 import type { Modules } from "@/lib/stone/types";
@@ -12,12 +13,12 @@ import { Drawer, F, Grid, Note, TextIn } from "./ui";
 export function areasFor(m: Modules) {
   const on: Record<AreaKey, boolean> = {
     quarry: m.quarry, blocks: hasBlocks(m), processing: m.processing, jobwork: !!m.jobwork, stores: m.stores, stock: (m.depot || m.trading || m.processing || m.imports) && !jobOnly(m),
-    sales: true, trade: m.imports || m.exports, parties: true, tally: true, settings: true, labour: m.processing || m.quarry || m.stores,
+    sales: true, ledgers: true, trade: false /* imports are bought under Blocks and purchases; nothing in the app goes by this one */, parties: true, tally: true, settings: true, labour: m.processing || m.quarry || m.stores,
   };
   return AREAS.filter((a) => on[a.key]);
 }
 
-const LEVELS: { key: Level; label: string }[] = [{ key: "none", label: "Hidden" }, { key: "view", label: "View" }, { key: "edit", label: "Edit" }];
+const LEVELS: { key: Level; label: string }[] = [{ key: "none", label: "Hidden" }, { key: "view", label: "View only" }, { key: "edit", label: "Edit" }];
 
 /** One plain line instead of a row of badges. */
 function accessLine(p: Perms, areas: { key: AreaKey; label: string }[]) {
@@ -47,17 +48,23 @@ export default function Team({ ctx }: { ctx: Ctx }) {
   const [edit, setEdit] = useState<Me | "new" | null>(null);
   const [shared, setShared] = useState<{ name: string; login: string; invited: boolean } | null>(null);
   const [roles, setRoles] = useState(false);
-  const areas = useMemo(() => areasFor(ctx.mods), [ctx.mods]);
+  // Pen drive: the team is kept on the drive itself, and there is no Tally.
+  const drive = ctx.mode === "offline";
+  const areas = useMemo(() => areasFor(ctx.mods).filter((a) => !(drive && a.key === "tally")), [ctx.mods, drive]);
 
   const load = useCallback(async () => {
     if (demo) {
       try { const s = localStorage.getItem(DEMO_KEY); setUsers(s ? JSON.parse(s) : demoSeed("You (owner)")); } catch { setUsers(demoSeed("You (owner)")); }
       return;
     }
+    if (drive) {
+      setUsers([{ id: "owner", orgId: "drive", orgName: "", name: "Owner", login: "", role: "owner", perms: ROLES[0].perms, isOwner: true, active: true }, ...offlineAuth.team()]);
+      return;
+    }
     const r = await fetch("/api/team", { cache: "no-store" });
     const j = await r.json().catch(() => ({}));
     if (r.ok) setUsers(j.users); else setErr(j.error ?? "Could not load the team.");
-  }, [demo]);
+  }, [demo, drive]);
   useEffect(() => { load(); }, [load]);
 
   const saveDemo = (list: Me[]) => { setUsers(list); try { localStorage.setItem(DEMO_KEY, JSON.stringify(list)); } catch {} };
@@ -69,11 +76,13 @@ export default function Team({ ctx }: { ctx: Ctx }) {
     <div className="max-w-[880px]">
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-[260px] flex-1">
-          <p className="text-ink-2">Add your inventory managers, sales team and munim by email. Each one signs in with Google or an email link, on the website or the installed app, and sees only the firms and sections you allow.</p>
+          {drive ? <p className="text-ink-2">Add your sales team, munim and supervisors. Each one opens this pen drive with their own password and sees only the sections you allow.</p>
+          : <p className="text-ink-2">Add your inventory managers, sales team and munim by email. Each one signs in with Google or an email link, on the website or the installed app, and sees only the firms and sections you allow.</p>}
         </div>
         <button className="btn btn-primary" onClick={() => setEdit("new")}><Plus size={16} />Add person</button>
       </div>
       {demo && <div className="mt-4"><Note>Demo: add or change people to try it. No real login is created.</Note></div>}
+      {drive && <div className="mt-4"><Note>These logins work on this pen drive only. If you also use the web version, add the person in Team there too.</Note></div>}
       {err && <div className="mt-4"><Note tone="neg">{err}</Note></div>}
       {!users && !err && <div className="mt-6 text-ink-3">Loading…</div>}
 
@@ -83,21 +92,21 @@ export default function Team({ ctx }: { ctx: Ctx }) {
           <ul className="divide-y divide-surface-2 overflow-hidden rounded-2xl bg-surface">
             {people.map((u) => (
               <li key={u.id}>
-                <button className="focusable flex w-full items-center gap-4 px-4 py-3.5 text-left transition-colors hover:bg-surface-2/60" onClick={() => setEdit(u)}>
+                <button className="focusable flex w-full items-center gap-4 px-4 py-3.5 text-left transition-colors hover:bg-surface-2/60 disabled:pointer-events-none" disabled={drive && u.isOwner} onClick={() => setEdit(u)}>
                   <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full font-semibold ${u.active ? "bg-accent-soft text-accent" : "bg-surface-2 text-ink-3"}`}>{u.name.slice(0, 1).toUpperCase()}</span>
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-baseline gap-x-2">
                       <span className="font-medium">{u.name}</span>
                       {u.id === ctx.me?.id && <span className="text-[0.82rem] text-ink-3">you</span>}
-                      <span className="text-[0.86rem] text-ink-2">{u.isOwner ? "Owner" : roleLabel(u.role)}</span>
+                      {!(drive && u.isOwner) && <span className="text-[0.86rem] text-ink-2">{u.isOwner ? "Owner" : roleLabel(u.role)}</span>}
                     </span>
                     <span className="mt-0.5 block truncate text-[0.82rem] text-ink-3">{u.login}{ctx.firms.length > 1 && !u.isOwner && u.perms?.firms?.length ? ` · ${ctx.firms.filter((f) => u.perms.firms!.includes(f.id)).map((f) => f.name).join(", ")}` : ""}</span>
                     <span className="mt-0.5 block truncate text-[0.82rem] text-ink-3">{u.isOwner ? "Full access to everything" : accessLine(u.perms, areas)}</span>
                   </span>
                   <span className="hidden shrink-0 text-right text-[0.8rem] sm:block">
-                    {!u.active ? <span className="font-medium text-neg">Switched off</span> : <span className="text-ink-3">{u.id === ctx.me?.id ? "Active now" : u.lastLogin ? lastIn(u.lastLogin) : "Not signed in yet"}</span>}
+                    {drive && u.isOwner ? null : !u.active ? <span className="font-medium text-neg">Switched off</span> : <span className="text-ink-3">{u.id === ctx.me?.id ? "Active now" : u.lastLogin ? lastIn(u.lastLogin) : "Not signed in yet"}</span>}
                   </span>
-                  <ChevronRight size={16} className="shrink-0 text-ink-3" />
+                  {!(drive && u.isOwner) && <ChevronRight size={16} className="shrink-0 text-ink-3" />}
                 </button>
               </li>
             ))}
@@ -128,10 +137,10 @@ export default function Team({ ctx }: { ctx: Ctx }) {
       </div>
 
       {edit && (
-        <PersonForm ctx={ctx} person={edit === "new" ? null : edit} areas={areas} demo={demo}
+        <PersonForm ctx={ctx} person={edit === "new" ? null : edit} areas={areas} demo={demo} drive={drive}
           onClose={() => setEdit(null)}
           onDemoSave={(u, remove) => saveDemo(remove ? people.filter((x) => x.id !== u.id) : people.some((x) => x.id === u.id) ? people.map((x) => (x.id === u.id ? u : x)) : [...people, u])}
-          onSaved={(u, isNew, invited) => { setEdit(null); load(); if (isNew) setShared({ name: u.name, login: u.login, invited }); }}
+          onSaved={(u, isNew, invited) => { setEdit(null); load(); if (isNew && drive) ctx.say(`${u.name} is added. Give them the password you set.`, "good"); else if (isNew) setShared({ name: u.name, login: u.login, invited }); }}
           onRemoved={() => { setEdit(null); load(); }} />
       )}
 
@@ -150,8 +159,8 @@ export default function Team({ ctx }: { ctx: Ctx }) {
   );
 }
 
-function PersonForm({ ctx, person, areas, demo, onClose, onSaved, onRemoved, onDemoSave }: {
-  ctx: Ctx; person: Me | null; areas: { key: AreaKey; label: string; hint: string }[]; demo: boolean;
+function PersonForm({ ctx, person, areas, demo, drive, onClose, onSaved, onRemoved, onDemoSave }: {
+  ctx: Ctx; person: Me | null; areas: { key: AreaKey; label: string; hint: string }[]; demo: boolean; drive: boolean;
   onClose: () => void; onSaved: (u: Me, isNew: boolean, invited: boolean) => void; onRemoved: () => void; onDemoSave: (u: Me, remove?: boolean) => void;
 }) {
   const isOwnerRow = !!person?.isOwner;
@@ -160,11 +169,13 @@ function PersonForm({ ctx, person, areas, demo, onClose, onSaved, onRemoved, onD
   const [role, setRole] = useState(person?.role ?? "sales");
   const [perms, setPerms] = useState<Perms>(() => person && !person.isOwner ? { areas: { ...(person.perms?.areas ?? {}) }, costs: !!person.perms?.costs, team: !!person.perms?.team, ...(person.perms?.firms?.length ? { firms: [...person.perms.firms] } : {}) } : structuredClone(ROLES.find((r) => r.key === "sales")!.perms));
   const [active, setActive] = useState(person?.active ?? true);
+  const [pass, setPass] = useState(""); // pen drive: the password the owner gives them
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
   const mine = ctx.perms;
-  const ownerActor = demo || !!ctx.me?.isOwner;
+  const ownerActor = ctx.owner;
+  const self = !!person && person.id === ctx.me?.id; // a manager cannot change their own access
   const limited = clampPerms(mine, ownerActor, perms);
   const rank = { none: 0, view: 1, edit: 2 } as const;
 
@@ -175,7 +186,8 @@ function PersonForm({ ctx, person, areas, demo, onClose, onSaved, onRemoved, onD
   };
   const setArea = (a: AreaKey, l: Level) => { setRole("custom"); setPerms({ ...perms, areas: { ...perms.areas, [a]: l } }); };
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(login.trim());
-  const ready0 = !!name.trim() && emailOk;
+  const passOk = !drive || (person && !pass ? true : pass.trim().length >= 6);
+  const ready0 = !!name.trim() && (drive ? !!login.trim() : emailOk) && passOk;
   const firmsAll = ctx.firms;
   const firmChoice = (mine.firms?.length ? firmsAll.filter((f) => mine.firms!.includes(f.id)) : firmsAll);
   // Least privilege: a new person gets no firm until one is picked. "All firms" (with the group view) is a choice of its own.
@@ -199,6 +211,13 @@ function PersonForm({ ctx, person, areas, demo, onClose, onSaved, onRemoved, onD
     }
     setBusy(true);
     setErr("");
+    if (drive) {
+      const by = offlineAuth.current();
+      const bad = by ? await offlineAuth.saveMember(by, { id: person?.id, name, login, role, perms: limited, active, pass }) : "Sign in again.";
+      setBusy(false);
+      if (bad) setErr(bad); else onSaved({ name, login } as Me, !person, false);
+      return;
+    }
     const r = await fetch("/api/team", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: person?.id, name, login, role, perms: limited, active }) });
     const j = await r.json().catch(() => ({}));
     setBusy(false);
@@ -208,6 +227,12 @@ function PersonForm({ ctx, person, areas, demo, onClose, onSaved, onRemoved, onD
   const remove = async () => {
     if (!person) return;
     if (demo) { onDemoSave(person, true); onRemoved(); return; }
+    if (drive) {
+      const by = offlineAuth.current();
+      const bad = by ? offlineAuth.removeMember(by, person.id) : "Sign in again.";
+      if (bad) setErr(bad); else onRemoved();
+      return;
+    }
     const r = await fetch(`/api/team?id=${person.id}`, { method: "DELETE" });
     const j = await r.json().catch(() => ({}));
     if (r.ok) onRemoved(); else setErr(j.error ?? "Could not remove.");
@@ -223,20 +248,24 @@ function PersonForm({ ctx, person, areas, demo, onClose, onSaved, onRemoved, onD
   return (
     <Drawer open wide title={person ? person.name : "Add a person"} sub={isOwnerRow ? "The owner always has full access." : undefined} onClose={onClose}
       footer={<>
-        <button className="btn btn-primary" disabled={busy || !ready} onClick={save}>{busy ? "Saving…" : person ? "Save" : "Add and send invite"}</button>
+        <button className="btn btn-primary" disabled={busy || !ready} onClick={save}>{busy ? "Saving…" : person ? "Save" : drive ? "Add person" : "Add and send invite"}</button>
         <button className="btn btn-quiet" onClick={onClose}>Cancel</button>
         {err && <span className="text-sm text-neg">{err}</span>}
         {person && !isOwnerRow && person.id !== ctx.me?.id && (confirmDel
           ? <span className="ml-auto flex items-center gap-2 text-sm">Remove {person.name}?<button className="btn btn-quiet btn-sm !text-neg" onClick={remove}>Yes, remove</button><button className="btn btn-quiet btn-sm" onClick={() => setConfirmDel(false)}>No</button></span>
           : <button className="btn btn-quiet btn-sm ml-auto !text-neg" onClick={() => setConfirmDel(true)}>Remove</button>)}
       </>}>
-      <Step n={1} title="Who" sub={person ? undefined : "They sign in with this email, using Google or an email link. No password to share."} />
+      <Step n={1} title="Who" sub={person ? undefined : drive ? "They pick their name when the pen drive opens, and enter this password." : "They sign in with this email, using Google or an email link. No password to share."} />
       <Grid cols={2}>
         <F label="Name"><TextIn value={name} onChange={setName} placeholder="Ramesh Gurjar" /></F>
-        <F label="Email" err={login.trim() && !emailOk ? "Enter a full email address" : undefined}><TextIn type="email" value={login} onChange={setLogin} placeholder="ramesh@gmail.com" /></F>
+        {drive ? <>
+          <F label="Email or mobile number"><TextIn value={login} onChange={setLogin} placeholder="ramesh@gmail.com" /></F>
+          <F label={person ? "New password" : "Password"} hint={person ? "Leave empty to keep the old one" : undefined} err={pass && !passOk ? "At least 6 characters" : undefined}><input className="field" type="password" value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="new-password" placeholder="At least 6 characters" /></F>
+        </> : <F label="Email" err={login.trim() && !emailOk ? "Enter a full email address" : undefined}><TextIn type="email" value={login} onChange={setLogin} placeholder="ramesh@gmail.com" /></F>}
       </Grid>
+      {self && !isOwnerRow && <div className="mt-4"><Note>This is your own login. Only the owner can change what you can open.</Note></div>}
 
-      {!isOwnerRow && firmsAll.length > 1 && (
+      {!isOwnerRow && !self && firmsAll.length > 1 && (
         <>
           <Step n={2} title="Which firms" sub="Pick the companies of your group this person works in. They see nothing else." />
           <div className="flex flex-wrap gap-2">
@@ -260,7 +289,7 @@ function PersonForm({ ctx, person, areas, demo, onClose, onSaved, onRemoved, onD
         </>
       )}
 
-      {!isOwnerRow && (
+      {!isOwnerRow && !self && (
         <>
           <Step n={firmsAll.length > 1 ? 3 : 2} title="Role" sub="Pick the closest one. It fills in the access below." />
           <div className="grid gap-1.5 sm:grid-cols-2">

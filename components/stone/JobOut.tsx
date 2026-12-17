@@ -37,7 +37,7 @@ export default function JobOut({ ctx }: { ctx: Ctx }) {
   const [sub0, , arg] = ctx.sub.split(":");
   const [tab, setTab] = useState<Tab>(sub0 === "send" || sub0 === "done" ? sub0 : sub0 === "out" || out.length || !ready.length ? "out" : "send");
   // Drafts: "send:draft" reopens a half-filled Send form, "trip:in:<block>" a half-filled Slabs in form.
-  const scope = draftScope(ctx.mode, ctx.me?.orgId);
+  const scope = draftScope(ctx.mode, ctx.me);
   const sendDraft = sub0 === "send" && ctx.sub.endsWith(":draft") ? readDraft<SendDraft>(`${scope}:jwsend`) : null;
   const [pick, setPick] = useState<Set<string>>(() => new Set((sendDraft?.blockIds ?? []).filter((id) => ready.some((b) => b.id === id))));
   const [sending, setSending] = useState(() => !!sendDraft?.blockIds.some((id) => ready.some((b) => b.id === id)));
@@ -128,7 +128,7 @@ type SendDraft = { blockIds: string[]; workerId: string; newName: string; newPho
 
 function SendForm({ ctx, blocks, workers, restore, onClose }: { ctx: Ctx; blocks: Block[]; workers: Party[]; restore?: boolean; onClose: (sent: boolean) => void }) {
   const first = workers[0];
-  const dKey = `${draftScope(ctx.mode, ctx.me?.orgId)}:jwsend`;
+  const dKey = `${draftScope(ctx.mode, ctx.me)}:jwsend`;
   const [d0] = useState(() => (restore ? readDraft<SendDraft>(dKey) : null));
   const [workerId, setWorkerId] = useState(d0?.workerId ?? first?.id ?? "");
   const [newName, setNewName] = useState(d0?.newName ?? "");
@@ -345,7 +345,7 @@ function TripForm({ ctx, block, onClose }: { ctx: Ctx; block: Block; onClose: ()
   const [dimU, setDimU] = useDimUnit();
   const jw = block.jw!;
   const C = ctx.costs;
-  const dKey = `${draftScope(ctx.mode, ctx.me?.orgId)}:jwtrip:${block.id}`;
+  const dKey = `${draftScope(ctx.mode, ctx.me)}:jwtrip:${block.id}`;
   const blank = (lotNo: string): SizeRow => ({ lotNo, slabs: 0, slabL: 0, slabW: 0, sqft: 0, grade: block.grade, listRate: 0 });
   const [f, setF] = useState<TripDraft>(() => {
     const d = readDraft<TripDraft>(dKey);

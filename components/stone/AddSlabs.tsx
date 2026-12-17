@@ -27,7 +27,7 @@ export default function AddSlabs({ ctx, keep, onAgain, onClose }: { ctx: Ctx; ke
   const [dimU, setDimU] = useDimUnit();
   const depots = depotsOf(ctx);
   const pickFirm = !ctx.firm && depots.length > 1;
-  const dKey = `${draftScope(ctx.mode, ctx.me?.orgId)}:addslabs`;
+  const dKey = `${draftScope(ctx.mode, ctx.me)}:addslabs`;
   const [f, setF] = useState<DirectLot>(() => {
     const blank = blankDirect(nextLotNo(ctx.root), ctx.firm ? "" : depots[0]?.id ?? "");
     if (keep) return { ...keep, lotNo: blank.lotNo, sizes: blank.sizes, sqft: 0, tonnes: 0 };
