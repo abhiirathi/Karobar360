@@ -1,8 +1,9 @@
 "use client";
+import { OPEN_SHORTCUTS, ShortcutHelp, useShortcuts, type ShortcutState } from "./Shortcuts";
 import { HeaderTools } from "./Inbox";
 import { ReminderSender } from "./Reminders";
 import { WhatsAppSender } from "./WhatsApp";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { setMoneyHidden } from "@/lib/stone/calc";
 import Link from "next/link";
 import { BookOpenCheck, Boxes, Building2, Check, ChevronDown, ChevronsUpDown, Eye, Globe, IndianRupee, LifeBuoy, Factory, ReceiptText, HardHat, LayoutDashboard, LogOut, Mountain, Package, Scissors, Settings, ShoppingCart, Truck, UserCog, Users, Wallet } from "lucide-react";
@@ -219,6 +220,11 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   // Company account (web and installed app): the same count, sent to /admin every few minutes. Never for the sample company.
   useEffect(() => { if (mode === "cloud" && me?.orgId && status === "ready") return trackWebUse(me.orgId); }, [mode, me?.orgId, status]);
   const [view, setView] = useState<View>(MOVED[initialView ?? ""]?.[0] ?? initialView ?? "overview");
+  const [keys, setKeys] = useState(false);
+  const openKeys = useCallback(() => setKeys(true), []);
+  const keysState = useRef<ShortcutState>(null);
+  useShortcuts(keysState, openKeys);
+  useEffect(() => { window.addEventListener(OPEN_SHORTCUTS, openKeys); return () => window.removeEventListener(OPEN_SHORTCUTS, openKeys); }, [openKeys]);
   const [sub, setSub] = useState(MOVED[initialView ?? ""]?.[1] ?? initialSub ?? "");
   const [openNav, setOpenNav] = useState<Set<View>>(new Set());
   // Groups the user folded up while a page inside them is open.
@@ -363,6 +369,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   const pickFirm = (id: string | null) => { setFirm(id); go("overview"); };
   const openHit = (v: string, t: string, f?: string) => { if (firm && f && f !== firm.id) setFirm(f); go(v as View, t); };
   // The phone's tabs of this section; a page kept off the phone still shows its tab while it is open.
+  keysState.current = { ctx, nav, on: !phone };
   const phoneKids = phone && current?.children ? kids(current).filter((c) => c.sub === childSub || (phoneMenu([current])[0]?.children ?? []).some((x) => x.show && x.sub === c.sub)) : [];
 
   return (
@@ -477,7 +484,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
         {shown === "trolley" && <TrolleyPlanner ctx={ctx} />}
         {shown === "purchases" && <Purchases ctx={ctx} key={navN} />}
         {shown === "sales" && <Depot ctx={ctx} key={navN} />}
-        {shown === "ledgers" && <Ledgers ctx={ctx} tab={(childSub || "customer") as LedgerTab} key={childSub} />}
+        {shown === "ledgers" && <Ledgers ctx={ctx} tab={(childSub || "customer") as LedgerTab} key={sub.endsWith(":new") ? `${childSub}-${navN}` : childSub} />}
         {shown === "parties" && <Parties ctx={ctx} kind={(childSub || "customer") as PartyKind} key={childSub} />}
         {shown === "tally" && <TallyView ctx={ctx} />}
         {shown === "team" && <Team ctx={ctx} />}
@@ -486,6 +493,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
         {shown === "services" && <Services ctx={ctx} key={navN} />}
         {shown === "pricing" && <Pricing prefill={{ name: me?.name, company: db.settings.company, phone: db.settings.phone }} />}
         {shown === "scan" && <Scan ctx={ctx} blockId={sub} />}
+        {keys && <ShortcutHelp ctx={ctx} nav={nav} onClose={() => setKeys(false)} />}
       </main>
       {phone && <PhoneTabs ctx={ctx} nav={nav} shown={shown} onPlan={mode !== "demo" && lic.state ? () => setPlan(true) : undefined} onSignOut={mode === "cloud" ? signOut : mode === "offline" ? leaveDrive : undefined} />}
 

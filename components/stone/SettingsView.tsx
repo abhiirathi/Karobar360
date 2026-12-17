@@ -7,6 +7,7 @@ import { useState } from "react";
 import { PURGE_DEFAULT, STATES, STATE_LIST, checkGstin, purgePlan , moneyShown } from "@/lib/stone/calc";
 import type { StoneDB, StoneSettings } from "@/lib/stone/types";
 import { navFor, settingsTabs, type Ctx } from "./StoneApp";
+import { OPEN_SHORTCUTS } from "./Shortcuts";
 import type { LedgerKind } from "@/lib/stone/ledger";
 import { MODULE_INFO, hasBlocks, modOn, modulesOf } from "@/lib/stone/modules";
 import { F, Grid, Note, NumIn, Section, Sel, TextIn, usePhone } from "./ui";
@@ -217,6 +218,7 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
       {ctx.mode === "offline" && owner && ctx.driveSync && <DriveSyncSection ctx={ctx} sync={ctx.driveSync} />}
       </>}
       {tab === "account" && <>
+      {!phone && <Section title="Keyboard shortcuts"><p className="-mt-1 mb-3 text-[0.86rem] text-ink-3">Alt + a letter opens a new entry, Ctrl + S saves, Ctrl + F searches. Press ? anywhere to see them.</p><button type="button" className="btn btn-quiet btn-sm" onClick={() => window.dispatchEvent(new Event(OPEN_SHORTCUTS))}>Show keyboard shortcuts</button></Section>}
       {ctx.pack && <PackSection ctx={ctx} />}
       {ctx.updates && <UpdatesSection up={ctx.updates} />}
       {ctx.web && !phone && <WebUpdatesSection web={ctx.web} />}
