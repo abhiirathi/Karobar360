@@ -93,8 +93,8 @@ export default function AddSlabs({ ctx, keep, onAgain, onClose }: { ctx: Ctx; ke
         <button type="button" className="btn btn-quiet btn-sm mt-2" onClick={() => setF((x) => ({ ...x, sizes: [...x.sizes, { slabs: 0, l: 0, w: 0 }] }))}><Plus size={14} />Add another size</button>
         <div className="mt-4"><Grid cols={3}>
           <F label="Thickness *"><NumIn value={f.thicknessMm} onChange={(v) => set("thicknessMm", v)} suffix="mm" /></F>
-          <F label="Total sq ft" hint={f.sqft ? (auto ? <>{`${n2(auto)} sq ft from the size`} · <button type="button" className="underline" onClick={() => set("sqft", 0)}>Use the size</button></> : "Typed. The size can be added later.") : "From the size. Type it if measured differently; then the size is not needed."}><NumIn value={f.sqft} onChange={(v) => set("sqft", v)} placeholder={auto ? String(auto) : "0"} suffix="sq ft" /></F>
-          <F label="Total weight" hint={f.tonnes ? (autoT ? `About ${nt(autoT)} t by size` : undefined) : "Worked out from size and thickness. Type it if weighed."}><NumIn value={f.tonnes} onChange={(v) => set("tonnes", v)} placeholder={autoT ? String(autoT) : "0"} suffix="t" /></F>
+          <F label="Total sq ft" hint={f.sqft ? (auto ? <>{`${n2(auto)} sq ft from the size`} · <button type="button" className="underline" onClick={() => set("sqft", 0)}>Use the size</button></> : "Typed. The size can be added later.") : auto ? `Empty = ${n2(auto)} sq ft from the size` : "From the size. Type it if measured differently; then the size is not needed."}><NumIn value={f.sqft} onChange={(v) => set("sqft", v)} suffix="sq ft" /></F>
+          <F label="Total weight" hint={f.tonnes ? (autoT ? `About ${nt(autoT)} t by size` : undefined) : autoT ? `Empty = ${nt(autoT)} t from the size` : "Worked out from size and thickness. Type it if weighed."}><NumIn value={f.tonnes} onChange={(v) => set("tonnes", v)} suffix="t" /></F>
         </Grid></div>
       </Section>
 

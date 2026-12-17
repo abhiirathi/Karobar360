@@ -372,17 +372,20 @@ export function TextIn({ value, onChange, placeholder, type = "text", upper, lis
   return <input className="field" type={type} value={value} list={list} placeholder={placeholder} onChange={(e) => onChange(upper ? e.target.value.toUpperCase() : e.target.value)} />;
 }
 
-/** A number field. Negative numbers are refused unless `neg` (no weight, size, rate or amount here is below zero). */
 /**
- * A number box changes only when someone types in it. Browsers also step it by one on the mouse wheel, the arrow keys and
- * the small arrows (hidden in globals.css), so scrolling down the page after typing 50 quietly made it 47.
+ * Keeps what can be part of a number: digits, one point and, where allowed, a minus in front.
+ * Number boxes are plain text boxes on purpose. Browsers step a type="number" box up or down on the mouse wheel and the
+ * arrow keys, so scrolling after typing 50 made it 47. A text box only ever holds what was typed. Do not change it back.
  */
-const typedOnly = {
-  onWheel: (e: React.WheelEvent<HTMLInputElement>) => e.currentTarget.blur(),
-  onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => { if (e.key === "ArrowUp" || e.key === "ArrowDown") e.preventDefault(); },
-};
+export function numText(v: string, neg = false): string {
+  const t = v.replace(/[^0-9.]/g, "");
+  const p = t.indexOf(".");
+  return (neg && v.trim().startsWith("-") ? "-" : "") + (p < 0 ? t : t.slice(0, p + 1) + t.slice(p + 1).replace(/\./g, ""));
+}
+const numBox = { type: "text", inputMode: "decimal", autoComplete: "off" } as const;
 
-export function NumIn({ value, onChange, placeholder, step = "any", suffix, neg }: { value: number; onChange: (v: number) => void; placeholder?: string; step?: string; suffix?: string; neg?: boolean }) {
+/** A number field. Negative numbers are refused unless `neg` (no weight, size, rate or amount here is below zero). */
+export function NumIn({ value, onChange, placeholder, suffix, neg }: { value: number; onChange: (v: number) => void; placeholder?: string; suffix?: string; neg?: boolean }) {
   const [txt, setTxt] = useState(value ? String(value) : "");
   useEffect(() => {
     if ((Number(txt) || 0) !== value) setTxt(value ? String(value) : "");
@@ -391,8 +394,8 @@ export function NumIn({ value, onChange, placeholder, step = "any", suffix, neg 
   if (suffix?.startsWith("₹") && !moneyShown()) return <div className="relative"><input className="field num pr-12" value="—" readOnly disabled aria-label="Hidden: valuations and prices are off in Settings" /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[0.8rem] text-ink-3">{suffix}</span></div>;
   return (
     <div className="relative">
-      <input className={`field num ${suffix ? "pr-12" : ""}`} inputMode="decimal" type="number" {...typedOnly} step={step} min={neg ? undefined : 0} value={txt} placeholder={placeholder ?? "0"}
-        onChange={(e) => { const v = e.target.value; if (!neg && v.trim().startsWith("-")) { setTxt(v.replace(/-/g, "")); onChange(Math.abs(Number(v) || 0)); return; } setTxt(v); onChange(Number(v) || 0); }} />
+      <input className={`field num ${suffix ? "pr-12" : ""}`} {...numBox} value={txt} placeholder={placeholder ?? "0"}
+        onChange={(e) => { const v = numText(e.target.value, neg); setTxt(v); onChange(Number(v) || 0); }} />
       {suffix && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[0.8rem] text-ink-3">{suffix}</span>}
     </div>
   );
@@ -572,8 +575,8 @@ export function DimIn({ value, onChange, unit, placeholder }: { value: number; o
   }, [value, unit]);
   return (
     <div className="relative">
-      <input className="field num pr-12" inputMode="decimal" type="number" {...typedOnly} step="any" min={0} value={txt} placeholder={placeholder ?? "0"}
-        onChange={(e) => { const v = e.target.value.replace(/-/g, ""); setTxt(v); onChange(toCm(Number(v) || 0, unit)); }} />
+      <input className="field num pr-12" {...numBox} value={txt} placeholder={placeholder ?? "0"}
+        onChange={(e) => { const v = numText(e.target.value); setTxt(v); onChange(toCm(Number(v) || 0, unit)); }} />
       <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[0.8rem] text-ink-3">{unit === "in" ? "inch" : unit}</span>
     </div>
   );

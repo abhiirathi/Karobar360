@@ -82,7 +82,7 @@ export default function AddBlock({ ctx, keep, onAgain, onClose }: { ctx: Ctx; ke
           <F label="Length *"><DimIn value={f.l} onChange={(v) => set("l", v)} unit={dimU} /></F>
           <F label="Width *"><DimIn value={f.w} onChange={(v) => set("w", v)} unit={dimU} /></F>
           <F label="Height *"><DimIn value={f.h} onChange={(v) => set("h", v)} unit={dimU} /></F>
-          <F label="Weight" hint={f.tonnes ? (autoT ? `About ${nt(autoT)} t by size` : undefined) : "Worked out from the size. Type it if weighed."}><NumIn value={f.tonnes} onChange={(v) => set("tonnes", v)} placeholder={autoT ? String(autoT) : "0"} suffix="t" /></F>
+          <F label="Weight" hint={f.tonnes ? (autoT ? `About ${nt(autoT)} t by size` : undefined) : autoT ? `Empty = ${nt(autoT)} t from the size` : "Worked out from the size. Type it if weighed."}><NumIn value={f.tonnes} onChange={(v) => set("tonnes", v)} suffix="t" /></F>
         </Grid>
       </Section>
 
