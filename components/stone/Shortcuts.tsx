@@ -70,7 +70,7 @@ export function useShortcuts(state: RefObject<ShortcutState>, openHelp: () => vo
         return;
       }
       const search = () => document.querySelector<HTMLInputElement>('input[aria-label="Search everything"]');
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === "KeyK") { e.preventDefault(); search()?.focus(); return; }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === "KeyF") { const s = search(); if (s) { e.preventDefault(); s.focus(); s.select(); } return; }
       if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "/") { const s = search(); if (s) { e.preventDefault(); s.focus(); } return; }
       if (e.key === "?") { e.preventDefault(); openHelp(); }
@@ -86,7 +86,7 @@ export function ShortcutHelp({ ctx, nav, onClose }: { ctx: Ctx; nav: NavItem[]; 
     ...shortcutsFor(ctx, nav).map((s) => [`Alt + ${s.key}`, s.label] as [string, string]),
     ["Ctrl + S", "Save the open form"],
     ["Esc", "Close the open form or panel"],
-    ["Ctrl + K  or  /", "Search everything"],
+    ["Ctrl + F  or  /", "Search everything"],
     ["?", "Show this list"],
   ];
   return (
