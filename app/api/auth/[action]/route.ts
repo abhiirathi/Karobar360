@@ -18,7 +18,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ action: st
   const { action } = await params;
   if (action !== "me") return json({ error: "Not found" }, 404);
   const u = await currentUser();
-  if (u) return json({ me: u.me });
+  if (u) return json({ me: u.me, demo: await demoOpen() });
   const [pending, c, demo] = await Promise.all([verifiedEmail(), config(), demoOpen()]);
   return json({ me: null, demo, pending: pending ? { email: pending.email, name: pending.name } : null, google: !!(c.googleId && c.googleSecret), email: !!(c.smtpUser && c.smtpPass) || process.env.K360_LOCAL === "1" });
 }
@@ -53,6 +53,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
       await clearAttempts(keys);
       const r = await demoSession();
       if ("error" in r) return json({ error: "The demo account could not be opened. Try again in a minute." }, 503);
+      // Someone signed in to their own account in this browser is signed out of it first.
+      const was = await currentUser();
+      if (was) await rpc("k_logout", { p_token: was.token }).catch(() => {});
       await setSession(r.token);
       return json({ me: r.user });
     }

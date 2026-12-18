@@ -8,9 +8,10 @@ import { STATE_LIST } from "@/lib/stone/calc";
 import { REF_KEY, TRIAL_DAYS, refCode, savedRef } from "@/lib/license";
 import { waLink } from "@/lib/contact";
 import StartScreen from "./StartScreen";
+import { isDemo } from "@/lib/demo";
 import { track, trackOnce } from "@/lib/track";
 
-type AuthInfo = { pending: { email: string; name: string } | null; google: boolean; email: boolean; demo?: boolean };
+type AuthInfo = { pending: { email: string; name: string } | null; google: boolean; email: boolean; demo?: boolean; /** Already signed in here, to an account of their own. */ as?: string };
 
 const ERRS: Record<string, string> = {
   google_off: "Google sign-in is not switched on yet. Use your email or mobile number.",
@@ -32,7 +33,12 @@ export default function Auth({ onDone }: { onDone: () => void }) {
     if (e) setErr(ERRS[e] ?? "");
     if (e || q.get("welcome")) window.history.replaceState(null, "", "/stone");
     fetch("/api/auth/me", { cache: "no-store" }).then((r) => r.json()).then((j) => {
-      if (j.me) { onDone(); return; }
+      if (j.me) {
+        // The demo link opened by someone signed in to their own account: ask, instead of showing that account.
+        if (q.get("demo") && j.demo && !isDemo(j.me)) setInfo({ pending: null, google: false, email: false, demo: true, as: j.me.orgName || j.me.login });
+        else onDone();
+        return;
+      }
       setInfo({ pending: j.pending ?? null, google: !!j.google, email: !!j.email, demo: !!j.demo });
     }).catch(() => setInfo({ pending: null, google: false, email: false }));
   }, [onDone]);
@@ -55,7 +61,7 @@ export default function Auth({ onDone }: { onDone: () => void }) {
         ) : info.pending ? (
           <Profile onDone={onDone} verified={info.pending} onRestart={restart} />
         ) : mode === "demo" && info.demo ? (
-          <DemoLogin onDone={onDone} onBack={() => setMode("login")} />
+          <DemoLogin as={info.as} onBack={info.as ? onDone : () => setMode("login")} />
         ) : (
           <Start info={info} kind={mode === "signup" ? "signup" : "login"} onDemo={info.demo ? () => setMode("demo") : undefined} toOther={() => setMode(mode === "login" ? "signup" : "login")} onDone={onDone} />
         )}
@@ -150,7 +156,7 @@ function Start({ info, kind, toOther, onDemo, onDone }: { info: AuthInfo; kind: 
 }
 
 /** The shared demo account (lib/demo.ts): an ID and password we give to people who want to try Sankhya OS. */
-function DemoLogin({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
+function DemoLogin({ as, onBack }: { as?: string; onBack: () => void }) {
   const [id, setId] = useState("demo");
   const [pass, setPass] = useState("");
   const [show, setShow] = useState(false);
@@ -163,7 +169,7 @@ function DemoLogin({ onDone, onBack }: { onDone: () => void; onBack: () => void 
     const r = await fetch("/api/auth/demo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, pass }) }).catch(() => null);
     const j = await r?.json().catch(() => ({}));
     setBusy(false);
-    if (r?.ok) { window.history.replaceState(null, "", "/stone"); onDone(); return; }
+    if (r?.ok) { window.location.assign("/stone"); return; } // a fresh page, so nothing of another account stays open
     setErr(j?.error ?? "Could not sign in. Check the connection.");
   };
   return (
@@ -171,6 +177,7 @@ function DemoLogin({ onDone, onBack }: { onDone: () => void; onBack: () => void 
       <Edition />
       <h1 className="mt-2 text-[1.8rem] font-semibold leading-tight tracking-tight">Open the demo account</h1>
       <p className="mt-2 text-ink-2">A sample stone business you can use freely. Entries stay saved, and everyone with the demo ID sees them.</p>
+      {as && <p className="mt-4 rounded-2xl bg-warn-soft px-4 py-3 text-sm"><span>You are signed in to</span> <b className="font-semibold">{as}</b>. <span>Opening the demo signs you out of it in this browser.</span></p>}
       <form onSubmit={enter} className="mt-6">
         <label className="block text-sm font-medium" htmlFor="demo-id">Demo ID</label>
         <input id="demo-id" className="field mt-1.5" autoComplete="username" autoCapitalize="none" spellCheck={false} value={id} onChange={(e) => setId(e.target.value)} required />
@@ -183,7 +190,8 @@ function DemoLogin({ onDone, onBack }: { onDone: () => void; onBack: () => void 
         <button className="btn btn-primary mt-5 w-full justify-center" disabled={busy || !id.trim() || !pass.trim()}>{busy ? "Opening…" : "Open the demo"}</button>
       </form>
       <div className="mt-6 border-t border-surface-2 pt-5 text-sm">
-        Have your own account? <button type="button" onClick={onBack} className="font-medium text-accent underline-offset-4 hover:underline">Sign in</button>
+        {as ? <button type="button" onClick={onBack} className="font-medium text-accent underline-offset-4 hover:underline">Stay in my own account</button>
+          : <>Have your own account? <button type="button" onClick={onBack} className="font-medium text-accent underline-offset-4 hover:underline">Sign in</button></>}
       </div>
     </div>
   );

@@ -224,6 +224,14 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   useEffect(() => { if (mode === "cloud" && me?.orgId && status === "ready") return trackWebUse(me.orgId); }, [mode, me?.orgId, status]);
   const [view, setView] = useState<View>(MOVED[initialView ?? ""]?.[0] ?? initialView ?? "overview");
   const [keys, setKeys] = useState(false);
+  // /stone?demo=1, the link we give with the demo ID, asks for it even when this browser is signed in to another account.
+  const [askDemo, setAskDemo] = useState(false);
+  useEffect(() => { if (mode === "cloud" && new URLSearchParams(window.location.search).get("demo")) setAskDemo(true); }, [mode]);
+  const authDone = useCallback(() => {
+    if (new URLSearchParams(window.location.search).get("demo")) window.history.replaceState(null, "", "/stone");
+    setAskDemo(false);
+    reload();
+  }, [reload]);
   const openKeys = useCallback(() => setKeys(true), []);
   const keysState = useRef<ShortcutState>(null);
   useShortcuts(keysState, openKeys);
@@ -312,7 +320,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
     parties: new Set<string>((nav.find((n) => n.key === "parties")?.children ?? []).filter((c) => c.show).map((c) => c.sub)),
   };
 
-  if (status === "signedout") return <Auth onDone={reload} />;
+  if (status === "signedout" || askDemo) return <Auth onDone={authDone} />;
   if (status === "setup") return <><OfflineSetup onDone={(s) => { setDriveUser("owner"); createOffline(s); }} /><LangCorner /></>;
   if (status === "error") {
     return (
