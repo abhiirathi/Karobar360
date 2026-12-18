@@ -1,4 +1,5 @@
 import { currentUser, json } from "@/lib/server/auth";
+import { DEMO_NO, isDemo } from "@/lib/demo";
 import { rpc } from "@/lib/server/db";
 import { CORS, allowAttempt, cors, type InstallRow } from "@/lib/server/license";
 import { sendForOrg, sendInsights, waReady } from "@/lib/server/whatsapp";
@@ -43,6 +44,7 @@ export async function POST(req: Request) {
 
   const u = await currentUser();
   if (!u) return json({ error: "Sign in again." }, 401);
+  if (isDemo(u.me)) return json({ error: DEMO_NO }, 403);
   if (!u.me.isOwner) return json({ error: "Only the owner can set WhatsApp updates." }, 403);
   if (!(await allowAttempt([`wa:${u.me.orgId}`], 6, 3600))) return json({ error: "Too many messages this hour. Try again later." }, 429);
   const r = await sendForOrg(u.me.orgId, u.me.orgName);

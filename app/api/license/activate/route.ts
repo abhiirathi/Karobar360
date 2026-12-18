@@ -1,4 +1,5 @@
 import { currentUser, json } from "@/lib/server/auth";
+import { DEMO_NO, isDemo } from "@/lib/demo";
 import { config } from "@/lib/server/config";
 import { comboOfNotes } from "@/lib/license";
 import { CODE_ERRORS, TOO_MANY, accountRow, allowAttempt, clearAttempts, clientIp, infoOf, redeem, startAfterTrial } from "@/lib/server/license";
@@ -9,6 +10,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   const u = await currentUser();
   if (!u) return json({ error: "Sign in first." }, 401);
+  if (isDemo(u.me)) return json({ error: DEMO_NO }, 403);
   if (!u.me.isOwner) return json({ error: "Only the owner of the account can enter an activation code." }, 403);
   const b = (await req.json().catch(() => ({}))) as { code?: string };
   if (!b.code?.trim()) return json({ error: "Enter the activation code." }, 400);

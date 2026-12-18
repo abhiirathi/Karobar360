@@ -4,7 +4,7 @@
 // three variables: {{1}} company, {{2}} date, {{3}} the day's figures. See docs/WHATSAPP.md.
 // Until those are set nothing is sent, and the app says so.
 import { rpc } from "./db";
-import type { InstallRow } from "./license";
+import { isDemoRow, type InstallRow } from "./license";
 import { DEFAULT_SETTINGS } from "@/lib/stone/seed";
 import { WA_DEFAULT, buildInsights, waNumber, type InsightParts, type WhatsAppSettings } from "@/lib/stone/whatsapp";
 import type { StoneDB } from "@/lib/stone/types";
@@ -73,7 +73,7 @@ export async function runWhatsAppDaily(now = new Date()) {
   if (!waReady()) return { ok: false, reason: "not_configured" };
   const rows = await rpc<InstallRow[]>("k_admin_installs", {});
   const orgs = new Map<string, string>();
-  for (const r of rows) if (r.org_id && (r.kind === "web" || r.kind === "app") && live(r, now.getTime())) orgs.set(r.org_id, r.org_name || r.company);
+  for (const r of rows) if (r.org_id && (r.kind === "web" || r.kind === "app") && !isDemoRow(r) && live(r, now.getTime())) orgs.set(r.org_id, r.org_name || r.company);
   let sent = 0, skipped = 0, failed = 0;
   for (const [org, name] of orgs) {
     try {
