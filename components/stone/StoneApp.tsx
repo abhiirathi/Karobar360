@@ -17,6 +17,7 @@ import { hasBlocks, jobOnly, jwOutOn, modulesOf } from "@/lib/stone/modules";
 import type { Firm, Modules, PartyKind, StoneDB } from "@/lib/stone/types";
 import { kindLabel, orderedFirms, scope, tagNew } from "@/lib/stone/firms";
 import { applyTheme, clearTheme, isTheme, myTheme } from "@/lib/stone/themes";
+import { isDemo } from "@/lib/demo";
 import { packOf, usable, type Pack } from "@/lib/license";
 import type { PackLock } from "@/lib/stone/pack";
 import { codeFits, onlyPackChanges, packLock } from "@/lib/stone/pack";
@@ -207,6 +208,8 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   // Pen drive: a package code is checked against the firms on the drive before it is sent (a used code can't be undone).
   const lic = mode === "offline" ? { ...lic0, activate: async (code: string) => (db ? codeFits(code, db.settings) : null) ?? lic0.activate(code) } : lic0;
   // Activated from the lock screen: open the workspace.
+  // The shared demo account we give to customers: a real account, but nothing to buy or refer in it.
+  const shared = mode === "cloud" && isDemo(me);
   const licOk = !!lic.state && usable(lic.state);
   useEffect(() => { if (status === "locked" && licOk) reload(); }, [status, licOk, reload]);
   const [plan, setPlan] = useState(false);
@@ -221,6 +224,14 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   useEffect(() => { if (mode === "cloud" && me?.orgId && status === "ready") return trackWebUse(me.orgId); }, [mode, me?.orgId, status]);
   const [view, setView] = useState<View>(MOVED[initialView ?? ""]?.[0] ?? initialView ?? "overview");
   const [keys, setKeys] = useState(false);
+  // /stone?demo=1, the link we give with the demo ID, asks for it even when this browser is signed in to another account.
+  const [askDemo, setAskDemo] = useState(false);
+  useEffect(() => { if (mode === "cloud" && new URLSearchParams(window.location.search).get("demo")) setAskDemo(true); }, [mode]);
+  const authDone = useCallback(() => {
+    if (new URLSearchParams(window.location.search).get("demo")) window.history.replaceState(null, "", "/stone");
+    setAskDemo(false);
+    reload();
+  }, [reload]);
   const openKeys = useCallback(() => setKeys(true), []);
   const keysState = useRef<ShortcutState>(null);
   useShortcuts(keysState, openKeys);
@@ -309,7 +320,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
     parties: new Set<string>((nav.find((n) => n.key === "parties")?.children ?? []).filter((c) => c.show).map((c) => c.sub)),
   };
 
-  if (status === "signedout") return <Auth onDone={reload} />;
+  if (status === "signedout" || askDemo) return <Auth onDone={authDone} />;
   if (status === "setup") return <><OfflineSetup onDone={(s) => { setDriveUser("owner"); createOffline(s); }} /><LangCorner /></>;
   if (status === "error") {
     return (
@@ -444,7 +455,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
               <button onClick={mode === "offline" ? leaveDrive : signOut} className="mt-1.5 inline-flex items-center gap-1.5 text-ink-2 hover:text-ink"><LogOut size={13} />Sign out</button>
             </div>
           )}
-          {mode !== "demo" && lic.state?.phase === "paid" && <button onClick={() => setPlan(true)} className="block text-ink-2 hover:text-ink">Plan and referrals</button>}
+          {mode !== "demo" && !shared && lic.state?.phase === "paid" && <button onClick={() => setPlan(true)} className="block text-ink-2 hover:text-ink">Plan and referrals</button>}
           <InstallApp variant="link" className="text-ink-2" />
           <div className="flex items-center gap-3"><ThemeToggle /><LangSwitch className="-ml-1" />{nav.some((n) => n.key === "services") ? <button onClick={() => go("services", "contact")} className="hover:text-ink">Contact us</button> : <Link href="/contact" className="hover:text-ink">Contact us</Link>}{mode !== "offline" && <Link href="/" className="hover:text-ink">All industries</Link>}</div>
         </div>
@@ -459,6 +470,11 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
         {mode === "offline" && owner && <><ReminderSender ctx={ctx} /><WhatsAppSender ctx={ctx} /></>}
         {lock && pack && <PackBanner lock={lock} pack={pack} firms={firms} firm={firm} onWork={(id) => { setFirm(id); go("overview"); }} onSettings={() => go("settings", "account")} />}
         {plan && <PlanDrawer lic={lic} company={db.settings.company} onClose={() => setPlan(false)} />}
+        {shared && (
+          <div className="demo-note no-print mb-4 rounded-2xl bg-accent-soft px-4 py-2.5 text-[0.86rem] lg:mb-5 lg:py-3 lg:text-[0.9rem]">
+            <b>Demo account.</b> <span>Others using this demo see what you enter. Use made-up names and numbers.</span>
+          </div>
+        )}
         {mode === "demo" && (
           <div className="demo-note no-print mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl bg-accent-soft px-4 py-2.5 text-[0.86rem] lg:mb-5 lg:gap-y-2 lg:py-3 lg:text-[0.9rem]">
             <span><b>Demo company.</b> <span className="max-lg:hidden">Sample data, saved only in this browser.</span></span>
@@ -495,7 +511,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
         {shown === "scan" && <Scan ctx={ctx} blockId={sub} />}
         {keys && <ShortcutHelp ctx={ctx} nav={nav} onClose={() => setKeys(false)} />}
       </main>
-      {phone && <PhoneTabs ctx={ctx} nav={nav} shown={shown} onPlan={mode !== "demo" && lic.state ? () => setPlan(true) : undefined} onSignOut={mode === "cloud" ? signOut : mode === "offline" ? leaveDrive : undefined} />}
+      {phone && <PhoneTabs ctx={ctx} nav={nav} shown={shown} onPlan={mode !== "demo" && !shared && lic.state ? () => setPlan(true) : undefined} onSignOut={mode === "cloud" ? signOut : mode === "offline" ? leaveDrive : undefined} />}
 
       {notice && (
         <div role="status" className={`no-print fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 mx-auto w-fit max-w-[92vw] rounded-full px-4 py-2.5 text-sm shadow-lg lg:bottom-5 ${notice.tone === "neg" ? "bg-neg text-white" : notice.tone === "good" ? "bg-accent text-accent-ink" : "bg-ink text-ground"}`}>

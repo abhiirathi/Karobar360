@@ -3,7 +3,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { rpc } from "./db";
 import { sendUpdate } from "./mail";
-import type { InstallRow } from "./license";
+import { isDemoRow, type InstallRow } from "./license";
 import type { Me } from "@/lib/stone/perm";
 import { DEFAULT_SETTINGS } from "@/lib/stone/seed";
 import { digestParts, dueToday, renderDigest, todayIST, type ReminderKey } from "@/lib/stone/reminders";
@@ -44,7 +44,7 @@ export async function runDaily(now = new Date()) {
   const today = todayIST(now);
   const rows = await rpc<InstallRow[]>("k_admin_installs", {});
   const orgs = new Map<string, string>();
-  for (const r of rows) if (r.org_id && (r.kind === "web" || r.kind === "app") && live(r, now.getTime())) orgs.set(r.org_id, r.org_name || r.company);
+  for (const r of rows) if (r.org_id && (r.kind === "web" || r.kind === "app") && !isDemoRow(r) && live(r, now.getTime())) orgs.set(r.org_id, r.org_name || r.company);
   let sent = 0, skipped = 0, failed = 0;
   for (const [org, name] of orgs) {
     try {

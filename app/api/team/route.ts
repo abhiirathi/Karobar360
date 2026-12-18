@@ -1,6 +1,7 @@
 import { rpc } from "@/lib/server/db";
 import { randomBytes } from "node:crypto";
 import { currentUser, json, originOf, validEmail } from "@/lib/server/auth";
+import { DEMO_NO, isDemo } from "@/lib/demo";
 import { sendInvite } from "@/lib/server/mail";
 import { clampPerms, permsOf, ROLES, type Me, type Perms } from "@/lib/stone/perm";
 
@@ -25,6 +26,7 @@ export async function POST(req: Request) {
   const g = await gate();
   if ("err" in g) return g.err;
   const { u, p } = g;
+  if (isDemo(u.me)) return json({ error: DEMO_NO }, 403);
   const b = await req.json().catch(() => ({}));
   const login = String(b.login ?? "").trim().toLowerCase();
   const name = String(b.name ?? "").trim().slice(0, 60);
@@ -60,6 +62,7 @@ export async function POST(req: Request) {
 export async function DELETE(req: Request) {
   const g = await gate();
   if ("err" in g) return g.err;
+  if (isDemo(g.u.me)) return json({ error: DEMO_NO }, 403);
   const id = new URL(req.url).searchParams.get("id");
   if (!id || id === g.u.me.id) return json({ error: "You cannot remove yourself." }, 400);
   const users = await rpc<Me[]>("k_users_list", { p_org: g.u.me.orgId });

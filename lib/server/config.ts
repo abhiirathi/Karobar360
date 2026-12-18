@@ -14,6 +14,7 @@ export type Cfg = {
   admins: string[]; // emails that may open /admin
   adminUser: string; // /admin username
   adminPassHash: string; // /admin password, as scrypt "salt:hash" (hex); never stored in plain text
+  demoPassHash: string; // shared demo account password, same form; empty = the built-in one, "off" = closed (lib/server/demo.ts)
   refRefereePct: number; // discount for a customer who joins with a referral code
   refReferrerPct: number; // renewal discount for the referrer
   refCashback: number; // ₹ cashback for a referrer who has used Sankhya OS long enough
@@ -60,6 +61,7 @@ export async function config(): Promise<Cfg> {
     admins: (e.K360_ADMINS || db.admins || "iamabhirathi@gmail.com").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean),
     adminUser: (e.K360_ADMIN_USER || db.admin_user || "admin").trim().toLowerCase(),
     adminPassHash: e.K360_ADMIN_PASS_HASH || db.admin_password || "",
+    demoPassHash: e.K360_DEMO_PASS_HASH || db.demo_password || "",
     refRefereePct: Number(db.ref_referee_pct ?? 10) || 0,
     refReferrerPct: Number(db.ref_referrer_pct ?? 10) || 0,
     refCashback: Number(db.ref_cashback ?? 5000) || 0,
