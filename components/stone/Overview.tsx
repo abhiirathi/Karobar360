@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Key } from "./Shortcuts";
-import { Check, Palette, ReceiptText, PackagePlus, ShoppingCart, LifeBuoy } from "lucide-react";
+import { Check, Palette, ReceiptText, PackagePlus, ShoppingCart } from "lucide-react";
 import { blockCost, checkGstin, daysSince, freeDaysLeft, lakh, mipCheck, n0, rs, rs2, weightCheck, nt } from "@/lib/stone/calc";
 import { billTotals, jobsOf, leftOf, rentDays, unbilled } from "@/lib/stone/jobwork";
 import { lotUnit } from "@/lib/stone/costing";
@@ -110,10 +109,9 @@ export default function Overview({ ctx, tools }: { ctx: Ctx; tools?: ReactNode }
   const buySlabs = ctx.edit("stock") && !jobOnly(M) && (M.trading || M.depot);
   const shortcuts = (
     <>
-      {menu.includes("purchases") && (buyBlocks || buySlabs) && <button className="btn btn-quiet btn-sm" onClick={() => go("purchases", buyBlocks ? "domestic:new" : "slabs:new")}><ShoppingCart size={14} />New purchase<Key k="Alt+P" /></button>}
-      {menu.includes("inventory") && canAddSlabs(ctx) && !jobOnly(M) && <button className="btn btn-quiet btn-sm" onClick={() => go("inventory", "slabs:add")}><PackagePlus size={14} />Create new slab<Key k="Alt+L" /></button>}
-      {menu.includes("sales") && ctx.edit("sales") && <button className="btn btn-primary btn-sm" onClick={() => go("sales", "new")}><ReceiptText size={14} />New sale<Key k="Alt+N" /></button>}
-      {menu.includes("help") && <button className="btn btn-quiet btn-sm" onClick={() => go("help")}><LifeBuoy size={14} />How to use</button>}
+      {menu.includes("purchases") && (buyBlocks || buySlabs) && <button className="btn btn-quiet btn-sm" onClick={() => go("purchases", buyBlocks ? "domestic:new" : "slabs:new")}><ShoppingCart size={14} />New purchase</button>}
+      {menu.includes("inventory") && canAddSlabs(ctx) && !jobOnly(M) && <button className="btn btn-quiet btn-sm" onClick={() => go("inventory", "slabs:add")}><PackagePlus size={14} />Create new slab</button>}
+      {menu.includes("sales") && ctx.edit("sales") && <button className="btn btn-primary btn-sm" onClick={() => go("sales", "new")}><ReceiptText size={14} />New sale</button>}
     </>
   );
   const owner = ctx.owner;
