@@ -1,4 +1,5 @@
 "use client";
+import { addDemoPhotos } from "./demophotos";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as Sentry from "@sentry/nextjs";
 import { applyPurge } from "./calc";
@@ -29,6 +30,8 @@ function loadLocal(): StoneDB {
         if (applyPurge(db) || moved) saveLocal(db);
         // Sample company saved before the labour page existed: add its workers.
         if (!db.labour) { db.labour = seedLabour(db.settings); saveLocal(db); }
+        // Saved before the sample photos existed: add them, so Find by photo can be tried.
+        if (![...(db.blocks ?? []), ...(db.lots ?? [])].some((x) => x.photos?.length) && addDemoPhotos(db)) saveLocal(db);
         return db;
       }
     }

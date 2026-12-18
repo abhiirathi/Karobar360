@@ -1,3 +1,4 @@
+import { addDemoPhotos } from "./demophotos";
 import { baseCost, cbm, gstinCheckChar, spreadDamage } from "./calc";
 import { presetModules } from "./modules";
 import { slabNo, syncLot } from "./slabs";
@@ -393,6 +394,7 @@ export function seed(): StoneDB {
   // Blocks in hand lie in the main yard; imported blocks in the second godown.
   for (const b of db.blocks) if (b.status === "godown") b.godown = b.source === "import" ? "Godown 2" : "Main yard";
   db.labour = seedLabour(db.settings);
+  addDemoPhotos(db);
   return db;
 }
 
