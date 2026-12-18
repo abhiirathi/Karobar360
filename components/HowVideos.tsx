@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronDown, Play } from "lucide-react";
-import { HOW_UNITS, HOW_VIDEOS, clipsFor, type HowUnit, type HowVideo } from "@/lib/howvideos";
+import { HOW_UNITS, clipsFor, type HowUnit, type HowVideo } from "@/lib/howvideos";
 
 /** The pen drive app is built without the videos (desktop/pack.mjs leaves them out to keep the download small). */
 export const HAS_VIDEOS = !process.env.NEXT_PUBLIC_K360_DESKTOP;
@@ -12,7 +12,6 @@ const FEW = 6;
 
 type Props = {
   /** The business the list opens on. */ unit?: HowUnit;
-  /** A clip asked for from elsewhere (a guide below the player). `n` goes up with each click, so the same clip can be asked for twice. */ ask?: { key: string; n: number };
   /** In the app: what the Open button says and does for a clip. Null hides it. */ open?: (v: HowVideo, unit: HowUnit) => { firm?: string; go: () => void } | null;
 };
 
@@ -30,7 +29,7 @@ export function SectionTag({ parts, className = "" }: { parts: string[]; classNa
   );
 }
 
-function Player({ unit: first = "mine", ask, open }: Props) {
+function Player({ unit: first = "mine", open }: Props) {
   const [unit, setUnit] = useState<HowUnit>(first);
   const [key, setKey] = useState(() => clipsFor(first)[0].key);
   const [started, setStarted] = useState(false);
@@ -65,18 +64,6 @@ function Player({ unit: first = "mine", ask, open }: Props) {
   const [was, setWas] = useState(first);
   if (was !== first) { setWas(first); if (first !== unit) { setUnit(first); setKey(clipsFor(first)[0].key); setStarted(false); setAll(false); } }
 
-  // Asked for from a guide: show it under a business it belongs to, and play.
-  const [asked, setAsked] = useState(0);
-  if (ask && ask.n !== asked) {
-    setAsked(ask.n);
-    const c = HOW_VIDEOS.find((x) => x.key === ask.key);
-    if (c) { if (!c.units.includes(unit)) setUnit(c.units[0]); setKey(c.key); setStarted(true); }
-  }
-  useEffect(() => {
-    if (!ask?.n) return;
-    frame.current?.scrollIntoView({ block: "center", behavior: "smooth" });
-    ref.current?.play().catch(() => {});
-  }, [ask?.n]);
   // Keep the playing clip in sight in the list, without moving the page.
   useEffect(() => {
     const box = rows.current, el = box?.querySelector<HTMLElement>("[aria-current]");

@@ -1,13 +1,12 @@
 "use client";
 import { useState } from "react";
-import { ArrowRight, ChevronDown, Factory, Play, ReceiptText, ShoppingCart, Truck, Warehouse, Wallet } from "lucide-react";
+import { ArrowRight, ChevronDown, Factory, ReceiptText, ShoppingCart, Truck, Warehouse, Wallet } from "lucide-react";
 import { menuOff, navFor, withMenu, type Ctx, type View } from "./StoneApp";
 import HowVideos, { HAS_VIDEOS } from "@/components/HowVideos";
-import { HOW_VIDEOS, type HowUnit, type HowVideo } from "@/lib/howvideos";
+import type { HowUnit, HowVideo } from "@/lib/howvideos";
 import type { Firm } from "@/lib/stone/types";
 
-/** `clips`: sections whose clips belong to this guide, as "view" or "view:sub". */
-type Guide = { key: string; view: View; sub?: string; title: string; what: string; steps: string[]; tip?: string; clips?: string[] };
+type Guide = { key: string; view: View; sub?: string; title: string; what: string; steps: string[]; tip?: string };
 
 const JOURNEY = [
   { icon: ShoppingCart, title: "Block is bought", where: "Purchases → Domestic or Import", text: "One bill, one or more blocks: supplier, quality, billed weight, rawanna, vehicle. Own quarry blocks: Inventory → Blocks → Block extracted." },
@@ -22,12 +21,12 @@ const JOURNEY = [
 
 const GUIDES: Guide[] = [
   {
-    key: "overview", clips: ["overview"], view: "overview", title: "Dashboard",
+    key: "overview", view: "overview", title: "Dashboard",
     what: "One screen with today’s position: blocks in godowns and in processing, slab stock, sales, money to collect and anything that needs attention.",
     steps: ["Read the alerts at the top. Each one says what is wrong and takes you to the record when you click it.", "Click any figure to open the section behind it.", "Use Customise dashboard to hide panels you don’t need or reorder them."],
   },
   {
-    key: "inventory", clips: ["inventory:blocks", "inventory:slabs", "inventory:gallery"], view: "inventory", sub: "blocks", title: "Inventory",
+    key: "inventory", view: "inventory", sub: "blocks", title: "Inventory",
     what: "Every block and every slab lot you hold, with its cost so far.",
     steps: [
       "Blocks: block no., quality, supplier, weight, cost per tonne till now and the godown it is in. Tabs: In stock, Processing, Processed, Sold and All.",
@@ -44,7 +43,7 @@ const GUIDES: Guide[] = [
     tip: "QR labels print from the block list. Scanning one on a phone opens that block.",
   },
   {
-    key: "purchases", clips: ["purchases"], view: "purchases", title: "Purchases",
+    key: "purchases", view: "purchases", title: "Purchases",
     what: "Blocks bought in India and imported, one bill at a time, and slabs bought from other units.",
     steps: [
       "Domestic: choose the supplier, then add each quality with the + button. Tick Auto for a block no. made from the quality, or type the number painted on the block.",
@@ -56,7 +55,7 @@ const GUIDES: Guide[] = [
     tip: "Whether a supplier is Domestic or Import is set once, in Masters → Suppliers.",
   },
   {
-    key: "unit", clips: ["unit:floor", "unit:efficiency"], view: "unit", sub: "yard", title: "Manufacturing unit",
+    key: "unit", view: "unit", sub: "yard", title: "Manufacturing unit",
     what: "The factory floor: block yard, saws and transit damage.",
     steps: [
       "Godown: blocks waiting for the saw. Click Weigh on a block whose received weight is not in yet.",
@@ -67,7 +66,7 @@ const GUIDES: Guide[] = [
     tip: "Blades, resin, netting and polishing are not entered on the saw: what Stores issue each month is spread over the sq ft cut that month.",
   },
   {
-    key: "jobwork", clips: ["unit:jobwork", "jobout"], view: "unit", sub: "jobwork", title: "Job work",
+    key: "jobwork", view: "unit", sub: "jobwork", title: "Job work",
     what: "A customer's own block cut into slabs here for a charge. The block and slabs stay theirs: they never enter your stock, costs or sales. Switch it on in Settings → sections (We cut customers' blocks).",
     steps: [
       "New job order: pick the customer, thickness, finish and the cutting rate per sq ft of good slabs. Add extras such as resin, polishing, netting or loading, and the free days before yard rent starts.",
@@ -79,7 +78,7 @@ const GUIDES: Guide[] = [
     tip: "Job work does not take a share of stores cost; that stays on your own slabs.",
   },
   {
-    key: "find", clips: ["inventory:find"], view: "inventory", sub: "find", title: "Find by photo",
+    key: "find", view: "inventory", sub: "find", title: "Find by photo",
     what: "A buyer liked a pattern: upload 2–3 photos of it and see which lot or block in stock it is, how much is left and on which rack it stands.",
     steps: [
       "First give your stock photos: in Inventory → Gallery, add a photo of each lot (or its slabs) when it reaches the depot. Lots without a photo cannot be found.",
@@ -89,7 +88,7 @@ const GUIDES: Guide[] = [
     tip: "It runs on your own computer or phone, also on the pen drive, without internet. Always check by eye before you reserve.",
   },
   {
-    key: "cutplan", clips: ["inventory:cutplan"], view: "inventory", sub: "cutplan", title: "Cut planner",
+    key: "cutplan", view: "inventory", sub: "cutplan", title: "Cut planner",
     what: "How many slabs a block gives, how big they are and how much is lost, for a square cut or a leaning one, with a preview of the slab faces.",
     steps: [
       "Pick a block (its size fills in) or type a size, then choose the side the slabs are cut across, the angle, slab thickness and blade cut.",
@@ -101,7 +100,7 @@ const GUIDES: Guide[] = [
     tip: "Nobody can see inside a block, so the inside is an estimate even with photos; photos of more surfaces bring it closer. Slab count, size and waste are exact for the size entered.",
   },
   {
-    key: "trolley", clips: ["trolley"], view: "trolley", title: "Trolley planner",
+    key: "trolley", view: "trolley", title: "Trolley planner",
     what: "Which blocks go on which trolley, and where, so each saw trolley or truck carries as much as it can.",
     steps: [
       "Add trolley once for each saw trolley or truck: floor length and width, the tallest block it takes, the most weight it carries and the gap to keep between blocks.",
@@ -111,17 +110,17 @@ const GUIDES: Guide[] = [
     tip: "Saw trolleys keep blocks of a similar height together, because the saw travels to the tallest block.",
   },
   {
-    key: "stores", clips: ["stores"], view: "stores", title: "Stores",
+    key: "stores", view: "stores", title: "Stores",
     what: "Consumables bought in bulk and issued to the saws and lines: resin, mesh, blades, wire, abrasives, oil.",
     steps: ["Add each item once with New item, with its vendor and the quantity at which to reorder.", "Click Received when a bill comes in.", "Click Issue when something goes to a machine or line. Issues to the factory are spread over the sq ft cut that month; issues to a mine go into its extraction cost.", "Items running low turn red, and Lasts shows how many days are left at the current rate of use."],
   },
   {
-    key: "labour", clips: ["labour"], view: "labour", title: "Labour",
+    key: "labour", view: "labour", title: "Labour",
     what: "Daily attendance of your workers, with days and wages added up for the month.",
     steps: ["Add each worker once with Add worker: name, trade and wage per day or per month.", "Every day, press Present, Half day or Absent beside each name, or mark everyone left as present in one press.", "Monthly register shows the days and wages so far. Download for payroll saves it as a file."],
   },
   {
-    key: "sales", clips: ["sales"], view: "sales", title: "Sales",
+    key: "sales", view: "sales", title: "Sales",
     what: "GST invoices for India and export invoices, with payment tracking.",
     steps: [
       "Click New sale and choose the customer.",
@@ -134,12 +133,12 @@ const GUIDES: Guide[] = [
     tip: "Use the India / Export and Due / Overdue / Paid filters to see each part of your sales on its own.",
   },
   {
-    key: "ledgers", clips: ["ledgers"], view: "ledgers", sub: "customer", title: "Ledgers",
+    key: "ledgers", view: "ledgers", sub: "customer", title: "Ledgers",
     what: "What each customer owes you, and what you owe suppliers, vendors, transporters and job workers.",
     steps: ["Click a name for the full statement. Print it or export it to Excel.", "When money comes in, press Receipt on the customer, then enter the amount and how it was paid. It settles the oldest bill first.", "Remind opens WhatsApp with a payment reminder for that customer.", "Under Suppliers, Vendors, Transporters and Job work, press Pay to record what you paid."],
   },
   {
-    key: "parties", clips: ["parties"], view: "parties", title: "Masters",
+    key: "parties", view: "parties", title: "Masters",
     what: "Customers, suppliers, vendors, transporters, stone qualities and your own mines.",
     steps: [
       "Suppliers are who you buy blocks from. Mark each Domestic or Import and, for domestic ones, add their mines.",
@@ -153,17 +152,17 @@ const GUIDES: Guide[] = [
     ],
   },
   {
-    key: "tally", clips: ["tally"], view: "tally", title: "Tally",
+    key: "tally", view: "tally", title: "Tally",
     what: "Send your invoices to Tally and see Tally’s figures here.",
     steps: ["Export: download sales or purchases as a Tally XML file and import it in TallyPrime (Gateway of Tally → Import → Transactions). The Tally page lists each step.", "Connect: install the small connector on the computer running Tally to bring sales, receivables and cash figures into the dashboard."],
   },
   {
-    key: "team", clips: ["team"], view: "team", title: "Team",
+    key: "team", view: "team", title: "Team",
     what: "Logins for your staff, each seeing only what you allow.",
     steps: ["Click Add person and enter the name and email. If your group has a mine, a unit and a depot as separate firms, pick the firms they work in.", "Pick a role such as Gate, Yard and saw supervisor, Sales or Accountant, or choose Custom and set what they can see and change.", "Choose whether they can see costs and margins.", "Save. They get an invite email and sign in with Google or an email code, on the website or the installed app.", "On the pen drive you set a password for each person. They pick their name when the pen drive opens and see only what you allow."],
   },
   {
-    key: "settings", clips: ["settings"], view: "settings", title: "Settings and firms",
+    key: "settings", view: "settings", title: "Settings and firms",
     what: "Company details, your firms, what your business does, and the rates used for costs.",
     steps: [
       "Fill in the company name, GSTIN, address and pincode. These print on invoices.",
@@ -186,15 +185,17 @@ const WORDS: [string, string][] = [
   ["Challan", "The document that goes with stock moving between your own firms."],
 ];
 
-const clipsOf = (g: Guide) => HOW_VIDEOS.filter((v) => g.clips?.some((c) => c === v.view || c === `${v.view}:${v.sub}`));
 const unitOf = (f: Firm | null | undefined): HowUnit | null => (!f ? null : f.kind === "mine" ? "mine" : f.kind === "processing" || f.kind === "jobwork" ? "unit" : "depot");
 
+/** How to use: the videos, nothing else. The pen drive edition carries no videos, so it shows the written guide instead. */
 export default function Help({ ctx }: { ctx: Ctx }) {
+  return HAS_VIDEOS ? <Videos ctx={ctx} /> : <WrittenGuide ctx={ctx} />;
+}
+
+function Videos({ ctx }: { ctx: Ctx }) {
   // The videos open on the business of the firm in use; without one, on the first this company runs.
   const M = ctx.mods;
   const unit: HowUnit = unitOf(ctx.firm) ?? (M.quarry ? "mine" : M.processing ? "unit" : "depot");
-  const [ask, setAsk] = useState({ key: "", n: 0 });
-  const watch = (key: string) => setAsk((a) => ({ key, n: a.n + 1 }));
   const menu = withMenu(navFor(M, ctx.can, ctx.perms), menuOff(ctx.db.settings));
   const inMenu = (v: HowVideo) => { const n = menu.find((x) => x.key === v.view); return !!n?.show && (!v.sub || !n.children || n.children.some((c) => c.sub === v.sub && c.show)); };
   // Opens the clip's section, in the firm of that business when the group has one.
@@ -204,6 +205,10 @@ export default function Help({ ctx }: { ctx: Ctx }) {
     const f = ctx.firms.find((x) => unitOf(x) === u && (!ctx.perms.firms?.length || ctx.perms.firms.includes(x.id)));
     return f ? { firm: f.name, go: () => { ctx.setFirm(f.id); go(); } } : null;
   };
+  return <div className="max-w-[1080px]"><HowVideos unit={unit} open={openFor} /></div>;
+}
+
+function WrittenGuide({ ctx }: { ctx: Ctx }) {
   const [open, setOpen] = useState<string>("inventory");
   const [sure, setSure] = useState(false);
   const owner = ctx.owner;
@@ -217,8 +222,7 @@ export default function Help({ ctx }: { ctx: Ctx }) {
 
   return (
     <div className="max-w-[1080px]">
-      <p className="max-w-[62ch] text-[1.02rem] text-ink-2">Sankhya OS follows each block from the quarry to the customer’s invoice. {HAS_VIDEOS ? "Watch the short clip for the section you need, then see" : "See"} how a block moves through the tool and a short guide to each section.</p>
-      {HAS_VIDEOS && <div className="mt-6"><HowVideos unit={unit} ask={ask} open={openFor} /></div>}
+      <p className="max-w-[62ch] text-[1.02rem] text-ink-2">Sankhya OS follows each block from the quarry to the customer’s invoice. {"See"} how a block moves through the tool and a short guide to each section.</p>
 
       {owner && ctx.mode !== "offline" && (
         <div className="mt-6 flex flex-wrap items-center gap-4 rounded-[22px] bg-accent-soft p-5">
@@ -275,14 +279,6 @@ export default function Help({ ctx }: { ctx: Ctx }) {
                     ))}
                   </ol>
                   {g.tip && !(ctx.mode === "offline" && /QR/.test(g.tip)) && <p className="mt-3 rounded-xl bg-surface-2 px-3.5 py-2.5 text-[0.86rem] text-ink-2">{g.tip}</p>}
-                  {HAS_VIDEOS && clipsOf(g).length > 0 && (
-                    <div className="mt-4">
-                      <div className="text-[0.84rem] font-medium text-ink-2">Watch how</div>
-                      <ul className="mt-2 flex flex-wrap gap-2">
-                        {clipsOf(g).map((v) => <li key={v.key}><button type="button" onClick={() => watch(v.key)} className="focusable inline-flex min-h-9 items-center gap-2 rounded-full bg-accent-soft px-3.5 py-1.5 text-left text-[0.86rem] font-medium text-accent hover:brightness-95"><Play size={12} fill="currentColor" strokeWidth={0} className="shrink-0" /><span>{v.title}</span><span className="num font-normal text-ink-2">{v.time}</span></button></li>)}
-                      </ul>
-                    </div>
-                  )}
                   <button className="btn btn-quiet btn-sm mt-4" onClick={() => ctx.go(g.view, g.sub)}>Open {g.title.split(" (")[0]} <ArrowRight size={14} /></button>
                 </div>
               )}
