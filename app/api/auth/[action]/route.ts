@@ -18,9 +18,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ action: st
   const { action } = await params;
   if (action !== "me") return json({ error: "Not found" }, 404);
   const u = await currentUser();
-  if (u) return json({ me: u.me, demo: await demoOpen() });
-  const [pending, c, demo] = await Promise.all([verifiedEmail(), config(), demoOpen()]);
-  return json({ me: null, demo, pending: pending ? { email: pending.email, name: pending.name } : null, google: !!(c.googleId && c.googleSecret), email: !!(c.smtpUser && c.smtpPass) || process.env.K360_LOCAL === "1" });
+  const [pending, c, demo] = await Promise.all([u ? null : verifiedEmail(), config(), demoOpen()]);
+  return json({ me: u?.me ?? null, demo, pending: pending ? { email: pending.email, name: pending.name } : null, google: !!(c.googleId && c.googleSecret), email: !!(c.smtpUser && c.smtpPass) || process.env.K360_LOCAL === "1" });
 }
 
 export async function POST(req: Request, { params }: { params: Promise<{ action: string }> }) {
