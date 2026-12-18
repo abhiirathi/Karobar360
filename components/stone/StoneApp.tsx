@@ -364,7 +364,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   // This person may look at the open section but change nothing in it.
   const areasHere = AREAS_OF[shown]?.(childSub).filter((a) => can(a) !== "none") ?? [];
   const viewOnly = !lock?.readOnly && areasHere.length > 0 && areasHere.every((a) => can(a) === "view");
-  const tools = <HeaderTools ctx={ctx} lic={mode === "demo" ? null : lic} onPlan={() => setPlan(true)} phone={phone} />;
+  const tools = <HeaderTools ctx={ctx} lic={mode === "demo" ? null : lic} onPlan={() => setPlan(true)} howTo={shown !== "help" && nav.some((n) => n.key === "help") ? () => go("help") : undefined} phone={phone} />;
   const firmViewOnly = lock ? (id: string | null) => !lock.active.includes(id ?? "") : undefined;
   const pickFirm = (id: string | null) => { setFirm(id); go("overview"); };
   const openHit = (v: string, t: string, f?: string) => { if (firm && f && f !== firm.id) setFirm(f); go(v as View, t); };

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
-import { ArrowRight, Bell, BookOpen, Download, PencilLine, RefreshCw, Settings } from "lucide-react";
+import { ArrowRight, Bell, BookOpen, Download, LifeBuoy, PencilLine, RefreshCw, Settings } from "lucide-react";
 import { ago, clearDraft, draftScope, useDrafts } from "@/lib/stone/drafts";
 import { daysSince } from "@/lib/stone/calc";
 import { usable } from "@/lib/license";
@@ -15,11 +15,11 @@ export const OPEN_INBOX = "k360-inbox";
 export const openInbox = () => { try { window.dispatchEvent(new Event(OPEN_INBOX)); } catch {} };
 
 /**
- * The right end of every page's header: the plan as a small pill and a bell. The bell opens one panel with
+ * The right end of every page's header: How to use, the plan as a small pill and a bell. The bell opens one panel with
  * everything that used to stack above the page as banners: what needs you, forms not saved yet, a new version,
  * and the first steps for a new company. The count on the bell leaves the first steps out.
  */
-export function HeaderTools({ ctx, lic, onPlan, phone }: { ctx: Ctx; lic: Lic | null; onPlan: () => void; phone?: boolean }) {
+export function HeaderTools({ ctx, lic, onPlan, howTo, phone }: { ctx: Ctx; lic: Lic | null; onPlan: () => void; /** Opens How to use; not given when the company took it out of the menu. */ howTo?: () => void; phone?: boolean }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const o = () => setOpen(true);
@@ -48,6 +48,11 @@ export function HeaderTools({ ctx, lic, onPlan, phone }: { ctx: Ctx; lic: Lic | 
 
   return (
     <div className="no-print flex items-center gap-2">
+      {howTo && !phone && (
+        <button type="button" onClick={howTo} className="focusable inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-full bg-surface px-3.5 text-[0.84rem] font-medium text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink">
+          <LifeBuoy size={15} strokeWidth={1.9} />How to use
+        </button>
+      )}
       {lic && (!phone || (!!lic.state && lic.state.daysLeft <= 3)) && <PlanPill lic={lic} onOpen={onPlan} />}
       {phone && ctx.can("settings") !== "none" && (
         <button type="button" onClick={() => ctx.go("settings", "")} aria-label="Settings"
