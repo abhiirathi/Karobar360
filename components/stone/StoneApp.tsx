@@ -224,7 +224,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   useEffect(() => { if (mode === "cloud" && me?.orgId && status === "ready") return trackWebUse(me.orgId); }, [mode, me?.orgId, status]);
   const [view, setView] = useState<View>(MOVED[initialView ?? ""]?.[0] ?? initialView ?? "overview");
   const [keys, setKeys] = useState(false);
-  // /stone?demo=1, the link we give with the demo ID, asks for it even when this browser is signed in to another account.
+  // /stone?demo=1, the link we give with the demo ID, always opens on the sign-in screen, even when this browser is signed in.
   const [askDemo, setAskDemo] = useState(false);
   useEffect(() => { if (mode === "cloud" && new URLSearchParams(window.location.search).get("demo")) setAskDemo(true); }, [mode]);
   const authDone = useCallback(() => {
@@ -470,11 +470,6 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
         {mode === "offline" && owner && <><ReminderSender ctx={ctx} /><WhatsAppSender ctx={ctx} /></>}
         {lock && pack && <PackBanner lock={lock} pack={pack} firms={firms} firm={firm} onWork={(id) => { setFirm(id); go("overview"); }} onSettings={() => go("settings", "account")} />}
         {plan && <PlanDrawer lic={lic} company={db.settings.company} onClose={() => setPlan(false)} />}
-        {shared && (
-          <div className="demo-note no-print mb-4 rounded-2xl bg-accent-soft px-4 py-2.5 text-[0.86rem] lg:mb-5 lg:py-3 lg:text-[0.9rem]">
-            <b>Demo account.</b> <span>Others using this demo see what you enter. Use made-up names and numbers.</span>
-          </div>
-        )}
         {mode === "demo" && (
           <div className="demo-note no-print mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl bg-accent-soft px-4 py-2.5 text-[0.86rem] lg:mb-5 lg:gap-y-2 lg:py-3 lg:text-[0.9rem]">
             <span><b>Demo company.</b> <span className="max-lg:hidden">Sample data, saved only in this browser.</span></span>
