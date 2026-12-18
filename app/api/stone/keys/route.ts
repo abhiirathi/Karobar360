@@ -1,5 +1,6 @@
 import { rpc } from "@/lib/server/db";
 import { currentUser, json } from "@/lib/server/auth";
+import { DEMO_NO, isDemo } from "@/lib/demo";
 import { level, permsOf } from "@/lib/stone/perm";
 
 export const dynamic = "force-dynamic";
@@ -7,6 +8,7 @@ export const dynamic = "force-dynamic";
 async function keys(rotate: string | null) {
   const u = await currentUser();
   if (!u) return json({ error: "Sign in again." }, 401);
+  if (rotate && isDemo(u.me)) return json({ error: DEMO_NO }, 403);
   const p = permsOf(u.me);
   const canCat = level(p, "stock") !== "none" || level(p, "sales") !== "none" || level(p, "settings") !== "none";
   const canTally = level(p, "tally") === "edit";

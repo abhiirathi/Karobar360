@@ -4,6 +4,7 @@ import { rpc } from "./db";
 import { config } from "./config";
 import { comboOfNotes, CODE_ALPHABET, PACK_OF_LETTER, legacyCode, packOfCode, prettyCode, refCode, stateOf, tokenBody, usable, type Edition, type LicenseInfo, type LicenseState, type Pack } from "@/lib/license";
 import type { Me } from "@/lib/stone/perm";
+import { DEMO_LOGIN, isDemo } from "@/lib/demo";
 import { USAGE_SERVER_DAYS, addWebUsage, cleanUsage, mergeUsage, trimUsage, type UsageLog } from "@/lib/usage";
 
 /** An install row as the database returns it. */
@@ -15,6 +16,11 @@ export type InstallRow = {
 };
 
 export const infoOf = (r: InstallRow): LicenseInfo => ({ id: r.id, kind: r.kind, serial: r.serial, company: r.company || r.org_name || "", trialEnds: r.trial_ends, until: r.license_until, status: r.status, refCode: r.ref_code, pack: packOfCode(r.code) });
+
+/** The shared demo account never runs out, and has no referral code of its own to hand around. */
+export const forDemo = (me: Me, info: LicenseInfo): LicenseInfo => (isDemo(me) ? { ...info, until: "2099-12-31T18:29:59.000Z", refCode: null } : info);
+/** The demo account's row: the daily emails and WhatsApp summaries skip it, whatever a visitor typed in its settings. */
+export const isDemoRow = (r: InstallRow) => (r.email ?? "").toLowerCase() === DEMO_LOGIN;
 
 /** infoOf, with the package of the code in use looked up when the row carries only the code's id. */
 export async function infoWithPack(r: InstallRow): Promise<LicenseInfo> {
@@ -75,7 +81,7 @@ export async function accountRow(me: Me): Promise<InstallRow> {
  */
 export async function accountLicense(me: Me): Promise<{ info: LicenseInfo; state: LicenseState; now: number; locked: boolean }> {
   const row = await accountRow(me);
-  const info: LicenseInfo = { ...infoOf(row), combo: comboOfNotes(row.notes) ?? (await config()).combo[row.id] ?? null };
+  const info: LicenseInfo = forDemo(me, { ...infoOf(row), combo: comboOfNotes(row.notes) ?? (await config()).combo[row.id] ?? null });
   const now = Date.now();
   const state = stateOf(info, now);
   return { info, state, now, locked: !usable(state) };

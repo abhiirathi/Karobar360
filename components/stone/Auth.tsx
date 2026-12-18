@@ -10,7 +10,7 @@ import { waLink } from "@/lib/contact";
 import StartScreen from "./StartScreen";
 import { track, trackOnce } from "@/lib/track";
 
-type AuthInfo = { pending: { email: string; name: string } | null; google: boolean; email: boolean };
+type AuthInfo = { pending: { email: string; name: string } | null; google: boolean; email: boolean; demo?: boolean };
 
 const ERRS: Record<string, string> = {
   google_off: "Google sign-in is not switched on yet. Use your email or mobile number.",
@@ -21,18 +21,19 @@ const ERRS: Record<string, string> = {
 };
 
 export default function Auth({ onDone }: { onDone: () => void }) {
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [mode, setMode] = useState<"login" | "signup" | "demo">("login");
   const [info, setInfo] = useState<AuthInfo | null>(null);
   const [err, setErr] = useState("");
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     if (q.get("signup")) setMode("signup");
+    if (q.get("demo")) setMode("demo"); // the link we send with the demo ID: /stone?demo=1
     const e = q.get("err");
     if (e) setErr(ERRS[e] ?? "");
     if (e || q.get("welcome")) window.history.replaceState(null, "", "/stone");
     fetch("/api/auth/me", { cache: "no-store" }).then((r) => r.json()).then((j) => {
       if (j.me) { onDone(); return; }
-      setInfo({ pending: j.pending ?? null, google: !!j.google, email: !!j.email });
+      setInfo({ pending: j.pending ?? null, google: !!j.google, email: !!j.email, demo: !!j.demo });
     }).catch(() => setInfo({ pending: null, google: false, email: false }));
   }, [onDone]);
 
@@ -53,8 +54,10 @@ export default function Auth({ onDone }: { onDone: () => void }) {
           <StartScreen />
         ) : info.pending ? (
           <Profile onDone={onDone} verified={info.pending} onRestart={restart} />
+        ) : mode === "demo" && info.demo ? (
+          <DemoLogin onDone={onDone} onBack={() => setMode("login")} />
         ) : (
-          <Start info={info} kind={mode} toOther={() => setMode(mode === "login" ? "signup" : "login")} onDone={onDone} />
+          <Start info={info} kind={mode === "signup" ? "signup" : "login"} onDemo={info.demo ? () => setMode("demo") : undefined} toOther={() => setMode(mode === "login" ? "signup" : "login")} onDone={onDone} />
         )}
       </div>
     </div>
@@ -62,7 +65,7 @@ export default function Auth({ onDone }: { onDone: () => void }) {
 }
 
 /** Google and magic-link entry; the same flow signs in existing people and starts sign-up for new ones. */
-function Start({ info, kind, toOther, onDone }: { info: AuthInfo; kind: "login" | "signup"; toOther: () => void; onDone: () => void }) {
+function Start({ info, kind, toOther, onDemo, onDone }: { info: AuthInfo; kind: "login" | "signup"; toOther: () => void; onDemo?: () => void; onDone: () => void }) {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState("");
   const [err, setErr] = useState("");
@@ -139,7 +142,48 @@ function Start({ info, kind, toOther, onDone }: { info: AuthInfo; kind: "login" 
         ) : (
           <>New to Sankhya OS? <button type="button" onClick={toOther} className="font-medium text-accent underline-offset-4 hover:underline">Start your {TRIAL_DAYS}-day free trial</button></>
         )}
+        {onDemo && <p className="mt-2">Given a demo ID? <button type="button" onClick={onDemo} className="font-medium text-accent underline-offset-4 hover:underline">Open the demo account</button></p>}
         <p className="mt-2 text-ink-3">Cannot sign in? <a className="font-medium text-accent underline-offset-4 hover:underline" href={waLink("Hi, I cannot sign in to Sankhya OS.")} target="_blank" rel="noreferrer">Contact us on WhatsApp</a>.</p>
+      </div>
+    </div>
+  );
+}
+
+/** The shared demo account (lib/demo.ts): an ID and password we give to people who want to try Sankhya OS. */
+function DemoLogin({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
+  const [id, setId] = useState("demo");
+  const [pass, setPass] = useState("");
+  const [show, setShow] = useState(false);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const enter = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setErr("");
+    const r = await fetch("/api/auth/demo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, pass }) }).catch(() => null);
+    const j = await r?.json().catch(() => ({}));
+    setBusy(false);
+    if (r?.ok) { window.history.replaceState(null, "", "/stone"); onDone(); return; }
+    setErr(j?.error ?? "Could not sign in. Check the connection.");
+  };
+  return (
+    <div className="mt-10 rounded-[28px] bg-surface p-7 sm:p-9">
+      <Edition />
+      <h1 className="mt-2 text-[1.8rem] font-semibold leading-tight tracking-tight">Open the demo account</h1>
+      <p className="mt-2 text-ink-2">A sample stone business you can use freely. Entries stay saved, and everyone with the demo ID sees them.</p>
+      <form onSubmit={enter} className="mt-6">
+        <label className="block text-sm font-medium" htmlFor="demo-id">Demo ID</label>
+        <input id="demo-id" className="field mt-1.5" autoComplete="username" autoCapitalize="none" spellCheck={false} value={id} onChange={(e) => setId(e.target.value)} required />
+        <div className="mt-4 flex items-baseline justify-between text-sm">
+          <label className="font-medium" htmlFor="demo-pass">Password</label>
+          <button type="button" className="text-ink-2 underline-offset-4 hover:underline" onClick={() => setShow(!show)}>{show ? "Hide password" : "Show password"}</button>
+        </div>
+        <input id="demo-pass" className="field mt-1.5" type={show ? "text" : "password"} autoComplete="current-password" autoCapitalize="none" spellCheck={false} value={pass} onChange={(e) => setPass(e.target.value)} required />
+        {err && <p className="mt-3 text-sm text-neg" role="alert">{err}</p>}
+        <button className="btn btn-primary mt-5 w-full justify-center" disabled={busy || !id.trim() || !pass.trim()}>{busy ? "Opening…" : "Open the demo"}</button>
+      </form>
+      <div className="mt-6 border-t border-surface-2 pt-5 text-sm">
+        Have your own account? <button type="button" onClick={onBack} className="font-medium text-accent underline-offset-4 hover:underline">Sign in</button>
       </div>
     </div>
   );
