@@ -26,7 +26,7 @@ if (!process.argv.includes("--skip-build")) {
 fs.rmSync(out, { recursive: true, force: true });
 fs.cpSync(path.join(root, ".next", "standalone"), out, { recursive: true });
 fs.cpSync(path.join(root, ".next", "static"), path.join(out, ".next", "static"), { recursive: true });
-// The how-to videos (~18 MB) stay on the website only, to keep the pen drive download small; the app hides them.
+// The how-to clips (~45 MB) stay on the website only, to keep the pen drive download small; the app hides them.
 fs.cpSync(path.join(root, "public"), path.join(out, "public"), { recursive: true, filter: (src) => !src.startsWith(path.join(root, "public", "videos")) });
 
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {

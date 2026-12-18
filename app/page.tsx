@@ -71,7 +71,7 @@ export default function Home() {
 
         <section id="how" className="scroll-mt-6 bg-surface">
           <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:py-28">
-            <h2 className="cond text-[2.6rem] sm:text-[3.6rem] lg:text-[clamp(3.2rem,4.6vw,4.4rem)] lg:[text-wrap:nowrap]!">Follow one block from the mine to the depot.</h2>
+            <h2 className="cond text-[2.6rem] sm:text-[3.6rem] lg:text-[clamp(3.2rem,4.6vw,4.4rem)] lg:[text-wrap:nowrap]!">See it done, one section at a time.</h2>
             <div className="mt-12"><HowVideos /></div>
           </div>
         </section>

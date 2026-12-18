@@ -10,7 +10,7 @@ import { axisTick } from "@/lib/format";
 import type { AreaKey } from "@/lib/stone/perm";
 import { ledgersSet } from "@/lib/stone/perm";
 import type { Ctx, View } from "./StoneApp";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, LifeBuoy } from "lucide-react";
 import { Filter, usePhone } from "./ui";
 
 export type DashAlert = { tone: "neg" | "warn"; text: ReactNode; go: [View, string?] };
@@ -25,7 +25,7 @@ const pct = (d?: number) => (d === undefined || !isFinite(d) ? null : `${d >= 0 
  * (blocks at the mine, slabs produced, sq ft to sell), revenue and profit against the range before,
  * top customers, and the stone in flight from the quarry to the depot.
  */
-export default function Dashboard({ ctx, alerts, extra, actions, tools, lead }: { ctx: Ctx; alerts: DashAlert[]; extra?: ReactNode; actions?: ReactNode; tools?: ReactNode; lead?: ReactNode }) {
+export default function Dashboard({ ctx, alerts, extra, actions, tools, lead, howTo }: { ctx: Ctx; alerts: DashAlert[]; extra?: ReactNode; actions?: ReactNode; tools?: ReactNode; lead?: ReactNode; /** Opens How to use; not given when the company took it out of the menu. */ howTo?: () => void }) {
   const { db, go } = ctx;
   const phone = usePhone();
   const [range, setRange] = useState<Range>("30d");
@@ -105,6 +105,13 @@ export default function Dashboard({ ctx, alerts, extra, actions, tools, lead }: 
             <span className={`h-2 w-2 shrink-0 rounded-full ${urgent ? "bg-neg" : "bg-warn"}`} />
             <span className="flex-1">{alerts.length} thing{alerts.length === 1 ? " needs" : "s need"} you</span>
             <ChevronRight size={17} className="shrink-0" />
+          </button>
+        )}
+        {howTo && (
+          <button type="button" onClick={howTo} className="focusable no-print flex min-h-12 w-full items-center gap-3 rounded-2xl bg-surface px-4 py-2.5 text-left text-[0.92rem] font-medium">
+            <LifeBuoy size={17} className="shrink-0 text-accent" />
+            <span className="flex-1">How to use</span>
+            <ChevronRight size={17} className="shrink-0 text-ink-3" />
           </button>
         )}
         {lead}
