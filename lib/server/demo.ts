@@ -7,6 +7,7 @@ import { config } from "./config";
 import { ALL_SECTIONS, type Me } from "@/lib/stone/perm";
 import { seed } from "@/lib/stone/seed";
 import { DEMO_ID, DEMO_LOGIN } from "@/lib/demo";
+import { addDemoPhotos } from "@/lib/stone/demophotos";
 
 const DEFAULT_HASH = "8e48d48bd2d7f10f9d564cc0c4e0bb17:1fa7ef0ec87bcc0a3ce783ba0381eca8d51c6c866c958e7abaa696956b32f0f6";
 const hashOf = async () => (await config()).demoPassHash || DEFAULT_HASH;
@@ -43,5 +44,24 @@ export async function demoSession(): Promise<{ token: string; user: Me } | { err
     const items = ALL_SECTIONS.filter((k) => s[k] !== undefined).map((k) => ({ section: k, data: s[k], base: null }));
     await rpc("k_data_put_many", { p_org: r.user.orgId, p_user: r.user.id, p_items: items });
   }
+  else await topUpPhotos(r.user.orgId, r.user.id);
   return { token: r.token, user: r.user };
+}
+
+type Sec = { data: unknown; version?: number } | undefined;
+
+/** A demo account filled before the sample photos existed gets them once: only while no block or lot has a photo. */
+async function topUpPhotos(org: string, user: string) {
+  try {
+    const got = await rpc<Record<string, Sec>>("k_data_get", { p_org: org, p_sections: ["blocks", "lots"] });
+    const blocks = got?.blocks?.data as { no: string; photos?: string[] }[] | undefined, lots = got?.lots?.data as { lotNo: string; photos?: string[] }[] | undefined;
+    if (!Array.isArray(blocks) || !Array.isArray(lots)) return;
+    if ([...blocks, ...lots].some((x) => x.photos?.length)) return;
+    const db = { blocks, lots } as unknown as Parameters<typeof addDemoPhotos>[0];
+    if (!addDemoPhotos(db)) return;
+    await rpc("k_data_put_many", { p_org: org, p_user: user, p_items: [
+      { section: "blocks", data: blocks, base: got?.blocks?.version ?? null },
+      { section: "lots", data: lots, base: got?.lots?.version ?? null },
+    ] });
+  } catch { /* the photos are a nicety; sign-in goes on */ }
 }

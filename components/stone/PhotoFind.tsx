@@ -143,6 +143,9 @@ export default function PhotoFind({ ctx }: { ctx: Ctx }) {
         A buyer liked a pattern? Upload 2–3 photos of it. Sankhya OS compares them with the photos of your lots, slabs and blocks and shows which
         lot it is, how much is left and where it stands. It works on this device, without internet.
       </p>
+      {stock.entries.some((e) => e.photos.some((p) => p.startsWith("/demo-photos/"))) && (
+        <p className="-mt-4 text-[0.8rem] text-ink-3">Sample photos from Wikimedia Commons, <a className="underline" href="/demo-photos/CREDITS.txt" target="_blank" rel="noreferrer">photo credits</a>. Try one: open a lot, save its photo and upload it here.</p>
+      )}
 
       <div className="grid gap-3 max-sm:gap-2 sm:grid-cols-3">
         <Stat label="Lots in stock with photos" value={`${n0(lotsWithPhotos)} of ${n0(lotsInStock.length)}`} sub={lotsInStock.length && lotsWithPhotos < lotsInStock.length ? "Lots without a photo cannot be found" : undefined} tone={lotsInStock.length && lotsWithPhotos < lotsInStock.length * 0.6 ? "warn" : undefined} />

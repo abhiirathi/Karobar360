@@ -1,0 +1,22 @@
+Sample stone photos used in the Sankhya OS demo company.
+They are cropped and resized from these photos on Wikimedia Commons. The crops keep each photo's licence.
+
+mw-230, mw-231 - "Blocks of marble in Carrara marble quarry 6386" by Vmenkov, CC BY-SA 3.0
+  https://commons.wikimedia.org/wiki/File:Blocks_of_marble_in_Carrara_marble_quarry_6386.jpg
+mw-232 - "Marmo z16" by Zyance, CC BY-SA 2.5
+  https://commons.wikimedia.org/wiki/File:Marmo_z16.JPG
+mw-227 - "Craig quarry tennessee marble block" by Brian Stansberry, CC BY 3.0
+  https://commons.wikimedia.org/wiki/File:Craig-quarry-tennessee-marble-block-tn1.jpg
+mw-228, mw-229, ag-3301, l-101, l-102, l-103, l-115, l-117 - "Marble Kymi Euboea Greece" by Jebulon, CC0
+  https://commons.wikimedia.org/wiki/File:Marble_Kymi_Euboea_Greece.jpg
+mk-a-0918, l-116, l-120 - "Ekebergsmarmor Folksam01" by boberger, public domain
+  https://commons.wikimedia.org/wiki/File:Ekebergsmarmor_Folksam01.jpg
+ug-118, ug-119 - "Grüner Marmor" by Giftzwerg 88, CC BY-SA 2.0 de
+  https://commons.wikimedia.org/wiki/File:Gr%C3%BCner_Marmor.jpg
+tr-bb-42, tr-bb-43, l-119 - "Sunny Menia Limestone" by Marmodesign, CC BY-SA 4.0
+  https://commons.wikimedia.org/wiki/File:Sunny_Menia_Limestone.jpg
+l-118 - "Pink granite tileable 1024x1024" by Coyau, public domain
+  https://commons.wikimedia.org/wiki/File:Pink_granite_tileable_1024x1024.jpg
+
+Licences: CC BY-SA https://creativecommons.org/licenses/by-sa/4.0/ (and the 2.0 de, 2.5 and 3.0 versions),
+CC BY https://creativecommons.org/licenses/by/3.0/, CC0 https://creativecommons.org/publicdomain/zero/1.0/
