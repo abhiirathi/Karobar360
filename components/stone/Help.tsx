@@ -32,6 +32,7 @@ const GUIDES: Guide[] = [
       "Blocks: block no., quality, supplier, weight, cost per tonne till now and the godown it is in. Tabs: In stock, Processing, Processed, Sold and All.",
       "Click Processing on a block in stock when it goes to the saw. When it is cut, click Create lots: pick the block, then add each lot with its no., thickness, slab size and number of slabs. The slabs go into slab stock and the block moves to Processed. More lots can be added to it later.",
       "Factory name: optional on every block, for the factory where it is placed. Pick it from the list, or click Add new factory and fill in its details. The Blocks tab then shows how many blocks each factory has; click a factory to see only its blocks.",
+      "Import from Excel (Blocks and Slabs): download the template, fill one row per block or lot and upload it, or fill the same table on the screen by typing or pasting rows from Excel. Check the rows, then import. A number that is already there is updated, not added twice.",
       "The pencil at the end of a row edits it, and the × beside it deletes it. Export Excel / PDF saves the list on the screen, with its filters and search: blocks, slabs by lot, or slab by slab.",
       "Alias names: the same stone is sold under different names. On any block or lot, add as many other names as you need; search finds the stock by any of them. A lot also goes by the alias names of its block.",
       "A block sold without processing moves to Sold. A block written off after damage shows only under All.",
