@@ -1,9 +1,14 @@
 "use client";
-import { SendInvoiceWhatsApp } from "./WhatsApp";
+import { SendInvoiceWhatsApp, pdfOf } from "./WhatsApp";
+import ExportMenu from "./ExportMenu";
+import { PartyForm } from "./Parties";
+import { downloadXlsx, save as saveFile } from "@/lib/stone/sheetExport";
+import { downloadPdf } from "@/lib/stone/sheetPdf";
+import { saleLinesSheet, salesSheet } from "@/lib/stone/stockSheets";
 import { Key } from "./Shortcuts";
 import { saleWhy } from "@/lib/stone/remove";
-import { useEffect, useMemo, useState } from "react";
-import { ArrowRightLeft, Camera, ChevronDown, Download, HandCoins, Plus, Printer, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowRightLeft, Camera, ChevronDown, Download, HandCoins, Pencil, Plus, Printer, Trash2 } from "lucide-react";
 import { STATES, saleEarned, cashPart, lineCash, isInternal, lineValue, blockCost, checkGstin, daysSince, dmy, inWords, lakh, n0, n2, rs, rs2, saleCost, saleTaxable, saleTotals, today, uid, purgePlan , moneyShown, nt } from "@/lib/stone/calc";
 import { lotUnit, qualities } from "@/lib/stone/costing";
 import { godowns, inStock } from "@/lib/stone/godowns";
@@ -48,6 +53,8 @@ export default function Depot({ ctx }: { ctx: Ctx }) {
   useEffect(() => { if (ctx.sub.startsWith("inv:")) setUrlTab(""); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [confirmPay, setConfirmPay] = useState<Sale | null>(null);
   const [receipt, setReceipt] = useState<Sale | null>(null);
+  const phone = usePhone();
+  const seen = useRef<Sale[]>([]);
   // Settled invoices are only hidden from the list (never deleted before 72 months), so marking one received needs no warning.
   const clearsNow = false;
   const hiddenIds = useMemo(() => new Set(db.settings.purge?.enabled ? purgePlan(db).sales.map((x) => x.id) : []), [db]);
@@ -73,11 +80,15 @@ export default function Depot({ ctx }: { ctx: Ctx }) {
   const sum = (xs: Sale[]) => xs.reduce((a, x) => a + saleTaxable(x), 0);
   const salesRows = [...db.sales].reverse().filter((x) => (showHidden || !hiddenIds.has(x.id)) && (market === "all" || (market === "export") === exp(x)) && (pay === "all" || (pay === "paid" ? !unpaid(x) : pay === "overdue" ? late(x) : unpaid(x))));
   const marketSales = db.sales.filter((x) => market === "all" || (market === "export") === exp(x));
+  // The state of the firm that billed it decides CGST + SGST or IGST, as on the printed invoice.
+  const sellerState = (x: Sale) => (!ctx.firm && ctx.firms.length > 1 ? scope(ctx.root, firmOf(x, ctx.root.settings)).settings.state : db.settings.state);
+  const listSheet = () => salesSheet(ctx.root, seen.current, { state: sellerState, open: openOf });
+  const listName = `sankhyaos-sales-invoices-${today()}`;
   const saleCols: Col<Sale>[] = [
     { key: "d", label: "Sold on", render: (s) => <span className="num whitespace-nowrap">{dmy(s.date)}</span>, sort: (s) => s.date },
     { key: "no", label: "Invoice", render: (s) => <div><div className="whitespace-nowrap font-medium">{s.invoiceNo}</div>{(s.irn || s.ewayBill) && <div className="text-[0.8rem] text-ink-3">{[s.irn && "IRN", s.ewayBill && "EWB"].filter(Boolean).join(" · ")}</div>}</div>, sort: (s) => s.invoiceNo },
     { key: "c", label: "Customer", render: (s) => { const c = cust(s.customerId); return <div><div>{c?.company ?? "—"}</div><div className="text-[0.8rem] text-ink-3">{[c?.city, c?.intl ? c.country : ""].filter(Boolean).join(", ")}{c?.intl && <span className="ml-1.5 rounded-full bg-surface-2 px-1.5 py-0.5 text-[0.7rem] font-medium text-ink-2">Export</span>}{s.toFirm && <span className="ml-1.5 rounded-full bg-accent-soft px-1.5 py-0.5 text-[0.7rem] font-medium text-accent">{isInternal(s) ? "Own unit · challan" : "Own firm"}</span>}</div></div>; } },
-    { key: "lot", label: "Lot sold", render: (s) => <div className="space-y-0.5">{s.lines.map((l) => { const lot = db.lots.find((x) => x.id === l.lotId); const b = db.blocks.find((x) => x.id === l.blockId); return <div key={l.lotId || l.blockId} className="whitespace-nowrap">{b ? <span className="font-medium">Block {b.no}</span> : <><span className="font-medium">{lot?.lotNo ?? "Lot removed"}</span><span className="text-[0.8rem] text-ink-3">{lot ? ` · ${lot.variety}` : ""}{l.slabIds?.length ? ` · ${l.slabIds.length} slab${l.slabIds.length > 1 ? "s" : ""}` : ""}</span></>}</div>; })}</div>, sort: (s) => db.lots.find((x) => x.id === s.lines[0]?.lotId)?.lotNo ?? "" },
+    { key: "lot", label: "Lot sold", render: (s) => <div className="space-y-0.5">{s.lines.map((l) => { const lot = db.lots.find((x) => x.id === l.lotId); const b = db.blocks.find((x) => x.id === l.blockId); return <div key={l.lotId || l.blockId} className="min-w-[7rem]">{b ? <span className="font-medium">Block {b.no}</span> : <><span className="font-medium">{lot?.lotNo ?? "Lot removed"}</span><span className="text-[0.8rem] text-ink-3">{lot ? ` · ${lot.variety}` : ""}{l.slabIds?.length ? ` · ${l.slabIds.length} slab${l.slabIds.length > 1 ? "s" : ""}` : ""}</span></>}</div>; })}</div>, sort: (s) => db.lots.find((x) => x.id === s.lines[0]?.lotId)?.lotNo ?? "" },
     { key: "q", label: "Qty", align: "right", render: (s) => <span className="whitespace-nowrap">{s.lines.some((l) => l.blockId) ? `${n2(s.lines.reduce((a, l) => a + l.sqft, 0))} t` : `${n0(s.lines.reduce((a, l) => a + l.sqft, 0))} sq ft`}</span> },
     { key: "t", label: "Total", align: "right", render: (s) => rs(saleTotals(s, db.settings.state, cust(s.customerId)?.state ?? "08").total), sort: (s) => saleTaxable(s) },
     ...(C ? [{ key: "m", label: "Margin", align: "right" as const, render: (s: Sale) => { const tx = saleEarned(s); const m = tx - saleCost(s, ctx.root.lots, ctx.root.blocks, unitCost); return <span className={m < 0 ? "text-neg" : ""}>{tx ? `${Math.round((m / tx) * 100)}%` : "—"}</span>; } }] : []),
@@ -94,7 +105,7 @@ export default function Depot({ ctx }: { ctx: Ctx }) {
           <ChevronDown size={13} className={`pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 ${s.paid ? "text-accent" : late ? "text-neg" : "text-warn"}`} />
         </div>
       ); } },
-    { key: "a", label: "", render: (s) => <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>{unpaid(s) && ctx.edit("sales") && cust(s.customerId) && <button className="btn btn-quiet btn-sm" title="Record a full or part payment" onClick={() => setReceipt(s)}><HandCoins size={13} />Receipt</button>}<button className="btn btn-quiet btn-sm" onClick={() => setInv(s)}><Printer size={13} />Invoice</button></div> },
+    { key: "a", label: "", render: (s) => <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>{unpaid(s) && ctx.edit("sales") && cust(s.customerId) && <button className="btn btn-quiet btn-sm lg:!px-2" title="Receipt: record a full or part payment" aria-label="Receipt" onClick={() => setReceipt(s)}><HandCoins size={15} /><span className="lg:hidden">Receipt</span></button>}<button className="btn btn-quiet btn-sm lg:!px-2" title="View or print the invoice" aria-label="Invoice" onClick={() => setInv(s)}><Printer size={15} /><span className="lg:hidden">Invoice</span></button></div> },
   ];
 
   if (sale) return <SaleForm ctx={ctx} initial={sale === "new" ? null : sale} billFor={sale === "new" ? billFor : ""} blockFor={sale === "new" ? blockFor : ""} onClose={() => setSale(null)} onSaved={(s) => { setSale(null); setInv(s); }} />;
@@ -111,17 +122,21 @@ export default function Depot({ ctx }: { ctx: Ctx }) {
         {(ctx.mods.exports || db.parties.some((p) => p.intl) || market !== "all") && <Filter label="Market" value={market} onChange={setMarket} options={[{ key: "india", label: "India", count: db.sales.filter((x) => !exp(x)).length }, { key: "export", label: "Export", count: db.sales.filter(exp).length }, { key: "all", label: "Total", count: db.sales.length }]} />}
         <Filter label="Payment" value={pay} onChange={setPay} options={[{ key: "all", label: "Any" }, { key: "due", label: "Due", count: marketSales.filter(unpaid).length }, { key: "overdue", label: "Overdue", count: marketSales.filter(late).length }, { key: "paid", label: "Received" }]} />
         <div className="ml-auto flex flex-wrap gap-2">
+          {!phone && salesRows.length > 0 && <ExportMenu label="Export Excel / PDF" items={[
+            { label: "Excel: invoices and items sold", run: () => downloadXlsx(listName, [listSheet(), saleLinesSheet(ctx.root, seen.current)]) },
+            { label: "PDF", run: () => downloadPdf(listName, listSheet(), { company: ctx.firm?.name || ctx.root.settings.company, title: "Sales invoices", sub: `${[market === "india" ? "India" : market === "export" ? "Export" : "", pay === "all" ? "" : pay === "paid" ? "Received" : pay === "overdue" ? "Overdue" : "Due"].filter(Boolean).map((x) => `${x} · `).join("")}${seen.current.length} invoices` }) },
+          ]} />}
           {ctx.edit("sales") && <button className="btn btn-primary btn-sm max-lg:hidden" onClick={() => setSale("new")}><Plus size={15} />{market === "export" ? "New export sale" : "New sale"}<Key k="Alt+N" /></button>}
         </div>
       </div>
       <div className="mt-4">
         {hiddenIds.size > 0 && <div className="mb-3 flex flex-wrap items-center gap-2 text-[0.86rem] text-ink-2">{showHidden ? "Showing settled invoices too." : `${hiddenIds.size} settled invoice${hiddenIds.size > 1 ? "s are" : " is"} hidden (kept for 72 months).`}<button className="font-medium text-accent underline-offset-4 hover:underline" onClick={() => setShowHidden((v) => !v)}>{showHidden ? "Hide them" : "Show them"}</button></div>}
         {market !== "all" && salesRows.length > 0 && <div className="mb-3 text-sm text-ink-2">{salesRows.length} invoices · {lakh(sum(salesRows))} before GST · {lakh(salesRows.reduce((a, x) => a + total(x), 0))} billed</div>}
-        <Table card={{ title: "c", side: "t", facts: ["no", "d"], foot: ["p", "a"] }} rows={salesRows} cols={saleCols} onRow={(s) => (ctx.edit("sales") ? setSale(s) : setInv(s))} search={(s) => `${s.invoiceNo} ${cust(s.customerId)?.company} ${cust(s.customerId)?.country ?? ""} ${s.vehicleNo} ${s.lines.map((l) => db.lots.find((x) => x.id === l.lotId)?.lotNo ?? "").join(" ")}`} del={ctx.admin ? { name: (s) => `invoice ${s.invoiceNo}`, why: (s) => saleWhy(ctx.root, s), onYes: (s) => { update((d) => { deleteSale(d, s); }); ctx.say(`Invoice ${s.invoiceNo} deleted; its stock is back`, "good"); } } : undefined} empty={market === "export" ? "No export sales yet. Add an international customer under Masters → Customers, then make a sale to them." : market === "india" ? "No sales in India yet." : "No sales yet."} />
+        <Table card={{ title: "c", side: "t", facts: ["no", "d"], foot: ["p", "a"] }} rows={salesRows} cols={saleCols} onRow={(s) => (ctx.edit("sales") ? setSale(s) : setInv(s))} seen={seen} edit={ctx.edit("sales") ? setSale : undefined} search={(s) => `${s.invoiceNo} ${cust(s.customerId)?.company} ${cust(s.customerId)?.country ?? ""} ${s.vehicleNo} ${s.lines.map((l) => db.lots.find((x) => x.id === l.lotId)?.lotNo ?? "").join(" ")}`} del={ctx.admin ? { name: (s) => `invoice ${s.invoiceNo}`, why: (s) => saleWhy(ctx.root, s), onYes: (s) => { update((d) => { deleteSale(d, s); }); ctx.say(`Invoice ${s.invoiceNo} deleted; its stock is back`, "good"); } } : undefined} empty={market === "export" ? "No export sales yet. Add an international customer under Masters → Customers, then make a sale to them." : market === "india" ? "No sales in India yet." : "No sales yet."} />
       </div>
 
       {receipt && cust(receipt.customerId) && <PaymentForm ctx={ctx} party={cust(receipt.customerId)!} kind="customer" doc={{ kind: "sale", id: receipt.id }} amount={Math.max(0, Math.round(openOf(receipt)))} onClose={() => setReceipt(null)} />}
-      {inv && <Invoice ctx={ctx} sale={db.sales.find((x) => x.id === inv.id) ?? inv} onClose={() => setInv(null)} />}
+      {inv && <Invoice ctx={ctx} sale={db.sales.find((x) => x.id === inv.id) ?? inv} state={sellerState(inv)} open={openOf} onEdit={ctx.edit("sales") ? (s) => { setInv(null); setSale(s); } : undefined} onClose={() => setInv(null)} />}
       {confirmPay && (
         <Drawer open title={`Payment received for ${confirmPay.invoiceNo}?`} sub={`${cust(confirmPay.customerId)?.company ?? ""} · ${rs(total(confirmPay))}`} onClose={() => setConfirmPay(null)}
           footer={<><button className="btn btn-primary" onClick={() => { const id = confirmPay.id; update((d) => { const x = d.sales.find((y) => y.id === id); if (x) { x.paid = true; x.paidOn = today(); } }); ctx.say(`${confirmPay.invoiceNo} received and cleared`, "good"); setConfirmPay(null); }}>Mark received and delete</button><button className="btn btn-quiet" onClick={() => setConfirmPay(null)}>Cancel</button></>}>
@@ -255,7 +270,7 @@ export const SELF = "_self";
 function moveIn(d: StoneDB, b: Block, sale: Sale, value: number) {
   const dest = firmsOf(d.settings).find((f) => f.id === sale.toFirm);
   if (sale.toFirm !== SELF) transfer(b, d.settings, { date: sale.date, to: sale.toFirm!, doc: sale.invoiceNo, value, note: "Billed on sales invoice", vehicleNo: sale.vehicleNo, freight: sale.freightBy === "customer" ? 0 : sale.freight });
-  if (sale.toFirm === SELF || !dest?.modules.quarry) { b.status = "godown"; b.godown = b.godown || godowns(d)[0] || ""; b.receivedOn = sale.date; }
+  if (sale.toFirm === SELF || !dest?.modules.quarry) { b.status = "godown"; b.godown = b.godown || godowns(d)[0] || ""; b.receivedOn = sale.date; delete b.factory; }
   if (sale.vehicleNo) b.vehicleNo = sale.vehicleNo.toUpperCase();
 }
 function moveBack(d: StoneDB, b: Block, sale: Sale) {
@@ -369,28 +384,29 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
   const sellBlocks = ctx.mods.quarry || ctx.mods.buyBlocks || ctx.mods.imports || !!s.toFirm || blocksAvail.length > 0;
   const self = s.toFirm === SELF;
   const toFirm = s.toFirm && !self ? ctx.firms.find((f) => f.id === s.toFirm) : undefined;
-  const pickCustomer = (v: string) => {
+  const pickCustomer = (v: string, made?: Party) => {
     if (v.startsWith("firm:")) {
       const id = v.slice(5);
       const p = ctx.root.parties.find((x) => x.kind === "customer" && x.ownFirm === id);
       setS({ ...s, toFirm: id, customerId: p?.id ?? "", lines: s.lines.filter((l) => l.blockId), lut: false, gstRate: id === SELF ? 0 : s.gstRate || 5, hsn: s.hsn === "6802" ? "2515" : s.hsn, ...(id === SELF ? { freightBy: "customer" as const } : {}) });
       return;
     }
-    const n = db.parties.find((p) => p.id === v); const was = isExport(c);
+    const n = made ?? db.parties.find((p) => p.id === v); const was = isExport(c);
     setS({ ...s, toFirm: undefined, customerId: v, ...(n?.intl && !was ? { lut: true, gstRate: 0 } : !n?.intl && was ? { lut: false, gstRate: s.hsn === "6802" ? 18 : 5 } : {}) });
   };
-  // A new customer straight from the bill: the name is enough; GSTIN, address and the rest go in later under Masters → Customers.
-  const [custErr, setCustErr] = useState("");
-  const addCustomer = (q: string) => {
+  // A new customer straight from the bill: the full customer form opens over it, and the saved customer goes on the bill.
+  const [newCust, setNewCust] = useState<Party | null>(null);
+  const addCustomer = (q = "") => {
     const name = q.trim();
-    if (!name) { setCustErr("Type the customer's name in the search box, then press Add."); return; }
-    const dup = db.parties.find((p) => p.kind === "customer" && p.company.trim().toLowerCase() === name.toLowerCase());
-    if (dup) { setCustErr(""); pickCustomer(dup.id); return; }
-    const p: Party = { ...emptyParty("customer"), id: uid(), company: name, state: db.settings.state, createdAt: today() };
+    const dup = name ? customers.find((p) => p.company.trim().toLowerCase() === name.toLowerCase()) : undefined;
+    if (dup) return pickCustomer(dup.id);
+    setNewCust({ ...emptyParty("customer"), company: name, state: db.settings.state });
+  };
+  const saveCustomer = (p: Party) => {
     ctx.update((d) => { d.parties.push(p); });
-    setCustErr("");
-    setS({ ...s, toFirm: undefined, customerId: p.id });
-    ctx.say(`${name} added. Fill GSTIN and address later in Masters → Customers.`, "good");
+    pickCustomer(p.id, p);
+    setNewCust(null);
+    ctx.say(`${p.company} added and put on this invoice`, "good");
   };
   const orig = useMemo(() => Object.fromEntries((initial?.lines ?? []).filter((l) => l.lotId).map((l) => [l.lotId, l.sqft])), [initial]);
   const avail = (id: string) => (db.lots.find((l) => l.id === id)?.available ?? 0) + (orig[id] ?? 0);
@@ -450,9 +466,9 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
     <Drawer open wide page title={initial ? `Invoice ${initial.invoiceNo}` : "New sale"} sub={C ? "Pick lots or blocks. Prices below cost are flagged before you bill." : "Pick lots or blocks from stock."} onClose={onClose}
       footer={<><button className="btn btn-primary" disabled={Boolean(err)} onClick={save}>{initial ? "Save" : "Save and view invoice"}</button><button className="btn btn-quiet" onClick={() => { discardDraft(); onClose(); }}>Cancel</button>{err && <span className="text-sm text-ink-3">{err}</span>}{initial && ctx.admin && <DelButton label="Cancel invoice" why={saleWhy(ctx.root, initial)} onYes={del} />}</>}>
       {overLimit && <div className="mb-4"><Note tone="warn">{c!.company} already owes {rs(owes)}. With this bill of {rs(t.total)} it comes to {rs(owes + t.total)}, over their credit limit of {rs(c!.creditLimit)} by {rs(owes + t.total - c!.creditLimit)}. Take an advance, or check with the owner before dispatch.</Note></div>}
-      <Section title="Bill to">
+      <Section title="Bill to" aside={<button type="button" className="btn btn-quiet btn-sm" onClick={() => addCustomer()}><Plus size={14} />Add customer</button>}>
         <Grid cols={3}>
-          <F label="Customer *" span={2} hint={s.toFirm ? (self ? "Same firm, same GSTIN: printed as a delivery challan, no GST. The block moves into your unit's godown." : `${toFirm?.gstin || "No GSTIN"} · the block moves to ${toFirm?.name ?? "that firm"} on saving`) : c ? (c.intl ? `Export · ${c.country} · ${c.creditDays} days credit` : `${c.gstin || "No GSTIN"} · ${STATES[c.state] ?? ""} · ${c.creditDays} days credit`) : undefined}><Pick align="left" onPick={(v) => { setCustErr(""); pickCustomer(v); }} placeholder={s.toFirm ? (ownFirms.find((o) => o.v === `firm:${s.toFirm}`)?.l ?? "Own firm") : c ? `${c.company}${c.intl ? ` · ${c.country} (export)` : c.city ? ` · ${c.city}` : ""}` : "Choose customer"} search="Search name, city, GSTIN, mobile…" empty="No customer found. Add as new below." onAdd={addCustomer} addLabel="Add as new customer" options={[...ownFirms, ...customers.filter((p) => !p.intl).map((p) => ({ v: p.id, l: p.company, sub: [p.city, p.gstin].filter(Boolean).join(" · "), find: p.phone })), ...customers.filter((p) => p.intl).map((p) => ({ v: p.id, l: p.company, sub: `${p.country} (export)`, find: p.phone }))]} />{custErr && <span className="mt-1 block text-[0.8rem] text-neg">{custErr}</span>}</F>
+          <F label="Customer *" span={2} hint={s.toFirm ? (self ? "Same firm, same GSTIN: printed as a delivery challan, no GST. The block moves into your unit's godown." : `${toFirm?.gstin || "No GSTIN"} · the block moves to ${toFirm?.name ?? "that firm"} on saving`) : c ? (c.intl ? `Export · ${c.country} · ${c.creditDays} days credit` : `${c.gstin || "No GSTIN"} · ${STATES[c.state] ?? ""} · ${c.creditDays} days credit`) : undefined}><Pick align="left" onPick={(v) => pickCustomer(v)} placeholder={s.toFirm ? (ownFirms.find((o) => o.v === `firm:${s.toFirm}`)?.l ?? "Own firm") : c ? `${c.company}${c.intl ? ` · ${c.country} (export)` : c.city ? ` · ${c.city}` : ""}` : "Choose customer"} search="Search name, city, GSTIN, mobile…" empty="No customer found. Add as new below." onAdd={addCustomer} addLabel="Add as new customer" options={[...ownFirms, ...customers.filter((p) => !p.intl).map((p) => ({ v: p.id, l: p.company, sub: [p.city, p.gstin].filter(Boolean).join(" · "), find: p.phone })), ...customers.filter((p) => p.intl).map((p) => ({ v: p.id, l: p.company, sub: `${p.country} (export)`, find: p.phone }))]} /></F>
           <F label="Invoice date *"><TextIn type="date" value={s.date} onChange={(v) => setS({ ...s, date: v })} /></F>
           <F label={self ? "Challan no. *" : "Invoice no. *"} hint={initial ? undefined : !db.sales.length && !db.settings.firstInvoiceNo?.trim() ? "Your first invoice: type your own number if you already bill in a series. Later invoices follow it (or set it in Settings → Numbering)." : "Next in your series. You can type a different number."} err={dupNo ? "This number is already used" : undefined}><TextIn value={s.invoiceNo} onChange={(v) => setS({ ...s, invoiceNo: v })} /></F>
           <F label="HSN *"><Sel value={s.hsn} onChange={(v) => setS({ ...s, hsn: v, gstRate: v === "6802" ? 18 : s.gstRate })} options={[{ v: "6802", l: "6802 · worked slabs & tiles" }, { v: "2515", l: "2515 · marble blocks / rough" }, { v: "2516", l: "2516 · granite blocks / rough" }]} /></F>
@@ -537,6 +553,7 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
           {t.taxable > 50000 && !s.ewayBill && <div className="mt-3"><Note tone="warn">Goods above ₹50,000 need an e-way bill before the vehicle leaves. Make the file from the invoice screen after saving.</Note></div>}
         </div>
       </Section>
+      {newCust && <PartyForm initial={newCust} can inUse={false} onSave={saveCustomer} onClose={() => setNewCust(null)} />}
     </Drawer>
   );
 }
@@ -597,16 +614,20 @@ function EDocs({ ctx, sale }: { ctx: Ctx; sale: Sale }) {
 /** Quantities on the invoice to 2 decimals, so quantity × rate adds up to the amount printed. */
 const qty2 = (n: number) => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-function Invoice({ ctx, sale, onClose }: { ctx: Ctx; sale: Sale; onClose: () => void }) {
+function Invoice({ ctx, sale, state, open, onEdit, onClose }: { ctx: Ctx; sale: Sale; state: string; open: (s: Sale) => number; onEdit?: (s: Sale) => void; onClose: () => void }) {
   const { db } = ctx;
   const phone = usePhone();
   // In the group view, print the name, GSTIN and address of the firm that billed it.
   const S = !ctx.firm && ctx.firms.length > 1 ? scope(ctx.root, firmOf(sale, ctx.root.settings)).settings : db.settings;
   const c = db.parties.find((p) => p.id === sale.customerId) as Party | undefined;
   const t = saleTotals(sale, S.state, c?.state ?? S.state);
+  const fileNo = `invoice-${sale.invoiceNo.replace(/[^\w-]+/g, "_")}`;
   return (
     <Drawer open wide title={isInternal(sale) ? `Delivery challan ${sale.invoiceNo}` : `${c?.intl ? "Export" : "Tax"} invoice ${sale.invoiceNo}`} onClose={onClose}
-      footer={<><button className="btn btn-primary" onClick={() => window.print()}><Printer size={15} />Print or save PDF</button>{!isInternal(sale) && <SendInvoiceWhatsApp ctx={ctx} sale={sale} total={Math.round(t.total)} area={() => document.querySelector<HTMLElement>(".print-area")} />}<button className="btn btn-quiet" onClick={onClose}>Close</button></>}>
+      footer={<><button className="btn btn-primary" onClick={() => window.print()}><Printer size={15} />Print or save PDF</button>{onEdit && <button className="btn btn-quiet" onClick={() => onEdit(sale)}><Pencil size={15} />Edit</button>}{!phone && <ExportMenu label="Export Excel / PDF" up items={[
+        { label: "Excel (.xlsx)", run: () => downloadXlsx(fileNo, [saleLinesSheet(ctx.root, [sale]), salesSheet(ctx.root, [sale], { state: () => state, open })]) },
+        { label: "PDF", run: async () => { const el = document.querySelector<HTMLElement>(".print-area"); if (el) saveFile(await pdfOf(el, `${fileNo}.pdf`), `${fileNo}.pdf`); } },
+      ]} />}{!isInternal(sale) && <SendInvoiceWhatsApp ctx={ctx} sale={sale} total={Math.round(t.total)} area={() => document.querySelector<HTMLElement>(".print-area")} />}<button className="btn btn-quiet" onClick={onClose}>Close</button></>}>
       {/* e-invoice and e-way files are uploaded to the government sites from a computer. */}
       {!phone && <EDocs ctx={ctx} sale={sale} />}
       <div className="print-area rounded-2xl bg-white p-6 max-sm:p-4 text-[13px] text-black">

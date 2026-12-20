@@ -85,6 +85,7 @@ export interface Block {
   photos: string[];
   status: BlockStatus;
   godown?: string; // which godown it lies in, from Masters → Godowns
+  factory?: string; // factory the block is lying at, when typed
   processOn?: string; // date it was issued for processing
   receivedOn: string;
   damageAlloc: number; // ₹ added by damage spreads

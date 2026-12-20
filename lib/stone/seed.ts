@@ -393,6 +393,8 @@ export function seed(): StoneDB {
   group(db);
   // Blocks in hand lie in the main yard; imported blocks in the second godown.
   for (const b of db.blocks) if (b.status === "godown") b.godown = b.source === "import" ? "Godown 2" : "Main yard";
+  // Some blocks have the factory they lie at, for the count per factory on the Blocks tab.
+  db.blocks.filter((b) => b.status === "godown").forEach((b, i) => { if (i % 5 !== 4) b.factory = b.source === "import" ? "Harmara Road Factory" : i % 3 === 0 ? "Balaji Marble Factory" : "Kishangarh Factory"; });
   db.labour = seedLabour(db.settings);
   addDemoPhotos(db);
   return db;

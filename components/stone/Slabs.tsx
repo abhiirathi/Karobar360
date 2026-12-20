@@ -1,15 +1,19 @@
 "use client";
 import { useMemo, useState } from "react";
 import { Layers, Search } from "lucide-react";
-import { dmy, n0, n2, rs2 } from "@/lib/stone/calc";
+import { dmy, n0, n2, rs2, today } from "@/lib/stone/calc";
 import { blockIn } from "@/lib/stone/godowns";
 import { SLAB_STATUS, allSlabs, moveSlabs, nextLotNo, slabArea, splitLot, syncLot, type SlabRow } from "@/lib/stone/slabs";
-import { reservedMap } from "@/lib/stone/reserve";
+import { heldFor, reservedMap } from "@/lib/stone/reserve";
+import { downloadXlsx } from "@/lib/stone/sheetExport";
+import { downloadPdf } from "@/lib/stone/sheetPdf";
+import { slabsSheet } from "@/lib/stone/stockSheets";
+import ExportMenu from "./ExportMenu";
 import type { Grade, Slab, SlabStatus } from "@/lib/stone/types";
 import { lotAliases, lotNames } from "@/lib/stone/aliases";
 import type { Ctx } from "./StoneApp";
 import { Aka } from "./Aliases";
-import { Badge, Drawer, F, Grid, Note, NumIn, Sel, Stat, TextIn, DimIn, DimUnitPick, useDimUnit, dimText, sizeNums, DIM_UNITS } from "./ui";
+import { Badge, Drawer, F, Grid, Note, NumIn, Sel, Stat, TextIn, DimIn, DimUnitPick, useDimUnit, dimText, sizeNums, DIM_UNITS, usePhone } from "./ui";
 
 type Where = "all" | "unit" | "depot";
 type St = "all" | SlabStatus;
@@ -17,6 +21,7 @@ type St = "all" | SlabStatus;
 /** Every slab, one row each: which block it came from and which lot it sits in. */
 export default function SlabsView({ ctx }: { ctx: Ctx }) {
   const [dimU] = useDimUnit();
+  const phone = usePhone();
   const { db, update } = ctx;
   const can = ctx.edit("processing") || ctx.edit("stock");
   const rows = useMemo(() => allSlabs(db), [db]);
@@ -90,6 +95,10 @@ export default function SlabsView({ ctx }: { ctx: Ctx }) {
           <Search size={15} className="text-ink-3" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Slab, lot or block no." className="w-full bg-transparent outline-none placeholder:text-ink-3" />
         </label>
+        {!phone && shown.length > 0 && <div className="ml-auto"><ExportMenu label="Export Excel / PDF" items={[
+          { label: "Excel (.xlsx)", run: () => downloadXlsx(`sankhyaos-slab-list-${today()}`, [slabsSheet(ctx.root, shown, heldFor(db))]) },
+          { label: "PDF", run: () => downloadPdf(`sankhyaos-slab-list-${today()}`, slabsSheet(ctx.root, shown, heldFor(db)), { company: ctx.firm?.name || ctx.root.settings.company, title: "Slabs", sub: `${status === "all" ? "All" : SLAB_STATUS[status]} · ${shown.length} slabs` }) },
+        ]} /></div>}
       </div>
 
       {can && picked.length > 0 && (

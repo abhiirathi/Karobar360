@@ -14,6 +14,8 @@ import { Area, DimIn, DimScale, DimUnitPick, Drawer, F, Grid, Note, NumIn, PerTo
 import { cleanAliases, knownAliases } from "@/lib/stone/aliases";
 import { AliasField } from "./Aliases";
 import { isDirectBlock } from "@/lib/stone/directblock";
+import { cleanFactory } from "@/lib/stone/factories";
+import { FactoryField } from "./Factory";
 import { fileSrc } from "./files";
 
 export { STATUS_LABEL };
@@ -116,6 +118,8 @@ export default function BlockForm({ db, group, rateDb, initial, mode, onSave, on
     // Once a supplier or another source is picked, it is an ordinary bought block with a bill to pay.
     if (!direct) delete out.direct;
     if (pickFirm) out.firmId = firmId;
+    const factory = cleanFactory({ blocks: (group ?? db).blocks.filter((x) => x.id !== out.id) }, out.factory);
+    if (factory) out.factory = factory; else delete out.factory;
     // No weighbridge at the quarry: carry the volumetric weight until the block is weighed.
     if (out.source === "own_mine" && !out.tonnes && !out.billedTonnes && estT) out.billedTonnes = Math.round(estT * 100) / 100;
     if (!out.receivedOn && out.status === "godown") out.receivedOn = out.date || today();
@@ -245,6 +249,7 @@ export default function BlockForm({ db, group, rateDb, initial, mode, onSave, on
         <Grid cols={3}>
           <F box label="Status" hint="Changes by itself: Processing on the block list, Processed from the lots form, Sold from a sale"><div className="field flex items-center text-ink-2">{STATUS_LABEL[b.status]}</div></F>
           {b.status === "godown" && <F label="Godown" req={!direct} err={pe("godown")} hint={gds.length ? undefined : "Add your godowns under Masters → Godowns"}><Sel value={b.godown ?? ""} onChange={(v) => set("godown", v)} placeholder="Choose godown" options={[...new Set([...gds, b.godown ?? ""])].filter(Boolean).map((g) => ({ v: g, l: g }))} /></F>}
+          <FactoryField db={group ?? db} value={b.factory} onChange={(v) => set("factory", v)} />
           <F label="Received on"><TextIn type="date" value={b.receivedOn} onChange={(v) => set("receivedOn", v)} /></F>
           <F label="Defects / damage" span={3}><Area value={b.defects} onChange={(v) => set("defects", v)} placeholder="Cracks, colour patches, veins, chipped corners" /></F>
           <F label="Notes" span={3}><Area value={b.notes} onChange={(v) => set("notes", v)} /></F>

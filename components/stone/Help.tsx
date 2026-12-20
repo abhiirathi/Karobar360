@@ -31,6 +31,8 @@ const GUIDES: Guide[] = [
     steps: [
       "Blocks: block no., quality, supplier, weight, cost per tonne till now and the godown it is in. Tabs: In stock, Processing, Processed, Sold and All.",
       "Click Processing on a block in stock when it goes to the saw. When it is cut, click Create lots: pick the block, then add each lot with its no., thickness, slab size and number of slabs. The slabs go into slab stock and the block moves to Processed. More lots can be added to it later.",
+      "Factory name: an optional field on every block, next to its godown, for the factory where the block is placed. The Blocks tab then shows how many blocks each factory has; click a factory to see only its blocks.",
+      "The pencil at the end of a row edits it, and the × beside it deletes it. Export Excel / PDF saves the list on the screen, with its filters and search: blocks, slabs by lot, or slab by slab.",
       "Alias names: the same stone is sold under different names. On any block or lot, add as many other names as you need; search finds the stock by any of them. A lot also goes by the alias names of its block.",
       "A block sold without processing moves to Sold. A block written off after damage shows only under All.",
       "Click a block for everything else: date, vehicle, rawanna, size, each cost on it, the lots cut from it and every step it went through.",
@@ -123,7 +125,9 @@ const GUIDES: Guide[] = [
     key: "sales", view: "sales", title: "Sales",
     what: "GST invoices for India and export invoices, with payment tracking.",
     steps: [
-      "Click New sale and choose the customer.",
+      "Click New sale and choose the customer. For a new one, click Add customer: the full form opens, and the saved customer goes straight on the invoice.",
+      "To change a saved invoice, click the pencil at the end of its row, or Edit on the invoice.",
+      "Export Excel / PDF saves the invoices on the screen; the Excel file also lists the items sold. The same button on one invoice saves only that one.",
       "Click Add lot, type to search, and pick the lot. Tick the exact slabs going on the truck; the sq ft adds up.",
       "Enter the rate, freight and vehicle no. Tax is worked out from the customer’s state: CGST + SGST inside your state, IGST outside.",
       "For an international customer the invoice becomes an export invoice. Tick LUT if you export without paying IGST, and pick the port.",

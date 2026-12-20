@@ -183,7 +183,7 @@ export function RemindWhatsApp({ ctx, party, small }: { ctx: Ctx; party: Party; 
 }
 
 /** The invoice as it prints, as an A4 PDF file. Drawn at computer width, so one sent from a phone looks the same. */
-async function pdfOf(el: HTMLElement, name: string): Promise<File> {
+export async function pdfOf(el: HTMLElement, name: string): Promise<File> {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import("html2canvas-pro"), import("jspdf")]);
   const canvas = await html2canvas(el, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false, windowWidth: 1200 });
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
