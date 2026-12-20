@@ -8,7 +8,7 @@ import { IN_STOCK, blockIn, godowns, inTransit, readyToProcess, unitBlocks, wher
 import IssueButton from "./IssueButton";
 import ExportMenu from "./ExportMenu";
 import { FactoryStats } from "./Factory";
-import { atFactory } from "@/lib/stone/factories";
+import { factoryKey, factoryName } from "@/lib/stone/factories";
 import { downloadXlsx } from "@/lib/stone/sheetExport";
 import { downloadPdf } from "@/lib/stone/sheetPdf";
 import { blocksSheet, factorySheet, lotsSheet, slabsSheet } from "@/lib/stone/stockSheets";
@@ -93,12 +93,15 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
   const party = (id: string) => ctx.root.parties.find((p) => p.id === id);
 
   const stock = db.blocks.filter((b) => IN.stock!.includes(b.status));
-  const fac = facRaw !== null && status === "stock" && stock.some((b) => atFactory(b, facRaw)) ? facRaw : null;
-  const blocks = db.blocks.filter((b) => (!IN[status] || IN[status]!.includes(b.status)) && (!gd || status !== "stock" || (b.status === "godown" && b.godown === gd)) && (fac === null || atFactory(b, fac)));
+  const fac = facRaw !== null && status === "stock" && stock.some((b) => factoryKey(ctx.root, b) === facRaw) ? facRaw : null;
+  const blocks = db.blocks.filter((b) => (!IN[status] || IN[status]!.includes(b.status)) && (!gd || status !== "stock" || (b.status === "godown" && b.godown === gd)) && (fac === null || factoryKey(ctx.root, b) === fac));
   const canEditBlock = (b: Block) => (b.source === "own_mine" ? ctx.edit("quarry") : ctx.edit("blocks"));
   const exportName = `sankhyaos-blocks-${today()}`;
-  const exportSub = () => [{ stock: "In stock", processing: "Processing", processed: "Processed", sold: "Sold", all: "All blocks" }[status], fac === null ? "" : fac || "No factory name", status === "stock" ? gd : "", `${seen.current.length} blocks`].filter(Boolean).join(" · ");
+  const exportSub = () => [{ stock: "In stock", processing: "Processing", processed: "Processed", sold: "Sold", all: "All blocks" }[status], fac === null ? "" : (stock.map((b) => [factoryKey(ctx.root, b), factoryName(ctx.root, b)]).find(([k]) => k === fac)?.[1] || "No factory name"), status === "stock" ? gd : "", `${seen.current.length} blocks`].filter(Boolean).join(" · ");
   const ub = unitBlocks(db); // same figures as Manufacturing unit → Production floor
+  // Distribution only holds and sells blocks: its cards leave out sawing.
+  const dist = ctx.firm ? firmStage(ctx.firm) === 2 : !ctx.mods.quarry && !ctx.mods.processing;
+  const held = db.blocks.filter((b) => b.status === "godown"), away = db.blocks.filter((b) => b.status === "processing");
   const count = (k: BStatus) => db.blocks.filter((b) => IN[k]!.includes(b.status)).length;
   const gds = [...new Set([...godowns(db), ...stock.filter((b) => b.status === "godown" && b.godown).map((b) => b.godown!)])];
   const canProcess = ctx.mods.processing && ctx.edit("processing");
@@ -126,7 +129,7 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
     { key: "w", label: status === "processed" ? "Lots" : status === "processing" ? "Issued" : "Where", render: (b) => {
       if (b.status === "processed") { const ls = lotsOf(b); return <span>{ls.length} lot{ls.length === 1 ? "" : "s"} · {n0(ls.reduce((a, l) => a + l.sqft, 0))} sq ft</span>; }
       if (b.status === "processing") return <span>{b.processOn ? `${dmy(b.processOn)} · ${daysSince(b.processOn)} d` : "Processing"}</span>;
-      return <><Badge tone={b.status === "written_off" ? "neg" : b.status === "sold" ? "good" : "plain"}>{whereIs(b)}</Badge>{b.factory && b.status !== "sold" && <span title={b.factory} className="notranslate mt-0.5 block max-w-[11rem] truncate text-[0.8rem] text-ink-3">{b.factory}</span>}</>;
+      return <><Badge tone={b.status === "written_off" ? "neg" : b.status === "sold" ? "good" : "plain"}>{whereIs(b)}</Badge>{b.factory && b.status !== "sold" && <span title={factoryName(ctx.root, b)} className="notranslate mt-0.5 block max-w-[11rem] truncate text-[0.8rem] text-ink-3">{factoryName(ctx.root, b)}</span>}</>;
     } },
     ...(canProcess || canSend || anyDefect ? [{ key: "a", label: "", render: (b: Block) => (
       <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
@@ -153,16 +156,21 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
   return (
     <div>
       <FlowStrip ctx={ctx} here={ctx.firm ? (firmStage(ctx.firm) === 0 ? "mine" : firmStage(ctx.firm) === 1 ? "unit" : "dist") : null} />
-      {quarryOn && C ? <MineStats ctx={ctx} /> : (
+      {dist ? (
+        <div className="stats grid grid-cols-2 lg:gap-3">
+          <Stat label="Blocks in stock" value={`${held.length} · ${n0(held.reduce((a, b) => a + (b.tonnes || b.billedTonnes), 0))} t`} sub={gds.length > 1 ? gds.map((g) => `${g}: ${held.filter((b) => b.godown === g).length}`).join(" · ") : `${new Set(held.map((b) => b.variety)).size} qualities`} />
+          {C ? <Stat label="Blocks at cost" value={lakh(held.reduce((a, b) => a + blockCost(b), 0))} sub={away.length ? `Not counting ${away.length} at a job worker (${lakh(away.reduce((a, b) => a + blockCost(b), 0))})` : "Stone, royalty, freight and damage"} /> : <Stat label="Qualities in stock" value={`${new Set(held.map((b) => b.variety)).size}`} />}
+        </div>
+      ) : quarryOn && C ? <MineStats ctx={ctx} /> : (
         <div className="stats grid grid-cols-2 lg:grid-cols-4 lg:gap-3">
-          <Stat label={ctx.firm && firmStage(ctx.firm) === 2 ? "Blocks in stock" : "Blocks at the unit"} value={`${ub.blocks.length} · ${n0(ub.tonnes)} t`} sub={[gds.length > 1 ? gds.map((g) => `${g} ${ub.blocks.filter((b) => b.status === "godown" && b.godown === g).length}`).join(" · ") : `${new Set(ub.blocks.map((b) => b.variety)).size} qualities`, ub.transit.length ? `${ub.transit.length} in transit` : ""].filter(Boolean).join(" · ")} />
+          <Stat label="Blocks at the unit" value={`${ub.blocks.length} · ${n0(ub.tonnes)} t`} sub={[gds.length > 1 ? gds.map((g) => `${g} ${ub.blocks.filter((b) => b.status === "godown" && b.godown === g).length}`).join(" · ") : `${new Set(ub.blocks.map((b) => b.variety)).size} qualities`, ub.transit.length ? `${ub.transit.length} in transit` : ""].filter(Boolean).join(" · ")} />
           {C ? <Stat label="Blocks at cost" value={lakh(ub.cost)} sub="In godowns and on the saw: stone, royalty, freight, damage" /> : <Stat label="Qualities at the unit" value={`${new Set(ub.blocks.map((b) => b.variety)).size}`} />}
           <Stat label="Processing" value={`${count("processing")}`} sub={`${n0(db.blocks.filter((b) => b.status === "processing").reduce((a, b) => a + (b.tonnes || b.billedTonnes), 0))} t on the saws`} tone={count("processing") ? "warn" : undefined} />
           <Stat label="Processed · sold as block" value={`${count("processed")} · ${count("sold")}`} sub={`${db.blocks.filter((b) => b.status === "written_off").length} written off`} />
         </div>
       )}
 
-      {tab === "blocks" && <FactoryStats blocks={db.blocks} value={fac} onChange={(v) => { setFac(v); if (v !== null) { setStatus("stock"); setGd(""); } }} />}
+      {tab === "blocks" && <FactoryStats db={ctx.root} blocks={db.blocks} value={fac} onChange={(v) => { setFac(v); if (v !== null) { setStatus("stock"); setGd(""); } }} />}
 
       <div className="mt-4 flex flex-wrap items-center gap-2 lg:mt-8 lg:gap-3">
         {tabs.length > 1 && <Seg value={tab} onChange={setTab} tabs={[{ key: "blocks", label: "Blocks", count: db.blocks.length }, { key: "costs", label: "Extraction costs", count: db.mineCosts.length }, ...(tabs.includes("pertonne") ? [{ key: "pertonne" as BTab, label: "Cost per tonne" }] : [])]} />}
@@ -175,7 +183,7 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
         {tab === "blocks" && status === "stock" && gds.length > 1 && (ctx.mods.processing || ctx.mods.buyBlocks || ctx.mods.imports) && <Filter label="Godown" value={gd} onChange={setGd} options={[{ key: "", label: "All", count: stock.length }, ...gds.map((g) => ({ key: g, label: g, count: stock.filter((b) => b.status === "godown" && b.godown === g).length }))]} />}
         <div className="ml-auto flex flex-wrap gap-2">
           {tab === "blocks" && !phone && blocks.length > 0 && <ExportMenu label="Export Excel / PDF" items={[
-            { label: "Excel (.xlsx)", run: () => downloadXlsx(exportName, [blocksSheet(ctx.root, seen.current, C), ...(status === "stock" ? [factorySheet(seen.current)] : [])]) },
+            { label: "Excel (.xlsx)", run: () => downloadXlsx(exportName, [blocksSheet(ctx.root, seen.current, C), ...(status === "stock" ? [factorySheet(ctx.root, seen.current)] : [])]) },
             { label: "PDF", run: () => downloadPdf(exportName, blocksSheet(ctx.root, seen.current, C), { company: ctx.firm?.name || ctx.root.settings.company, title: "Blocks", sub: exportSub() }) },
           ]} />}
           {tab === "blocks" && ctx.mode !== "offline" && <button className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => setLabels(true)}><QrCode size={15} />QR labels</button>}
@@ -189,7 +197,7 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
       <div className="mt-4">
         {tab === "blocks" && (
           <>
-            <Table card={{ title: "no", side: "t", facts: ["q", "w"], foot: "a" }} rows={[...blocks].reverse()} cols={cols} onRow={setOpen} seen={seen} edit={ctx.edit("blocks") || ctx.edit("quarry") ? (b) => setForm({ b, mode: "edit" }) : undefined} canEdit={canEditBlock} search={(b) => `${b.no} ${blockNames(b)} ${from(b)} ${b.vehicleNo} ${b.eRawanna} ${b.factory ?? ""}`} del={ctx.admin ? { name: (b) => `block ${b.no}`, why: (b) => blockWhy(ctx.root, b), onYes: (b) => { update((d) => { d.blocks = d.blocks.filter((x) => x.id !== b.id); }); ctx.say(`Block ${b.no} deleted`, "good"); } } : undefined} empty={status === "stock" ? "No blocks in stock. Bought and imported blocks are entered under Purchases." : status === "processing" ? "No block is being processed. Click Processing on a block in stock when it goes to the saw." : status === "processed" ? "No processed blocks yet. They show here once their lots are created." : "No blocks here."} />
+            <Table card={{ title: "no", side: "t", facts: ["q", "w"], foot: "a" }} rows={[...blocks].reverse()} cols={cols} onRow={setOpen} seen={seen} edit={ctx.edit("blocks") || ctx.edit("quarry") ? (b) => setForm({ b, mode: "edit" }) : undefined} canEdit={canEditBlock} search={(b) => `${b.no} ${blockNames(b)} ${from(b)} ${b.vehicleNo} ${b.eRawanna} ${factoryName(ctx.root, b)}`} del={ctx.admin ? { name: (b) => `block ${b.no}`, why: (b) => blockWhy(ctx.root, b), onYes: (b) => { update((d) => { d.blocks = d.blocks.filter((x) => x.id !== b.id); }); ctx.say(`Block ${b.no} deleted`, "good"); } } : undefined} empty={status === "stock" ? "No blocks in stock. Bought and imported blocks are entered under Purchases." : status === "processing" ? "No block is being processed. Click Processing on a block in stock when it goes to the saw." : status === "processed" ? "No processed blocks yet. They show here once their lots are created." : "No blocks here."} />
             {(ctx.mods.buyBlocks || ctx.mods.imports || ctx.mods.processing) && <p className="mt-2 text-[0.8rem] text-ink-3 max-lg:hidden">Click a block to see its full history and costs. Bought and imported blocks are entered under <button className="underline" onClick={() => ctx.go("purchases")}>Purchases</button>.</p>}
           </>
         )}
@@ -198,7 +206,7 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
       </div>
 
       {open && <BlockHistory ctx={ctx} block={db.blocks.find((x) => x.id === open.id) ?? open} onLots={canProcess ? (b) => { setOpen(null); setLotsFor(b.id); } : undefined} onClose={() => setOpen(null)} onEdit={(b) => { setOpen(null); setForm({ b, mode: "edit" }); }} onSend={sendable(open) ? (b) => { setOpen(null); setSend(b); } : undefined} />}
-      {form && <BlockForm costs={C} db={db} group={ctx.root} rateDb={quarryDb(ctx.root, db, ctx.firm?.id ?? null)} firms={!ctx.firm && ctx.firms.length > 1 ? ctx.firms : undefined} initial={form.b?.id ? form.b : null} mode={form.mode} key={form.b?.id ?? form.mode} onClose={() => setForm(null)} onSave={save}
+      {form && <BlockForm onAddParty={ctx.edit("parties") ? (p) => ctx.update((d) => { d.parties.push(p); }) : undefined} costs={C} db={db} group={ctx.root} rateDb={quarryDb(ctx.root, db, ctx.firm?.id ?? null)} firms={!ctx.firm && ctx.firms.length > 1 ? ctx.firms : undefined} initial={form.b?.id ? form.b : null} mode={form.mode} key={form.b?.id ?? form.mode} onClose={() => setForm(null)} onSave={save}
         onSaveSend={form.mode === "own" && canSend ? (b) => setSend(save(b)) : undefined} onDelete={ctx.admin ? (id) => { update((d) => { d.blocks = d.blocks.filter((x) => x.id !== id); }); setForm(null); } : undefined} />}
       {labels && <QrLabels ctx={ctx} blocks={blocks} onClose={() => setLabels(false)} />}
       {send && <Dispatch ctx={ctx} block={send} onClose={() => setSend(null)} />}
@@ -284,7 +292,7 @@ function BlockHistory({ ctx, block: b, onClose, onEdit, onSend, onLots }: { ctx:
         <Fact l="Received on" v={b.receivedOn ? `${dmy(b.receivedOn)}${b.weighSlip ? ` · slip ${b.weighSlip}` : ""}` : ""} />
         <Fact l="Stone · grade" v={`${b.stoneType[0].toUpperCase() + b.stoneType.slice(1)} · ${b.grade}`} />
         <Fact l="Where" v={b.status === "godown" ? b.godown || "Godown" : `${STATUS_LABEL[b.status]}${b.processOn && b.status === "processing" ? ` since ${dmy(b.processOn)}` : ""}`} />
-        {b.factory && <Fact l="Factory" v={<span className="notranslate">{b.factory}</span>} />}
+        {b.factory && <Fact l="Factory" v={<span className="notranslate">{factoryName(ctx.root, b)}</span>} />}
         {!!b.aliases?.length && <div className="col-span-2"><Fact l="Alias names" v={<span className="notranslate">{b.aliases.join(", ")}</span>} /></div>}
         {b.defects && <div className="col-span-2"><Fact l="Defects" v={b.defects} /></div>}
       </div>

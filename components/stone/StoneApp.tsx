@@ -114,6 +114,7 @@ export function masterKinds(mods: Modules): NavChild[] {
     { sub: "transporter", label: "Transporters", show: true },
     { sub: "quality", label: "Quality", show: buys },
     { sub: "godown", label: "Godowns", show: (mods.buyBlocks || mods.processing || mods.imports || jwOutOn(mods)) && !jobOnly(mods) },
+    { sub: "factory", label: "Factories", show: (hasBlocks(mods) || mods.depot || mods.trading) && !jobOnly(mods) },
     { sub: "jobworker", label: "Job workers", show: jwOutOn(mods) },
     { sub: "mine", label: "Mines", show: mods.quarry },
   ];
@@ -156,6 +157,7 @@ export function navFor(mods: Modules, can: (a: AreaKey) => Level, perms: Perms):
       { sub: "supplier", label: "Suppliers (payable)", show: perms.costs && (own || v("blocks")) && !jobOnly(mods) },
       { sub: "vendor", label: "Vendors (payable)", show: perms.costs && (own || v("blocks") || v("stores") || v("quarry")) && !jobOnly(mods) },
       { sub: "transporter", label: "Transporters", show: perms.costs && (own || v("blocks") || v("sales")) },
+      { sub: "factory", label: "Factories (payable)", show: perms.costs && (own || v("blocks")) && (hasBlocks(mods) || mods.depot || mods.trading) && !jobOnly(mods) },
       { sub: "jobwork", label: "Job work", show: perms.costs && ((jwOutOn(mods) && (own || v("blocks"))) || (!!mods.jobwork && (own || v("jobwork")))) },
     ] },
     { key: "parties", label: "Masters", icon: Users, show: v("parties"), children: masterKinds(mods) },

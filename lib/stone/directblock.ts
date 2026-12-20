@@ -3,6 +3,7 @@
 
 import { cbm, today, uid } from "./calc";
 import { cleanAliases } from "./aliases";
+import { placeAt } from "./factories";
 import { emptyBlock } from "./seed";
 import type { Block, Grade, RateBasis, StoneType } from "./types";
 
@@ -12,7 +13,7 @@ export type DirectBlock = {
   l: number; w: number; h: number; // cm
   tonnes: number; // weighed, 0 = worked out from the size
   rate: number; rateBasis: RateBasis; // cost price, 0 = not known yet
-  mine: string; godown: string; factory?: string; note: string;
+  mine: string; godown: string; factory?: string; factoryId?: string; note: string;
 };
 
 export const blankDirectBlock = (no: string, firmId = "", godown = ""): DirectBlock => ({
@@ -41,6 +42,6 @@ export function makeDirectBlock(f: DirectBlock, density: number, photos: string[
   return {
     ...emptyBlock(), id: uid(), no: f.no.trim().toUpperCase(), variety: f.variety.trim(), aliases: cleanAliases(f.aliases, f.variety), stoneType: f.stoneType, grade: f.grade,
     source: "purchase", direct: true, mine: f.mine.trim(), date, receivedOn: date, l: f.l, w: f.w, h: f.h, tonnes: f.tonnes, billedTonnes: f.tonnes ? 0 : sizeTonnes(f, density),
-    rate: f.rate, rateBasis: f.rateBasis, status: "godown", godown: f.godown.trim(), notes: f.note.trim(), photos, ...(f.factory?.trim() ? { factory: f.factory.trim() } : {}), ...(f.firmId ? { firmId: f.firmId } : {}),
+    rate: f.rate, rateBasis: f.rateBasis, status: "godown", godown: f.godown.trim(), notes: f.note.trim(), photos, ...placeAt({}, f), ...(f.firmId ? { firmId: f.firmId } : {}),
   };
 }

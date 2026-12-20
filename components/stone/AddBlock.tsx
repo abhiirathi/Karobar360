@@ -12,7 +12,6 @@ import type { Block, Grade, RateBasis, StoneType } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
 import { depotsOf } from "./AddSlabs";
 import { AliasField } from "./Aliases";
-import { cleanFactory } from "@/lib/stone/factories";
 import { FactoryField } from "./Factory";
 import { PhotoRow } from "./StockCount";
 import { DimIn, DimUnitPick, Drawer, F, Grid, NumIn, Section, Sel, TextIn, readPhoto, useDimUnit } from "./ui";
@@ -46,7 +45,7 @@ export default function AddBlock({ ctx, keep, onAgain, onClose }: { ctx: Ctx; ke
   const missing = directBlockMissing(f, ctx.root.blocks.map((b) => b.no));
   const save = (again: boolean) => {
     if (missing) return setTried(true);
-    const b = makeDirectBlock({ ...f, factory: cleanFactory(ctx.root, f.factory) }, density, photos);
+    const b = makeDirectBlock(f, density, photos);
     ctx.update((d) => { d.blocks.push(b); });
     discardDraft();
     ctx.say(`Block ${b.no} added to stock`, "good");
@@ -71,7 +70,8 @@ export default function AddBlock({ ctx, keep, onAgain, onClose }: { ctx: Ctx; ke
         <Grid cols={3}>
           {pickFirm && <F label="Belongs to *" span={3}><Sel value={f.firmId} onChange={(v) => set("firmId", v)} options={depots.map((x) => ({ v: x.id, l: x.name }))} /></F>}
           <F label="Block no. *" hint="Type over it if the block is marked differently"><TextIn value={f.no} onChange={(v) => set("no", v)} upper placeholder="e.g. MW-233" /></F>
-          <F label="Quality (actual name) *" span={2}><TextIn value={f.variety} onChange={pickQuality} list="addb-quals" placeholder="Makrana Albeta" /><datalist id="addb-quals">{qualities(ctx.db).map((x) => <option key={x} value={x} />)}</datalist></F>
+          <F label="Quality (actual name) *"><TextIn value={f.variety} onChange={pickQuality} list="addb-quals" placeholder="Makrana Albeta" /><datalist id="addb-quals">{qualities(ctx.db).map((x) => <option key={x} value={x} />)}</datalist></F>
+          <FactoryField db={ctx.root} value={f} onChange={(v) => setF((x) => ({ ...x, ...v }))} onAddParty={ctx.edit("parties") ? (p) => ctx.update((d) => { d.parties.push(p); }) : undefined} />
           <AliasField value={f.aliases} onChange={(v) => set("aliases", v)} actual={f.variety} known={knownAliases(ctx.root, f.variety)} />
           <F label="Stone"><Sel value={f.stoneType} onChange={(v) => set("stoneType", v as StoneType)} options={["marble", "granite", "sandstone", "quartzite", "onyx", "other"].map((v) => ({ v, l: v[0].toUpperCase() + v.slice(1) }))} /></F>
           <F label="Grade"><Sel value={f.grade} onChange={(v) => set("grade", v as Grade)} options={["A", "B", "C", "Commercial"].map((v) => ({ v, l: v }))} /></F>
@@ -101,9 +101,8 @@ export default function AddBlock({ ctx, keep, onAgain, onClose }: { ctx: Ctx; ke
       <Section title="Where it is">
         <Grid cols={3}>
           <F label="Godown / yard">{gds.length ? <Sel value={f.godown} onChange={(v) => set("godown", v)} placeholder="Choose godown" options={[...new Set([...gds, f.godown])].filter(Boolean).map((g) => ({ v: g, l: g }))} /> : <TextIn value={f.godown} onChange={(v) => set("godown", v)} />}</F>
-          <FactoryField db={ctx.root} value={f.factory} onChange={(v) => set("factory", v)} />
           <F label="In stock since"><TextIn type="date" value={f.date} onChange={(v) => set("date", v)} /></F>
-          <F label="Note" span={3}><TextIn value={f.note} onChange={(v) => set("note", v)} /></F>
+          <F label="Note"><TextIn value={f.note} onChange={(v) => set("note", v)} /></F>
         </Grid>
       </Section>
       <Section title="Photos">

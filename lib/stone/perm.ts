@@ -37,7 +37,7 @@ export const AREAS: { key: AreaKey; label: string; hint: string }[] = [
   { key: "sales", label: "Sales", hint: "Invoices, payments, e-invoice and e-way bill" },
   { key: "ledgers", label: "Ledgers", hint: "Dues, receipts and payments. Without costs: customers only" },
   { key: "trade", label: "Import and export", hint: "Shipments, bill of lading, landed cost" },
-  { key: "parties", label: "Masters", hint: "Customers, suppliers, vendors, transporters, qualities, mines" },
+  { key: "parties", label: "Masters", hint: "Customers, suppliers, vendors, transporters, factories, qualities, mines" },
   { key: "tally", label: "Tally", hint: "Figures from Tally, and export to Tally" },
   { key: "settings", label: "Company settings", hint: "Rates, royalty, invoice format, catalogue" },
 ];

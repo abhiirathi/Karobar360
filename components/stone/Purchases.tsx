@@ -20,7 +20,7 @@ import { godowns, whereIs } from "@/lib/stone/godowns";
 import { BuyForm, LotForm } from "./Depot";
 import { setLotSqft } from "@/lib/stone/jobout";
 import { PartyForm } from "./Parties";
-import { cleanFactory } from "@/lib/stone/factories";
+import { factoryKey, placeAt } from "@/lib/stone/factories";
 import { FactoryField } from "./Factory";
 import { draftScope, readDraft, useDraftSaver } from "@/lib/stone/drafts";
 import { Area, Badge, Drawer, F, Grid, Note, NumIn, Pick, Section, Sel, Seg, Stat, Table, TextIn, setUrlTab, type Col , DimIn, DimScale, DimUnitPick, useDimUnit, PerTonIn, PerTonPick, perTonHint, usePerTonne, DelButton } from "./ui";
@@ -126,7 +126,7 @@ type Head = {
   supplierId: string; date: string; invoiceNo: string; mine: string; leaseNo: string; rateBasis: Block["rateBasis"];
   eRawanna: string; royalty: number; dmft: number; ewayBill: string;
   vehicleNo: string; driver: string; driverPhone: string; transporterId: string; freight: number; loading: number; otherCost: number; freightIncl: boolean;
-  godown: string; factory?: string; receivedOn: string; weighSlip: string; defects: string; notes: string; imp: ImportBill;
+  godown: string; factory?: string; factoryId?: string; receivedOn: string; weighSlip: string; defects: string; notes: string; imp: ImportBill;
 };
 
 /** What a new purchase's draft keeps: everything typed in the form. */
@@ -162,7 +162,7 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
       supplierId: f?.supplierId ?? started?.id ?? "", date: f?.date || today(), invoiceNo: f?.invoiceNo ?? "", mine: f?.mine ?? (started?.mines?.length === 1 ? started.mines[0] : ""), leaseNo: f?.leaseNo ?? "", rateBasis: f?.rateBasis ?? (imp ? "cbm" : "tonne"),
       eRawanna: f?.eRawanna ?? "", royalty: sum("royalty"), dmft: sum("dmft"), ewayBill: f?.ewayBill ?? "",
       vehicleNo: f?.vehicleNo ?? "", driver: f?.driver ?? "", driverPhone: f?.driverPhone ?? "", transporterId: f?.transporterId ?? "", freight: sum("freight"), loading: sum("loading"), otherCost: sum("otherCost"), freightIncl: !!f?.freightIncl,
-      godown: f?.godown || godowns(db)[0] || "", factory: f?.factory ?? "", receivedOn: f?.receivedOn ?? "", weighSlip: f?.weighSlip ?? "", defects: "", notes: f?.notes ?? "",
+      godown: f?.godown || godowns(db)[0] || "", factory: f?.factory, factoryId: f?.factoryId, receivedOn: f?.receivedOn ?? "", weighSlip: f?.weighSlip ?? "", defects: "", notes: f?.notes ?? "",
       // Import blocks entered before bills: their landed cost becomes one charge, so nothing is lost.
       imp: old ? structuredClone(old) : f && imp ? { ...emptyImp(), charges: [{ label: "Landed cost", amount: bill!.blocks.reduce((a, b) => a + b.importCost, 0), note: "Entered before" }] } : emptyImp(),
     };
@@ -250,7 +250,7 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
     const workerId = newWorker?.id ?? jw.workerId;
     const share = (amt: number) => split(amt, weights);
     const roy = share(imp ? 0 : h.royalty), dm = share(imp ? 0 : h.dmft), fr = share(h.freight), ld = share(h.loading), ot = share(h.otherCost), ic = share(imp ? landedTotal : 0);
-    const factory = cleanFactory(ctx.root, h.factory);
+    const moved = !!bill && factoryKey(ctx.root, h) !== factoryKey(ctx.root, bill.blocks[0] ?? {});
     const out: Block[] = lines.map((x, i) => {
       const b: Block = x.old ? structuredClone(x.old) : { ...emptyBlock(), id: x.id };
       const q = qualityOf(db, x.quality);
@@ -273,14 +273,14 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
         b.status = "processing";
         b.processOn = j.sentOn;
         b.godown = "";
-        delete b.factory;
+        placeAt(b);
         b.receivedOn = h.receivedOn || "";
       } else if (!locked(x)) {
         // A purchase puts its blocks straight into the godown.
         b.status = "godown";
         b.godown = h.godown;
         // On an old bill, blocks may lie at different factories: they change only when the name here was changed.
-        if (!x.old || (h.factory ?? "") !== (bill?.blocks[0]?.factory ?? "")) { if (factory) b.factory = factory; else delete b.factory; }
+        if (!x.old || moved) placeAt(b, h);
         b.receivedOn = h.receivedOn || b.receivedOn || h.date || today();
       }
       return b;
@@ -444,7 +444,7 @@ function PurchaseForm({ ctx, bill, imp, onClose, startSupplier, onSwitch }: {
         )}
         <Grid cols={3}>
           {!toJw && <F label="Godown *" hint={godowns(db).length ? "The blocks go into this godown as soon as you save" : "Add your godowns under Masters → Godowns first"}><Sel value={h.godown} onChange={(v) => setHd("godown", v)} placeholder="Choose godown" options={[...new Set([...godowns(db), h.godown])].filter(Boolean).map((g) => ({ v: g, l: g }))} /></F>}
-          {!toJw && <FactoryField db={ctx.root} value={h.factory} onChange={(v) => setHd("factory", v)} />}
+          {!toJw && <FactoryField db={ctx.root} value={h} onChange={(v) => setH((x) => ({ ...x, ...v }))} onAddParty={ctx.edit("parties") ? (p) => ctx.update((d) => { d.parties.push(p); }) : undefined} />}
           <F label={toJw ? "Reached job worker on" : "Received on"}><TextIn type="date" value={h.receivedOn} onChange={(v) => setHd("receivedOn", v)} /></F>
           <F label="Weighbridge slip no."><TextIn value={h.weighSlip} onChange={(v) => setHd("weighSlip", v)} upper /></F>
           {!bill && <F label="Defects / damage" span={3}><Area value={h.defects} onChange={(v) => setHd("defects", v)} placeholder="Cracks, colour patches, veins, chipped corners" /></F>}

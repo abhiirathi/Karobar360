@@ -64,7 +64,7 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
   };
   const M = modulesOf(s);
   // Ledgers this business keeps (as in the menu), each with its own bill-by-bill switch.
-  const LEDGER_LABEL: Record<string, [LedgerKind, string]> = { customer: ["customer", "Customers"], supplier: ["supplier", "Suppliers"], vendor: ["vendor", "Vendors"], transporter: ["transporter", "Transporters"], jobwork: ["jobworker", "Job workers"] };
+  const LEDGER_LABEL: Record<string, [LedgerKind, string]> = { customer: ["customer", "Customers"], supplier: ["supplier", "Suppliers"], vendor: ["vendor", "Vendors"], transporter: ["transporter", "Transporters"], factory: ["factory", "Factories"], jobwork: ["jobworker", "Job workers"] };
   const ledgerKinds = (navFor(ctx.mods, ctx.can, ctx.perms).find((n) => n.key === "ledgers")?.children ?? []).filter((c) => c.show && LEDGER_LABEL[c.sub]).map((c) => ({ k: LEDGER_LABEL[c.sub][0], label: LEDGER_LABEL[c.sub][1] }));
   const canEdit = ctx.edit("settings");
   const tabs = settingsTabs(ctx.mods).filter((t) => t.show && !(phone && (t.sub === "menu" || t.sub === "production")));

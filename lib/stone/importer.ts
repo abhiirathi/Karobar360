@@ -15,7 +15,7 @@ type SheetDef = { name: string; about: string; cols: ColDef[] };
 const STONES: [string, string][] = [["Marble", "marble"], ["Granite", "granite"], ["Sandstone", "sandstone"], ["Quartzite", "quartzite"], ["Onyx", "onyx"], ["Other", "other"]];
 const GRADES: [string, string][] = [["A", "A"], ["B", "B"], ["C", "C"], ["Commercial", "Commercial"]];
 const YESNO: [string, string][] = [["Yes", "yes"], ["No", "no"]];
-const PARTY_KINDS: [string, PartyKind][] = [["Customer", "customer"], ["Supplier", "supplier"], ["Vendor", "vendor"], ["Transporter", "transporter"], ["Job worker", "jobworker"], ["Quality", "quality"], ["Godown", "godown"], ["Mine", "mine"]];
+const PARTY_KINDS: [string, PartyKind][] = [["Customer", "customer"], ["Supplier", "supplier"], ["Vendor", "vendor"], ["Transporter", "transporter"], ["Job worker", "jobworker"], ["Quality", "quality"], ["Godown", "godown"], ["Factory", "factory"], ["Mine", "mine"]];
 const BLOCK_STATUS: [string, BlockStatus][] = [["In godown", "godown"], ["At mine", "at_mine"], ["On saw / processing", "processing"], ["Processed", "processed"], ["Sold", "sold"], ["Written off", "written_off"]];
 const SOURCES: [string, string][] = [["Purchase", "purchase"], ["Own mine", "own_mine"], ["Import", "import"]];
 const MINE_CATS: [string, MineCostCat][] = [["Diesel", "diesel"], ["Power", "power"], ["Wire saw", "wire"], ["Machine hire", "machine"], ["Consumables", "consumables"], ["Labour", "labour"], ["Tools", "tools"], ["Maintenance", "maintenance"], ["Loading", "loading"], ["Royalty", "royalty"], ["Rent", "rent"], ["Other", "other"]];
@@ -166,6 +166,7 @@ const MASTER_ONE: Record<PartyKind, { name: string; keys: string[] | null; eg: s
   vendor: { name: "Vendors", keys: null, eg: "HP Pump Makrana" },
   transporter: { name: "Transporters", keys: null, eg: "Marudhar Roadlines" },
   jobworker: { name: "Job workers", keys: null, eg: "Sharma Cutting Works" },
+  factory: { name: "Factories", keys: null, eg: "Balaji Marble Factory" },
   quality: { name: "Qualities", keys: ["company", "stoneType", "notes"], eg: "Makrana Albeta" },
   godown: { name: "Godowns", keys: ["company", "billing", "city", "notes"], eg: "Main yard" },
   mine: { name: "Mines", keys: ["company", "leaseNo", "city", "notes"], eg: "Morwad quarry" },

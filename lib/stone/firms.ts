@@ -114,7 +114,7 @@ export function transfer(item: Block | SlabLot, s: StoneSettings, t: Omit<Transf
   if (!moveIsForward("lotNo" in item ? "lot" : "block", from, t.to, s)) return false;
   item.trail = [...(item.trail ?? []), { ...t, from }];
   item.firmId = t.to;
-  if (!("lotNo" in item)) delete item.factory; // it has left the factory it was lying at
+  if (!("lotNo" in item)) { delete item.factory; delete item.factoryId; } // it has left the factory it was lying at
   return true;
 }
 

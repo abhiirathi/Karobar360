@@ -6,7 +6,7 @@ import { baseCost, cbm, mineMonth, mineWindow, months, n2, purchaseValue, rs, to
 import { defaultFirm, kindLabel } from "@/lib/stone/firms";
 import { emptyBlock } from "@/lib/stone/seed";
 import { ownMines, qualities } from "@/lib/stone/costing";
-import type { Block, Firm, StoneDB } from "@/lib/stone/types";
+import type { Block, Firm, Party, StoneDB } from "@/lib/stone/types";
 import { STATUS_LABEL, godowns } from "@/lib/stone/godowns";
 import { blockProblems, type BlockProblem } from "@/lib/stone/required";
 import { nextBlockNoOffered } from "@/lib/stone/numbering";
@@ -14,7 +14,7 @@ import { Area, DimIn, DimScale, DimUnitPick, Drawer, F, Grid, Note, NumIn, PerTo
 import { cleanAliases, knownAliases } from "@/lib/stone/aliases";
 import { AliasField } from "./Aliases";
 import { isDirectBlock } from "@/lib/stone/directblock";
-import { cleanFactory } from "@/lib/stone/factories";
+import { placeAt } from "@/lib/stone/factories";
 import { FactoryField } from "./Factory";
 import { fileSrc } from "./files";
 
@@ -28,7 +28,9 @@ export const VARIETIES = [
 
 export type BlockMode = "own" | "purchase" | "import" | "receive" | "edit";
 
-export default function BlockForm({ db, group, rateDb, initial, mode, onSave, onDelete, onClose, costs = true, onTransfer, onSaveSend, firms }: {
+export default function BlockForm({ db, group, rateDb, initial, mode, onSave, onDelete, onClose, costs = true, onTransfer, onSaveSend, firms, onAddParty }: {
+  /** Saves a new factory in Masters; left out when the person may not change Masters. */
+  onAddParty?: (p: Party) => void;
   costs?: boolean;
   /** Group view of several firms: the new block must be put in one of them. */
   firms?: Firm[];
@@ -118,8 +120,7 @@ export default function BlockForm({ db, group, rateDb, initial, mode, onSave, on
     // Once a supplier or another source is picked, it is an ordinary bought block with a bill to pay.
     if (!direct) delete out.direct;
     if (pickFirm) out.firmId = firmId;
-    const factory = cleanFactory({ blocks: (group ?? db).blocks.filter((x) => x.id !== out.id) }, out.factory);
-    if (factory) out.factory = factory; else delete out.factory;
+    placeAt(out, out);
     // No weighbridge at the quarry: carry the volumetric weight until the block is weighed.
     if (out.source === "own_mine" && !out.tonnes && !out.billedTonnes && estT) out.billedTonnes = Math.round(estT * 100) / 100;
     if (!out.receivedOn && out.status === "godown") out.receivedOn = out.date || today();
@@ -160,10 +161,11 @@ export default function BlockForm({ db, group, rateDb, initial, mode, onSave, on
       <Section title="Block">
         <Grid cols={3}>
           <F label="Block no. *" err={dup ? "Already in register" : pe("no")} hint={!initial && !dup && b.no ? "Next in your series; type over it if the block is marked differently" : undefined}><TextIn value={b.no} onChange={(v) => set("no", v)} upper placeholder="e.g. MW-233" /></F>
-          <F label="Quality (actual name) *" span={2} err={pe("variety")}>
+          <F label="Quality (actual name) *" err={pe("variety")}>
             <TextIn value={b.variety} onChange={(v) => set("variety", v)} list="stone-varieties" placeholder="Makrana Albeta" />
             <datalist id="stone-varieties">{[...new Set([...qualities(db), ...VARIETIES])].map((v) => <option key={v} value={v} />)}</datalist>
           </F>
+          <FactoryField db={group ?? db} value={b} onChange={(v) => setB((x) => ({ ...x, ...v }))} onAddParty={onAddParty} />
           <AliasField value={b.aliases} onChange={(v) => set("aliases", v)} actual={b.variety} known={knownAliases(group ?? db, b.variety)} />
           <F label="Stone"><Sel value={b.stoneType} onChange={(v) => set("stoneType", v as Block["stoneType"])} options={["marble", "granite", "sandstone", "quartzite", "onyx", "other"].map((v) => ({ v, l: v[0].toUpperCase() + v.slice(1) }))} /></F>
           <F label="Grade"><Sel value={b.grade} onChange={(v) => set("grade", v as Block["grade"])} options={["A", "B", "C", "Commercial"].map((v) => ({ v, l: v }))} /></F>
@@ -249,7 +251,6 @@ export default function BlockForm({ db, group, rateDb, initial, mode, onSave, on
         <Grid cols={3}>
           <F box label="Status" hint="Changes by itself: Processing on the block list, Processed from the lots form, Sold from a sale"><div className="field flex items-center text-ink-2">{STATUS_LABEL[b.status]}</div></F>
           {b.status === "godown" && <F label="Godown" req={!direct} err={pe("godown")} hint={gds.length ? undefined : "Add your godowns under Masters → Godowns"}><Sel value={b.godown ?? ""} onChange={(v) => set("godown", v)} placeholder="Choose godown" options={[...new Set([...gds, b.godown ?? ""])].filter(Boolean).map((g) => ({ v: g, l: g }))} /></F>}
-          <FactoryField db={group ?? db} value={b.factory} onChange={(v) => set("factory", v)} />
           <F label="Received on"><TextIn type="date" value={b.receivedOn} onChange={(v) => set("receivedOn", v)} /></F>
           <F label="Defects / damage" span={3}><Area value={b.defects} onChange={(v) => set("defects", v)} placeholder="Cracks, colour patches, veins, chipped corners" /></F>
           <F label="Notes" span={3}><Area value={b.notes} onChange={(v) => set("notes", v)} /></F>

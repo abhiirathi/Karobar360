@@ -1,6 +1,7 @@
 import { dmy, n0 } from "./calc";
 import { whereIs } from "./godowns";
 import { firmOf } from "./firms";
+import { factoryName } from "./factories";
 import { blockNames, lotAliases } from "./aliases";
 import type { Block, StoneDB } from "./types";
 
@@ -10,7 +11,7 @@ export type Hit = { key: string; kind: string; title: string; sub: string; go: [
 /** Sections the person may open, by sidebar key; Masters lists its kinds separately. */
 export type SearchScope = { views: Set<string>; parties: Set<string> };
 
-const PARTY_KIND: Record<string, string> = { customer: "Customer", supplier: "Supplier", transporter: "Transporter" };
+const PARTY_KIND: Record<string, string> = { customer: "Customer", supplier: "Supplier", transporter: "Transporter", factory: "Factory" };
 
 /** Everything searchable, across all firms; each hit knows its firm so opening it can switch there. */
 export function searchIndex(db: StoneDB, can: SearchScope, root: StoneDB = db): Hit[] {
@@ -24,7 +25,7 @@ export function searchIndex(db: StoneDB, can: SearchScope, root: StoneDB = db): 
         key: `b${b.id}`, firm: firmOf(b, db.settings), kind: "Block", no: b.no, title: `Block ${b.no}`,
         sub: [b.variety, b.aliases?.join(", "), whereIs(b), name(b.supplierId) || b.mine].filter(Boolean).join(" · "),
         go: ["inventory", `blocks:open:${b.id}`],
-        find: [b.no, blockNames(b), b.mine, name(b.supplierId), b.invoiceNo, b.vehicleNo, b.eRawanna, b.godown, b.factory, b.imp?.blNo].filter(Boolean).join(" "),
+        find: [b.no, blockNames(b), b.mine, name(b.supplierId), b.invoiceNo, b.vehicleNo, b.eRawanna, b.godown, factoryName(root, b), b.imp?.blNo].filter(Boolean).join(" "),
       });
     }
     for (const l of db.lots) {

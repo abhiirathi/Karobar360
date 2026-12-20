@@ -31,7 +31,7 @@ const GUIDES: Guide[] = [
     steps: [
       "Blocks: block no., quality, supplier, weight, cost per tonne till now and the godown it is in. Tabs: In stock, Processing, Processed, Sold and All.",
       "Click Processing on a block in stock when it goes to the saw. When it is cut, click Create lots: pick the block, then add each lot with its no., thickness, slab size and number of slabs. The slabs go into slab stock and the block moves to Processed. More lots can be added to it later.",
-      "Factory name: an optional field on every block, next to its godown, for the factory where the block is placed. The Blocks tab then shows how many blocks each factory has; click a factory to see only its blocks.",
+      "Factory name: optional on every block, for the factory where it is placed. Pick it from the list, or click Add new factory and fill in its details. The Blocks tab then shows how many blocks each factory has; click a factory to see only its blocks.",
       "The pencil at the end of a row edits it, and the × beside it deletes it. Export Excel / PDF saves the list on the screen, with its filters and search: blocks, slabs by lot, or slab by slab.",
       "Alias names: the same stone is sold under different names. On any block or lot, add as many other names as you need; search finds the stock by any of them. A lot also goes by the alias names of its block.",
       "A block sold without processing moves to Sold. A block written off after damage shows only under All.",
@@ -139,15 +139,17 @@ const GUIDES: Guide[] = [
   {
     key: "ledgers", view: "ledgers", sub: "customer", title: "Ledgers",
     what: "What each customer owes you, and what you owe suppliers, vendors, transporters and job workers.",
-    steps: ["Click a name for the full statement. Print it or export it to Excel.", "When money comes in, press Receipt on the customer, then enter the amount and how it was paid. It settles the oldest bill first.", "Remind opens WhatsApp with a payment reminder for that customer.", "Under Suppliers, Vendors, Transporters and Job work, press Pay to record what you paid."],
+    steps: ["Click a name for the full statement. Print it or export it to Excel.", "When money comes in, press Receipt on the customer, then enter the amount and how it was paid. It settles the oldest bill first.", "Remind opens WhatsApp with a payment reminder for that customer.", "Under Suppliers, Vendors, Transporters, Factories and Job work, press Pay to record what you paid.", "Factories: open one, click Other entry for yard rent, loading or an opening balance, and Record payment when you pay. Its statement also lists the blocks lying there."],
   },
   {
     key: "parties", view: "parties", title: "Masters",
-    what: "Customers, suppliers, vendors, transporters, stone qualities and your own mines.",
+    what: "Customers, suppliers, vendors, transporters, factories, godowns, stone qualities and your own mines.",
     steps: [
       "Suppliers are who you buy blocks from. Mark each Domestic or Import and, for domestic ones, add their mines.",
       "Vendors are everyone else you buy from: store items, diesel, machines on hire, wire and spares.",
       "Transporters cover trucks coming in and going out.",
+      "Factories are where your blocks are placed. Each keeps its address, contact and bank details, the blocks lying there now, and a ledger.",
+      "A customer, supplier or factory added from an invoice, purchase or block is saved here too.",
       "Quality is the list purchases pick from. Mines are your own quarries.",
       "For Indian parties, type the GSTIN; the state and PAN fill in for you. Call or WhatsApp a party from the list.",
       "Receipt (customers) or Pay (everyone else) on a row records money straight into that party's ledger.",

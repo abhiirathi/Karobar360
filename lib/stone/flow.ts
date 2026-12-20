@@ -43,6 +43,13 @@ export function hasDistribution(db: StoneDB) {
   return !!(s.modules?.depot || s.modules?.trading);
 }
 
+/** The company runs every step itself: mine, manufacturing unit and distribution. */
+export function hasAllSegments(db: StoneDB) {
+  const s = db.settings;
+  if (firmsOf(s).length > 1) return mineFirms(s).length > 0 && unitFirms(s).length > 0 && distFirms(s).length > 0;
+  return !!(s.modules?.quarry && s.modules.processing) && hasDistribution(db);
+}
+
 /** Slabs are sold from distribution. While a business has that step, slabs still at the unit are not for sale yet. */
 export const lotSellable = (l: SlabLot, root: StoneDB) => !hasDistribution(root) || lotInDistribution(l, root.settings);
 
