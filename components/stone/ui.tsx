@@ -303,17 +303,20 @@ export function setUrlTab(t: string) {
 
 /** `page` shows the form in the main area instead of over it, so the sidebar stays in view. */
 export function Drawer({ open, title, sub, onClose, children, footer, wide, page }: { open: boolean; title: string; sub?: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean; page?: boolean }) {
+  const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (open && page) window.scrollTo({ top: 0 });
   }, [open, page]);
   useEffect(() => {
     if (!open || page) return;
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    // With one panel over another (a new factory from a block), Escape closes the top one only.
+    const k = (e: KeyboardEvent) => { if (e.key !== "Escape") return; const all = document.querySelectorAll("[data-drawer]"); if (all[all.length - 1] === panel.current) onClose(); };
+    const was = document.body.style.overflow;
     window.addEventListener("keydown", k);
     document.body.style.overflow = "hidden";
     return () => {
       window.removeEventListener("keydown", k);
-      document.body.style.overflow = "";
+      document.body.style.overflow = was;
     };
   }, [open, onClose, page]);
   if (!open) return null;
@@ -335,7 +338,7 @@ export function Drawer({ open, title, sub, onClose, children, footer, wide, page
   // from a purchase, and any panel opened from a full-page form).
   if (typeof document === "undefined") return null;
   return createPortal(
-    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={title}>
+    <div ref={panel} data-drawer="" className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={title}>
       <button className="fade-in absolute inset-0 bg-black/35" aria-label="Close" onClick={onClose} />
       <div className={`slidein relative flex h-full w-full flex-col bg-ground shadow-2xl ${wide ? "max-w-3xl" : "max-w-xl"}`}>
         <div className="flex items-start gap-3 px-4 pb-3 pt-4 sm:px-6 sm:pt-5">
@@ -428,7 +431,8 @@ export function Sel({ value, onChange, options, placeholder }: { value: string; 
 }
 
 /** Searchable picker for long lists (lots, blocks). Type to filter, arrow keys and Enter to choose. */
-export function Pick({ onPick, options, placeholder, empty = "Nothing matches", align = "right", search = "Search…", onAdd, addLabel = "Add new" }: {
+export function Pick({ onPick, options, placeholder, empty = "Nothing matches", align = "right", search = "Search…", onAdd, addLabel = "Add new", fit }: {
+  /** Keeps to the width of its column, for narrow grids. */ fit?: boolean;
   onPick: (v: string) => void; options: { v: string; l: string; sub?: string; find?: string }[]; placeholder: string; empty?: string; align?: "left" | "right";
   /** Placeholder of the search box. */ search?: string;
   /** Shows an "add new" row under the list; gets what was typed in the search box. */ onAdd?: (q: string) => void; addLabel?: string;
@@ -449,12 +453,12 @@ export function Pick({ onPick, options, placeholder, empty = "Nothing matches", 
   }, [open]);
   const choose = (v: string) => { onPick(v); setOpen(false); setQ(""); setHi(0); };
   return (
-    <div ref={box} className="relative min-w-[220px]">
+    <div ref={box} className={`relative ${fit ? "min-w-0" : "min-w-[220px]"}`}>
       <button type="button" className="field flex items-center justify-between gap-2 text-left" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <span className="truncate text-ink-2">{placeholder}</span><ChevronDown size={15} className="shrink-0 text-ink-3" />
       </button>
       {open && (
-        <div className={`absolute ${align === "left" ? "left-0" : "right-0"} z-50 mt-1 w-[min(92vw,440px)] overflow-hidden rounded-2xl border border-surface-2 bg-ground shadow-xl`}>
+        <div className={`absolute ${align === "left" ? "left-0" : "right-0"} z-50 mt-1 ${fit ? "w-full min-w-[260px]" : "w-[min(92vw,440px)]"} overflow-hidden rounded-2xl border border-surface-2 bg-ground shadow-xl`}>
           <label className="flex items-center gap-2 border-b border-surface-2 px-3 py-2.5">
             <Search size={15} className="text-ink-3" />
             <input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setHi(0); }} placeholder={search} className="w-full bg-transparent text-[0.92rem] outline-none placeholder:text-ink-3"

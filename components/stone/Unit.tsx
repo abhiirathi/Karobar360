@@ -190,7 +190,7 @@ export default function Unit({ ctx }: { ctx: Ctx }) {
       </div>
 
       {labels && <QrLabels ctx={ctx} blocks={yard.filter((b) => !b.job)} onClose={() => setLabels(false)} />}
-      {edit && <BlockForm costs={C} db={db} initial={edit} mode="edit" onClose={() => setEdit(null)} onSave={(b) => { putBlock(b); setEdit(null); }} onDelete={!ctx.admin ? undefined : (id) => { update((d) => { d.blocks = d.blocks.filter((x) => x.id !== id); }); setEdit(null); }} />}
+      {edit && <BlockForm costs={C} db={db} group={ctx.root} onAddParty={ctx.edit("parties") ? (p) => ctx.update((d) => { d.parties.push(p); }) : undefined} initial={edit} mode="edit" onClose={() => setEdit(null)} onSave={(b) => { putBlock(b); setEdit(null); }} onDelete={!ctx.admin ? undefined : (id) => { update((d) => { d.blocks = d.blocks.filter((x) => x.id !== id); }); setEdit(null); }} />}
       {receive && <ReceiveForm ctx={ctx} block={receive} density={db.settings.density} onClose={() => setReceive(null)} onSave={(b, damaged) => { putBlock(b); setReceive(null); if (damaged) { setTab("damage"); setDmg("new"); } }} />}
       {jobRecv && <ReceiveJobBlock ctx={ctx} order={jobRecv.o} block={jobRecv.b} onClose={() => setJobRecv(null)} />}
       {jobCut && <JobCutForm ctx={ctx} order={jobCut.o} block={jobCut.b} onClose={() => setJobCut(null)} />}

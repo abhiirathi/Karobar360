@@ -2,6 +2,7 @@
 import { SendInvoiceWhatsApp, pdfOf } from "./WhatsApp";
 import ExportMenu from "./ExportMenu";
 import { PartyForm } from "./Parties";
+import { placeAt } from "@/lib/stone/factories";
 import { downloadXlsx, save as saveFile } from "@/lib/stone/sheetExport";
 import { downloadPdf } from "@/lib/stone/sheetPdf";
 import { saleLinesSheet, salesSheet } from "@/lib/stone/stockSheets";
@@ -270,7 +271,7 @@ export const SELF = "_self";
 function moveIn(d: StoneDB, b: Block, sale: Sale, value: number) {
   const dest = firmsOf(d.settings).find((f) => f.id === sale.toFirm);
   if (sale.toFirm !== SELF) transfer(b, d.settings, { date: sale.date, to: sale.toFirm!, doc: sale.invoiceNo, value, note: "Billed on sales invoice", vehicleNo: sale.vehicleNo, freight: sale.freightBy === "customer" ? 0 : sale.freight });
-  if (sale.toFirm === SELF || !dest?.modules.quarry) { b.status = "godown"; b.godown = b.godown || godowns(d)[0] || ""; b.receivedOn = sale.date; delete b.factory; }
+  if (sale.toFirm === SELF || !dest?.modules.quarry) { b.status = "godown"; b.godown = b.godown || godowns(d)[0] || ""; b.receivedOn = sale.date; placeAt(b); }
   if (sale.vehicleNo) b.vehicleNo = sale.vehicleNo.toUpperCase();
 }
 function moveBack(d: StoneDB, b: Block, sale: Sale) {
@@ -395,6 +396,7 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
     setS({ ...s, toFirm: undefined, customerId: v, ...(n?.intl && !was ? { lut: true, gstRate: 0 } : !n?.intl && was ? { lut: false, gstRate: s.hsn === "6802" ? 18 : 5 } : {}) });
   };
   // A new customer straight from the bill: the full customer form opens over it, and the saved customer goes on the bill.
+  const canAddCust = ctx.edit("parties");
   const [newCust, setNewCust] = useState<Party | null>(null);
   const addCustomer = (q = "") => {
     const name = q.trim();
@@ -466,9 +468,9 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
     <Drawer open wide page title={initial ? `Invoice ${initial.invoiceNo}` : "New sale"} sub={C ? "Pick lots or blocks. Prices below cost are flagged before you bill." : "Pick lots or blocks from stock."} onClose={onClose}
       footer={<><button className="btn btn-primary" disabled={Boolean(err)} onClick={save}>{initial ? "Save" : "Save and view invoice"}</button><button className="btn btn-quiet" onClick={() => { discardDraft(); onClose(); }}>Cancel</button>{err && <span className="text-sm text-ink-3">{err}</span>}{initial && ctx.admin && <DelButton label="Cancel invoice" why={saleWhy(ctx.root, initial)} onYes={del} />}</>}>
       {overLimit && <div className="mb-4"><Note tone="warn">{c!.company} already owes {rs(owes)}. With this bill of {rs(t.total)} it comes to {rs(owes + t.total)}, over their credit limit of {rs(c!.creditLimit)} by {rs(owes + t.total - c!.creditLimit)}. Take an advance, or check with the owner before dispatch.</Note></div>}
-      <Section title="Bill to" aside={<button type="button" className="btn btn-quiet btn-sm" onClick={() => addCustomer()}><Plus size={14} />Add customer</button>}>
+      <Section title="Bill to" aside={canAddCust ? <button type="button" className="btn btn-quiet btn-sm" onClick={() => addCustomer()}><Plus size={14} />Add customer</button> : undefined}>
         <Grid cols={3}>
-          <F label="Customer *" span={2} hint={s.toFirm ? (self ? "Same firm, same GSTIN: printed as a delivery challan, no GST. The block moves into your unit's godown." : `${toFirm?.gstin || "No GSTIN"} · the block moves to ${toFirm?.name ?? "that firm"} on saving`) : c ? (c.intl ? `Export · ${c.country} · ${c.creditDays} days credit` : `${c.gstin || "No GSTIN"} · ${STATES[c.state] ?? ""} · ${c.creditDays} days credit`) : undefined}><Pick align="left" onPick={(v) => pickCustomer(v)} placeholder={s.toFirm ? (ownFirms.find((o) => o.v === `firm:${s.toFirm}`)?.l ?? "Own firm") : c ? `${c.company}${c.intl ? ` · ${c.country} (export)` : c.city ? ` · ${c.city}` : ""}` : "Choose customer"} search="Search name, city, GSTIN, mobile…" empty="No customer found. Add as new below." onAdd={addCustomer} addLabel="Add new customer" options={[...ownFirms, ...customers.filter((p) => !p.intl).map((p) => ({ v: p.id, l: p.company, sub: [p.city, p.gstin].filter(Boolean).join(" · "), find: p.phone })), ...customers.filter((p) => p.intl).map((p) => ({ v: p.id, l: p.company, sub: `${p.country} (export)`, find: p.phone }))]} /></F>
+          <F label="Customer *" span={2} hint={s.toFirm ? (self ? "Same firm, same GSTIN: printed as a delivery challan, no GST. The block moves into your unit's godown." : `${toFirm?.gstin || "No GSTIN"} · the block moves to ${toFirm?.name ?? "that firm"} on saving`) : c ? (c.intl ? `Export · ${c.country} · ${c.creditDays} days credit` : `${c.gstin || "No GSTIN"} · ${STATES[c.state] ?? ""} · ${c.creditDays} days credit`) : undefined}><Pick align="left" onPick={(v) => pickCustomer(v)} placeholder={s.toFirm ? (ownFirms.find((o) => o.v === `firm:${s.toFirm}`)?.l ?? "Own firm") : c ? `${c.company}${c.intl ? ` · ${c.country} (export)` : c.city ? ` · ${c.city}` : ""}` : "Choose customer"} search="Search name, city, GSTIN, mobile…" empty={canAddCust ? "No customer found. Add as new below." : "No customer found"} onAdd={canAddCust ? addCustomer : undefined} addLabel="Add new customer" options={[...ownFirms, ...customers.filter((p) => !p.intl).map((p) => ({ v: p.id, l: p.company, sub: [p.city, p.gstin].filter(Boolean).join(" · "), find: p.phone })), ...customers.filter((p) => p.intl).map((p) => ({ v: p.id, l: p.company, sub: `${p.country} (export)`, find: p.phone }))]} /></F>
           <F label="Invoice date *"><TextIn type="date" value={s.date} onChange={(v) => setS({ ...s, date: v })} /></F>
           <F label={self ? "Challan no. *" : "Invoice no. *"} hint={initial ? undefined : !db.sales.length && !db.settings.firstInvoiceNo?.trim() ? "Your first invoice: type your own number if you already bill in a series. Later invoices follow it (or set it in Settings → Numbering)." : "Next in your series. You can type a different number."} err={dupNo ? "This number is already used" : undefined}><TextIn value={s.invoiceNo} onChange={(v) => setS({ ...s, invoiceNo: v })} /></F>
           <F label="HSN *"><Sel value={s.hsn} onChange={(v) => setS({ ...s, hsn: v, gstRate: v === "6802" ? 18 : s.gstRate })} options={[{ v: "6802", l: "6802 · worked slabs & tiles" }, { v: "2515", l: "2515 · marble blocks / rough" }, { v: "2516", l: "2516 · granite blocks / rough" }]} /></F>

@@ -124,7 +124,7 @@ export function dashFigures(db: StoneDB, root: StoneDB, quarry: StoneDB, range: 
 
   // Money in and out: what we owe (each party on its own, as in Ledgers), bought and collected in the range.
   const own = new Set(root.parties.filter((p) => p.ownFirm).map((p) => p.id));
-  const payable = (["supplier", "vendor", "transporter", "jobworker"] as const).reduce((a, k) => a + ledgers(db, k).reduce((x, l) => x + (l.balance >= 1 ? l.balance : 0), 0), 0);
+  const payable = (["supplier", "vendor", "transporter", "jobworker", "factory"] as const).reduce((a, k) => a + ledgers(db, k).reduce((x, l) => x + (l.balance >= 1 ? l.balance : 0), 0), 0);
   const bought = db.blocks.filter((b) => b.source !== "own_mine" && !isDirectBlock(b) && !own.has(b.supplierId) && inside(b.date, sp.from, sp.to)).reduce((a, b) => a + (b.source === "import" ? b.importCost || purchaseValue(b) : purchaseValue(b)), 0)
     + db.lots.filter((l) => l.source === "purchase" && !own.has(l.supplierId ?? "") && inside(l.createdAt, sp.from, sp.to)).reduce((a, l) => a + (l.buyValue ?? 0), 0)
     + (db.stores?.moves ?? []).filter((m) => m.kind === "in" && inside(m.date, sp.from, sp.to)).reduce((a, m) => a + m.qty * m.rate, 0);

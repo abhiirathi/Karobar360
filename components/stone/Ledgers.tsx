@@ -5,7 +5,8 @@ import { RemindWhatsApp } from "./WhatsApp";
 import { useMemo, useState } from "react";
 import { HandCoins, Plus, Printer, Trash2, X } from "lucide-react";
 import { downloadCsv, downloadXlsx, type Sheet } from "@/lib/stone/sheetExport";
-import { daysSince, dmy, lakh, rs, today, uid } from "@/lib/stone/calc";
+import { daysSince, dmy, lakh, nt, rs, today, uid } from "@/lib/stone/calc";
+import { blocksAt } from "@/lib/stone/factories";
 import { jobsOf } from "@/lib/stone/jobwork";
 import { BOOK_LABEL, ENTRY_LABEL, KIND_OF, MODE_LABEL, billWise, bookOf, deletePayments, isCharge, isMoney, ledgerOf, ledgers, openBills, paymentsOf, syncPaid, type Book, type Ledger, type LedgerKind } from "@/lib/stone/ledger";
 import type { LedgerEntry, Party, PayDoc, PayMode, Payment } from "@/lib/stone/types";
@@ -14,13 +15,14 @@ import type { Ctx } from "./StoneApp";
 import ExportMenu from "./ExportMenu";
 import { Badge, Drawer, F, Grid, Note, NumIn, Pick, Sel, Seg, Stat, Table, TextIn, type Col, Filter, DelButton, AskDelete, usePhone } from "./ui";
 
-export type LedgerTab = "customer" | "supplier" | "vendor" | "transporter" | "jobwork";
+export type LedgerTab = "customer" | "supplier" | "vendor" | "transporter" | "factory" | "jobwork";
 
 export const TITLE: Record<LedgerKind, { who: string; owes: string; pay: string; bal: string }> = {
   customer: { who: "Customer", owes: "Owes you", pay: "Record receipt", bal: "Receivable" },
   supplier: { who: "Supplier", owes: "You owe", pay: "Record payment", bal: "Payable" },
   vendor: { who: "Vendor", owes: "You owe", pay: "Record payment", bal: "Payable" },
   transporter: { who: "Transporter", owes: "You owe", pay: "Record payment", bal: "Payable" },
+  factory: { who: "Factory", owes: "You owe", pay: "Record payment", bal: "Payable" },
   jobworker: { who: "Job worker", owes: "You owe", pay: "Record payment", bal: "Payable" },
 };
 
@@ -41,7 +43,7 @@ function partyDelete<T extends { id: string }>(ctx: Ctx, kind: LedgerKind, party
   const made = kind === "customer" ? "invoices" : "bills";
   return {
     name: (r: T) => { const p = party(r), n = typedFor(ctx.db, p.id, kind, book).length, made0 = ledgerOf(ctx.db, p, kind, book ?? "bank").entries.some((e) => !e.payId && e.bill); return `${n === 1 ? "the 1 entry" : `all ${n} entries`} recorded for ${p.company || p.name}${made0 ? ` (its ${made} stay)` : ""}`; },
-    why: (r: T) => typedFor(ctx.db, party(r).id, kind, book).length ? null : `Nothing on this ledger was typed here: its ${made} come from ${kind === "customer" ? "Sales and Job work" : "Purchases, Stores and Job work"}. Delete them there.`,
+    why: (r: T) => typedFor(ctx.db, party(r).id, kind, book).length ? null : kind === "factory" ? "Nothing is entered on this ledger yet. To remove the factory itself, go to Masters → Factories." : `Nothing on this ledger was typed here: its ${made} come from ${kind === "customer" ? "Sales and Job work" : "Purchases, Stores and Job work"}. Delete them there.`,
     onYes: (r: T) => { const p = party(r), ids = typedFor(ctx.db, p.id, kind, book).map((x) => x.id); ctx.update((d) => { deletePayments(d, ids); }); ctx.say(`${ids.length} ${ids.length === 1 ? "entry" : "entries"} deleted for ${p.company || p.name}`, "good"); },
   };
 }
@@ -82,7 +84,8 @@ export default function Ledgers({ ctx, tab }: { ctx: Ctx; tab: LedgerTab }) {
     return [...all, ...db.parties.filter((p) => p.kind === KIND_OF[kind] && !p.ownFirm && !have.has(p.id)).map((p) => ledgerOf(db, p, kind, book))];
   }, [all, db, kind, tab, book]);
   const T = TITLE[kind];
-  const [show, setShow] = useState<"open" | "all">("open");
+  // No bill reaches a factory's ledger on its own, so every factory is listed, ready for its first entry.
+  const [show, setShow] = useState<"open" | "all">(tab === "factory" ? "all" : "open");
   const rows = (show === "open" ? all.filter((l) => Math.abs(l.balance) >= 1) : everyone).sort((a, b) => b.balance - a.balance);
   // Per party: one customer's advance does not lower another's dues.
   const bal = all.reduce((a, l) => a + Math.max(0, l.balance), 0);
@@ -131,8 +134,8 @@ export default function Ledgers({ ctx, tab }: { ctx: Ctx; tab: LedgerTab }) {
       {both ? <div className="mt-4"><CombinedList ctx={ctx} show={show} onOpen={(p) => setOpen({ p, k: "customer" })} /></div> : <div className="mt-4">
         <Table card={{ title: "p", side: "bal", facts: ["o", "lp"], foot: "a" }} rows={rows.map((l) => ({ ...l, id: l.party.id }))} cols={cols} onRow={(l) => setOpen({ p: l.party, k: kind })} search={(l) => `${l.party.company} ${l.party.name} ${l.party.city} ${l.party.phone}`}
           del={ctx.admin && can ? partyDelete<Ledger & { id: string }>(ctx, kind, (l) => l.party, book) : undefined}
-          empty={book === "cash" ? "No cash dues. Type the actual rate on an invoice line, above the billed rate, and the difference shows up here." : kind === "customer" ? "No customer has a bill yet. Sales invoices and job work bills show up here." : kind === "supplier" ? "No supplier bills yet. Block purchases, slabs bought and stores bought show up here." : kind === "vendor" ? "No vendor bills yet. Stores bought and quarry costs with a vendor picked show up here." : kind === "transporter" ? "No freight yet. Pick the transporter on a purchase or sale and the freight shows up here." : "No job work charges yet. Blocks sent out for job work show up here."} />
-        <p className="mt-2 text-[0.8rem] text-ink-3 max-lg:hidden">Click a {T.who.toLowerCase()} for the full statement. {book === "cash" ? "Cash dues = (actual rate − billed rate) × quantity on each invoice line; receipts and entries made here settle only cash dues. " : tab === "customer" ? "Bank dues are the billed amounts; cash dues are on their own page. " : ""}{kind === "customer" ? (book === "bank" ? "Invoices ticked “received” before ledgers count as paid on that date. " : "") : "Bills come from your purchases. "}{billWise(db.settings, kind) ? "Kept bill by bill: each entry names its bill or is an advance; the rest settles the oldest bill first." : "Money recorded here settles the oldest bill first. To set it against named bills, switch on bill by bill in Settings → Ledgers."}</p>
+          empty={book === "cash" ? "No cash dues. Type the actual rate on an invoice line, above the billed rate, and the difference shows up here." : kind === "customer" ? "No customer has a bill yet. Sales invoices and job work bills show up here." : kind === "supplier" ? "No supplier bills yet. Block purchases, slabs bought and stores bought show up here." : kind === "vendor" ? "No vendor bills yet. Stores bought and quarry costs with a vendor picked show up here." : kind === "factory" ? "No factory yet. Add one under Masters → Factories, or from a block." : kind === "transporter" ? "No freight yet. Pick the transporter on a purchase or sale and the freight shows up here." : "No job work charges yet. Blocks sent out for job work show up here."} />
+        <p className="mt-2 text-[0.8rem] text-ink-3 max-lg:hidden">Click a {T.who.toLowerCase()} for the full statement. {book === "cash" ? "Cash dues = (actual rate − billed rate) × quantity on each invoice line; receipts and entries made here settle only cash dues. " : tab === "customer" ? "Bank dues are the billed amounts; cash dues are on their own page. " : ""}{kind === "customer" ? (book === "bank" ? "Invoices ticked “received” before ledgers count as paid on that date. " : "") : kind === "factory" ? "Add yard rent, loading and other charges with Other entry, and payments with Record payment. " : "Bills come from your purchases. "}{billWise(db.settings, kind) ? "Kept bill by bill: each entry names its bill or is an advance; the rest settles the oldest bill first." : "Money recorded here settles the oldest bill first. To set it against named bills, switch on bill by bill in Settings → Ledgers."}</p>
       </div>}
 
       {open && both && <CombinedStatement ctx={ctx} party={db.parties.find((p) => p.id === open.p.id) ?? open.p} onClose={() => setOpen(null)} onPay={(x, entry, bk) => setPay({ p: open.p, k: "customer", x, entry, bk })} />}
@@ -257,9 +260,26 @@ export function Statement({ ctx, party, kind, book = "bank", onClose, onPay }: {
             <tfoot><tr className="font-semibold"><td className="py-2" colSpan={2}>Total</td><td className="paper-wide text-right">{rs(L.billed)}</td><td className="paper-wide text-right">{rs(L.paid)}</td><td className="text-right">{rs(L.balance)}</td><td /></tr></tfoot>
           </table>
         </div>
+        {kind === "factory" && <FactoryBlocks ctx={ctx} party={party} />}
         <p className="mt-3 text-[11px] text-black/60">{L.balance >= 0 ? (kind === "customer" ? `Balance due from ${party.company}: ${rs(L.balance)}` : `Balance payable to ${party.company}: ${rs(L.balance)}`) : `Advance of ${rs(-L.balance)}`}</p>
       </div>
     </Drawer>
+  );
+}
+
+/** On a factory's statement: the blocks lying there now. */
+function FactoryBlocks({ ctx, party }: { ctx: Ctx; party: Party }) {
+  const bs = blocksAt(ctx.db, party);
+  return (
+    <div className="mt-4 border-t border-black/15 pt-3">
+      <div className="font-bold">Blocks at this factory: {bs.length}{bs.length ? ` · ${nt(bs.reduce((a, b) => a + (b.tonnes || b.billedTonnes), 0))} t` : ""}</div>
+      {bs.length > 0 && (
+        <table className="mt-1.5 w-full">
+          <thead><tr className="border-b border-black/15 text-left text-[11px] uppercase tracking-wide text-black/60"><th className="py-1.5">Block no.</th><th>Quality</th><th>Received</th><th className="text-right">Weight</th></tr></thead>
+          <tbody>{bs.map((b) => <tr key={b.id} className="border-b border-black/10"><td className="py-1.5 pr-2 font-medium">{b.no}</td><td className="pr-2">{b.variety}</td><td className="whitespace-nowrap pr-2">{b.receivedOn ? dmy(b.receivedOn) : "—"}</td><td className="whitespace-nowrap text-right">{nt(b.tonnes || b.billedTonnes)} t</td></tr>)}</tbody>
+        </table>
+      )}
+    </div>
   );
 }
 
@@ -334,7 +354,7 @@ export function PaymentForm({ ctx, party: given, kind, initial, doc, amount, ent
         </F>
         <F label="Date *"><TextIn type="date" value={x.date} onChange={(v) => edit({ date: v })} /></F>
         <F label="Amount *" hint={isPay && picked ? <button type="button" className="underline" onClick={() => edit({ amount: picked.open ?? 0 })}>Full balance of this bill {rs(picked.open ?? 0)}</button> : isPay && L && L.balance > 0 ? <button type="button" className="underline" onClick={() => edit({ amount: L.balance })}>Whole balance {rs(L.balance)}</button> : undefined}><NumIn value={x.amount} onChange={(v) => edit({ amount: v })} suffix="₹" /></F>
-        {!isPay && <F label={x.entry === "opening" ? "Details" : "What it is for *"} span={2}><TextIn value={x.title ?? ""} onChange={(v) => setX({ ...x, title: v })} placeholder={x.entry === "opening" ? "Balance as on 1 April from the old books" : x.entry === "bill" ? (side ? "Crane hire, old block bill, diesel" : "Old invoice, cutting charge, freight") : "Rate difference, broken slabs returned"} /></F>}
+        {!isPay && <F label={x.entry === "opening" ? "Details" : "What it is for *"} span={2}><TextIn value={x.title ?? ""} onChange={(v) => setX({ ...x, title: v })} placeholder={x.entry === "opening" ? "Balance as on 1 April from the old books" : x.entry === "bill" ? (kind === "factory" ? "Yard rent, loading, crane" : side ? "Crane hire, old block bill, diesel" : "Old invoice, cutting charge, freight") : "Rate difference, broken slabs returned"} /></F>}
         {!isPay && <F label="Bill / note no."><TextIn value={x.ref} onChange={(v) => setX({ ...x, ref: v })} upper /></F>}
         {isPay && <F label="Mode *" span={2} box><div className="flex flex-wrap gap-1.5">{MODES.map((m) => <button key={m} type="button" className="chip" data-on={x.mode === m} onClick={() => edit({ mode: m, ref: m === "cash" && !x.ref.trim() ? nextVoucher(ctx.db, dir) : x.ref })}>{MODE_LABEL[m]}</button>)}</div></F>}
         {isPay && <F label={x.mode === "cheque" ? "Cheque no." : x.mode === "upi" ? "UPI reference" : x.mode === "cash" ? "Receipt / voucher no." : "UTR / reference no. (optional)"}><TextIn value={x.ref} onChange={(v) => edit({ ref: v })} upper /></F>}

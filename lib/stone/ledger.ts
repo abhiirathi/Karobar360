@@ -5,6 +5,7 @@
 // Transporters (payable): freight on blocks they carried and on sales they delivered, less payments.
 // Job workers (payable): cutting charges on blocks sent out for job work, less payments.
 // Vendors (payable): stores bought from them and quarry costs billed by them (diesel, machine hire, wire), less payments.
+// Factories (payable): yard rent, loading and other charges typed on the ledger, less payments. No bills come in on their own.
 // Invoices marked "received" before ledgers existed count as fully paid on that date, so old balances are not inflated.
 //
 // Customers keep two sets of dues: bank dues (the billed amounts, as now) and cash dues (on each invoice line with an
@@ -19,7 +20,7 @@ import { billTotals, jobsOf } from "./jobwork";
 import { cuttingCharge } from "./jobout";
 import type { Party, PayDoc, Payment, StoneDB, StoneSettings } from "./types";
 
-export type LedgerKind = "customer" | "supplier" | "vendor" | "transporter" | "jobworker";
+export type LedgerKind = "customer" | "supplier" | "vendor" | "transporter" | "jobworker" | "factory";
 /** A customer's two sets of dues: bank (billed amounts) and cash (the part above the billed rate). Other parties: bank. */
 export type Book = "bank" | "cash";
 export const bookOf = (x: Pick<Payment, "book">): Book => x.book ?? "bank";
@@ -197,9 +198,9 @@ export const isCharge = (x: Payment) => x.entry === "opening" || x.entry === "bi
 
 export const MODE_LABEL: Record<Payment["mode"], string> = { cash: "Cash", bank: "Bank transfer", upi: "UPI", cheque: "Cheque", other: "Other" };
 
-export const KIND_OF: Record<LedgerKind, Party["kind"]> = { customer: "customer", supplier: "supplier", vendor: "vendor", transporter: "transporter", jobworker: "jobworker" };
+export const KIND_OF: Record<LedgerKind, Party["kind"]> = { customer: "customer", supplier: "supplier", vendor: "vendor", transporter: "transporter", jobworker: "jobworker", factory: "factory" };
 /** The ledger a master record keeps, if any (quality, godown and mine keep none). */
-export const ledgerKindOf = (k: Party["kind"]): LedgerKind | null => (k === "customer" || k === "supplier" || k === "vendor" || k === "transporter" || k === "jobworker" ? k : null);
+export const ledgerKindOf = (k: Party["kind"]): LedgerKind | null => (k === "customer" || k === "supplier" || k === "vendor" || k === "transporter" || k === "jobworker" || k === "factory" ? k : null);
 
 /** Ledgers for every party of a kind, with balances. Parties with nothing on them are left out. */
 export function ledgers(db: StoneDB, kind: LedgerKind, book: Book = "bank"): Ledger[] {

@@ -9,9 +9,9 @@ export type BlockStatus = "at_mine" | "godown" | "processing" | "processed" | "s
 export type Grade = "A" | "B" | "C" | "Commercial";
 export type RateBasis = "tonne" | "cbm";
 
-export type PartyKind = "customer" | "supplier" | "vendor" | "transporter" | "quality" | "mine" | "godown" | "jobworker";
+export type PartyKind = "customer" | "supplier" | "vendor" | "transporter" | "quality" | "mine" | "godown" | "factory" | "jobworker";
 
-/** A master record: customer, block supplier, vendor, transporter, stone quality or own mine. */
+/** A master record: customer, block supplier, vendor, transporter, factory, godown, stone quality or own mine. */
 export interface Party {
   id: string;
   kind: PartyKind;
@@ -85,7 +85,8 @@ export interface Block {
   photos: string[];
   status: BlockStatus;
   godown?: string; // which godown it lies in, from Masters → Godowns
-  factory?: string; // factory the block is lying at, when typed
+  factory?: string; // name of the factory the block is lying at
+  factoryId?: string; // its record in Masters → Factories
   processOn?: string; // date it was issued for processing
   receivedOn: string;
   damageAlloc: number; // ₹ added by damage spreads
@@ -616,7 +617,7 @@ export interface StoneSettings {
   /** Pen drive over its package: the firms the owner keeps in use (ids). The others are view only until renewal. */
   activeFirms?: string[];
   /** Settings → Ledgers: keep balances bill by bill, per kind of ledger. Off unless switched on. */
-  billWise?: { customer?: boolean; supplier?: boolean; vendor?: boolean; transporter?: boolean; jobworker?: boolean };
+  billWise?: { customer?: boolean; supplier?: boolean; vendor?: boolean; transporter?: boolean; jobworker?: boolean; factory?: boolean };
   jobwork?: JobSettings;
   /** Email updates to the owner: overdue customers and a sales summary, each on its own schedule (lib/stone/reminders.ts). */
   reminders?: import("./reminders").Reminders;

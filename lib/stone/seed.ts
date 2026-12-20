@@ -97,6 +97,9 @@ export function seed(): StoneDB {
     party("v2", "vendor", "Rajsamand Earthmovers", "Dinesh Gurjar", { gstin: gst("08", "ABBFR7730E"), pan: "ABBFR7730E", city: "Rajsamand", billing: "Kankroli bypass", pincode: "313326", creditDays: 30, notes: "Hydra crane and excavator on hire, servicing" }),
     party("g1", "godown", "Main yard", "", { billing: "Plot 14, RIICO Phase II", city: "Kishangarh, Ajmer" }),
     party("g2", "godown", "Godown 2", "", { billing: "Plot 31, RIICO Phase III", city: "Kishangarh, Ajmer" }),
+    party("fc1", "factory", "Balaji Marble Factory", "Suresh Jangid", { phone: "94140 22718", city: "Kishangarh, Ajmer", billing: "RIICO Phase IV, Plot 112", pincode: "305801", creditDays: 15 }),
+    party("fc2", "factory", "Kishangarh Factory", "Mukesh Toshniwal", { phone: "98290 64407", city: "Kishangarh, Ajmer", billing: "Makrana Road", pincode: "305801", creditDays: 30 }),
+    party("fc3", "factory", "Harmara Road Factory", "Iqbal Mansuri", { phone: "97840 51163", city: "Harmara, Ajmer", billing: "Harmara Road", pincode: "305812", creditDays: 15 }),
     party("m1", "mine", "Morwad quarry, Rajsamand", "", { leaseNo: "ML 41/2009", city: "Morwad, Rajsamand" }),
     ...([["Morwad White", "marble"], ["Makrana Albeta", "marble"], ["Agariya White", "marble"], ["Udaipur Green", "marble"], ["Jalore Rosy Pink", "granite"], ["Burdur Beige", "marble"], ["Carrara White", "marble"]] as const)
       .map(([q, st], i) => party(`q${i + 1}`, "quality", q, "", { stoneType: st })),
@@ -394,7 +397,7 @@ export function seed(): StoneDB {
   // Blocks in hand lie in the main yard; imported blocks in the second godown.
   for (const b of db.blocks) if (b.status === "godown") b.godown = b.source === "import" ? "Godown 2" : "Main yard";
   // Some blocks have the factory they lie at, for the count per factory on the Blocks tab.
-  db.blocks.filter((b) => b.status === "godown").forEach((b, i) => { if (i % 5 !== 4) b.factory = b.source === "import" ? "Harmara Road Factory" : i % 3 === 0 ? "Balaji Marble Factory" : "Kishangarh Factory"; });
+  db.blocks.filter((b) => b.status === "godown").forEach((b, i) => { const p = db.parties.find((x) => x.id === (b.source === "import" ? "fc3" : i % 3 === 0 ? "fc1" : "fc2")); if (p && i % 5 !== 4) { b.factory = p.company; b.factoryId = p.id; } });
   db.labour = seedLabour(db.settings);
   addDemoPhotos(db);
   return db;

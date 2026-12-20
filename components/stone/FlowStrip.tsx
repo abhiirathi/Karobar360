@@ -1,7 +1,7 @@
 "use client";
 import { ChevronRight } from "lucide-react";
 import { n0 } from "@/lib/stone/calc";
-import { distFirms, flowCounts, hasDistribution, mineFirms, unitFirms } from "@/lib/stone/flow";
+import { distFirms, flowCounts, hasAllSegments, mineFirms, unitFirms } from "@/lib/stone/flow";
 import { firmsOf } from "@/lib/stone/firms";
 import type { Ctx, View } from "./StoneApp";
 
@@ -9,25 +9,22 @@ type Step = { key: string; n: number; title: string; value: string; sub: string;
 
 /**
  * Live inventory across the group, in the order stone moves: mines → manufacturing unit → distribution.
- * Each card opens the right firm and page.
+ * Each card opens the right firm and page. Shown only to companies that run all three.
  */
 export default function FlowStrip({ ctx, here }: { ctx: Ctx; here: "mine" | "unit" | "cut" | "dist" | null }) {
   const R = ctx.root;
   const S = R.settings;
   const multi = firmsOf(S).length > 1;
-  const quarry = multi ? mineFirms(S).length > 0 : !!ctx.mods.quarry;
-  const unit = multi ? unitFirms(S).length > 0 : !!ctx.mods.processing;
-  const dist = hasDistribution(R);
-  // Only worth showing when the business spans more than one step.
-  if ([quarry, unit, dist].filter(Boolean).length < 2) return null;
+  // Only for a company with all three: mine, manufacturing unit and distribution.
+  if (!hasAllSegments(R)) return null;
   const c = flowCounts(R);
   const pickFirm = (list: { id: string }[]) => (multi ? list[0]?.id ?? null : null);
   // Live inventory at each place stone sits: the mine, the manufacturing unit (blocks and the slabs cut there), distribution.
   const unitSub = [`${n0(c.unit.t)} t`, c.cut.lots ? `${n0(c.cut.sqft)} sq ft slabs in ${c.cut.lots} lots` : "", c.unit.jw ? `${c.unit.jw} at job worker` : ""].filter(Boolean).join(" · ");
   const steps: Step[] = [
-    ...(quarry ? [{ key: "mine", n: 0, title: "Mines", value: `${c.mine.n} blocks`, sub: `${n0(c.mine.t)} t at the quarry`, firm: pickFirm(mineFirms(S)), go: ["inventory", "blocks"] as [View, string], on: here === "mine" }] : []),
-    ...(unit || c.unit.jw ? [{ key: "unit", n: 0, title: "Manufacturing unit", value: `${c.unit.n} blocks`, sub: unitSub, firm: pickFirm(unitFirms(S)), go: (unit ? ["unit", "floor"] : ["jobout", ""]) as [View, string], on: here === "unit" || here === "cut" }] : []),
-    ...(dist ? [{ key: "dist", n: 0, title: "Distribution", value: `${n0(c.dist.sqft)} sq ft`, sub: [`${c.dist.lots} lots for sale`, c.dist.blocks ? `${c.dist.blocks} blocks` : ""].filter(Boolean).join(" · "), firm: pickFirm(distFirms(S)), go: ["inventory", "slabs"] as [View, string], on: here === "dist" }] : []),
+    { key: "mine", n: 0, title: "Mines", value: `${c.mine.n} blocks`, sub: `${n0(c.mine.t)} t at the quarry`, firm: pickFirm(mineFirms(S)), go: ["inventory", "blocks"] as [View, string], on: here === "mine" },
+    { key: "unit", n: 0, title: "Manufacturing unit", value: `${c.unit.n} blocks`, sub: unitSub, firm: pickFirm(unitFirms(S)), go: ["unit", "floor"] as [View, string], on: here === "unit" || here === "cut" },
+    { key: "dist", n: 0, title: "Distribution", value: `${n0(c.dist.sqft)} sq ft`, sub: [`${c.dist.lots} lots for sale`, c.dist.blocks ? `${c.dist.blocks} blocks` : ""].filter(Boolean).join(" · "), firm: pickFirm(distFirms(S)), go: ["inventory", "slabs"] as [View, string], on: here === "dist" },
   ].map((s, i) => ({ ...s, n: i + 1 }));
 
   const open = (s: Step) => {

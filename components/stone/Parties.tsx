@@ -5,6 +5,8 @@ import WhatsAppIcon from "@/components/WhatsAppIcon";
 import { STATES, STATE_LIST, checkGstin, lakh, n0, rs , moneyShown } from "@/lib/stone/calc";
 import { storesOf } from "@/lib/stone/stores";
 import { ledgerKindOf, ledgerOf } from "@/lib/stone/ledger";
+import { blocksAt, factoryInUse, factoryOf, linkBlocks, unlisted } from "@/lib/stone/factories";
+import { sectionAccess } from "@/lib/stone/perm";
 import { emptyParty } from "@/lib/stone/seed";
 import type { Party, PartyKind, StoneDB } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
@@ -13,8 +15,8 @@ import { PaymentForm, canPay } from "./Ledgers";
 import { Area, Badge, Drawer, F, Grid, NumIn, Section, Sel, Seg, Table, TextIn, setUrlTab, type Col, Filter, DelButton } from "./ui";
 
 const COUNTRIES = ["United Arab Emirates", "Saudi Arabia", "Qatar", "Oman", "Kuwait", "Bahrain", "Nepal", "Bangladesh", "Sri Lanka", "Maldives", "Mauritius", "United States", "United Kingdom", "Australia", "Canada", "Singapore", "Malaysia", "Vietnam", "Italy", "Turkey", "Greece", "Spain", "Egypt", "Kenya", "South Africa", "Brazil", "Portugal", "Iran", "China"];
-const LABEL: Record<PartyKind, string> = { customer: "Customers", supplier: "Suppliers", vendor: "Vendors", transporter: "Transporters", quality: "Quality", mine: "Mines", godown: "Godowns", jobworker: "Job workers" };
-const ONE: Record<PartyKind, string> = { customer: "customer", supplier: "supplier", vendor: "vendor", transporter: "transporter", quality: "quality", mine: "mine", godown: "godown", jobworker: "job worker" };
+const LABEL: Record<PartyKind, string> = { customer: "Customers", supplier: "Suppliers", vendor: "Vendors", transporter: "Transporters", quality: "Quality", mine: "Mines", godown: "Godowns", factory: "Factories", jobworker: "Job workers" };
+const ONE: Record<PartyKind, string> = { customer: "customer", supplier: "supplier", vendor: "vendor", transporter: "transporter", quality: "quality", mine: "mine", godown: "godown", factory: "factory", jobworker: "job worker" };
 const HINT: Record<PartyKind, string> = {
   customer: "Everyone you sell to, in India and abroad.",
   supplier: "Who you buy blocks from. Mark each one Domestic or Import; purchases follow it.",
@@ -23,6 +25,7 @@ const HINT: Record<PartyKind, string> = {
   quality: "Stone qualities you buy, cut and sell. Purchases pick from this list.",
   mine: "Your own quarries. Extracted blocks and extraction costs are entered against each one.",
   godown: "Where your blocks are kept. Every purchase puts its blocks in one of these.",
+  factory: "Factories where your blocks are placed. Pick one on a block; what you owe each is under Ledgers → Factories.",
   jobworker: "Outside units that cut your blocks into slabs. Their usual rate fills in when you send blocks.",
 };
 const STONES = ["marble", "granite", "sandstone", "quartzite", "onyx", "other"] as const;
@@ -33,6 +36,8 @@ function usedBy(db: StoneDB, p: Party) {
   if (p.kind === "quality") return db.blocks.some((b) => b.variety.toLowerCase() === n) || db.lots.some((l) => l.variety.toLowerCase() === n);
   if (p.kind === "mine") return db.blocks.some((b) => b.mine.toLowerCase() === n) || db.mineCosts.some((c) => c.mine.toLowerCase() === n);
   if (p.kind === "godown") return db.blocks.some((b) => b.status === "godown" && (b.godown ?? "").toLowerCase() === n);
+  if ((db.payments ?? []).some((x) => x.partyId === p.id)) return true;
+  if (p.kind === "factory") return factoryInUse(db, p);
   const st = storesOf(db);
   return db.sales.some((s) => s.customerId === p.id || s.transporterId === p.id) || db.blocks.some((b) => b.supplierId === p.id || b.transporterId === p.id) || db.lots.some((l) => l.supplierId === p.id)
     || (db.jobwork ?? []).some((o) => o.customerId === p.id || o.dispatches.some((d) => d.transporterId === p.id))
@@ -48,7 +53,7 @@ function blockNos(db: StoneDB): Map<string, string> {
   const byId = new Map(db.blocks.map((b) => [b.id, b.no]));
   for (const b of db.blocks) {
     add(b.supplierId, b.no); add(b.transporterId, b.no); add(b.jw?.workerId, b.no);
-    add(name(b.variety), b.no); add(name(b.mine), b.no); add(name(b.godown), b.no);
+    add(name(b.variety), b.no); add(name(b.mine), b.no); add(name(b.godown), b.no); add(factoryOf(db, b)?.id, b.no);
   }
   for (const s of db.sales) for (const l of s.lines) {
     const no = l.blockId ? byId.get(l.blockId) : byId.get(db.lots.find((x) => x.id === l.lotId)?.blockId ?? "");
@@ -117,6 +122,9 @@ export default function Parties({ ctx, kind }: { ctx: Ctx; kind: PartyKind }) {
     ] : kind === "supplier" ? [
       { key: "m", label: "Mines", render: (p: Party) => (p.intl ? <span className="text-ink-3">—</span> : p.mines?.length ? <span>{p.mines.join(", ")}</span> : <span className="text-ink-3">Not set</span>) },
       { key: "b", label: "Blocks bought", align: "right" as const, render: (p: Party) => String(bought(p)), sort: (p: Party) => bought(p) },
+    ] : kind === "factory" ? [
+      { key: "b", label: "Blocks there", align: "right" as const, render: (p: Party) => { const bs = blocksAt(db, p); return bs.length ? `${bs.length} · ${n0(bs.reduce((a, b) => a + (b.tonnes || b.billedTonnes), 0))} t` : <span className="text-ink-3">—</span>; }, sort: (p: Party) => blocksAt(db, p).length },
+      ...(money ? [{ key: "o", label: "You owe", align: "right" as const, render: (p: Party) => { const n = ledgerOf(db, p, "factory").balance; return Math.abs(n) < 1 ? <span className="text-ink-3">—</span> : n < 0 ? `${rs(-n)} advance` : rs(n); }, sort: (p: Party) => ledgerOf(db, p, "factory").balance }] : []),
     ] : kind === "jobworker" ? [
       { key: "r", label: "Usual rate", align: "right" as const, render: (p: Party) => (p.jwRate ? `${rs(p.jwRate)} ${p.jwBasis === "tonne" ? "per tonne" : p.jwBasis === "lump" ? "per block" : "per sq ft"}` : <span className="text-ink-3">—</span>) },
       { key: "o", label: "Blocks with them", align: "right" as const, render: (p: Party) => { const n = db.blocks.filter((b) => b.jw?.workerId === p.id && !b.jw.closedOn).length; return n ? String(n) : <span className="text-ink-3">—</span>; } },
@@ -135,15 +143,21 @@ export default function Parties({ ctx, kind }: { ctx: Ctx; kind: PartyKind }) {
       </div>
       <div className="mt-4"><Table card={kind === "quality" || kind === "godown" || kind === "mine" ? { title: "c", side: "b", facts: ["l"] } : { title: "c", side: kind === "customer" ? "d" : "b", facts: ["l"], foot: "a" }} rows={rows} cols={cols} onRow={setForm} edit={can ? setForm : undefined} find={`Search name, city, GSTIN or block no.`} search={(p) => `${p.company} ${p.name} ${p.city} ${p.country ?? ""} ${p.gstin} ${p.phone} ${(p.mines ?? []).join(" ")} ${noOf(p)}`} del={ctx.admin ? { name: (p) => p.company || p.name || `this ${ONE[kind]}`, why: (p) => usedBy(ctx.root, p) ? "This is on entries (bills, invoices, payments or blocks). Delete those first." : null, onYes: (p) => { update((d) => { d.parties = d.parties.filter((x) => x.id !== p.id); }); ctx.say(`${p.company || p.name || ONE[kind]} deleted`, "good"); } } : undefined} empty={`No ${LABEL[kind].toLowerCase()} yet.`} /></div>
       {pay && lk && <PaymentForm ctx={ctx} party={pay} kind={lk} entry="payment" onClose={() => setPay(null)} />}
-      {form && <PartyForm initial={form} can={can} onClose={() => setForm(null)}
-        onSave={(p) => { update((d) => { const i = d.parties.findIndex((x) => x.id === p.id); if (i >= 0) d.parties[i] = p; else d.parties.push(p); }); setForm(null); }}
+      {kind === "factory" && can && unlisted(ctx.root).length > 0 && (
+        <div className="mt-4 rounded-2xl bg-surface px-4 py-3 text-[0.9rem]">
+          <p className="text-ink-2">These factory names are on blocks but not in Masters yet. Add their details to keep a ledger for them.</p>
+          <div className="mt-2 flex flex-wrap gap-2">{unlisted(ctx.root).map((x) => <button key={x.name} type="button" className="btn btn-quiet btn-sm" onClick={() => setForm({ ...emptyParty("factory"), company: x.name, state: ctx.root.settings.state })}><Plus size={14} /><span className="notranslate">{x.name}</span><span className="font-normal text-ink-3">{x.blocks === 1 ? "1 block" : `${x.blocks} blocks`}</span></button>)}</div>
+        </div>
+      )}
+      {form && <PartyForm initial={form} can={can} taken={kind === "factory" ? ofKind.filter((p) => p.id !== form.id).map((p) => p.company) : undefined} onClose={() => setForm(null)}
+        onSave={(p) => { update((d) => { const i = d.parties.findIndex((x) => x.id === p.id); if (i >= 0) d.parties[i] = p; else d.parties.push(p); if (p.kind === "factory" && sectionAccess(ctx.perms).write.has("blocks")) linkBlocks(d, p, form.company); }); setForm(null); }}
         onDelete={ctx.admin ? (id) => { update((d) => { d.parties = d.parties.filter((x) => x.id !== id); }); setForm(null); } : undefined}
         inUse={!!form.id && usedBy(ctx.root, form)} />}
     </div>
   );
 }
 
-export function PartyForm({ initial, onSave, onDelete, onClose, inUse, can }: { initial: Party; onSave: (p: Party) => void; onDelete?: (id: string) => void; onClose: () => void; inUse: boolean; can: boolean }) {
+export function PartyForm({ initial, onSave, onDelete, onClose, inUse, can, taken }: { /** Names already used, when each must be different. */ taken?: string[]; initial: Party; onSave: (p: Party) => void; onDelete?: (id: string) => void; onClose: () => void; inUse: boolean; can: boolean }) {
   const [p, setP] = useState<Party>({ ...initial, mines: [...(initial.mines ?? [])] });
   const [same, setSame] = useState(!initial.shipping);
   const [err, setErr] = useState("");
@@ -158,7 +172,8 @@ export function PartyForm({ initial, onSave, onDelete, onClose, inUse, can }: { 
     return n;
   });
   const save = () => {
-    if (!p.company.trim()) return setErr(p.kind === "quality" ? "Enter the quality name." : p.kind === "mine" ? "Enter the mine name." : p.kind === "godown" ? "Enter the godown name." : "Company or firm name is needed.");
+    if (!p.company.trim()) return setErr(p.kind === "quality" ? "Enter the quality name." : p.kind === "mine" ? "Enter the mine name." : p.kind === "godown" ? "Enter the godown name." : p.kind === "factory" ? "Enter the factory name." : "Company or firm name is needed.");
+    if (taken?.some((x) => x.trim().toLowerCase() === p.company.trim().toLowerCase())) return setErr("This name is already in the list.");
     if (!simple && !p.intl && p.gstin && !g.ok) return setErr("Fix the GSTIN or leave it blank.");
     if (p.intl && !p.country?.trim()) return setErr("Enter the country.");
     const mines = (p.mines ?? []).map((m) => m.trim()).filter(Boolean);
@@ -190,7 +205,7 @@ export function PartyForm({ initial, onSave, onDelete, onClose, inUse, can }: { 
   }
 
   return (
-    <Drawer open title={initial.id ? p.company || "Edit" : `New ${who}`} sub={p.kind === "customer" ? (p.intl ? "Everything an export invoice needs." : "Everything a GST tax invoice needs.") : p.kind === "transporter" ? "Used for blocks coming in and goods going out." : undefined} onClose={onClose} footer={footer}>
+    <Drawer open title={initial.id ? p.company || "Edit" : `New ${who}`} sub={p.kind === "customer" ? (p.intl ? "Everything an export invoice needs." : "Everything a GST tax invoice needs.") : p.kind === "factory" ? "The factory where your blocks are placed." : p.kind === "transporter" ? "Used for blocks coming in and goods going out." : undefined} onClose={onClose} footer={footer}>
       {twoWay && (
         <div className="mb-5">
           <div className="mb-1.5 text-sm font-medium">{p.kind === "customer" ? "Customer is" : "Supplier is"}</div>
@@ -206,7 +221,7 @@ export function PartyForm({ initial, onSave, onDelete, onClose, inUse, can }: { 
       )}
       <Section title="Business">
         <Grid>
-          <F label="Company / firm name *" span={2}><TextIn value={p.company} onChange={(v) => set("company", v)} placeholder={p.intl ? "Al Noor Building Materials LLC" : "Sharma Tiles & Marble House"} /></F>
+          <F label={p.kind === "factory" ? "Factory name *" : "Company / firm name *"} span={2}><TextIn value={p.company} onChange={(v) => set("company", v)} placeholder={p.kind === "factory" ? "Balaji Marble Factory" : p.intl ? "Al Noor Building Materials LLC" : "Sharma Tiles & Marble House"} /></F>
           {p.intl ? <>
             <F label="Country *"><TextIn value={p.country ?? ""} onChange={(v) => set("country", v)} list="countries" placeholder="United Arab Emirates" /><datalist id="countries">{COUNTRIES.map((c) => <option key={c} value={c} />)}</datalist></F>
             <F label="Tax / VAT no." hint="Optional"><TextIn value={p.pan} onChange={(v) => set("pan", v)} upper /></F>
@@ -239,7 +254,7 @@ export function PartyForm({ initial, onSave, onDelete, onClose, inUse, can }: { 
           <F label="Email" span={2}><TextIn type="email" value={p.email} onChange={(v) => set("email", v)} /></F>
         </Grid>
       </Section>
-      <Section title="Billing address">
+      <Section title={p.kind === "factory" ? "Factory address" : "Billing address"}>
         <Grid cols={3}>
           <F label="Street / area" span={3}><Area value={p.billing} onChange={(v) => set("billing", v)} /></F>
           <F label="City"><TextIn value={p.city} onChange={(v) => set("city", v)} /></F>

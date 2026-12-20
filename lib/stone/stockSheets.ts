@@ -5,7 +5,7 @@ import { blockFullCost } from "./breakup";
 import { lotUnit } from "./costing";
 import { isDirectBlock } from "./directblock";
 import { isDirect, lotTonnes } from "./directlot";
-import { factoryStock } from "./factories";
+import { factoryName, factoryStock } from "./factories";
 import { STATUS_LABEL, whereIs } from "./godowns";
 import { freeCount, freeSqft, reservedCount, reservedSqft } from "./reserve";
 import type { Sheet } from "./sheetExport";
@@ -28,7 +28,7 @@ export function blocksSheet(root: StoneDB, blocks: Block[], costs: boolean): She
   const rows = blocks.map((b) => {
     const w = b.tonnes || b.billedTonnes, none = isDirectBlock(b) && !blockCost(b), cost = costs && !none ? blockFullCost(root, b) : null;
     return [
-      b.no, b.variety, (b.aliases ?? []).join(", "), b.stoneType, b.grade, STATUS_LABEL[b.status] ?? b.status, b.factory ?? "", whereIs(b), b.source === "own_mine" ? b.mine || "Own quarry" : party(b.supplierId) || b.mine,
+      b.no, b.variety, (b.aliases ?? []).join(", "), b.stoneType, b.grade, STATUS_LABEL[b.status] ?? b.status, factoryName(root, b), whereIs(b), b.source === "own_mine" ? b.mine || "Own quarry" : party(b.supplierId) || b.mine,
       b.date || null, b.receivedOn || null, cm(b.l), cm(b.w), cm(b.h), b.l ? `${cm(b.l)} x ${cm(b.w)} x ${cm(b.h)}` : "", t3(cbm(b)) || null, w ? t3(w) : null, b.tonnes ? "Yes" : "No", b.invoiceNo, b.vehicleNo, b.eRawanna, b.defects, b.notes,
       ...(costs ? [cost === null ? null : r2(cost), cost === null || !w ? null : r2(cost / w)] : []),
     ];
@@ -40,8 +40,8 @@ export function blocksSheet(root: StoneDB, blocks: Block[], costs: boolean): She
 }
 
 /** How many blocks are available at each factory. */
-export function factorySheet(blocks: Block[]): Sheet {
-  return shape({ name: "By factory", head: ["Factory", "Blocks available", "Weight t", "Qualities"], rows: factoryStock(blocks).map((r) => [r.name || "No factory name", r.blocks, t3(r.tonnes), r.qualities]) }, { total: ["Blocks available", "Weight t"] });
+export function factorySheet(root: StoneDB, blocks: Block[]): Sheet {
+  return shape({ name: "By factory", head: ["Factory", "Blocks available", "Weight t", "Qualities"], rows: factoryStock(root, blocks).map((r) => [r.name || "No factory name", r.blocks, t3(r.tonnes), r.qualities]) }, { total: ["Blocks available", "Weight t"] });
 }
 
 export function lotsSheet(root: StoneDB, lots: SlabLot[], costs: boolean): Sheet {

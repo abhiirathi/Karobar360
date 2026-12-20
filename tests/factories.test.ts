@@ -1,17 +1,19 @@
 // Factory names on blocks, and the Excel / PDF tables of blocks, slabs and sales invoices.
 import { describe, expect, it } from "vitest";
-import { atFactory, cleanFactory, factoryNames, factoryStock } from "@/lib/stone/factories";
+import { blocksAt, factoryInUse, factoryKey, factoryName, factoryStock, linkBlocks, placeAt, unlisted } from "@/lib/stone/factories";
 import { blankDirectBlock, makeDirectBlock } from "@/lib/stone/directblock";
 import { saleTotals } from "@/lib/stone/calc";
 import { transfer } from "@/lib/stone/firms";
 import { inStock } from "@/lib/stone/godowns";
 import { heldFor } from "@/lib/stone/reserve";
-import { seed } from "@/lib/stone/seed";
+import { emptyParty, seed } from "@/lib/stone/seed";
 import { tablePdf } from "@/lib/stone/sheetPdf";
 import type { Sheet } from "@/lib/stone/sheetExport";
 import { allSlabs } from "@/lib/stone/slabs";
 import { blocksSheet, lotsSheet, saleLinesSheet, salesSheet, slabsSheet } from "@/lib/stone/stockSheets";
-import type { Block } from "@/lib/stone/types";
+import type { Block, Party } from "@/lib/stone/types";
+import { hasAllSegments } from "@/lib/stone/flow";
+import { ledgerOf, ledgers } from "@/lib/stone/ledger";
 
 const block = (no: string, factory?: string, p: Partial<Block> = {}): Block => ({ ...makeDirectBlock({ ...blankDirectBlock(no), variety: "Katni Beige", l: 200, w: 150, h: 100, tonnes: 8, factory }, 2.7), ...p });
 const col = (s: Sheet, name: string) => s.rows.map((r) => r[s.head.indexOf(name)]);
@@ -23,16 +25,43 @@ describe("factory of a block", () => {
     expect("factory" in block("A-1", "  ")).toBe(false);
     expect(block("A-1", " Shree Factory ").factory).toBe("Shree Factory");
   });
-  it("counts one factory once, however it is typed", () => {
-    const db = { blocks: [block("A-1", "Shree Factory"), block("A-2", "shree  factory"), block("A-3", "Balaji")] };
-    expect(factoryNames(db)).toEqual(["Balaji", "Shree Factory"]);
-    expect(cleanFactory(db, " SHREE factory ")).toBe("Shree Factory");
-    expect(cleanFactory(db, "")).toBeUndefined();
-    expect(atFactory(db.blocks[1], "Shree Factory")).toBe(true);
+  const party = (id: string, company: string): Party => ({ ...emptyParty("factory"), id, company });
+  it("shows the master's name, also for blocks that carry only a name", () => {
+    const db = { parties: [party("f1", "Shree Factory")], blocks: [block("A-1", "shree  factory"), { ...block("A-2"), factory: "Old name", factoryId: "f1" }, block("A-3", "Balaji"), block("A-4")] };
+    expect(db.blocks.map((b) => factoryName(db, b))).toEqual(["Shree Factory", "Shree Factory", "Balaji", ""]);
+    expect(db.blocks.map((b) => factoryKey(db, b))).toEqual(["f1", "f1", "balaji", ""]);
+    expect(blocksAt(db, db.parties[0]).length).toBe(2);
+    expect(unlisted(db)).toEqual([{ name: "Balaji", blocks: 1 }]);
+    expect(factoryInUse(db, db.parties[0])).toBe(true);
   });
-  it("counts only blocks still available, those without a name last", () => {
-    const rows = factoryStock([block("A-1", "Balaji"), block("A-2", "Shree"), block("A-3", "Shree"), block("A-4", "Shree", { status: "sold" }), block("A-5", "Shree", { status: "processing" }), block("A-6"), block("A-7"), block("A-8")]);
+  it("counts only blocks still available, those without a factory last", () => {
+    const rows = factoryStock({ parties: [party("f1", "Shree")] }, [block("A-1", "Balaji"), block("A-2", "Shree"), { ...block("A-3"), factoryId: "f1" }, block("A-4", "Shree", { status: "sold" }), block("A-5", "Shree", { status: "processing" }), block("A-6"), block("A-7"), block("A-8")]);
     expect(rows.map((r) => [r.name, r.blocks, r.tonnes])).toEqual([["Shree", 2, 16], ["Balaji", 1, 8], ["", 3, 24]]);
+  });
+  it("keeps its blocks when it is added to Masters or renamed", () => {
+    const db = { parties: [party("f1", "Balaji Marble")], blocks: [block("A-1", "balaji"), block("A-2", "Other")] };
+    linkBlocks(db, db.parties[0], "Balaji");
+    expect(db.blocks[0]).toMatchObject({ factory: "Balaji Marble", factoryId: "f1" });
+    expect(db.blocks[1].factoryId).toBeUndefined();
+    db.parties[0].company = "Balaji Stones";
+    expect(factoryName(db, db.blocks[0])).toBe("Balaji Stones");
+    expect(placeAt(db.blocks[0])).not.toHaveProperty("factoryId");
+  });
+  it("keeps a ledger: charges raise what we owe, payments lower it", () => {
+    const db = seed();
+    const p = db.parties.find((x) => x.kind === "factory")!;
+    const pay = (id: string, amount: number, entry?: "opening" | "bill") => ({ id, date: "2026-12-10", partyId: p.id, dir: "out" as const, amount, mode: "bank" as const, ref: "", note: "", ...(entry ? { entry, title: "Yard rent" } : {}) });
+    db.payments = [...(db.payments ?? []), pay("x1", 5000, "opening"), pay("x2", 12000, "bill"), pay("x3", 7000)];
+    expect(ledgerOf(db, p, "factory")).toMatchObject({ billed: 17000, paid: 7000, balance: 10000 });
+    expect(ledgers(db, "factory").map((l) => l.party.id)).toEqual([p.id]);
+  });
+  it("live inventory strip is only for companies with mine, unit and distribution", () => {
+    const db = seed();
+    expect(hasAllSegments(db)).toBe(true);
+    for (const kind of ["mine", "processing", "distribution"]) {
+      const s = { ...db.settings, firms: db.settings.firms!.filter((f) => f.kind !== kind) };
+      expect(hasAllSegments({ ...db, settings: s })).toBe(false);
+    }
   });
   it("is dropped when the block moves to another firm", () => {
     const db = seed();
