@@ -126,7 +126,7 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
     { key: "w", label: status === "processed" ? "Lots" : status === "processing" ? "Issued" : "Where", render: (b) => {
       if (b.status === "processed") { const ls = lotsOf(b); return <span>{ls.length} lot{ls.length === 1 ? "" : "s"} · {n0(ls.reduce((a, l) => a + l.sqft, 0))} sq ft</span>; }
       if (b.status === "processing") return <span>{b.processOn ? `${dmy(b.processOn)} · ${daysSince(b.processOn)} d` : "Processing"}</span>;
-      return <><Badge tone={b.status === "written_off" ? "neg" : b.status === "sold" ? "good" : "plain"}>{whereIs(b)}</Badge>{b.factory && b.status !== "sold" && <span className="notranslate mt-0.5 block text-[0.8rem] text-ink-3">{b.factory}</span>}</>;
+      return <><Badge tone={b.status === "written_off" ? "neg" : b.status === "sold" ? "good" : "plain"}>{whereIs(b)}</Badge>{b.factory && b.status !== "sold" && <span title={b.factory} className="notranslate mt-0.5 block max-w-[11rem] truncate text-[0.8rem] text-ink-3">{b.factory}</span>}</>;
     } },
     ...(canProcess || canSend || anyDefect ? [{ key: "a", label: "", render: (b: Block) => (
       <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
@@ -134,7 +134,7 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
         {readyToProcess(b) && canProcess && <IssueButton no={b.no} onIssue={() => issue(b)} />}
         {b.status === "processing" && canProcess && <>{!lotsOf(b).length && <button className="btn btn-quiet btn-sm !px-2" title="Back to the godown" aria-label="Back to the godown" onClick={() => unissue(b)}><Undo2 size={13} /></button>}<button className="btn btn-primary btn-sm" onClick={() => setLotsFor(b.id)}><Layers size={13} />Create lots</button></>}
         {b.status === "processed" && canProcess && <button className="btn btn-quiet btn-sm" onClick={() => setLotsFor(b.id)}>Lots</button>}
-        {canDefect(b) && <button className="btn btn-quiet btn-sm max-lg:hidden" title="Mark defective: its cost is shared by the other blocks in stock" onClick={() => setDefect(b)}><TriangleAlert size={13} />Defective</button>}
+        {canDefect(b) && <button className="btn btn-quiet btn-sm !px-2 max-lg:hidden" title="Mark defective: its cost is shared by the other blocks in stock" aria-label="Mark defective" onClick={() => setDefect(b)}><TriangleAlert size={15} /></button>}
       </div>
     ) }] : []),
   ];

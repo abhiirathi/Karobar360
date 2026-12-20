@@ -6,7 +6,7 @@ import { plain, save, type Cell, type Sheet } from "./sheetExport";
 const PX = 4; // canvas pixels per pt, for text the PDF's own font cannot write
 
 /** The PDF's font has Latin letters only: ₹ becomes Rs, and Hindi names are drawn as small pictures. */
-const latin = (t: string) => t.replace(/₹\s?/g, "Rs ").replace(/[–—−]/g, "-").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, "...");
+const latin = (t: string) => t.replace(/₹\//g, "Rs/").replace(/₹\s?/g, "Rs ").replace(/[–—−]/g, "-").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, "...");
 const odd = (t: string) => /[^\x20-\x7E\u00A0-\u00FF]/.test(t);
 
 function put(doc: jsPDF, t: string, x: number, y: number, size: number, max: number, right: boolean, bold = false) {
@@ -49,7 +49,7 @@ export async function tablePdf(sheet: Sheet, top: { company: string; title: stri
     : null;
 
   const doc = new PDF({ unit: "mm", format: "a4", orientation: "landscape" });
-  const L = 10, W = 277, FS = 8, ROW = 6, GAP = 3, END = 196;
+  const L = 10, W = 277, FS = 8, ROW = 6, LEAD = 3.4, GAP = 3, END = 196;
   // Columns take the width of their longest text; when they do not all fit, the widest ones give way.
   doc.setFontSize(FS);
   doc.setFont("helvetica", "bold");
@@ -66,7 +66,19 @@ export async function tablePdf(sheet: Sheet, top: { company: string; title: stri
   let y = 0;
   const line = (cells: string[], bold = false) => {
     let x = L + GAP / 2;
-    cells.forEach((t, i) => { put(doc, t, x, y, FS, widths[i], isNum[i], bold); x += widths[i] + GAP; });
+    cells.forEach((t, i) => {
+      if (bold) put(doc, t, x, y, FS, widths[i], isNum[i], true);
+      else lines(t, i).forEach((part, k) => put(doc, part, x, y + k * LEAD, FS, widths[i], isNum[i]));
+      x += widths[i] + GAP;
+    });
+  };
+  /** A long name runs on to a second line; anything past that is cut with dots. */
+  const lines = (t: string, i: number): string[] => {
+    doc.setFontSize(FS);
+    doc.setFont("helvetica", "normal");
+    if (isNum[i] || odd(t) || doc.getTextWidth(t) <= widths[i]) return [t];
+    const [first, ...rest] = doc.splitTextToSize(t, widths[i]) as string[];
+    return [first, rest.join(" ")];
   };
   const header = () => {
     doc.setFillColor(236, 238, 233);
@@ -83,9 +95,10 @@ export async function tablePdf(sheet: Sheet, top: { company: string; title: stri
   for (const r of body) {
     if (y > END) { doc.addPage(); y = 16; header(); }
     line(r);
+    const tall = r.some((t, i) => lines(t, i).length > 1) ? LEAD : 0;
     doc.setDrawColor(225);
-    doc.line(L, y + 1.8, L + W, y + 1.8);
-    y += ROW;
+    doc.line(L, y + tall + 1.8, L + W, y + tall + 1.8);
+    y += ROW + tall;
   }
   if (totals) { if (y > END) { doc.addPage(); y = 16; header(); } line(totals, true); }
   const pages = doc.getNumberOfPages();
