@@ -4,13 +4,17 @@
 // instead of duplicating. Runs in the browser; exceljs is loaded only when needed.
 import type ExcelJS from "exceljs";
 import { cleanAliases } from "./aliases";
-import { STATES, uid } from "./calc";
+import { STATES, cbm, r2, uid } from "./calc";
+import { factoryNamed, placeAt } from "./factories";
+import { firmStage, firmsOf, type FirmStage } from "./firms";
+import { godowns } from "./godowns";
+import { slabArea, splitLot, syncLot } from "./slabs";
 import { STORE_CATS } from "./stores";
 import type { Block, BlockStatus, Grade, MineCost, MineCostCat, Party, PartyKind, Sale, SaleLine, SlabLot, StoneDB, StoneType, StoreItem, StoreMove, Worker } from "./types";
 
 type Kind = "text" | "num" | "date" | "list";
-type ColDef = { h: string; key: string; kind?: Kind; req?: boolean; opts?: [string, string][]; eg: string; w?: number; note?: string };
-type SheetDef = { name: string; about: string; cols: ColDef[] };
+export type ColDef = { h: string; key: string; kind?: Kind; req?: boolean; opts?: [string, string][]; eg: string; w?: number; note?: string; /** Other headings read as this column: older templates, our own exports. */ also?: string[] };
+export type SheetDef = { name: string; about: string; cols: ColDef[] };
 
 const STONES: [string, string][] = [["Marble", "marble"], ["Granite", "granite"], ["Sandstone", "sandstone"], ["Quartzite", "quartzite"], ["Onyx", "onyx"], ["Other", "other"]];
 const GRADES: [string, string][] = [["A", "A"], ["B", "B"], ["C", "C"], ["Commercial", "Commercial"]];
@@ -19,6 +23,8 @@ const PARTY_KINDS: [string, PartyKind][] = [["Customer", "customer"], ["Supplier
 const BLOCK_STATUS: [string, BlockStatus][] = [["In godown", "godown"], ["At mine", "at_mine"], ["On saw / processing", "processing"], ["Processed", "processed"], ["Sold", "sold"], ["Written off", "written_off"]];
 const SOURCES: [string, string][] = [["Purchase", "purchase"], ["Own mine", "own_mine"], ["Import", "import"]];
 const MINE_CATS: [string, MineCostCat][] = [["Diesel", "diesel"], ["Power", "power"], ["Wire saw", "wire"], ["Machine hire", "machine"], ["Consumables", "consumables"], ["Labour", "labour"], ["Tools", "tools"], ["Maintenance", "maintenance"], ["Loading", "loading"], ["Royalty", "royalty"], ["Rent", "rent"], ["Other", "other"]];
+const UNITS: [string, string][] = [["cm", "cm"], ["inch", "in"], ["feet", "ft"]];
+const TO_CM: Record<string, number> = { cm: 1, in: 2.54, ft: 30.48 };
 const STORE_OPTS: [string, string][] = STORE_CATS.map((c) => [c.label, c.key]);
 
 export const SHEETS: SheetDef[] = [
@@ -48,17 +54,18 @@ export const SHEETS: SheetDef[] = [
     name: "Blocks", about: "Every block you hold now, or bought recently. One row per block.",
     cols: [
       { h: "Block no", key: "no", req: true, eg: "MK-101", w: 12 },
-      { h: "Variety", key: "variety", req: true, eg: "Makrana White", w: 18 },
+      { h: "Quality", key: "variety", req: true, eg: "Makrana White", w: 18, also: ["Variety"] },
       { h: "Alias names", key: "aliases", eg: "Kishangarh White, Super White", w: 26, note: "Other names this stone is sold by, with a comma between them." },
       { h: "Stone type", key: "stoneType", kind: "list", opts: STONES, eg: "Marble", w: 12 },
       { h: "Source", key: "source", kind: "list", opts: SOURCES, eg: "Purchase", w: 12 },
-      { h: "Supplier", key: "supplier", eg: "Rajasthan Minerals", w: 22, note: "Same name as in Masters. New names are added as suppliers." },
+      { h: "Supplier", key: "supplier", eg: "Rajasthan Minerals", w: 22, note: "Same name as in Masters. New names are added as suppliers. With a supplier, the block's price is added to what you owe them." },
       { h: "Mine / quarry", key: "mine", eg: "Makrana", w: 16 },
       { h: "Date", key: "date", kind: "date", eg: "25/11/2026", w: 12 },
-      { h: "Length cm", key: "l", kind: "num", eg: "280", w: 10 },
-      { h: "Width cm", key: "w", kind: "num", eg: "160", w: 10 },
-      { h: "Height cm", key: "h", kind: "num", eg: "150", w: 10 },
-      { h: "Weight tonnes", key: "tonnes", kind: "num", eg: "18.2", w: 12 },
+      { h: "Length", key: "l", kind: "num", eg: "280", w: 10, also: ["Length cm"] },
+      { h: "Width", key: "w", kind: "num", eg: "160", w: 10, also: ["Width cm"] },
+      { h: "Height", key: "h", kind: "num", eg: "150", w: 10, also: ["Height cm"] },
+      { h: "Size in", key: "unit", kind: "list", opts: UNITS, eg: "cm", w: 9, note: "cm, inch or feet. Empty means cm." },
+      { h: "Weight tonnes", key: "tonnes", kind: "num", eg: "18.2", w: 12, note: "Leave empty if not weighed: it is worked out from the size.", also: ["Weight t"] },
       { h: "Rate ₹", key: "rate", kind: "num", eg: "9500", w: 10 },
       { h: "Rate per", key: "rateBasis", kind: "list", opts: [["Tonne", "tonne"], ["CBM", "cbm"]], eg: "Tonne", w: 10 },
       { h: "Royalty ₹", key: "royalty", kind: "num", eg: "5460", w: 11 },
@@ -66,7 +73,8 @@ export const SHEETS: SheetDef[] = [
       { h: "Grade", key: "grade", kind: "list", opts: GRADES, eg: "A", w: 10 },
       { h: "Status", key: "status", kind: "list", opts: BLOCK_STATUS, eg: "In godown", w: 16 },
       { h: "Godown", key: "godown", eg: "Main yard", w: 14 },
-      { h: "Supplier bill no", key: "invoiceNo", eg: "RM/2026/118", w: 16 },
+      { h: "Factory", key: "factory", eg: "Balaji Marble Factory", w: 22, note: "The factory where the block is placed. New names are added to Masters." },
+      { h: "Supplier bill no", key: "invoiceNo", eg: "RM/2026/118", w: 16, also: ["Bill no"] },
       { h: "Vehicle no", key: "vehicleNo", eg: "RJ01GA1234", w: 14 },
       { h: "Notes", key: "notes", eg: "", w: 22 },
     ],
@@ -75,19 +83,23 @@ export const SHEETS: SheetDef[] = [
     name: "Slab stock", about: "Slab lots in stock at the unit or depot. One row per lot.",
     cols: [
       { h: "Lot no", key: "lotNo", req: true, eg: "L-2026-041", w: 14 },
-      { h: "Variety", key: "variety", req: true, eg: "Makrana White", w: 18 },
+      { h: "Quality", key: "variety", req: true, eg: "Makrana White", w: 18, also: ["Variety"] },
       { h: "Alias names", key: "aliases", eg: "Kishangarh White, Super White", w: 26, note: "Other names this stone is sold by, with a comma between them." },
       { h: "Stone type", key: "stoneType", kind: "list", opts: STONES, eg: "Marble", w: 12 },
       { h: "Thickness mm", key: "thicknessMm", kind: "num", eg: "18", w: 12 },
       { h: "Finish", key: "finish", eg: "Polished", w: 12 },
       { h: "Grade", key: "grade", kind: "list", opts: GRADES, eg: "A", w: 10 },
       { h: "Slabs", key: "pieces", kind: "num", eg: "42", w: 8 },
-      { h: "Total sq ft", key: "sqft", kind: "num", req: true, eg: "1850", w: 11 },
+      { h: "Slab length", key: "l", kind: "num", eg: "270", w: 11, note: "Size of one slab, when the slabs of the lot are alike." },
+      { h: "Slab width", key: "w", kind: "num", eg: "160", w: 11 },
+      { h: "Size in", key: "unit", kind: "list", opts: UNITS, eg: "cm", w: 9, note: "cm, inch or feet. Empty means cm." },
+      { h: "Total sq ft", key: "sqft", kind: "num", eg: "1850", w: 11, note: "Can be left empty when slabs, slab length and slab width are filled." },
       { h: "Sq ft in stock", key: "available", kind: "num", eg: "1850", w: 12, note: "Leave empty if the whole lot is in stock." },
       { h: "Total cost ₹", key: "cost", kind: "num", eg: "185000", w: 13 },
       { h: "Selling rate ₹/sq ft", key: "listRate", kind: "num", eg: "160", w: 16 },
       { h: "Where", key: "site", kind: "list", opts: [["Depot", "depot"], ["Unit", "unit"], ["Mine", "mine"]], eg: "Depot", w: 10 },
       { h: "Rack / location", key: "location", eg: "A-frame 3", w: 14 },
+      { h: "In stock since", key: "date", kind: "date", eg: "25/11/2026", w: 13 },
       { h: "From block no", key: "blockNo", eg: "MK-101", w: 13 },
       { h: "Bought from", key: "supplier", eg: "", w: 20, note: "Only for slabs bought ready-made." },
       { h: "Notes", key: "note", eg: "", w: 22 },
@@ -183,9 +195,26 @@ function masterSheet(kind: PartyKind): SheetDef {
   return { name: one.name, about: `Your ${one.name.toLowerCase()}, one row each.`, cols };
 }
 
-/** Builds the empty template workbook: every sheet, or just one kind of master (from that master screen). */
-export async function buildTemplate(company: string, only?: PartyKind): Promise<Blob> {
-  const sheets = only ? [masterSheet(only)] : SHEETS;
+/** Inventory → Blocks and Inventory → Slabs have a template of their own: the same sheet, most used columns first. */
+export type StockKind = "blocks" | "slabs";
+export type Only = PartyKind | StockKind;
+const STOCK: Record<StockKind, { sheet: string; title: string; first: string[]; money: string[] }> = {
+  blocks: { sheet: "Blocks", title: "Blocks", first: ["no", "variety", "l", "w", "h", "unit", "tonnes", "grade", "godown", "factory", "date", "supplier", "invoiceNo", "rate", "rateBasis"], money: ["rate", "rateBasis", "royalty", "freight"] },
+  slabs: { sheet: "Slab stock", title: "Slabs", first: ["lotNo", "variety", "thicknessMm", "finish", "grade", "pieces", "l", "w", "unit", "sqft", "listRate", "cost", "site", "location", "date", "blockNo"], money: ["cost"] },
+};
+const isStock = (k?: Only): k is StockKind => k === "blocks" || k === "slabs";
+
+/** The columns of the Blocks or Slabs template. Someone who may not see costs gets none of the cost columns. */
+export function stockSheet(kind: StockKind, costs = true): SheetDef {
+  const { sheet, first, money } = STOCK[kind];
+  const def = SHEETS.find((x) => x.name === sheet)!;
+  const at = (k: string) => { const i = first.indexOf(k); return i < 0 ? first.length : i; };
+  return { ...def, cols: def.cols.filter((c) => costs || !money.includes(c.key)).sort((a, b) => at(a.key) - at(b.key)) };
+}
+
+/** Builds the empty template workbook: every sheet, or just one (one kind of master, blocks, or slabs). */
+export async function buildTemplate(company: string, only?: Only, costs = true): Promise<Blob> {
+  const sheets = isStock(only) ? [stockSheet(only, costs)] : only ? [masterSheet(only)] : SHEETS;
   const { Workbook } = (await import("exceljs")).default ?? (await import("exceljs"));
   const wb: ExcelJS.Workbook = new Workbook();
   wb.creator = "Sankhya OS";
@@ -199,7 +228,7 @@ export async function buildTemplate(company: string, only?: PartyKind): Promise<
     ["", "2. Start on row 3. Row 2 is an example in grey and is never imported."],
     ["", "3. Columns marked * are needed. Use the drop-down lists where a column has one."],
     ["", "4. Dates as dd/mm/yyyy. Amounts as plain numbers, no ₹ sign needed."],
-    ["", only ? `5. In Sankhya OS open Masters → ${MASTER_ONE[only].name} → Import from Excel.` : "5. In Sankhya OS open Settings → Your data (or the Dashboard banner) → Upload filled template."],
+    ["", isStock(only) ? `5. In Sankhya OS open Inventory → ${STOCK[only].title} → Import from Excel → Upload filled file.` : only ? `5. In Sankhya OS open Masters → ${MASTER_ONE[only].name} → Import from Excel.` : "5. In Sankhya OS open Settings → Your data (or the Dashboard banner) → Upload filled template."],
     ["", "6. You see a preview of what will be added or updated before anything is saved."],
     ["", "Uploading the same file again updates the same records; it does not create copies."],
     ["", ""],
@@ -290,49 +319,63 @@ function toNum(v: string | number | Date | null): number | null {
   return isNaN(n) ? null : n;
 }
 
+const colFor = (def: SheetDef, heading: string) => { const h = norm(heading); return h ? def.cols.find((c) => [c.h, ...(c.also ?? [])].some((x) => norm(x) === h)) : undefined; };
+
+/** One row of cells as typed or read from Excel → a row of values; null when it is empty, an example or not complete. */
+function readRow(def: SheetDef, cells: [ColDef, string | number | Date | null][], n: number, issues: Issue[]): Row | null {
+  const out: Row = { _row: n };
+  let any = false;
+  for (const [c, raw] of cells) {
+    if (typeof raw === "string" && raw.trim().startsWith(EG.trim())) continue;
+    if (raw == null || (typeof raw === "string" && !raw.trim())) { out[c.key] = null; continue; }
+    any = true;
+    if (c.kind === "num") {
+      const v = toNum(raw);
+      if (v == null) issues.push({ sheet: def.name, row: n, text: `${c.h}: "${String(raw)}" is not a number` });
+      out[c.key] = v;
+    } else if (c.kind === "date") {
+      const v = toDate(raw);
+      if (v == null) issues.push({ sheet: def.name, row: n, text: `${c.h}: "${String(raw)}" is not a date` });
+      out[c.key] = v;
+    } else if (c.kind === "list" && c.opts) {
+      const s = String(raw instanceof Date ? iso(raw) : raw).trim().toLowerCase();
+      const hit = c.opts.find(([l, v]) => l.toLowerCase() === s || v.toLowerCase() === s) ?? c.opts.find(([l]) => l.toLowerCase().startsWith(s));
+      if (!hit) issues.push({ sheet: def.name, row: n, text: `${c.h}: "${String(raw)}" is not one of ${c.opts.slice(0, 6).map((o) => o[0]).join(", ")}${c.opts.length > 6 ? "…" : ""}` });
+      out[c.key] = hit ? hit[1] : null;
+    } else {
+      out[c.key] = String(raw instanceof Date ? iso(raw) : raw).trim();
+    }
+  }
+  if (!any) return null;
+  const miss = def.cols.filter((c) => c.req && (out[c.key] == null || out[c.key] === ""));
+  if (miss.length) { issues.push({ sheet: def.name, row: n, text: `Missing ${miss.map((c) => c.h).join(", ")}; row skipped` }); return null; }
+  return out;
+}
+
 function readSheet(ws: ExcelJS.Worksheet, def: SheetDef, issues: Issue[]): Row[] {
-  const head = ws.getRow(1);
   const map = new Map<number, ColDef>();
-  head.eachCell((cell, col) => {
-    const h = norm(String(cellValue(cell.value) ?? ""));
-    const c = def.cols.find((x) => norm(x.h) === h);
-    if (c) map.set(col, c);
-  });
+  ws.getRow(1).eachCell((cell, col) => { const c = colFor(def, String(cellValue(cell.value) ?? "")); if (c) map.set(col, c); });
   const rows: Row[] = [];
   ws.eachRow((r, n) => {
     if (n === 1) return;
-    const out: Row = { _row: n };
-    let any = false;
-    let example = false;
-    map.forEach((c, col) => {
-      const raw = cellValue(r.getCell(col).value);
-      if (typeof raw === "string" && raw.trim().startsWith(EG.trim())) { example = true; return; }
-      if (raw == null || (typeof raw === "string" && !raw.trim())) { out[c.key] = null; return; }
-      any = true;
-      if (c.kind === "num") {
-        const v = toNum(raw);
-        if (v == null) issues.push({ sheet: def.name, row: n, text: `${c.h}: "${String(raw)}" is not a number` });
-        out[c.key] = v;
-      } else if (c.kind === "date") {
-        const v = toDate(raw);
-        if (v == null) issues.push({ sheet: def.name, row: n, text: `${c.h}: "${String(raw)}" is not a date` });
-        out[c.key] = v;
-      } else if (c.kind === "list" && c.opts) {
-        const s = String(raw instanceof Date ? iso(raw) : raw).trim().toLowerCase();
-        const hit = c.opts.find(([l, v]) => l.toLowerCase() === s || v.toLowerCase() === s) ?? c.opts.find(([l]) => l.toLowerCase().startsWith(s));
-        if (!hit) issues.push({ sheet: def.name, row: n, text: `${c.h}: "${String(raw)}" is not one of ${c.opts.slice(0, 6).map((o) => o[0]).join(", ")}${c.opts.length > 6 ? "…" : ""}` });
-        out[c.key] = hit ? hit[1] : null;
-      } else {
-        out[c.key] = String(raw instanceof Date ? iso(raw) : raw).trim();
-      }
-    });
-    if (example && !any) return;
-    if (!any) return;
-    const miss = def.cols.filter((c) => c.req && (out[c.key] == null || out[c.key] === ""));
-    if (miss.length) { issues.push({ sheet: def.name, row: n, text: `Missing ${miss.map((c) => c.h).join(", ")}; row skipped` }); return; }
-    rows.push(out);
+    const row = readRow(def, [...map].map(([col, c]) => [c, cellValue(r.getCell(col).value)]), n, issues);
+    if (row) rows.push(row);
   });
   return rows;
+}
+
+/**
+ * Text copied from Excel (tab between cells, a line per row), laid over the table from one cell. When the first line is
+ * the headings, each column goes where its heading says and that line is left out. Returns cells as [row, column, text].
+ */
+export function placePaste(def: SheetDef, text: string, row: number, col: number): [number, number, string][] {
+  const lines = text.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n").map((l) => l.split("\t").map((x) => x.trim().replace(/^"([\s\S]*)"$/, "$1").replace(/""/g, '"')));
+  const heads = lines[0].map((h) => { const c = colFor(def, h); return c ? def.cols.indexOf(c) : -1; });
+  const titled = heads.filter((i) => i >= 0).length >= 2;
+  return (titled ? lines.slice(1) : lines).filter((l) => !l.some((x) => x.startsWith(EG.trim()))).flatMap((l, i) => l.flatMap((v, j): [number, number, string][] => {
+    const at = titled ? heads[j] ?? -1 : col + j;
+    return at >= 0 && at < def.cols.length ? [[row + i, at, v]] : [];
+  }));
 }
 
 const S = (r: Row, k: string) => (r[k] == null ? "" : String(r[k]));
@@ -357,14 +400,36 @@ function blankLot(lotNo: string): SlabLot {
   return { id: uid(), lotNo, blockId: "", shipmentId: "", variety: "", stoneType: "marble", thicknessMm: 18, finish: "Polished", grade: "A", pieces: 0, sqft: 0, available: 0, cost: 0, listRate: 0, site: "depot", location: "", createdAt: new Date().toISOString() };
 }
 
-/** Reads a filled template and works out what it would add or change, without changing anything yet. */
-export async function planImport(file: File, current: StoneDB, only?: PartyKind): Promise<ImportPlan> {
+/**
+ * Opens a workbook. Some programs save notes, pictures and tables with links exceljs cannot follow; only the cells
+ * matter here, so when a file will not open it is tried again with those parts taken out.
+ */
+async function openBook(buf: ArrayBuffer): Promise<ExcelJS.Workbook> {
   const mod = await import("exceljs");
   const { Workbook } = mod.default ?? mod;
   const wb: ExcelJS.Workbook = new Workbook();
-  await wb.xlsx.load(await file.arrayBuffer());
+  try { await wb.xlsx.load(buf); return wb; } catch { /* try without the extras */ }
+  const { unzipSync, zipSync, strFromU8, strToU8 } = await import("fflate");
+  const parts = unzipSync(new Uint8Array(buf));
+  for (const name of Object.keys(parts)) {
+    if (/^xl\/(worksheets\/_rels|drawings|comments|tables|media|charts)|^xl\/comments/i.test(name)) delete parts[name];
+    else if (/^xl\/worksheets\/[^/]+\.xml$/i.test(name)) parts[name] = strToU8(strFromU8(parts[name]).replace(/<(legacyDrawing|legacyDrawingHF|drawing|picture)\b[^>]*\/>|<(tableParts|hyperlinks)\b[\s\S]*?<\/\2>/g, ""));
+  }
+  const plain: ExcelJS.Workbook = new Workbook();
+  await plain.xlsx.load(zipSync(parts).buffer as ArrayBuffer);
+  return plain;
+}
+
+/** Reads a filled template and works out what it would add or change, without changing anything yet. */
+export async function planImport(file: File, current: StoneDB, only?: Only, o: ImportOpts = {}): Promise<ImportPlan> {
+  const wb = await openBook(await file.arrayBuffer());
   const issues: Issue[] = [];
   const data: Record<string, Row[]> = {};
+  if (isStock(only)) {
+    const def = stockSheet(only, o.costs ?? true);
+    const ws = wb.worksheets.find((w) => norm(w.name) === norm(def.name)) ?? wb.worksheets.find((w) => norm(w.name) !== "read me");
+    return plan({ [def.name]: ws ? readSheet(ws, def, issues) : [] }, issues, current, only, o);
+  }
   for (const def of SHEETS) {
     if (only && def.name !== "Masters") { data[def.name] = []; continue; }
     if (only) {
@@ -377,8 +442,66 @@ export async function planImport(file: File, current: StoneDB, only?: PartyKind)
     const ws = wb.worksheets.find((w) => norm(w.name) === norm(def.name));
     data[def.name] = ws ? readSheet(ws, def, issues) : [];
   }
+  return plan(data, issues, current, only, o);
+}
+
+export type ImportOpts = {
+  /** May see costs: without it, cost columns are not read. */ costs?: boolean;
+  /** May add to Masters: without it, a supplier or factory that is not there is left out. */ masters?: boolean;
+};
+
+/** The same for rows typed or pasted into the table on the screen: cells in the order of stockSheet's columns. */
+export function planRows(rows: string[][], current: StoneDB, only: StockKind, o: ImportOpts = {}): ImportPlan {
+  const def = stockSheet(only, o.costs ?? true), issues: Issue[] = [];
+  const read = rows.flatMap((r, i) => readRow(def, def.cols.map((c, j) => [c, r[j] ?? ""]), i + 1, issues) ?? []);
+  return plan({ [def.name]: read }, issues, current, only, o);
+}
+
+/** Where a firm stands in the flow (0 mine, 1 unit, 2 distribution), to fill what a row leaves open. */
+function stageOf(d: StoneDB, firmId?: string): FirmStage {
+  const f = firmsOf(d.settings).find((x) => x.id === firmId) ?? (firmsOf(d.settings).length === 1 ? firmsOf(d.settings)[0] : undefined);
+  if (f) return firmStage(f);
+  const m = d.settings.modules;
+  return m?.depot || m?.trading ? 2 : m?.processing ? 1 : m?.quarry ? 0 : 2;
+}
+
+/** A block already cut, sold or out for job work: what it measures and where it is no longer come from a file. */
+const blockMoved = (d: StoneDB, b: Block) => !!b.jw || d.lots.some((l) => l.blockId === b.id) || d.sales.some((x) => x.lines.some((l) => l.blockId === b.id));
+/** A lot with slabs sold, reserved, broken or missing: its count and sq ft are kept. */
+const lotMoved = (d: StoneDB, l: SlabLot) => !!l.reserves?.length || !!l.slabs?.some((x) => x.status !== "stock") || d.sales.some((x) => x.lines.some((y) => y.lotId === l.id));
+const few = (xs: string[]) => `${xs.slice(0, 8).join(", ")}${xs.length > 8 ? ` and ${xs.length - 8} more` : ""}`;
+
+function plan(given: Record<string, Row[]>, issues: Issue[], current: StoneDB, only: Only | undefined, o: ImportOpts): ImportPlan {
+  const masters = o.masters ?? true;
+  const data: Record<string, Row[]> = { ...Object.fromEntries(SHEETS.map((x) => [x.name, [] as Row[]])), ...given };
+  // Sizes in inch or feet become cm, as everywhere in Sankhya OS.
+  for (const r of [...data.Blocks, ...data["Slab stock"]]) { const f = TO_CM[S(r, "unit")] ?? 1; for (const k of ["l", "w", "h"]) if (has(r, k)) r[k] = Math.round(N(r, k) * f * 1000) / 1000; }
+  const skip = (sheet: string, r: Row, text: string) => { issues.push({ sheet, row: r._row, text: `${text}; row skipped` }); return false; };
+  if (only === "blocks") data.Blocks = data.Blocks.filter((r) => (N(r, "l") > 0 && N(r, "w") > 0 && N(r, "h") > 0) || N(r, "tonnes") > 0 || skip("Blocks", r, "Enter length, width and height, or the weight"));
+  data["Slab stock"] = data["Slab stock"].filter((r) => {
+    if (!has(r, "sqft") && N(r, "pieces") > 0 && N(r, "l") > 0 && N(r, "w") > 0) r.sqft = r2(slabArea(N(r, "l"), N(r, "w")) * N(r, "pieces"));
+    return has(r, "sqft") || skip("Slab stock", r, "Enter the total sq ft, or slabs with slab length and width");
+  });
+  for (const [sheet, k, what] of [["Blocks", "no", "Block"], ["Slab stock", "lotNo", "Lot"]] as const) {
+    const seen = new Set<string>(), twice = new Set<string>();
+    for (const r of data[sheet]) { const n = key(S(r, k)); if (seen.has(n)) twice.add(S(r, k)); seen.add(n); }
+    if (twice.size) issues.push({ sheet, row: 0, text: `${what} ${few([...twice])}: entered more than once; the last row counts` });
+  }
+  const movedBlocks = data.Blocks.filter((r) => current.blocks.some((b) => key(b.no) === key(S(r, "no")) && blockMoved(current, b)));
+  if (movedBlocks.length) issues.push({ sheet: "Blocks", row: 0, text: `${few(movedBlocks.map((r) => S(r, "no")))}: already cut, sold or at a job worker, so size, weight and place stay as they are` });
+  const movedLots = data["Slab stock"].filter((r) => current.lots.some((l) => key(l.lotNo) === key(S(r, "lotNo")) && lotMoved(current, l)));
+  if (movedLots.length) issues.push({ sheet: "Slab stock", row: 0, text: `${few(movedLots.map((r) => S(r, "lotNo")))}: slabs already sold, reserved or broken, so the count and sq ft stay as they are` });
+  if (isStock(only)) {
+    const nos = new Set(current.blocks.map((b) => key(b.no)));
+    for (const r of data["Slab stock"]) if (has(r, "blockNo") && !nos.has(key(S(r, "blockNo")))) issues.push({ sheet: "Slab stock", row: r._row, text: `Block ${S(r, "blockNo")} is not in your register; the lot is added without it` });
+    if (!masters) {
+      const known = (kind: PartyKind, n: string) => current.parties.some((p) => p.kind === kind && key(p.company || p.name) === key(n));
+      const lost = new Set([...data.Blocks, ...data["Slab stock"]].flatMap((r) => [...(has(r, "supplier") && !known("supplier", S(r, "supplier")) ? [S(r, "supplier")] : []), ...(has(r, "factory") && !known("factory", S(r, "factory")) ? [S(r, "factory")] : [])]));
+      if (lost.size) issues.push({ sheet: STOCK[only].sheet, row: 0, text: `${few([...lost])}: not in Masters, and you cannot add to Masters. Ask someone who can, or the name is left out` });
+    }
+  }
   if (!Object.values(data).some((r) => r.length) && !issues.length) {
-    issues.push({ sheet: "File", row: 0, text: "No rows found. Fill the sheets from row 3 of the Sankhya OS template." });
+    issues.push({ sheet: "File", row: 0, text: only && isStock(only) ? "No rows found. Fill the table here, or the template from row 3." : "No rows found. Fill the sheets from row 3 of the Sankhya OS template." });
   }
 
   // Work out added / updated counts against the current data (the same matching apply() uses).
@@ -413,6 +536,7 @@ export async function planImport(file: File, current: StoneDB, only?: PartyKind)
   }
 
   const apply = (d: StoneDB, firmId?: string) => {
+    const stage = stageOf(d, firmId), density = d.settings.density || 2.7;
     const withFirm = <T extends { firmId?: string }>(x: T) => { if (firmId && !x.firmId) x.firmId = firmId; return x; };
     // Masters first: other sheets refer to them by name.
     const findParty = (kinds: PartyKind[], name: string) => d.parties.find((p) => kinds.includes(p.kind) && (key(p.company) === key(name) || (!p.company && key(p.name) === key(name))));
@@ -420,6 +544,7 @@ export async function planImport(file: File, current: StoneDB, only?: PartyKind)
       if (!name.trim()) return "";
       const hit = findParty([kind], name);
       if (hit) return hit.id;
+      if (!masters) return "";
       const p = blankParty(kind, name.trim());
       d.parties.push(p);
       return p.id;
@@ -439,42 +564,70 @@ export async function planImport(file: File, current: StoneDB, only?: PartyKind)
     for (const r of data.Blocks) {
       let b = d.blocks.find((x) => key(x.no) === key(S(r, "no")));
       const isNew = !b;
-      if (!b) { b = withFirm(blankBlock(S(r, "no"))); d.blocks.push(b); }
+      if (!b) { b = withFirm(blankBlock(S(r, "no").toUpperCase())); d.blocks.push(b); }
+      const moved = !isNew && blockMoved(d, b);
       b.variety = S(r, "variety");
       if (has(r, "aliases")) b.aliases = cleanAliases(S(r, "aliases").split(","), b.variety);
       if (has(r, "stoneType")) b.stoneType = S(r, "stoneType") as StoneType;
+      else if (isNew) b.stoneType = d.parties.find((p) => p.kind === "quality" && key(p.company) === key(b!.variety))?.stoneType ?? b.stoneType;
       if (has(r, "source")) b.source = S(r, "source") as Block["source"];
+      else if (isNew && only === "blocks" && stage === 0) b.source = "own_mine";
       if (has(r, "supplier")) b.supplierId = ensureParty(b.source === "own_mine" ? "mine" : "supplier", S(r, "supplier"));
       if (has(r, "mine")) b.mine = S(r, "mine");
       if (has(r, "date")) { b.date = S(r, "date"); b.receivedOn = S(r, "date"); }
-      for (const k of ["l", "w", "h", "rate", "royalty", "freight"] as const) if (has(r, k)) b[k] = N(r, k);
-      if (has(r, "tonnes")) { b.tonnes = N(r, "tonnes"); if (!b.billedTonnes) b.billedTonnes = b.tonnes; }
+      if (!moved) for (const k of ["l", "w", "h"] as const) if (has(r, k)) b[k] = N(r, k);
+      for (const k of ["rate", "royalty", "freight"] as const) if (has(r, k)) b[k] = N(r, k);
+      if (has(r, "tonnes") && !moved) { b.tonnes = N(r, "tonnes"); if (!b.billedTonnes && (b.supplierId || b.source !== "purchase")) b.billedTonnes = b.tonnes; }
+      // Not weighed: the weight comes from the size until it is.
+      if (!b.tonnes && !moved && cbm(b) && (isNew || !b.billedTonnes || (b.direct && !b.supplierId))) b.billedTonnes = r2(cbm(b) * density);
       if (has(r, "rateBasis")) b.rateBasis = S(r, "rateBasis") as Block["rateBasis"];
       if (has(r, "grade")) b.grade = S(r, "grade") as Grade;
-      if (has(r, "status")) b.status = S(r, "status") as BlockStatus;
+      if (has(r, "status") && !moved) b.status = S(r, "status") as BlockStatus;
       else if (isNew && b.source === "own_mine") b.status = "at_mine";
-      if (has(r, "godown")) { b.godown = S(r, "godown"); ensureParty("godown", S(r, "godown")); }
+      if (has(r, "godown") && !moved) { b.godown = S(r, "godown"); ensureParty("godown", S(r, "godown")); }
+      else if (isNew && only === "blocks" && b.status === "godown") b.godown = godowns(d)[0] ?? "";
+      if (has(r, "factory") && !moved) { const id = ensureParty("factory", S(r, "factory")); if (id) placeAt(b, { factory: factoryNamed(d, S(r, "factory"))?.company ?? S(r, "factory"), factoryId: id }); }
       for (const k of ["invoiceNo", "vehicleNo", "notes"] as const) if (has(r, k)) b[k] = S(r, k);
+      if (b.status === "at_mine") b.receivedOn = "";
+      // No supplier on the row: stock put in directly, with no bill to ask for and nothing owed.
+      if (isNew && b.source === "purchase" && !b.supplierId) b.direct = true;
     }
 
     for (const r of data["Slab stock"]) {
       let l = d.lots.find((x) => key(x.lotNo) === key(S(r, "lotNo")));
-      if (!l) { l = withFirm(blankLot(S(r, "lotNo"))); d.lots.push(l); }
+      const isNew = !l;
+      if (!l) { l = withFirm(blankLot(S(r, "lotNo").toUpperCase())); d.lots.push(l); }
+      const moved = !isNew && lotMoved(d, l);
       l.variety = S(r, "variety");
       if (has(r, "aliases")) l.aliases = cleanAliases(S(r, "aliases").split(","), l.variety);
       if (has(r, "stoneType")) l.stoneType = S(r, "stoneType") as StoneType;
+      else if (isNew) l.stoneType = d.parties.find((p) => p.kind === "quality" && key(p.company) === key(l!.variety))?.stoneType ?? l.stoneType;
       if (has(r, "thicknessMm")) l.thicknessMm = N(r, "thicknessMm");
       if (has(r, "finish")) l.finish = S(r, "finish");
       if (has(r, "grade")) l.grade = S(r, "grade") as Grade;
-      if (has(r, "pieces")) l.pieces = N(r, "pieces");
-      l.sqft = N(r, "sqft");
-      l.available = has(r, "available") ? N(r, "available") : l.sqft;
+      if (has(r, "date")) l.createdAt = S(r, "date");
+      if (has(r, "blockNo")) { const b = d.blocks.find((x) => key(x.no) === key(S(r, "blockNo"))); if (b) l.blockId = b.id; }
+      const pieces = has(r, "pieces") ? N(r, "pieces") : l.pieces, sqft = N(r, "sqft"), available = has(r, "available") ? Math.min(N(r, "available"), sqft) : sqft;
+      if (!moved && (isNew || pieces !== l.pieces || sqft !== l.sqft || available !== l.available)) {
+        const tracked = !!l.slabs?.length;
+        delete l.slabs;
+        l.pieces = pieces; l.sqft = sqft; l.available = available;
+        // From the Slabs page: a record for every slab, so they can be picked on an invoice.
+        if ((only === "slabs" || tracked) && pieces > 0 && available > 0) {
+          splitLot(l, l.lotNo);
+          const good = l.slabs!, last = [...good].reverse().find((x) => x.status === "stock");
+          if (last) last.sqft = r2(last.sqft + available - l.available);
+          if (has(r, "l") && has(r, "w")) for (const x of good) { x.l = N(r, "l"); x.w = N(r, "w"); }
+          syncLot(l);
+        }
+      }
       if (has(r, "cost")) l.cost = N(r, "cost");
       if (has(r, "listRate")) l.listRate = N(r, "listRate");
       if (has(r, "site")) l.site = S(r, "site") as SlabLot["site"];
+      else if (isNew && only === "slabs" && stage === 1) l.site = "unit";
       if (has(r, "location")) l.location = S(r, "location");
-      if (has(r, "blockNo")) { const b = d.blocks.find((x) => key(x.no) === key(S(r, "blockNo"))); if (b) l.blockId = b.id; }
-      if (has(r, "supplier")) { l.source = "purchase"; l.supplierId = ensureParty("supplier", S(r, "supplier")); if (has(r, "cost") && !l.buyValue) l.buyValue = l.cost; }
+      const sup = has(r, "supplier") ? ensureParty("supplier", S(r, "supplier")) : "";
+      if (sup) { l.source = "purchase"; l.supplierId = sup; if (has(r, "cost") && !l.buyValue) l.buyValue = l.cost; }
       else if (!l.source) l.source = "own";
       if (has(r, "note")) l.note = S(r, "note");
     }

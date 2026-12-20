@@ -1,13 +1,14 @@
 "use client";
 import { useRef, useState } from "react";
 import { AlertTriangle, Download, FileSpreadsheet, Upload } from "lucide-react";
-import type { ImportPlan } from "@/lib/stone/importer";
-import type { PartyKind } from "@/lib/stone/types";
+import type { ImportPlan, Only } from "@/lib/stone/importer";
+import type { Firm, PartyKind } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
-import { Drawer, Note } from "./ui";
+import { kindLabel } from "@/lib/stone/firms";
+import { Drawer, F, Note, Sel } from "./ui";
 
 /** Download the Excel template, or upload a filled copy and preview what it will add before saving. */
-export function useImport(ctx: Ctx, only?: { kind: PartyKind; label: string }) {
+export function useImport(ctx: Ctx, only?: { kind: Only; label: string }) {
   const [plan, setPlan] = useState<ImportPlan | null>(null);
   const [fileName, setFileName] = useState("");
   const [busy, setBusy] = useState<"" | "template" | "read">("");
@@ -17,7 +18,7 @@ export function useImport(ctx: Ctx, only?: { kind: PartyKind; label: string }) {
     setBusy("template");
     try {
       const { buildTemplate } = await import("@/lib/stone/importer");
-      const blob = await buildTemplate(ctx.root.settings.company, only?.kind);
+      const blob = await buildTemplate(ctx.root.settings.company, only?.kind, ctx.costs);
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
       a.download = only ? `Sankhya OS ${only.label} template.xlsx` : "Sankhya OS data template.xlsx";
@@ -36,7 +37,7 @@ export function useImport(ctx: Ctx, only?: { kind: PartyKind; label: string }) {
     try {
       const { planImport } = await import("@/lib/stone/importer");
       setFileName(f.name);
-      setPlan(await planImport(f, ctx.root, only?.kind));
+      setPlan(await planImport(f, ctx.root, only?.kind, { costs: ctx.costs, masters: ctx.edit("parties") }));
     } catch {
       ctx.say("That file could not be read. Upload the Sankhya OS template saved as .xlsx.", "neg");
     } finally {
@@ -48,7 +49,7 @@ export function useImport(ctx: Ctx, only?: { kind: PartyKind; label: string }) {
   const pick = () => input.current?.click();
   const fileInput = <input ref={input} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" onChange={(e) => read(e.target.files?.[0])} />;
   const preview = plan && <Preview plan={plan} fileName={fileName} ctx={ctx} stay={!!only} onClose={() => setPlan(null)} />;
-  return { template, pick, busy, fileInput, preview };
+  return { template, pick, read, busy, fileInput, plan, setPlan, fileName, setFileName, preview };
 }
 
 export function ImportBanner({ ctx }: { ctx: Ctx }) {
@@ -95,15 +96,21 @@ export function ImportMaster({ ctx, kind, label }: { ctx: Ctx; kind: PartyKind; 
   );
 }
 
-function Preview({ plan, fileName, ctx, onClose, stay }: { plan: ImportPlan; fileName: string; ctx: Ctx; onClose: () => void; stay?: boolean }) {
+export function Preview({ plan, fileName, ctx, onClose, stay, firms, onDone }: {
+  plan: ImportPlan; fileName: string; ctx: Ctx; onClose: () => void; stay?: boolean;
+  /** Seen from All firms: the firms the new records may go to, the likeliest first. */ firms?: Firm[];
+  onDone?: () => void;
+}) {
+  const [firmId, setFirmId] = useState(firms?.[0]?.id ?? "");
   const [all, setAll] = useState(false);
   const shown = all ? plan.issues : plan.issues.slice(0, 12);
   const go = () => {
-    ctx.update((d) => plan.apply(d));
+    ctx.update((d) => plan.apply(d, ctx.firm?.id || firmId || undefined));
     const added = plan.sheets.reduce((a, s) => a + s.added, 0);
     const updated = plan.sheets.reduce((a, s) => a + s.updated, 0);
     ctx.say(`Imported: ${added} added${updated ? `, ${updated} updated` : ""}`, "good");
     onClose();
+    onDone?.();
     if (!stay) ctx.go("overview");
   };
   return (
@@ -112,7 +119,8 @@ function Preview({ plan, fileName, ctx, onClose, stay }: { plan: ImportPlan; fil
         <button className="btn btn-primary" disabled={!plan.total} onClick={go}>{plan.total ? `Import ${plan.total} record${plan.total > 1 ? "s" : ""}` : "Nothing to import"}</button>
         <button className="btn btn-quiet" onClick={onClose}>Cancel</button>
       </>}>
-      {ctx.firm && <div className="mb-4"><Note>New records go into <b>{ctx.firm.name}</b>. Pick “All firms” first to put them in the main firm.</Note></div>}
+      {!ctx.firm && !!firms?.length && <div className="mb-4"><F label="New records belong to"><Sel value={firmId} onChange={setFirmId} options={firms.map((f) => ({ v: f.id, l: `${f.name} · ${kindLabel(f.kind)}` }))} /></F></div>}
+      {ctx.firm && !firms && <div className="mb-4"><Note>New records go into <b>{ctx.firm.name}</b>. Pick “All firms” first to put them in the main firm.</Note></div>}
       {plan.sheets.length > 0 && (
         <ul className="divide-y divide-surface-2 overflow-hidden rounded-2xl bg-surface">
           {plan.sheets.map((s) => (
@@ -137,10 +145,10 @@ function Preview({ plan, fileName, ctx, onClose, stay }: { plan: ImportPlan; fil
             ))}
           </ul>
           {plan.issues.length > shown.length && <button className="mt-2 text-sm font-medium text-accent hover:underline" onClick={() => setAll(true)}>Show all {plan.issues.length}</button>}
-          <p className="mt-3 text-[0.84rem] text-ink-3">You can import the rest now and upload a corrected file later; matching rows are updated, not copied.</p>
+          <p className="mt-3 text-[0.84rem] text-ink-3">You can import the rest now and correct these later; matching rows are updated, not copied.</p>
         </div>
       )}
-      {!plan.issues.length && plan.total > 0 && <p className="mt-4 text-[0.9rem] text-ink-2">Everything in the file looks right.</p>}
+      {!plan.issues.length && plan.total > 0 && <p className="mt-4 text-[0.9rem] text-ink-2">Everything looks right.</p>}
     </Drawer>
   );
 }

@@ -2,11 +2,12 @@
 import { blockWhy, deleteLot, lotWhy } from "@/lib/stone/remove";
 import { Key } from "./Shortcuts";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowRight, ArrowRightLeft, Bookmark, ClipboardCheck, Factory, Images, Layers, Pencil, Plus, QrCode, SlidersHorizontal, Truck, TriangleAlert, Undo2 } from "lucide-react";
+import { ArrowRight, ArrowRightLeft, Bookmark, ClipboardCheck, Factory, Images, Layers, Pencil, Plus, QrCode, SlidersHorizontal, Truck, TriangleAlert, Undo2, Upload } from "lucide-react";
 import { lineValue, lineEarned, baseCost, blockCost, cbm, daysSince, dmy, lakh, n0, n2, perTonne, purchaseValue, rs, rs2, today, nt } from "@/lib/stone/calc";
 import { IN_STOCK, blockIn, godowns, inTransit, readyToProcess, unitBlocks, whereIs } from "@/lib/stone/godowns";
 import IssueButton from "./IssueButton";
 import ExportMenu from "./ExportMenu";
+import StockImport, { canImportStock } from "./StockImport";
 import { FactoryStats } from "./Factory";
 import { factoryKey, factoryName } from "@/lib/stone/factories";
 import { downloadXlsx } from "@/lib/stone/sheetExport";
@@ -84,6 +85,9 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
   // `n` gives "Save and add another" a fresh form each time.
   const [add, setAdd] = useState<{ n: number; keep?: DirectBlock } | null>(canAdd && ctx.sub === "blocks:add" ? { n: 0 } : null);
   useEffect(() => { if (ctx.sub === "blocks:add" || ctx.sub === "blocks:own") setUrlTab("blocks"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const canImport = canImportStock(ctx, "blocks");
+  const [importing, setImporting] = useState(canImport && ctx.sub === "blocks:import");
+  useEffect(() => { if (ctx.sub === "blocks:import") setUrlTab("blocks"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [send, setSend] = useState<Block | null>(null);
   const [cost, setCost] = useState<MineCost | "new" | null>(null);
   const [defect, setDefect] = useState<Block | null>(null);
@@ -150,6 +154,7 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
     return b;
   };
 
+  if (importing) return <StockImport ctx={ctx} kind="blocks" onClose={() => setImporting(false)} />;
   if (lotsFor !== null) return <LotsForm ctx={ctx} blockId={lotsFor || undefined} onClose={(id) => { setLotsFor(null); if (id) setStatus("processed"); }} />;
   if (add) return <AddBlock key={add.n} ctx={ctx} keep={add.keep} onAgain={(keep) => setAdd({ n: add.n + 1, keep })} onClose={() => setAdd(null)} />;
 
@@ -182,6 +187,7 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
         ] as { key: BStatus; label: string; count: number }[])} />}
         {tab === "blocks" && status === "stock" && gds.length > 1 && (ctx.mods.processing || ctx.mods.buyBlocks || ctx.mods.imports) && <Filter label="Godown" value={gd} onChange={setGd} options={[{ key: "", label: "All", count: stock.length }, ...gds.map((g) => ({ key: g, label: g, count: stock.filter((b) => b.status === "godown" && b.godown === g).length }))]} />}
         <div className="ml-auto flex flex-wrap gap-2">
+          {tab === "blocks" && canImport && <button className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => setImporting(true)}><Upload size={15} />Import from Excel</button>}
           {tab === "blocks" && !phone && blocks.length > 0 && <ExportMenu label="Export Excel / PDF" items={[
             { label: "Excel (.xlsx)", run: () => downloadXlsx(exportName, [blocksSheet(ctx.root, seen.current, C), ...(status === "stock" ? [factorySheet(ctx.root, seen.current)] : [])]) },
             { label: "PDF", run: () => downloadPdf(exportName, blocksSheet(ctx.root, seen.current, C), { company: ctx.firm?.name || ctx.root.settings.company, title: "Blocks", sub: exportSub() }) },
@@ -375,6 +381,9 @@ function SlabInventory({ ctx }: { ctx: Ctx }) {
   // `n` gives "Save and add another" a fresh form each time.
   const [add, setAdd] = useState<{ n: number; keep?: DirectLot } | null>(canAdd && ctx.sub === "slabs:add" ? { n: 0 } : null);
   useEffect(() => { if (ctx.sub === "slabs:add") setUrlTab("slabs"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const canImport = canImportStock(ctx, "slabs");
+  const [importing, setImporting] = useState(canImport && ctx.sub === "slabs:import");
+  useEffect(() => { if (ctx.sub === "slabs:import") setUrlTab("slabs"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [edit, setEdit] = useState<SlabLot | null>(null);
   const [send, setSend] = useState<SlabLot | null>(null);
   const [move, setMove] = useState<SlabLot | null>(null);
@@ -411,6 +420,7 @@ function SlabInventory({ ctx }: { ctx: Ctx }) {
     ...(canReserve ? [{ key: "rv", label: "", render: (l: SlabLot) => <div className="flex justify-end" onClick={(e) => e.stopPropagation()}><button className="btn btn-quiet btn-sm" onClick={() => setReserve({ lot: l })}><Bookmark size={13} />Reserve</button></div> }] : []),
   ];
 
+  if (importing) return <StockImport ctx={ctx} kind="slabs" onClose={() => setImporting(false)} />;
   if (add) return <AddSlabs key={add.n} ctx={ctx} keep={add.keep} onAgain={(keep) => setAdd({ n: add.n + 1, keep })} onClose={() => setAdd(null)} />;
 
   return (
@@ -426,7 +436,7 @@ function SlabInventory({ ctx }: { ctx: Ctx }) {
       <div className="mt-4 flex flex-wrap items-center gap-2 lg:mt-8 lg:gap-3">
         <Seg value={view} onChange={setView} tabs={[{ key: "lots", label: "By lot" }, { key: "slabs", label: "By slab" }, { key: "reserved", label: "Reserved", count: resRows.length }, { key: "count", label: liveCount ? `Stock count · ${liveCount.no} open` : "Stock count" }]} />
         {view === "lots" && ctx.mods.processing && <Filter label="Where" value={site} onChange={setSite} options={[{ key: "all", label: "Unit and depot" }, { key: "depot", label: "Depot" }, { key: "unit", label: "Unit" }]} />}
-        <div className="ml-auto flex flex-wrap gap-2">{view === "lots" && !phone && lots.length > 0 && <ExportMenu label="Export Excel / PDF" items={[
+        <div className="ml-auto flex flex-wrap gap-2">{canImport && view !== "count" && view !== "reserved" && <button className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => setImporting(true)}><Upload size={15} />Import from Excel</button>}{view === "lots" && !phone && lots.length > 0 && <ExportMenu label="Export Excel / PDF" items={[
           { label: "Excel: lots and every slab", run: () => { const ids = new Set(seen.current.map((l) => l.id)); return downloadXlsx(`sankhyaos-slabs-${today()}`, [lotsSheet(R, seen.current, C), slabsSheet(R, allSlabs(db).filter((s) => s.status === "stock" && ids.has(s.lot.id)), heldFor(db))]); } },
           { label: "PDF", run: () => downloadPdf(`sankhyaos-slabs-${today()}`, lotsSheet(R, seen.current, C), { company: ctx.firm?.name || R.settings.company, title: "Slab stock by lot", sub: `${site === "all" ? "" : `${site === "depot" ? "Depot" : "Unit"} · `}${seen.current.length} lots` }) },
         ]} />}{view !== "count" && (ctx.edit("stock") || ctx.edit("processing")) && <button className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => setView("count")}><ClipboardCheck size={15} />{liveCount ? "Continue count" : "Count stock"}</button>}<button className="btn btn-quiet btn-sm" onClick={() => setShare(true)}><Images size={15} />Dealer catalogue</button>{canAdd && view !== "count" && <button className="btn btn-primary btn-sm max-lg:hidden" onClick={() => setAdd({ n: 0 })}><Plus size={15} />Create new slab<Key k="Alt+L" /></button>}</div>
