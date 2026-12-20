@@ -12,6 +12,8 @@ import type { Block, Grade, RateBasis, StoneType } from "@/lib/stone/types";
 import type { Ctx } from "./StoneApp";
 import { depotsOf } from "./AddSlabs";
 import { AliasField } from "./Aliases";
+import { cleanFactory } from "@/lib/stone/factories";
+import { FactoryField } from "./Factory";
 import { PhotoRow } from "./StockCount";
 import { DimIn, DimUnitPick, Drawer, F, Grid, NumIn, Section, Sel, TextIn, readPhoto, useDimUnit } from "./ui";
 
@@ -44,7 +46,7 @@ export default function AddBlock({ ctx, keep, onAgain, onClose }: { ctx: Ctx; ke
   const missing = directBlockMissing(f, ctx.root.blocks.map((b) => b.no));
   const save = (again: boolean) => {
     if (missing) return setTried(true);
-    const b = makeDirectBlock(f, density, photos);
+    const b = makeDirectBlock({ ...f, factory: cleanFactory(ctx.root, f.factory) }, density, photos);
     ctx.update((d) => { d.blocks.push(b); });
     discardDraft();
     ctx.say(`Block ${b.no} added to stock`, "good");
@@ -99,8 +101,9 @@ export default function AddBlock({ ctx, keep, onAgain, onClose }: { ctx: Ctx; ke
       <Section title="Where it is">
         <Grid cols={3}>
           <F label="Godown / yard">{gds.length ? <Sel value={f.godown} onChange={(v) => set("godown", v)} placeholder="Choose godown" options={[...new Set([...gds, f.godown])].filter(Boolean).map((g) => ({ v: g, l: g }))} /> : <TextIn value={f.godown} onChange={(v) => set("godown", v)} />}</F>
+          <FactoryField db={ctx.root} value={f.factory} onChange={(v) => set("factory", v)} />
           <F label="In stock since"><TextIn type="date" value={f.date} onChange={(v) => set("date", v)} /></F>
-          <F label="Note"><TextIn value={f.note} onChange={(v) => set("note", v)} /></F>
+          <F label="Note" span={3}><TextIn value={f.note} onChange={(v) => set("note", v)} /></F>
         </Grid>
       </Section>
       <Section title="Photos">

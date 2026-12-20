@@ -139,7 +139,7 @@ function passing(s: Section, p: Perms): { fields: string[]; add?: (r: Rec, full:
       add: (r, full) => edits(p, "blocks") && recs(full.blocks).some((b) => b.id === r.blockId && !!b.jw),
     };
   }
-  if (s === "blocks" && !edits(p, "blocks", "quarry", "processing", "trade")) return { fields: ["status", "firmId", "trail", "godown", "receivedOn", "vehicleNo"] };
+  if (s === "blocks" && !edits(p, "blocks", "quarry", "processing", "trade")) return { fields: ["status", "firmId", "trail", "godown", "factory", "receivedOn", "vehicleNo"] };
   if (s === "sales" && !edits(p, "sales")) return { fields: ["paid", "paidOn"] };
   if (s === "jobwork" && !edits(p, "jobwork", "processing", "blocks")) return { fields: ["bills"] };
   return null;

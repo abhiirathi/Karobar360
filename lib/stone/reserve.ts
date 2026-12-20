@@ -27,6 +27,13 @@ export function reservedMap(l: SlabLot) {
   return m;
 }
 
+/** Customer each slab is reserved for, by slab id; "" when it is free. */
+export function heldFor(db: StoneDB) {
+  const m = new Map<string, string>();
+  for (const l of db.lots) for (const [id, r] of reservedMap(l)) m.set(id, db.parties.find((p) => p.id === r.customerId)?.company ?? "a customer");
+  return (id: string) => m.get(id) ?? "";
+}
+
 export const reservedSqft = (l: SlabLot) => r2((l.reserves ?? []).reduce((a, r) => a + liveSlabs(l, r).reduce((b, s) => b + s.sqft, 0), 0));
 export const reservedCount = (l: SlabLot) => (l.reserves ?? []).reduce((a, r) => a + liveSlabs(l, r).length, 0);
 

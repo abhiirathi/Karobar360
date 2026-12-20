@@ -65,7 +65,7 @@ export function MineCostList({ ctx, onOpen }: { ctx: Ctx; onOpen: (c: MineCost) 
   return (
     <>
       <div className="mb-3"><Note>Enter every cost from cutting the block to loading it on the truck. Items issued to a mine from Stores are added on their own, as “Issued from stores”.</Note></div>
-      <Table card={{ title: "cat", side: "a", facts: ["d", "q", "n"] }} rows={[...db.mineCosts].reverse()} cols={cols} onRow={onOpen} search={(c) => `${CAT[c.cat]?.label} ${c.machine} ${c.note} ${vendor(c.vendorId) ?? ""} ${c.mine}`} del={ctx.admin ? { name: (c) => `the ${(CAT[c.cat]?.label ?? "cost").toLowerCase()} entry of ${dmy(c.date)} (${rs(c.amount)})`, why: (c) => mineCostWhy(ctx.root, c.id), onYes: (c) => { ctx.update((d) => { d.mineCosts = d.mineCosts.filter((x) => x.id !== c.id); }); ctx.say("Cost entry deleted", "good"); } } : undefined} empty="Log machine hire, diesel, wire, consumables, labour and loading to see your cost per tonne." />
+      <Table card={{ title: "cat", side: "a", facts: ["d", "q", "n"] }} rows={[...db.mineCosts].reverse()} cols={cols} onRow={onOpen} edit={ctx.edit("quarry") ? onOpen : undefined} search={(c) => `${CAT[c.cat]?.label} ${c.machine} ${c.note} ${vendor(c.vendorId) ?? ""} ${c.mine}`} del={ctx.admin ? { name: (c) => `the ${(CAT[c.cat]?.label ?? "cost").toLowerCase()} entry of ${dmy(c.date)} (${rs(c.amount)})`, why: (c) => mineCostWhy(ctx.root, c.id), onYes: (c) => { ctx.update((d) => { d.mineCosts = d.mineCosts.filter((x) => x.id !== c.id); }); ctx.say("Cost entry deleted", "good"); } } : undefined} empty="Log machine hire, diesel, wire, consumables, labour and loading to see your cost per tonne." />
     </>
   );
 }

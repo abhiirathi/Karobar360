@@ -3,12 +3,12 @@ import type ExcelJS from "exceljs";
 import { moneyShown } from "./calc";
 
 export type Cell = string | number | null | undefined;
-export type Sheet = { name: string; head: string[]; rows: Cell[][]; money?: number[] };
+export type Sheet = { name: string; head: string[]; rows: Cell[][]; money?: number[]; /** Columns holding a yyyy-mm-dd date. */ dates?: number[]; /** Columns added up at the foot of the PDF. */ total?: number[]; /** Columns that go on the PDF, when not all fit. */ pdf?: number[] };
 
 /** Settings → Valuations and prices off: every money column of a download goes out blank. */
-const plain = (s: Sheet): Sheet => (moneyShown() || !s.money?.length ? s : { ...s, rows: s.rows.map((r) => r.map((v, i) => (s.money!.includes(i) ? "" : v))) });
+export const plain = (s: Sheet): Sheet => (moneyShown() || !s.money?.length ? s : { ...s, rows: s.rows.map((r) => r.map((v, i) => (s.money!.includes(i) ? "" : v))) });
 
-const save = (blob: Blob, name: string) => {
+export const save = (blob: Blob, name: string) => {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = name;

@@ -5,6 +5,8 @@ import { blockCost, rs, today, uid , moneyShown } from "@/lib/stone/calc";
 import { firmOf, transfer } from "@/lib/stone/firms";
 import { jobworkReturnTargets, unitTargets } from "@/lib/stone/flow";
 import { godowns } from "@/lib/stone/godowns";
+import { cleanFactory } from "@/lib/stone/factories";
+import { FactoryField } from "./Factory";
 import { FINISHES } from "@/lib/stone/jobwork";
 import { BASIS_LABEL } from "@/lib/stone/jobout";
 import { modulesOf } from "@/lib/stone/modules";
@@ -52,6 +54,7 @@ export default function Dispatch({ ctx, block: b, onClose }: { ctx: Ctx; block: 
   const [noFreight, setNoFreight] = useState(false);
   const gds = godowns(R);
   const [godown, setGodown] = useState(gds[0] ?? "");
+  const [factory, setFactory] = useState("");
   const [workerId, setWorkerId] = useState(workers[0]?.id ?? "");
   const [newWorker, setNewWorker] = useState("");
   const w0 = workers[0];
@@ -90,6 +93,8 @@ export default function Dispatch({ ctx, block: b, onClose }: { ctx: Ctx; block: 
       if (C && !noFreight) x.freight = (x.freight || 0) + freight;
       if (noFreight && !x.freight) x.freightIncl = true;
       x.status = "godown"; x.godown = godown; x.receivedOn = date;
+      const at = cleanFactory({ blocks: d.blocks.filter((y) => y.id !== x.id) }, factory);
+      if (at) x.factory = at; else delete x.factory;
       if (same) x.notes = [x.notes, `Dispatched from the quarry to the unit on ${date}, challan ${doc.trim()}`].filter(Boolean).join("\n");
     });
     ctx.say(`Block ${b.no} is at ${same ? "your unit" : units.find((u) => u.v === to)?.l ?? "the unit"}, in ${godown}`, "good");
@@ -169,6 +174,7 @@ export default function Dispatch({ ctx, block: b, onClose }: { ctx: Ctx; block: 
           <Grid>
             {units.length > 1 && <F label="Unit *"><Sel value={to} onChange={setTo} options={units} /></F>}
             <F label="Into godown *" hint={gds.length ? undefined : "Add godowns under Masters → Godowns"}><Sel value={godown} onChange={setGodown} placeholder="Choose godown" options={gds.map((g) => ({ v: g, l: g }))} /></F>
+            <FactoryField db={R} value={factory} onChange={setFactory} />
           </Grid>
           {papers}
         </div>

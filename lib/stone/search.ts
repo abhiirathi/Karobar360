@@ -24,7 +24,7 @@ export function searchIndex(db: StoneDB, can: SearchScope, root: StoneDB = db): 
         key: `b${b.id}`, firm: firmOf(b, db.settings), kind: "Block", no: b.no, title: `Block ${b.no}`,
         sub: [b.variety, b.aliases?.join(", "), whereIs(b), name(b.supplierId) || b.mine].filter(Boolean).join(" · "),
         go: ["inventory", `blocks:open:${b.id}`],
-        find: [b.no, blockNames(b), b.mine, name(b.supplierId), b.invoiceNo, b.vehicleNo, b.eRawanna, b.godown, b.imp?.blNo].filter(Boolean).join(" "),
+        find: [b.no, blockNames(b), b.mine, name(b.supplierId), b.invoiceNo, b.vehicleNo, b.eRawanna, b.godown, b.factory, b.imp?.blNo].filter(Boolean).join(" "),
       });
     }
     for (const l of db.lots) {

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, Plus, Search, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, Plus, Search, X, Pencil } from "lucide-react";
 import { moneyShown } from "@/lib/stone/calc";
 
 /** True while the window matches. Only used inside the workspace, which is drawn in the browser after its data loads. */
@@ -198,7 +198,7 @@ function Cards<T extends { id: string }>({ rows, cols, card, onRow }: { rows: T[
 }
 const PAGE = 15;
 
-export function Table<T extends { id: string }>({ rows, cols, empty, onRow, search, initialSort, find, del, card }: {
+export function Table<T extends { id: string }>({ rows, cols, empty, onRow, search, initialSort, find, del, edit, canEdit, seen, card }: {
   rows: T[];
   cols: Col<T>[];
   empty: ReactNode;
@@ -209,6 +209,12 @@ export function Table<T extends { id: string }>({ rows, cols, empty, onRow, sear
   find?: string;
   /** Adds a delete × to every row. Not on a phone, where it sits too close to the row itself. */
   del?: RowDelete<T>;
+  /** Adds an Edit pencil to every row, just before the ×. */
+  edit?: (r: T) => void;
+  /** Rows that may be edited, when not all. */
+  canEdit?: (r: T) => boolean;
+  /** Kept up to date with the rows on show (filtered, searched, sorted), so an export matches the screen. */
+  seen?: { current: T[] };
   /** What a row shows as a card on a phone. */
   card?: CardSpec;
 }) {
@@ -228,6 +234,8 @@ export function Table<T extends { id: string }>({ rows, cols, empty, onRow, sear
     }
     return v;
   }, [rows, q, sort, cols, search]);
+  useEffect(() => { if (seen) seen.current = view; }, [seen, view]);
+  const acts = !!(del || edit);
   return (
     <div>
       {search && (rows.length > 6 || (!!find && rows.length > 0)) && (
@@ -250,7 +258,7 @@ export function Table<T extends { id: string }>({ rows, cols, empty, onRow, sear
                   ) : c.label}
                 </th>
               ))}
-              {del && <th className="w-px px-2 py-2.5 last:pr-3"><span className="sr-only">Delete</span></th>}
+              {acts && <th className="w-px px-2 py-2.5 last:pr-3"><span className="sr-only">{edit && del ? "Edit and delete" : edit ? "Edit" : "Delete"}</span></th>}
             </tr>
           </thead>
           <tbody>
@@ -259,11 +267,14 @@ export function Table<T extends { id: string }>({ rows, cols, empty, onRow, sear
                 {cols.map((c) => (
                   <td key={c.key} className={`px-3 py-2.5 align-top first:pl-4 last:pr-4 ${c.align === "right" ? "num text-right" : ""} ${c.className ?? ""}`}>{c.render(r)}</td>
                 ))}
-                {del && (
-                  <td className="w-px px-2 py-1.5 text-right align-top last:pr-3">
-                    <button type="button" aria-label={`Delete ${del.name(r)}`} title="Delete"
+                {acts && (
+                  <td className="w-px whitespace-nowrap px-2 py-1.5 text-right align-top last:pr-3">
+                    {edit && (!canEdit || canEdit(r)) && <button type="button" aria-label="Edit" title="Edit"
+                      className="rounded-full p-1.5 text-ink-3 transition-colors hover:bg-accent-soft hover:text-accent focus-visible:bg-accent-soft focus-visible:text-accent"
+                      onClick={(e) => { e.stopPropagation(); edit(r); }}><Pencil size={15} /></button>}
+                    {del && <button type="button" aria-label={`Delete ${del.name(r)}`} title="Delete"
                       className="rounded-full p-1.5 text-ink-3 transition-colors hover:bg-neg-soft hover:text-neg focus-visible:bg-neg-soft focus-visible:text-neg"
-                      onClick={(e) => { e.stopPropagation(); setAsk(r); }}><X size={15} /></button>
+                      onClick={(e) => { e.stopPropagation(); setAsk(r); }}><X size={15} /></button>}
                   </td>
                 )}
               </tr>
