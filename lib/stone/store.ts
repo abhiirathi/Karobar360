@@ -170,7 +170,10 @@ export function useStone(mode: StoneMode, member: Me | null = null) {
     if (mode === "demo") {
       set(loadLocal());
       setStatus("ready");
-      return;
+      // The sample company open in two tabs (the marketplace has its own): take what the other one saved, or the next save here would undo it.
+      const other = (e: StorageEvent) => { if (e.key === KEY && e.newValue && e.newValue !== JSON.stringify(dbRef.current)) set(loadLocal()); };
+      window.addEventListener("storage", other);
+      return () => window.removeEventListener("storage", other);
     }
     if (mode === "offline") {
       const d = loadOffline();
@@ -179,14 +182,20 @@ export function useStone(mode: StoneMode, member: Me | null = null) {
     }
     let alive = true;
     fetchCloud().then((d) => { if (alive && d) { set(d); setStatus("ready"); } }).catch(() => alive && setStatus("error"));
-    const t = window.setInterval(async () => {
+    let last = Date.now();
+    const refresh = async () => {
       if (document.hidden || pending.current > 0) return;
+      last = Date.now();
       try {
         const d = await fetchCloud();
         if (d && pending.current === 0 && JSON.stringify(d) !== JSON.stringify(dbRef.current)) set(d);
       } catch {}
-    }, 30000);
-    return () => { alive = false; window.clearInterval(t); };
+    };
+    const t = window.setInterval(refresh, 30000);
+    // Back from another tab (the marketplace has its own): show what changed there now, not at the next round.
+    const back = () => { if (!document.hidden && dbRef.current && Date.now() - last > 3000) void refresh(); };
+    document.addEventListener("visibilitychange", back);
+    return () => { alive = false; window.clearInterval(t); document.removeEventListener("visibilitychange", back); };
   }, [mode, fetchCloud]);
 
   const push = useCallback(async (fn: (d: StoneDB) => void, attempt = 0): Promise<void> => {

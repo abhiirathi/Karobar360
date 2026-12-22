@@ -1,3 +1,4 @@
+import { marketGate } from "@/lib/server/marketgate";
 import Link from "next/link";
 import { Camera, Search } from "lucide-react";
 import { loadMarket, type Market } from "@/lib/server/market";
@@ -25,6 +26,7 @@ const KINDS: { key: Tex; name: string; q: string; tex: Tex[] }[] = [
 const ROOM: Tex[] = ["calacatta", "statuario", "udaipur", "marquina", "travertine", "onyx", "rainforest", "fantasy", "crema", "jalore", "kota", "galaxy"];
 
 export default async function Home() {
+  await marketGate();
   const m: Market = await loadMarket().catch((e) => { console.error("market home", e); return { yards: [], listings: [], at: Date.now() }; });
   const find = (t: Tex) => m.listings.filter((x) => x.kind === "slab" && x.tex === t);
   const rack: RackStone[] = KINDS.map((k) => { const every = find(k.key), own = every.filter((x) => !x.sample), xs = own.length ? own : every; return { key: k.key, name: k.name, sample: !own.length && !!every.length, lots: xs.length, sqft: xs.reduce((a, x) => a + Math.max(0, x.sqft), 0), href: `/marketplace/stones?q=${encodeURIComponent(k.q)}` }; });

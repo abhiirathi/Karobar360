@@ -1,3 +1,4 @@
+import { marketGate } from "@/lib/server/marketgate";
 import type { Metadata } from "next";
 import { NeedForm } from "@/components/market/Enquire";
 import { texUrl } from "@/lib/market/stones";
@@ -5,6 +6,7 @@ import { texUrl } from "@/lib/market/stones";
 export const metadata: Metadata = { title: "Post a requirement", description: "Say which stone you need, how much and by when. Companies with matching stock reply with a price.", alternates: { canonical: "/marketplace/requirement" } };
 
 export default async function Requirement({ searchParams }: { searchParams: Promise<{ stone?: string; area?: string }> }) {
+  await marketGate();
   const p = await searchParams;
   return (
     <div className="mk-wrap grid gap-10 pt-6 sm:pt-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">

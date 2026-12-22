@@ -1,3 +1,4 @@
+import { marketGate } from "@/lib/server/marketgate";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
@@ -17,6 +18,7 @@ type P = { params: Promise<{ yard: string }>; searchParams: Promise<Record<strin
 const get = cache(async (slug: string) => loadYard(slug));
 
 export async function generateMetadata({ params }: P): Promise<Metadata> {
+  await marketGate();
   const r = await get((await params).yard);
   if (!r) return { title: "Company not found", robots: { index: false } };
   const y = r.yard, d = `${y.name}${y.city ? `, ${y.city}` : ""}: ${y.lots} slab lots and ${y.blocks} blocks in stock now. ${y.tagline}`.trim(), img = y.cover ? (y.cover.startsWith("/api/") ? `${y.cover}?w=1280` : y.cover) : "/market/share.jpg";
@@ -24,6 +26,7 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
 }
 
 export default async function Company({ params, searchParams }: P) {
+  await marketGate();
   const r = await get((await params).yard);
   if (!r) notFound();
   const y = r.yard, list = r.list.map(brief), p = await searchParams;

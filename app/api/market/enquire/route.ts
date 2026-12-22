@@ -1,3 +1,4 @@
+import { marketClosed } from "@/lib/server/marketgate";
 import { after } from "next/server";
 import { rpc } from "@/lib/server/db";
 import { json } from "@/lib/server/auth";
@@ -26,6 +27,8 @@ async function keep(lead: Omit<Lead, "id" | "at" | "status">, org: string | null
  * stone (sent to up to five companies with matching stock). It lands in the company's Sankhya OS and its email.
  */
 export async function POST(req: Request) {
+  const closed = await marketClosed();
+  if (closed) return closed;
   const b = await req.json().catch(() => null);
   if (!b || typeof b !== "object") return json({ error: "Send the form again." }, 400);
   if (b.website_url || (typeof b.t === "number" && b.t < 1500)) return json({ ok: true, sent: [] }); // a bot

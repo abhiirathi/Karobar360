@@ -1,3 +1,5 @@
+import { marketGate } from "@/lib/server/marketgate";
+import { MARKET_PUBLIC } from "@/lib/market/open";
 import type { Metadata } from "next";
 import Link from "next/link";
 import Logo from "@/components/Logo";
@@ -9,13 +11,15 @@ import "./market.css";
 export const metadata: Metadata = {
   title: { default: "Marble and granite in stock, straight from the companies · SankhyaOS Marketplace", template: "%s · SankhyaOS Marketplace" },
   description: "Marble, granite, onyx and sandstone slabs and blocks in stock with stone companies in Kishangarh and across India. Pick the exact slabs, see them in a room and ask the company for a price.",
+  ...(MARKET_PUBLIC ? {} : { robots: { index: false, follow: false } }),
   openGraph: { type: "website", siteName: "SankhyaOS Marketplace", locale: "en_IN", images: [{ url: "/market/share.jpg", width: 1200, height: 630 }] },
   twitter: { card: "summary_large_image", images: ["/market/share.jpg"] },
 };
 
 const NAV = [["/marketplace/stones", "Stones"], ["/marketplace/companies", "Companies"], ["/marketplace/requirement", "Post a requirement"], ["/marketplace/sell", "Sell your stone"]] as const;
 
-export default function Layout({ children }: { children: React.ReactNode }) {
+export default async function Layout({ children }: { children: React.ReactNode }) {
+  await marketGate();
   return (
     <SavedProvider>
       <div className="site mk flex min-h-screen flex-col">

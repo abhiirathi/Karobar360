@@ -1,3 +1,4 @@
+import { marketGate } from "@/lib/server/marketgate";
 import type { Metadata } from "next";
 import Link from "next/link";
 import QuoteForm from "@/components/QuoteForm";
@@ -13,7 +14,8 @@ const DOES: [string, string][] = [
   ["Private stays private", "Costs, suppliers, customers, racks and notes never leave your account. You decide if prices and quantities show."],
   ["Enquiries you can act on", "A buyer picks slabs and asks. You see which slabs, reserve them in one step, and bill from the same screen."],
 ];
-export default function Sell() {
+export default async function Sell() {
+  await marketGate();
   return (
     <div className="mk-wrap pt-6 sm:pt-10">
       <div className="grid gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-end lg:gap-14">

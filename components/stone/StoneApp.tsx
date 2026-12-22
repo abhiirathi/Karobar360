@@ -1,4 +1,6 @@
 "use client";
+import { isDesktop } from "@/lib/license-offline";
+import { MARKET_PUBLIC, MARKET_URL } from "@/lib/market/open";
 import { OPEN_SHORTCUTS, ShortcutHelp, useShortcuts, type ShortcutState } from "./Shortcuts";
 import { HeaderTools } from "./Inbox";
 import { ReminderSender } from "./Reminders";
@@ -6,7 +8,7 @@ import { WhatsAppSender } from "./WhatsApp";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { setMoneyHidden } from "@/lib/stone/calc";
 import Link from "next/link";
-import { BookOpenCheck, Boxes, Building2, Check, ChevronDown, ChevronsUpDown, Eye, Globe, IndianRupee, LifeBuoy, Factory, ReceiptText, HardHat, LayoutDashboard, LogOut, Mountain, Package, Scissors, Settings, ShoppingCart, Store, Truck, UserCog, Users, Wallet } from "lucide-react";
+import { ArrowUpRight, BookOpenCheck, Boxes, Building2, Check, ChevronDown, ChevronsUpDown, Eye, Globe, IndianRupee, LifeBuoy, Factory, ReceiptText, HardHat, LayoutDashboard, LogOut, Mountain, Package, Scissors, Settings, ShoppingCart, Store, Truck, UserCog, Users, Wallet } from "lucide-react";
 import Logo from "@/components/Logo";
 import ThemeToggle from "@/components/ThemeToggle";
 import { LangCorner, LangSwitch, useHindi } from "./LangSwitch";
@@ -218,7 +220,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   const licOk = !!lic.state && usable(lic.state);
   useEffect(() => { if (status === "locked" && licOk) reload(); }, [status, licOk, reload]);
   const [plan, setPlan] = useState(false);
-  const market = useMarket(mode === "cloud" && status === "ready");
+  const market = useMarket(mode === "cloud" && status === "ready" && (MARKET_PUBLIC || !!me?.market));
   const up = useUpdates();
   const web = useWebUpdates(mode !== "offline");
   // Pen drive linked to the web account: records kept the same both ways whenever online.
@@ -260,7 +262,11 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   const base = mode === "demo" ? "/stone/demo" : mode === "offline" ? "/stone/offline" : "/stone";
   // Bumped on every navigation so a sidebar click leaves an open full-page form
   const [navN, setNavN] = useState(0);
+  // The marketplace is a site of its own and always opens in a new tab. The pen drive opens it on the website, in the computer's browser.
+  const marketUrl = `${mode === "offline" ? "https://www.sankhyaos.co.in" : ""}${MARKET_URL}`;
+  const marketTab = (v: View) => v === "market" && view !== "market";
   const go = (v: View, t = "") => {
+    if (marketTab(v)) { window.open(marketUrl, "_blank", "noopener"); return; }
     setNavN((n) => n + 1);
     setOpenNav((o) => (o.size === 1 && o.has(v) ? o : new Set([v]))); // one group open at a time
     setClosedNav((o) => { if (!o.has(v)) return o; const x = new Set(o); x.delete(v); return x; });
@@ -318,7 +324,9 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
     const l = mode === "offline" && a === "tally" ? "none" : level(perms, a);
     return lock?.readOnly && l === "edit" ? "view" : l;
   };
-  const nav = withMenu(navFor(mods, can, perms), menuOff(db?.settings)).filter((n) => n.show && !(mode === "offline" && n.key === "pricing"));
+  // A preview for now: the people the server marks, and the pen drive app.
+  const seesMarket = MARKET_PUBLIC || (mode === "cloud" ? !!me?.market : mode === "offline" && isDesktop());
+  const nav = withMenu(navFor(mods, can, perms), menuOff(db?.settings)).filter((n) => n.show && !(mode === "offline" && n.key === "pricing") && (n.key !== "market" || seesMarket));
   const canFirms = owner && can("settings") === "edit";
   // What the search box may open: only sections this person can see.
   const searchScope = {
@@ -424,6 +432,14 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
                 if (!on) { go(n.key, cs[0]?.sub ?? ""); return; }
                 setClosedNav((o) => { const x = new Set(o); if (expanded) x.add(n.key); else x.delete(n.key); return x; });
               };
+              if (marketTab(n.key)) return (
+                <a key={n.key} href={marketUrl} target="_blank" rel="noopener" className="nav-market focusable flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[0.92rem] lg:my-2 lg:!py-3.5">
+                  <I size={17} strokeWidth={1.9} className="shrink-0" />
+                  <span className="whitespace-nowrap font-medium">{n.label}<span className="block text-[0.74rem] font-normal opacity-80 max-lg:hidden">{db.settings.market?.on ? "Your page is live" : "Sell your stock online"}</span></span>
+                  {market.fresh > 0 && <span className="num grid h-5 min-w-5 place-items-center rounded-full bg-white px-1.5 text-[0.72rem] font-semibold text-[#12382a]" aria-label={`${market.fresh} new enquiries`}>{market.fresh}</span>}
+                  <ArrowUpRight size={16} className="ml-auto shrink-0" aria-hidden /><span className="sr-only">Opens in a new tab</span>
+                </a>
+              );
               return (
                 <div key={n.key} className={`flex shrink-0 gap-1 lg:flex-col ${n.key === "market" ? "lg:my-2" : ""}`}>
                   <button onClick={toggle} aria-expanded={expanded} aria-current={on && !expanded ? "page" : undefined}

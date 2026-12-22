@@ -1,3 +1,4 @@
+import { marketClosed } from "@/lib/server/marketgate";
 import { rpc } from "@/lib/server/db";
 import { currentUser, json } from "@/lib/server/auth";
 import { isDemo } from "@/lib/demo";
@@ -13,6 +14,8 @@ const DATA_URL = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/;
 
 /** The company's marketplace: its address, whether we took it down, its enquiries and visits. */
 export async function GET() {
+  const closed = await marketClosed();
+  if (closed) return closed;
   const u = await currentUser();
   if (!u) return json({ error: "Sign in again." }, 401);
   const p = permsOf(u.me);
@@ -27,6 +30,8 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const closed = await marketClosed();
+  if (closed) return closed;
   const u = await currentUser();
   if (!u) return json({ error: "Sign in again." }, 401);
   const b = await req.json().catch(() => null);

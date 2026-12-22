@@ -1,3 +1,4 @@
+import { MARKET_PUBLIC } from "@/lib/market/open";
 import Link from "next/link";
 import { CalendarCheck, MessageCircle, Phone } from "lucide-react";
 import Logo from "@/components/Logo";
@@ -34,7 +35,7 @@ export default function Home() {
         <nav className="hidden items-center gap-7 text-[0.95rem] text-ink-2 md:flex">
           <a href="#how" className="hover:text-ink">How it works</a>
           <a href="#features" className="hover:text-ink">Features</a>
-          <Link href="/marketplace" className="hover:text-ink">Marketplace</Link>
+          {MARKET_PUBLIC && <Link href="/marketplace" className="hover:text-ink">Marketplace</Link>}
           <Link href="/pricing" className="hover:text-ink">Pricing</Link>
           <Link href="/contact" className="hover:text-ink">Contact</Link>
         </nav>
@@ -89,7 +90,7 @@ export default function Home() {
           </dl>
         </section>
 
-        <section className="relative overflow-hidden bg-night bg-cover bg-center text-white" style={{ backgroundImage: "linear-gradient(90deg, rgba(8,26,19,0.88), rgba(8,26,19,0.45)), url(/market/stones/udaipur.webp)" }}>
+        {MARKET_PUBLIC && <section className="relative overflow-hidden bg-night bg-cover bg-center text-white" style={{ backgroundImage: "linear-gradient(90deg, rgba(8,26,19,0.88), rgba(8,26,19,0.45)), url(/market/stones/udaipur.webp)" }}>
           <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:py-28">
             <h2 className="cond max-w-[16ch] text-[2.6rem] sm:text-[3.6rem] lg:text-[4.6rem]">Your stock, open to every buyer.</h2>
             <p className="mt-5 max-w-[52ch] text-lg text-white/80">Architects, builders and homeowners search the SankhyaOS Marketplace for stone. Put your page there and your live stock fills it: a lot you bill is gone from the page at once.</p>
@@ -98,7 +99,7 @@ export default function Home() {
               <Link href="/marketplace/sell" className="btn !px-5 !py-3 bg-white/15 text-base text-white hover:bg-white/25">Sell your stone there</Link>
             </div>
           </div>
-        </section>
+        </section>}
 
         <section className="relative bg-night text-night-ink" style={{ backgroundImage: `linear-gradient(rgba(10,11,11,0.55), rgba(10,11,11,0.55)), ${stoneTexture("galaxy")}`, backgroundSize: "auto, 1200px 600px" }}>
           <div id="demo" className="mx-auto grid max-w-7xl scroll-mt-6 gap-10 px-5 py-20 sm:px-8 lg:grid-cols-[minmax(0,6fr)_minmax(0,6fr)] lg:items-center lg:gap-16 lg:py-24">
@@ -117,8 +118,8 @@ export default function Home() {
             <span className="font-semibold text-night-ink">Sankhya OS</span>
             <span>Software for natural stone businesses</span>
             <span>Photographs: Unsplash, Pexels</span>
-            <Link href="/marketplace" className="hover:text-night-ink sm:ml-auto">Marketplace</Link>
-            <Link href="/pricing" className="hover:text-night-ink">Pricing</Link>
+            {MARKET_PUBLIC && <Link href="/marketplace" className="hover:text-night-ink sm:ml-auto">Marketplace</Link>}
+            <Link href="/pricing" className={`hover:text-night-ink ${MARKET_PUBLIC ? "" : "sm:ml-auto"}`}>Pricing</Link>
             <Link href="/contact" className="hover:text-night-ink">Contact</Link>
             <Link href="/stone" className="hover:text-night-ink">Sign in</Link>
           </div>
