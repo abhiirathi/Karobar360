@@ -9,7 +9,7 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "Sankhya OS",
     description: "Stock, sales, purchases and payments for your stone business, on PC and phone.",
     start_url: "/stone",
-    scope: "/",
+    scope: "/stone", // the marketplace and the website open in the browser, not inside the app window
     display: "standalone",
     orientation: "any",
     background_color: "#d3d8d0",

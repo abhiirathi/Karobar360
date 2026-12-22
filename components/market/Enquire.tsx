@@ -52,7 +52,7 @@ export const hit = (yard: string, k: "v" | "w", id = "") => { try { const b = JS
 export default function Enquire({ open, onClose, items, seller, want: want0 = "price", onSent }: { open: boolean; onClose: () => void; items: Ask[]; seller?: Seller; want?: string; onSent?: () => void }) {
   const dlg = useRef<HTMLDialogElement>(null), trap = useRef<HTMLInputElement>(null), t0 = useRef(0);
   const [me, put] = useMe();
-  const [want, setWant] = useState(want0), [message, setMessage] = useState(""), [busy, setBusy] = useState(false);
+  const [want, setWant] = useState(want0), [message, setMessage] = useState(""), [day, setDay] = useState(""), [slot, setSlot] = useState("Morning"), [busy, setBusy] = useState(false);
   const [err, setErr] = useState<{ field: string; text: string } | null>(null), [done, setDone] = useState<{ sent: string[]; sample?: boolean; failed?: string[] } | null>(null);
   useEffect(() => {
     const d = dlg.current;
@@ -66,7 +66,8 @@ export default function Enquire({ open, onClose, items, seller, want: want0 = "p
     e.preventDefault();
     if (busy) return;
     setBusy(true); setErr(null);
-    const r = await send({ ...me, message, want, yard: seller?.yard, items: items.map((i) => ({ yard: i.yard, id: i.id, slabIds: i.slabIds, sqft: i.sqft })), website_url: trap.current?.value, t: Date.now() - t0.current });
+    const visit = want === "visit" && day ? `Wants to visit on ${new Date(`${day}T12:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}, ${slot.toLowerCase()}.` : "";
+    const r = await send({ ...me, message: [visit, message].filter(Boolean).join(" "), want, yard: seller?.yard, items: items.map((i) => ({ yard: i.yard, id: i.id, slabIds: i.slabIds, sqft: i.sqft })), website_url: trap.current?.value, t: Date.now() - t0.current });
     setBusy(false);
     if (!r.ok) { setErr({ field: r.field ?? "", text: r.error }); return; }
     setDone(r); onSent?.();
@@ -96,6 +97,7 @@ export default function Enquire({ open, onClose, items, seller, want: want0 = "p
               <Trap r={trap} />
               {items.length > 0 && <ul className="mb-5 divide-y divide-surface-2 rounded-2xl bg-surface px-4">{items.map((i) => <li key={`${i.yard}/${i.id}`} className="flex items-baseline justify-between gap-4 py-2.5 text-[0.95rem]"><span className="min-w-0 truncate font-medium">{i.name} <span className="font-normal text-ink-3">{i.code}</span></span><span className="num shrink-0 text-ink-2">{i.slabs ? `${i.slabs} slab${i.slabs === 1 ? "" : "s"}, ` : ""}{i.sqft ? `${Math.round(i.sqft)} sq ft` : names.length > 1 ? i.company : ""}</span></li>)}</ul>}
               <div role="group" aria-label="What you want" className="mb-5 flex flex-wrap gap-1.5">{WANTS.map(([k, l]) => <button key={k} type="button" className="chip focusable" data-on={want === k} aria-pressed={want === k} onClick={() => setWant(k)}>{l}</button>)}</div>
+              {want === "visit" && <div className="mb-4 grid gap-3 rounded-2xl bg-accent-soft p-4 sm:grid-cols-2"><label className="block"><L>Which day suits you</L><input type="date" className="field num" min={new Date(Date.now() + 19800000).toISOString().slice(0, 10)} value={day} onChange={(e) => setDay(e.target.value)} /></label><label className="block"><L>Time</L><select className="field" value={slot} onChange={(e) => setSlot(e.target.value)}>{["Morning", "Afternoon", "Evening"].map((x) => <option key={x}>{x}</option>)}</select></label><p className="text-[0.88rem] text-ink-2 sm:col-span-2">The company confirms the time with you before you travel.</p></div>}
               <MeFields me={me} put={(p) => { put(p); setErr(null); }} bad={err} />
               <label className="mt-3 block"><span className="mb-1 block text-[0.88rem] text-ink-2">Anything they should know</span><textarea className="field" rows={3} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Where it will be used, how much you need, when" /></label>
               {err && !["name", "phone", "email"].includes(err.field) && <p role="alert" className="mt-3 rounded-xl bg-neg-soft px-4 py-2.5 text-[0.95rem]">{err.text}</p>}
@@ -111,7 +113,7 @@ export default function Enquire({ open, onClose, items, seller, want: want0 = "p
   );
 }
 
-/** Post a requirement: goes to up to five companies whose stock fits. */
+/** Get quotes: goes to up to five companies whose stock fits. */
 export function NeedForm({ stone = "", area = "" }: { stone?: string; area?: string }) {
   const [me, put] = useMe();
   const trap = useRef<HTMLInputElement>(null), t0 = useRef(0);
@@ -129,7 +131,7 @@ export function NeedForm({ stone = "", area = "" }: { stone?: string; area?: str
   if (done) return (
     <div className="rounded-[20px] bg-surface p-7 text-ink sm:p-9">
       <span className="grid size-12 place-items-center rounded-full bg-accent text-accent-ink"><Check size={24} /></span>
-      <h3 className="mt-5 text-[1.4rem] font-semibold tracking-tight">Requirement posted</h3>
+      <h3 className="mt-5 text-[1.4rem] font-semibold tracking-tight">Sent</h3>
       <p className="mt-2 max-w-[48ch] text-ink-2">{done.length ? `Sent to ${done.join(", ")}. They have stone that fits and will contact you with a price.` : "No listed company has this in stock today. Our team has your requirement and will look for it."}</p>
       <button type="button" className="btn btn-quiet mt-6" onClick={() => { setDone(null); setF({ stone: "", use: "", area: "", budget: "", by: "" }); setMessage(""); }}>Post another</button>
     </div>
@@ -148,7 +150,7 @@ export function NeedForm({ stone = "", area = "" }: { stone?: string; area?: str
       <label className="mt-3 block"><L>More about the job</L><textarea className="field" rows={2} value={message} onChange={(e) => setMessage(e.target.value)} /></label>
       {err && !["name", "phone", "email", "stone"].includes(err.field) && <p role="alert" className="mt-3 rounded-xl bg-neg-soft px-4 py-2.5 text-[0.95rem]">{err.text}</p>}
       <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3">
-        <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Posting…" : "Post requirement"}</button>
+        <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Sending…" : "Ask for quotes"}</button>
         <p className="max-w-[40ch] text-[0.84rem] text-ink-3">Your details go to at most five companies with matching stock, and to the SankhyaOS team.</p>
       </div>
     </form>

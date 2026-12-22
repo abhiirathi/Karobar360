@@ -1,14 +1,16 @@
 import Link from "next/link";
-import { ArrowRight, Heart, MapPin, PhoneCall, Search } from "lucide-react";
+import { Camera, MessagesSquare, Ruler, Search } from "lucide-react";
 import { marketGate } from "@/lib/server/marketgate";
 import { loadMarket, type Market } from "@/lib/server/market";
 import { texUrl, type Tex } from "@/lib/market/stones";
 import { nf } from "@/lib/market/calc";
-import Card from "@/components/market/Slab";
-import SearchBox from "@/components/market/SearchBox";
-import YardCard from "@/components/market/YardCard";
+import Rack, { type RackStone } from "@/components/market/Rack";
+import { StockRow } from "@/components/market/Slab";
+import Strips from "@/components/market/Strips";
+import SyncDemo from "@/components/market/SyncDemo";
+import YardRow from "@/components/market/YardRow";
 import { RoomTry } from "@/components/market/Room";
-import { LiveStock } from "@/components/market/live";
+import { FreeNow, LiveStock } from "@/components/market/live";
 
 export const dynamic = "force-dynamic";
 
@@ -19,58 +21,52 @@ const KINDS: { key: Tex; name: string; q: string; tex: Tex[] }[] = [
   { key: "kota", name: "Kota Blue", q: "kota", tex: ["kota"] }, { key: "jaisalmer", name: "Jaisalmer Yellow", q: "yellow", tex: ["jaisalmer"] },
 ];
 const ROOM: Tex[] = ["calacatta", "statuario", "udaipur", "marquina", "travertine", "onyx", "rainforest", "fantasy", "crema", "jalore", "kota", "galaxy"];
-const CHIPS = [["Marble", "material=marble"], ["Granite", "material=granite"], ["Onyx", "material=onyx"], ["Sandstone", "material=sandstone"], ["Quartzite", "material=quartzite"], ["Imported", "from=imported"]] as const;
-const TILES = [["Marble", "statuario", "material=marble"], ["Granite", "tanbrown", "material=granite"], ["White", "calacatta", "colour=white"], ["Black", "galaxy", "colour=black"], ["Beige", "crema", "colour=beige"], ["Green", "udaipur", "colour=green"], ["Onyx", "onyx", "material=onyx"], ["Sandstone", "jaisalmer", "material=sandstone"]] as const;
-const STEPS = [[Search, "Search", "By name, colour, factory or a photo of a stone you like."], [Heart, "Save", "Compare photos, sizes and prices side by side."], [MapPin, "Ask and visit", "Message the factory, hold your slabs, then see them in person."]] as const;
+const TOOLS = [
+  { h: "/marketplace/stones?photo=1", i: Camera, t: "Match a photo", d: "Find the nearest slabs to a stone you saw" }, { h: "/marketplace/planner", i: Ruler, t: "Plan a project", d: "Rooms in, stone to buy and lots that fit out" },
+  { h: "/marketplace/requirement", i: MessagesSquare, t: "Get quotes", d: "Say it once, up to five companies answer" },
+];
 
-export default async function Home() {
+export default async function Today() {
   await marketGate();
   const m: Market = await loadMarket().catch((e) => { console.error("market home", e); return { yards: [], listings: [], at: Date.now() }; });
+  const find = (t: Tex) => m.listings.filter((x) => x.kind === "slab" && x.tex === t);
+  const rack: RackStone[] = KINDS.map((k) => { const every = find(k.key), own = every.filter((x) => !x.sample), xs = own.length ? own : every; return { key: k.key, name: k.name, sample: !own.length && !!every.length, lots: xs.length, sqft: xs.reduce((a, x) => a + Math.max(0, x.sqft), 0), href: `/marketplace/stones?q=${encodeURIComponent(k.q)}` }; });
   const fresh = m.listings.filter((x) => x.kind === "slab").sort((a, b) => Number(!!a.sample) - Number(!!b.sample) || b.at.localeCompare(a.at));
   // One of each stone first, so the newest eight are not eight lots of the same block.
   const seen = new Set<string>(), first = fresh.filter((x) => (seen.has(x.name) ? false : (seen.add(x.name), true)));
   const news = [...first, ...fresh.filter((x) => !first.includes(x))].slice(0, 8);
-  const yards = [...m.yards].sort((a, b) => Number(!!a.sample) - Number(!!b.sample) || b.lots + b.blocks - a.lots - a.blocks).slice(0, 4);
-  const more = (href: string, t: string) => <Link href={href} className="focusable mk-link inline-flex shrink-0 items-center gap-2 rounded-md font-medium text-accent">{t}<ArrowRight size={17} /></Link>;
+  const real = m.yards.some((y) => !y.sample), blocks = m.listings.filter((x) => x.kind === "block").length;
 
   return (
     <LiveStock>
-      <section className="mk-hero">
-        <picture><source media="(max-width: 700px)" srcSet="/market/hall-m.webp" /><img src="/market/hall.webp" srcSet="/market/hall-s.webp 1200w, /market/hall.webp 2080w" sizes="100vw" alt="" fetchPriority="high" className="mk-hero-pic" /></picture>
-        <div className="mk-wrap relative flex min-h-[inherit] flex-col items-center justify-center pb-14 pt-28 text-center text-white">
-          <h1 className="mk-serif enter max-w-[17ch] text-[2.9rem] font-medium leading-[1.04] sm:text-[4.3rem] xl:text-[5.2rem]">The slab you want is standing in <em>Rajasthan.</em></h1>
-          <p className="enter mt-5 max-w-[50ch] text-[1.08rem] text-white/90 sm:text-[1.18rem]" style={{ ["--d" as string]: "80ms" }}>Marble and granite in stock at the factory today. Pick your slabs and deal with the owner, with no agent between you.</p>
-          <div className="enter mt-8 w-full max-w-[47rem]" style={{ ["--d" as string]: "150ms" }}><SearchBox /></div>
-          <nav aria-label="Kinds of stone" className="enter mt-5 flex flex-wrap justify-center gap-2" style={{ ["--d" as string]: "210ms" }}>{CHIPS.map(([l, q]) => <Link key={l} href={`/marketplace/stones?${q}`} className="focusable rounded-full bg-surface px-4.5 py-2.5 text-[0.95rem] font-medium text-ink transition-colors hover:bg-accent hover:text-accent-ink">{l}</Link>)}</nav>
+      <div className="mk-wrap pt-6 sm:pt-9">
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_25rem] xl:items-end">
+          <h1 className="cond enter max-w-[16ch] text-[3.1rem] sm:text-[4.6rem] 2xl:text-[5.4rem]">Stone standing in the yard this minute</h1>
+          <form action="/marketplace/stones" role="search" className="enter flex gap-2 xl:pb-2" style={{ ["--d" as string]: "80ms" }}><label className="relative min-w-0 flex-1"><span className="sr-only">Search stones</span><Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-3" /><input name="q" type="search" className="field !py-3.5 !pl-11" placeholder="Statuario, black granite, lot no." /></label><button type="submit" className="btn btn-primary !px-5">Search</button></form>
         </div>
-      </section>
-
-      <section className="mk-wrap pt-16 sm:pt-20">
-        <h2 className="mk-h2">Start with a stone or a colour</h2>
-        <ul className="mt-8 grid grid-cols-4 gap-x-3 gap-y-6 sm:gap-x-4 xl:grid-cols-8">{TILES.map(([l, t, q]) => <li key={l}><Link href={`/marketplace/stones?${q}`} className="focusable group block rounded-[16px] text-center"><span className="block overflow-hidden rounded-[16px] bg-surface-2"><img src={`/market/tiles/${t}.webp`} alt="" loading="lazy" className="mk-zoom aspect-square w-full object-cover" /></span><span className="mt-2.5 block text-[0.9rem] font-medium sm:text-base group-hover:text-accent">{l}</span></Link></li>)}</ul>
-      </section>
-
-      <section className="mk-wrap pt-20 sm:pt-28">
-        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3"><div><h2 className="mk-h2">Just in at the factories</h2><p className="mt-2 text-ink-2">{m.yards.some((y) => !y.sample) ? "The newest slabs, straight from each factory's stock." : "Sample stock for now, until the first factories go live."}</p></div>{more("/marketplace/stones", `See all ${nf(m.listings.length)} stones`)}</div>
-        {news.length ? <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">{news.map((x) => <Card key={`${x.yard}/${x.id}`} x={x} />)}</div> : <p className="mk-card mt-8 p-8 text-ink-2">Nothing is listed at this moment. Request a callback and we will find your stone.</p>}
-      </section>
-
-      <section className="mk-wrap pt-20 sm:pt-28">
-        <h2 className="mk-h2 max-w-[20ch]">See it in a room before you travel to see it</h2>
-        <div className="mt-8"><RoomTry stones={ROOM.map((t) => { const k = KINDS.find((x) => x.key === t)!; return { key: t, name: k.name, href: `/marketplace/stones?q=${encodeURIComponent(k.q)}` }; })} /></div>
-      </section>
-
-      <section className="mk-wrap pt-20 sm:pt-28">
-        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3"><div><h2 className="mk-h2">Know which yard to visit</h2><p className="mt-2 text-ink-2">Look through a factory&rsquo;s stock first, then go and see it.</p></div>{more("/marketplace/companies", "See all factories")}</div>
-        <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">{yards.map((y) => <YardCard key={y.slug} y={y} pics={m.listings.filter((x) => x.yard === y.slug && x.kind === "slab").slice(0, 3).map((x) => x.photos[0] ?? texUrl(x.tex))} />)}</div>
-      </section>
-
-      <section className="mk-wrap pt-20 sm:pt-28">
-        <h2 className="mk-h2">From search to slab</h2>
-        <ol className="mt-8 grid gap-y-8 border-t border-surface-3 pt-8 md:grid-cols-3 md:gap-x-12">{STEPS.map(([I, t, d]) => <li key={t} className="flex gap-4"><I size={26} strokeWidth={1.6} className="mt-1 shrink-0 text-accent" aria-hidden /><div><h3 className="mk-serif text-[1.45rem] font-semibold leading-tight">{t}</h3><p className="mt-1.5 max-w-[34ch] text-ink-2">{d}</p></div></li>)}</ol>
-        <div className="relative mt-14 overflow-hidden rounded-[24px] bg-night bg-cover bg-center px-6 py-12 text-white sm:px-12 sm:py-14" style={{ backgroundImage: `linear-gradient(90deg, rgba(38,22,14,0.93), rgba(38,22,14,0.55)), url(${texUrl("tanbrown")})` }}>
-          <div className="flex flex-wrap items-center justify-between gap-7"><div><h2 className="mk-h2 max-w-[18ch]">Can&rsquo;t find the stone you have in mind?</h2><p className="mt-3 max-w-[46ch] text-white/85">Tell us what it looks like and how much you need. Factories that have it will call you.</p></div><Link href="/marketplace/requirement" className="btn !h-13 !rounded-2xl bg-surface !px-7 text-[1rem] text-ink hover:bg-white"><PhoneCall size={18} />Request a callback</Link></div>
+        <div className="mt-5 grid gap-3 lg:grid-cols-4">
+          <div className="mk-marble flex flex-col justify-between rounded-[18px] p-5 lg:row-span-1"><p className="text-white/85">Free to buy now</p><FreeNow start={m.listings.reduce((a, x) => a + Math.max(0, x.sqft), 0)} /><p className="num text-[0.92rem] text-white/85">{nf(m.listings.length - blocks)} slab lots and {nf(blocks)} blocks, {m.yards.length} {m.yards.length === 1 ? "yard" : "yards"}</p></div>
+          {TOOLS.map((t) => <Link key={t.t} href={t.h} className="focusable group mk-panel flex items-start gap-3.5 p-5 transition-colors hover:bg-accent-soft lg:flex-col lg:justify-between"><t.i size={24} strokeWidth={1.7} className="shrink-0 text-accent" /><span><span className="block text-[1.12rem] font-semibold tracking-tight">{t.t}</span><span className="mt-0.5 block text-[0.92rem] text-ink-2">{t.d}</span></span></Link>)}
         </div>
+      </div>
+      <div className="mt-6 overflow-hidden"><Rack stones={rack} /></div>
+
+      <section className="mk-wrap pt-16">
+        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3"><div><h2 className="mk-h2">Stock board</h2><p className="mt-1 text-ink-2">{real ? "Newest first. A slab that is billed or reserved leaves this list by itself." : "Sample stock from our demo yard, until the first companies go live."}</p></div><Link href="/marketplace/stones" className="btn btn-quiet !bg-surface">See all {nf(m.listings.length - blocks)} lots</Link></div>
+        {news.length ? <ul className="mk-panel mt-5 divide-y divide-surface-2 overflow-hidden">{news.map((x) => <StockRow key={`${x.yard}/${x.id}`} x={x} />)}</ul> : <p className="mk-panel mt-5 p-7 text-ink-2">Nothing is listed at this moment. Get quotes, and we will find your stone.</p>}
+      </section>
+
+      <section className="mk-wrap pt-20"><h2 className="mk-h2">Walk along the colours</h2><div className="mt-5"><Strips listings={m.listings} /></div></section>
+
+      <section className="mk-wrap pt-20">
+        <div className="mk-panel p-4 sm:p-7"><h2 className="mk-h2">Lay it in a room</h2><p className="mt-1 max-w-[60ch] text-ink-2">On a slab&rsquo;s own page, the room uses the company&rsquo;s photo of that slab.</p><div className="mt-5"><RoomTry stones={ROOM.map((t) => { const k = KINDS.find((x) => x.key === t)!; return { key: t, name: k.name, href: `/marketplace/stones?q=${encodeURIComponent(k.q)}` }; })} /></div></div>
+      </section>
+
+      <section className="mk-wrap pt-20"><h2 className="mk-h2">Why the numbers are right</h2><p className="mt-1 max-w-[66ch] text-ink-2">These companies run their yard on SankhyaOS. The board and the yard&rsquo;s own stock book are the same record. Bill a few slabs of this example lot and watch.</p><div className="mt-5"><SyncDemo /></div></section>
+
+      <section className="mk-wrap pt-20">
+        <div className="flex flex-wrap items-end justify-between gap-4"><h2 className="mk-h2">Yards</h2><Link href="/marketplace/companies" className="btn btn-quiet !bg-surface">See every yard</Link></div>
+        <ul className="mk-panel mt-5 divide-y divide-surface-2 px-5 sm:px-7">{[...m.yards].sort((a, b) => Number(!!a.sample) - Number(!!b.sample)).slice(0, 5).map((y) => <YardRow key={y.slug} y={y} pics={m.listings.filter((x) => x.yard === y.slug && x.kind === "slab").slice(0, 3).map((x) => x.photos[0] ?? texUrl(x.tex))} />)}</ul>
       </section>
     </LiveStock>
   );

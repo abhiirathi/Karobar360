@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, ViewTransition } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Phone, X, ZoomIn } from "lucide-react";
+import { ChevronLeft, ChevronRight, Phone, X, ZoomIn, CalendarDays } from "lucide-react";
 import WhatsAppIcon from "@/components/WhatsAppIcon";
 import { CARE, at, materialLabel, texUrl } from "@/lib/market/stones";
 import { cmToFtIn, nf, stoneKg, stoneNeed } from "@/lib/market/calc";
@@ -13,6 +13,7 @@ import Enquire, { hit, waHref, waText, type Ask } from "./Enquire";
 import Room, { RoomTabs } from "./Room";
 import { SaveButton } from "./saved";
 import { Pic, light, sizeOf, Price } from "./Slab";
+import BookMatch from "./BookMatch";
 
 /** The picture of the stone, large; the pointer is a lens over the veins. */
 function Photos({ x }: { x: ListingFull }) {
@@ -41,7 +42,7 @@ function Photos({ x }: { x: ListingFull }) {
         <span className="pointer-events-none absolute bottom-3 right-3 z-10 inline-flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1.5 text-[0.82rem] text-white backdrop-blur"><ZoomIn size={14} />{pics.length > 1 ? `${i + 1} of ${pics.length}` : "Zoom"}</span>
         {(x.sample || !x.photos.length) && <span className="pointer-events-none absolute bottom-3 left-3 z-10 rounded-full bg-black/55 px-3 py-1.5 text-[0.82rem] text-white backdrop-blur">{x.sample ? "Sample stock" : "Drawing, ask the company for photos"}</span>}
       </div>
-      {pics.length > 1 && <div className="no-bar mt-2 flex gap-2 overflow-x-auto p-1">{pics.map((p, n) => <button key={p} type="button" aria-label={`Photo ${n + 1}`} aria-pressed={n === i} onClick={() => setI(n)} className={`focusable h-16 w-24 shrink-0 overflow-hidden rounded-[9px] ${n === i ? "ring-2 ring-accent ring-offset-2 ring-offset-ground" : "opacity-75 hover:opacity-100"}`}><img src={at(p, 360)} alt="" loading="lazy" className="h-full w-full object-cover" /></button>)}</div>}
+      {pics.length > 1 && <div className="no-bar mt-2 flex gap-2 overflow-x-auto p-1">{pics.map((p, n) => <button key={p} type="button" aria-label={`Photo ${n + 1}`} aria-pressed={n === i} onClick={() => setI(n)} className={`focusable h-16 w-24 shrink-0 overflow-hidden rounded-[2px] ${n === i ? "ring-2 ring-accent ring-offset-2 ring-offset-ground" : "opacity-75 hover:opacity-100"}`}><img src={at(p, 360)} alt="" loading="lazy" className="h-full w-full object-cover" /></button>)}</div>}
       <dialog ref={dlg} onClose={() => setFull(false)} aria-label={`${x.name}, full screen`} onKeyDown={(e) => { if (e.key === "ArrowRight") step(1); if (e.key === "ArrowLeft") step(-1); }} className="m-0 h-dvh max-h-none w-screen max-w-none bg-black/95 p-0 backdrop:bg-black">
         {full && <div className="relative grid h-full place-items-center">
           <img src={at(src, 1920)} alt={x.name} className="max-h-[100dvh] max-w-full object-contain" />
@@ -98,14 +99,14 @@ export default function Detail({ x, yard }: { x: ListingFull; yard: Yard }) {
             <button type="button" className="btn btn-primary !px-6 !py-3.5 text-[1rem]" onClick={() => setOpen("price")} disabled={l.sold}>{l.sold ? "Sold out" : mine.length ? `Ask about ${mine.length} slab${mine.length === 1 ? "" : "s"}` : "Ask for the best price"}</button>
             {yard.whatsapp && !l.sold && <a className="btn btn-quiet !py-3.5" target="_blank" rel="noreferrer" href={waHref(yard.whatsapp, waText(seller, [ask]))} onClick={() => hit(x.yard, "w", x.id)}><WhatsAppIcon size={18} />WhatsApp</a>}
           </div>
-          {l.sold && <p className="mt-3 text-[0.95rem] text-ink-2">The last of this lot has gone. <Link className="mk-link font-medium text-accent" href={`/marketplace/requirement?stone=${encodeURIComponent(x.name)}`}>Post what you need</Link> and companies with the same stone will reply.</p>}
+          {l.sold && <p className="mt-3 text-[0.95rem] text-ink-2">The last of this lot has gone. <Link className="mk-link font-medium text-accent" href={`/marketplace/requirement?stone=${encodeURIComponent(x.name)}`}>Get quotes</Link> and companies with the same stone will reply.</p>}
           <dl className="mt-7 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-surface-3 pt-6 text-[0.98rem]">{facts.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt className="text-[0.88rem] text-ink-3">{k}</dt><dd className="mt-0.5 font-medium">{v}</dd></div>)}</dl>
           <div className="mt-6 border-t border-surface-3 pt-6">
             <Link href={`/marketplace/${yard.slug}`} className="focusable group flex items-center gap-3.5">
-              {yard.logo ? <img src={at(yard.logo, 96)} alt="" className="size-13 shrink-0 rounded-[12px] bg-white object-contain" /> : <span className="cond grid size-13 shrink-0 place-items-center rounded-[12px] bg-surface text-[1.6rem]" aria-hidden>{yard.name.slice(0, 1)}</span>}
+              {yard.logo ? <img src={at(yard.logo, 96)} alt="" className="size-13 shrink-0 rounded-[3px] bg-white object-contain" /> : <span className="cond grid size-13 shrink-0 place-items-center rounded-[3px] bg-surface text-[1.6rem]" aria-hidden>{yard.name.slice(0, 1)}</span>}
               <span className="min-w-0"><span className="block truncate font-semibold group-hover:text-accent">{yard.name}</span><span className="block truncate text-[0.9rem] text-ink-2">{[yard.city, `${yard.lots + yard.blocks} stones in stock`].filter(Boolean).join(", ")}</span></span>
             </Link>
-            <div className="mt-4 flex flex-wrap gap-2"><SaveButton x={x} label />{yard.phone && <a className="btn btn-quiet" href={`tel:${yard.phone.replace(/[^\d+]/g, "")}`} onClick={() => hit(x.yard, "w", x.id)}><Phone size={16} />Call</a>}</div>
+            <div className="mt-4 flex flex-wrap gap-2">{!l.sold && <button type="button" className="btn btn-quiet" onClick={() => setOpen("visit")}><CalendarDays size={16} />Book a visit</button>}<SaveButton x={x} label />{yard.phone && <a className="btn btn-quiet" href={`tel:${yard.phone.replace(/[^\d+]/g, "")}`} onClick={() => hit(x.yard, "w", x.id)}><Phone size={16} />Call</a>}</div>
           </div>
         </div>
       </div>
@@ -143,6 +144,8 @@ export default function Detail({ x, yard }: { x: ListingFull; yard: Yard }) {
         </section>
       )}
 
+      {x.kind === "slab" && !["granite", "sandstone"].includes(x.material) && <BookMatch src={isPhoto ? at(pic, 720) : pic} name={x.name} photo={isPhoto} />}
+
       {x.kind === "slab" && (
         <section className="grid gap-10 pt-20 lg:grid-cols-2 lg:gap-16">
           <div>
@@ -159,7 +162,7 @@ export default function Detail({ x, yard }: { x: ListingFull; yard: Yard }) {
       )}
 
       {/* On a phone the action stays in reach. */}
-      {!l.sold && <div className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-2 border-t border-surface-3 bg-ground/95 px-4 pb-[calc(0.7rem+env(safe-area-inset-bottom))] pt-2.5 backdrop-blur lg:hidden"><button type="button" className="btn btn-primary flex-1 justify-center" onClick={() => setOpen(mine.length ? "hold" : "price")}>{mine.length ? `Ask about ${mine.length} slab${mine.length === 1 ? "" : "s"}` : "Ask for price"}</button>{yard.whatsapp && <a className="btn btn-quiet" aria-label="WhatsApp" target="_blank" rel="noreferrer" href={waHref(yard.whatsapp, waText(seller, [ask]))} onClick={() => hit(x.yard, "w", x.id)}><WhatsAppIcon size={20} /></a>}</div>}
+      {!l.sold && <div className="fixed inset-x-0 bottom-[calc(3.9rem+env(safe-area-inset-bottom))] z-30 flex items-center gap-2 border-t border-surface-3 bg-ground/95 px-4 pb-2.5 pt-2.5 backdrop-blur lg:hidden"><button type="button" className="btn btn-primary flex-1 justify-center" onClick={() => setOpen(mine.length ? "hold" : "price")}>{mine.length ? `Ask about ${mine.length} slab${mine.length === 1 ? "" : "s"}` : "Ask for price"}</button>{yard.whatsapp && <a className="btn btn-quiet" aria-label="WhatsApp" target="_blank" rel="noreferrer" href={waHref(yard.whatsapp, waText(seller, [ask]))} onClick={() => hit(x.yard, "w", x.id)}><WhatsAppIcon size={20} /></a>}</div>}
       <Enquire open={!!open} want={open ?? "price"} onClose={() => { setOpen(null); if (sent.current) { sent.current = false; setIds([]); } }} items={[ask]} seller={seller} onSent={() => { sent.current = true; }} />
     </>
   );

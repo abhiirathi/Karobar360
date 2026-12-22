@@ -70,9 +70,15 @@ export function Free({ x, className = "" }: { x: Listing; className?: string }) 
   if (l.sqft < 0) return <span className={className}>In stock, ask how much</span>;
   return (
     <span key={hit} data-hit={hit || undefined} className={`live num inline-block whitespace-nowrap ${className}`}>
-      <Roll n={l.sqft} /> sq ft{l.slabs > 0 && <span className="mk-in text-ink-3"> in <Roll n={l.slabs} /> slab{l.slabs === 1 ? "" : "s"}</span>}
+      <Roll n={l.sqft} /> sq ft{l.slabs > 0 && <span className="text-ink-3"> in <Roll n={l.slabs} /> slab{l.slabs === 1 ? "" : "s"}</span>}
     </span>
   );
+}
+
+/** All the sq ft that is free on the marketplace, following every sale. */
+export function FreeNow({ start }: { start: number }) {
+  const { map } = useContext(Ctx), n = map ? Object.values(map).reduce((a, v) => a + Math.max(0, v[0]), 0) : start;
+  return <p className="cond num my-3 text-[2.9rem] 2xl:text-[3.3rem]"><Roll n={n} /> sq ft</p>;
 }
 
 /** Says when the stock on the page was last checked. */

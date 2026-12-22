@@ -1,6 +1,8 @@
 # Marketplace
 
-A site of its own at `/marketplace`, with its own name (`MARKET_NAME` in `lib/market/open.ts`), look (`app/marketplace/market.css`) and company area (`/marketplace/manage`). It opens in a new tab from the SankhyaOS sidebar. Only the stock behind it is shared.
+A site of its own at `/marketplace`, in the look of the SankhyaOS dashboard: a rail on the left, a live stock board, Udaipur green (`app/marketplace/market.css`). It opens in a new tab from the sidebar, and the installed app leaves it to the browser (`scope` in `app/manifest.ts`). Only the stock behind it is shared.
+
+Pages: Today, Slabs, Blocks, Yards, Project planner, My board, Get quotes, and My company (`/marketplace/manage`) for the seller. A stone's page also has slab picking, room view, book-match preview, visit booking and "is this lot enough".
 
 ## Preview
 
@@ -38,4 +40,4 @@ No new tables. `settings.market` (page and rules), `lots[].market` and `blocks[]
 
 ## Pictures
 
-`public/market/hall*` and `tiles` (the opening picture and the tiles), `public/market/stones` (drawn stones) and `public/market/rooms` (rendered rooms) were made for this site. A room is three pictures: the light, the reflections and a mask of where the stone is; `components/market/Room.tsx` lays the chosen stone on it in the browser. They are left out of the pen drive build.
+`public/market/stones` (drawn stones) and `public/market/rooms` (rendered rooms) were made for this site. A room is three pictures: the light, the reflections and a mask of where the stone is; `components/market/Room.tsx` lays the chosen stone on it in the browser. They are left out of the pen drive build.

@@ -407,7 +407,7 @@ export default function StoneApp({ mode, initialView, initialSub, solo = false }
 
   if (solo) return (
     <ManageShell company={db.settings.market?.name || db.settings.company} tabs={current ? kids(current) : []} on={childSub} onTab={(t) => go("market", t)} fresh={market.fresh} page={db.settings.market?.on && db.settings.market.slug ? `/marketplace/${db.settings.market.slug}` : ""} saving={saving}>
-      {shown === "market" ? <Market ctx={ctx} m={market} page={childSub === "stock" ? "stock" : childSub === "leads" ? "leads" : "page"} key={navN} /> : <p className="mk-card p-7 text-ink-2">Your login cannot open this. Ask the owner of your company for access to stock, sales or settings.</p>}
+      {shown === "market" ? <Market ctx={ctx} m={market} page={childSub === "stock" ? "stock" : childSub === "leads" ? "leads" : "page"} key={navN} /> : <p className="mk-panel p-7 text-ink-2">Your login cannot open this. Ask the owner of your company for access to stock, sales or settings.</p>}
       {notice && <div role="status" className={`enter fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full px-5 py-2.5 text-sm font-medium shadow-lg ${notice.tone === "neg" ? "bg-neg text-white" : "bg-ink text-ground"}`}>{notice.text}</div>}
     </ManageShell>
   );

@@ -110,7 +110,7 @@ export default function Room({ room, src, photo = false, className = "", label }
   }, [room, src, photo, bad]);
 
   return (
-    <div className={`relative overflow-hidden rounded-[12px] bg-surface-2 ${className}`}>
+    <div className={`relative overflow-hidden rounded-[3px] bg-surface-2 ${className}`}>
       {bad ? <img src={src} alt={label} className="absolute inset-0 h-full w-full object-cover" /> : <canvas ref={cv} role="img" aria-label={label} className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ${ready ? "opacity-100" : "opacity-0"}`} />}
       {bad && <p className="absolute inset-x-0 bottom-0 bg-black/60 px-4 py-2 text-[0.88rem] text-white">The room view needs a newer browser. This is the stone itself.</p>}
     </div>
@@ -137,7 +137,7 @@ export function RoomTry({ stones }: { stones: { key: string; name: string; href:
         <div role="group" aria-label="Stone" className="grid grid-cols-6 gap-1.5 sm:grid-cols-12">
           {stones.map((x, n) => (
             <button key={x.key} type="button" title={x.name} aria-label={x.name} aria-pressed={n === i} onClick={() => setI(n)}
-              className={`focusable h-12 w-full rounded-[9px] bg-cover bg-center transition-transform duration-300 sm:w-14 ${n === i ? "scale-100 ring-2 ring-accent ring-offset-2 ring-offset-surface" : "hover:-translate-y-0.5"}`} style={{ backgroundImage: `url(${texUrl(x.key, true)})` }} />
+              className={`focusable h-12 w-full rounded-[2px] bg-cover bg-center transition-transform duration-300 sm:w-14 ${n === i ? "scale-100 ring-2 ring-accent ring-offset-2 ring-offset-surface" : "hover:-translate-y-0.5"}`} style={{ backgroundImage: `url(${texUrl(x.key, true)})` }} />
           ))}
         </div>
       </div>
