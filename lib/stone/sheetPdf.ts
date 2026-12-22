@@ -6,10 +6,10 @@ import { plain, save, type Cell, type Sheet } from "./sheetExport";
 const PX = 4; // canvas pixels per pt, for text the PDF's own font cannot write
 
 /** The PDF's font has Latin letters only: ₹ becomes Rs, and Hindi names are drawn as small pictures. */
-const latin = (t: string) => t.replace(/₹\//g, "Rs/").replace(/₹\s?/g, "Rs ").replace(/[–—−]/g, "-").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, "...");
+export const latin = (t: string) => t.replace(/₹\//g, "Rs/").replace(/₹\s?/g, "Rs ").replace(/[–—−]/g, "-").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, "...");
 const odd = (t: string) => /[^\x20-\x7E\u00A0-\u00FF]/.test(t);
 
-function put(doc: jsPDF, t: string, x: number, y: number, size: number, max: number, right: boolean, bold = false) {
+export function put(doc: jsPDF, t: string, x: number, y: number, size: number, max: number, right: boolean, bold = false) {
   if (!t) return;
   doc.setFontSize(size);
   doc.setFont("helvetica", bold ? "bold" : "normal");
