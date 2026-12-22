@@ -14,7 +14,7 @@ export type Secs = Partial<Record<Section, unknown>>;
 type Rec = Record<string, unknown> & { id: string; firmId?: string };
 
 /** Sections whose records belong to one firm of the group. The rest (masters, stores, settings) are the group's. */
-const SCOPED: Section[] = ["blocks", "lots", "sales", "mineCosts", "jobs", "shipments", "damages", "jobwork", "labour", "payments", "counts", "sawRuns"];
+const SCOPED: Section[] = ["blocks", "lots", "sales", "mineCosts", "jobs", "shipments", "damages", "jobwork", "labour", "payments", "counts", "sawRuns", "quotes"];
 
 const recs = (v: unknown) => (Array.isArray(v) ? (v as Rec[]) : []);
 const copy = <T,>(v: T): T => (v === undefined ? v : structuredClone(v));

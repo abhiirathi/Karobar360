@@ -1,17 +1,19 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy, ExternalLink, Eye, EyeOff, ImagePlus, MessageSquareText, Phone, QrCode, ReceiptText, Share2, Star, Trash2, UserPlus, X } from "lucide-react";
+import { Check, Copy, ExternalLink, Eye, EyeOff, ImagePlus, MessageSquareText, FileText, Phone, QrCode, ReceiptText, Share2, Star, Trash2, UserPlus, X } from "lucide-react";
 import WhatsAppIcon from "@/components/WhatsAppIcon";
-import { dmy, today, uid } from "@/lib/stone/calc";
+import { dmy, rs, today, uid } from "@/lib/stone/calc";
 import { inStock } from "@/lib/stone/godowns";
 import { RESERVE_DAYS, addDays, freeSqft, reserveOf, reservedMap } from "@/lib/stone/reserve";
 import { emptyParty } from "@/lib/stone/seed";
-import type { Block, Reservation, SlabLot } from "@/lib/stone/types";
+import type { Block, Quote, Reservation, SlabLot } from "@/lib/stone/types";
 import { onShow, publicPrice, slugify, slugProblem } from "@/lib/market/project";
 import { COLOURS, stoneLook, texUrl } from "@/lib/market/stones";
 import { nf } from "@/lib/market/calc";
 import type { Lead, LeadStatus, MarketItem, MarketSettings, MarketStats, ShowRule } from "@/lib/market/types";
 import { fileSrc } from "./files";
+import { QuoteBadge, QuoteForm, QuoteView } from "./Quotes";
+import { quoteFromLead, quoteTotals } from "@/lib/stone/quotes";
 import { ReserveForm } from "./Reserved";
 import type { Ctx } from "./StoneApp";
 import { Toggle } from "./Team";
@@ -381,6 +383,7 @@ function Leads({ ctx, m }: { ctx: Ctx; m: MarketState }) {
   useEffect(() => { if (demo && !ex.length) setEx(samples(ctx)); }, [demo]); // eslint-disable-line react-hooks/exhaustive-deps
   const leads = demo ? [...ex, ...(m.info?.leads ?? [])] : m.info?.leads ?? [];
   const [f, setF] = useState<"open" | "won" | "all">("open"), [id, setId] = useState(""), [hold, setHold] = useState<{ lot: SlabLot; r: Reservation } | null>(null);
+  const [quote, setQuote] = useState<{ q: Quote; edit: boolean } | null>(null);
   const can = ctx.edit("sales"), list = leads.filter((l) => (f === "all" ? true : f === "won" ? l.status === "won" : !["won", "lost"].includes(l.status)));
   const phone = typeof window !== "undefined" && window.innerWidth < 1024, l = list.find((x) => x.id === id) ?? (phone ? undefined : list[0]);
   const patch = async (x: Lead, p: Partial<Pick<Lead, "status" | "note" | "partyId">>) => {
@@ -400,6 +403,8 @@ function Leads({ ctx, m }: { ctx: Ctx; m: MarketState }) {
     ctx.say(`${p.company} added to customers`, "good");
     return p.id;
   };
+  const quoteOf = (x: Lead) => [...(ctx.root.quotes ?? [])].reverse().find((q) => q.leadId === x.id);
+  const openQuote = (x: Lead) => { const have = quoteOf(x); setQuote(have ? { q: have, edit: false } : { q: quoteFromLead(ctx.root, { ...x, name: x.name.replace(/^Example: /, "") }), edit: true }); };
   // One reservation per customer per lot: slabs asked for now join what they already hold there.
   const startHold = (x: Lead, lot: SlabLot, slabIds: string[]) => {
     const customerId = addParty(x), have = reserveOf(lot, customerId);
@@ -429,9 +434,13 @@ function Leads({ ctx, m }: { ctx: Ctx; m: MarketState }) {
       <p className="mt-4 text-[0.92rem] text-ink-2"><span className="num">{l.phone}</span>{l.email && <> · {l.email}</>}</p>
       <div className="mt-5 flex flex-wrap gap-2 border-t border-surface-2 pt-5">
         {can && (party(l) ? <span className="inline-flex items-center gap-1.5 text-[0.9rem] text-accent"><Check size={15} />In your customers</span> : <button className="btn btn-quiet btn-sm" onClick={() => addParty(l)}><UserPlus size={14} />Add to customers</button>)}
-        {can && <button className="btn btn-quiet btn-sm" onClick={() => { addParty(l); ctx.go("sales", "new"); }}><ReceiptText size={14} />Make invoice</button>}
+        {can && ctx.money && (() => { const q = quoteOf(l), inv = q?.saleId && ctx.root.sales.some((s) => s.id === q.saleId); return <>
+          {!q && <button className="btn btn-primary btn-sm" onClick={() => openQuote(l)}><FileText size={14} />Make quotation</button>}
+          {inv ? <button className="btn btn-quiet btn-sm" onClick={() => ctx.go("sales", `inv:${q!.saleId}`)}><ReceiptText size={14} />Open invoice</button> : <button className="btn btn-quiet btn-sm" onClick={() => { if (q) { ctx.go("sales", `fromquote:${q.id}`); return; } addParty(l); ctx.go("sales", "new"); }}><ReceiptText size={14} />Make invoice</button>}
+        </>; })()}
         {ctx.admin && <button className="btn btn-quiet btn-sm ml-auto !text-neg" onClick={() => void drop(l)}><Trash2 size={14} />Delete</button>}
       </div>
+      {ctx.money && quoteOf(l) && (() => { const q = quoteOf(l)!; return <button type="button" onClick={() => openQuote(l)} className="focusable mt-4 flex w-full flex-wrap items-center gap-x-4 gap-y-1 rounded-xl bg-accent-soft px-4 py-3 text-left"><FileText size={17} className="text-accent" /><span className="font-medium">Quotation {q.no}</span><span className="num text-ink-2">{rs(Math.round(quoteTotals(ctx.root, q).total))} · till {dmy(q.till)}</span><span className="ml-auto"><QuoteBadge q={q} /></span></button>; })()}
       <div className="mt-5"><div className="mb-1.5 text-[0.82rem] font-medium text-ink-2">Where it stands</div><div className="flex flex-wrap gap-1.5">{STATUS.map((s) => <button key={s.key} type="button" className="chip" disabled={!can} data-on={l.status === s.key} aria-pressed={l.status === s.key} onClick={() => void patch(l, { status: s.key })}>{s.label}</button>)}</div></div>
       <LeadNote key={l.id} l={l} can={can} onSave={(note) => void patch(l, { note })} />
     </div>
@@ -449,6 +458,8 @@ function Leads({ ctx, m }: { ctx: Ctx; m: MarketState }) {
           {phone && l && <Drawer open title="Enquiry" onClose={() => setId("")}>{card}</Drawer>}
         </div>
       )}
+      {quote?.edit && <QuoteForm ctx={ctx} initial={quote.q} onClose={() => setQuote(null)} onSaved={(q) => setQuote({ q, edit: false })} />}
+      {quote && !quote.edit && (() => { const q = (ctx.root.quotes ?? []).find((x) => x.id === quote.q.id) ?? quote.q; return <QuoteView ctx={ctx} quote={q} onClose={() => setQuote(null)} onEdit={() => setQuote({ q, edit: true })} onInvoice={() => { setQuote(null); ctx.go("sales", `fromquote:${q.id}`); }} onSent={() => { const x = leads.find((y) => y.id === q.leadId); if (x && !["won", "quoted"].includes(x.status)) void patch(x, { status: "quoted" }); }} />; })()}
       {hold && <ReserveForm ctx={ctx} lot={ctx.root.lots.find((x) => x.id === hold.lot.id) ?? hold.lot} initial={hold.r} onClose={() => setHold(null)} />}
     </div>
   );

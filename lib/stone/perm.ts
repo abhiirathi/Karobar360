@@ -2,7 +2,7 @@
 
 export type Level = "none" | "view" | "edit";
 export type AreaKey = "quarry" | "blocks" | "processing" | "jobwork" | "stores" | "stock" | "sales" | "trade" | "parties" | "tally" | "settings" | "labour" | "ledgers";
-export type Section = "settings" | "parties" | "blocks" | "mineCosts" | "jobs" | "lots" | "damages" | "shipments" | "sales" | "tally" | "tallyCfg" | "stores" | "jobwork" | "labour" | "payments" | "counts" | "sawRuns";
+export type Section = "settings" | "parties" | "blocks" | "mineCosts" | "jobs" | "lots" | "damages" | "shipments" | "sales" | "tally" | "tallyCfg" | "stores" | "jobwork" | "labour" | "payments" | "counts" | "sawRuns" | "quotes";
 
 export interface Perms {
   areas: Partial<Record<AreaKey, Level>>;
@@ -42,7 +42,7 @@ export const AREAS: { key: AreaKey; label: string; hint: string }[] = [
   { key: "settings", label: "Company settings", hint: "Rates, royalty, invoice format, catalogue" },
 ];
 
-export const ALL_SECTIONS: Section[] = ["settings", "parties", "blocks", "mineCosts", "jobs", "lots", "damages", "shipments", "sales", "tally", "tallyCfg", "stores", "jobwork", "labour", "payments", "counts", "sawRuns"];
+export const ALL_SECTIONS: Section[] = ["settings", "parties", "blocks", "mineCosts", "jobs", "lots", "damages", "shipments", "sales", "tally", "tallyCfg", "stores", "jobwork", "labour", "payments", "counts", "sawRuns", "quotes"];
 
 /** Data each area reads, and the part of it the area may change. */
 const AREA_SECTIONS: Record<AreaKey, { rw: Section[]; r: Section[] }> = {
@@ -53,7 +53,7 @@ const AREA_SECTIONS: Record<AreaKey, { rw: Section[]; r: Section[] }> = {
   jobwork: { rw: ["jobwork", "payments"], r: ["parties", "sales", "tallyCfg", "sawRuns"] },
   stores: { rw: ["stores"], r: ["parties", "jobs"] },
   stock: { rw: ["lots", "counts"], r: ["blocks", "jobs"] },
-  sales: { rw: ["sales", "lots", "blocks", "payments"], r: ["parties", "tallyCfg", "jobwork"] },
+  sales: { rw: ["sales", "lots", "blocks", "payments", "quotes"], r: ["parties", "tallyCfg", "jobwork"] },
   trade: { rw: ["shipments", "blocks", "lots"], r: ["parties"] },
   parties: { rw: ["parties"], r: [] },
   tally: { rw: ["tallyCfg"], r: ["tally", "sales", "parties", "blocks", "lots", "stores", "payments"] },

@@ -382,7 +382,7 @@ export default function StoneApp({ mode, initialView, initialSub, solo = false }
   };
   const upd = (fn: (d: StoneDB) => void) => update((d) => {
     if (!firm) { fn(d); return; }
-    const before = { ...d, blocks: [...d.blocks], lots: [...d.lots], sales: [...d.sales], mineCosts: [...d.mineCosts], jobs: [...d.jobs], shipments: [...d.shipments], damages: [...d.damages], jobwork: [...(d.jobwork ?? [])], labour: [...(d.labour ?? [])], payments: [...(d.payments ?? [])], counts: [...(d.counts ?? [])], sawRuns: [...(d.sawRuns ?? [])] };
+    const before = { ...d, blocks: [...d.blocks], lots: [...d.lots], sales: [...d.sales], mineCosts: [...d.mineCosts], jobs: [...d.jobs], shipments: [...d.shipments], damages: [...d.damages], jobwork: [...(d.jobwork ?? [])], labour: [...(d.labour ?? [])], payments: [...(d.payments ?? [])], counts: [...(d.counts ?? [])], sawRuns: [...(d.sawRuns ?? [])], quotes: [...(d.quotes ?? [])] };
     fn(d);
     tagNew(before, d, firm.id);
   });

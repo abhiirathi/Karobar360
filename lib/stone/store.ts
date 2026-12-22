@@ -112,6 +112,7 @@ function build(p: Payload): StoneDB {
     payments: arr("payments"),
     counts: arr("counts"),
     sawRuns: arr("sawRuns"),
+    quotes: arr("quotes"),
   };
 }
 
@@ -328,7 +329,7 @@ export function useStone(mode: StoneMode, member: Me | null = null) {
   /** Pen drive edition, first run: an empty workspace with the company's own name and sections. */
   const createOffline = useCallback((settings: StoneDB["settings"]) => {
     const fresh = seed();
-    const next: StoneDB = { ...fresh, ...EMPTY, labour: [], payments: [], counts: [], sawRuns: [], settings: { ...fresh.settings, ...settings, firms: settings.firms ?? [] } };
+    const next: StoneDB = { ...fresh, ...EMPTY, labour: [], payments: [], counts: [], sawRuns: [], quotes: [], settings: { ...fresh.settings, ...settings, firms: settings.firms ?? [] } };
     saveOffline(next);
     set(next);
     setStatus("ready");

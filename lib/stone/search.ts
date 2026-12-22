@@ -52,6 +52,11 @@ export function searchIndex(db: StoneDB, can: SearchScope, root: StoneDB = db): 
     }
   }
 
+  if (can.views.has("sales")) for (const q of db.quotes ?? []) out.push({
+    key: `q${q.id}`, firm: firmOf(q, db.settings), kind: "Quotation", no: q.no, title: `Quotation ${q.no}`, sub: [q.to.company || q.to.name, dmy(q.date)].filter(Boolean).join(" · "), go: ["sales", `quote:${q.id}`],
+    find: [q.no, q.to.name, q.to.company, q.to.city, q.to.phone, ...(q.said ?? []).map((x) => `${x.name} ${x.spec}`)].filter(Boolean).join(" "),
+  });
+
   if (can.views.has("purchases")) {
     const bills = new Map<string, Block[]>();
     for (const b of db.blocks) if (b.source !== "own_mine") bills.set(b.purchaseId || b.id, [...(bills.get(b.purchaseId || b.id) ?? []), b]);

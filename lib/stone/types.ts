@@ -516,6 +516,29 @@ export interface Sale {
   freightBy?: "us" | "customer"; // customer = their own vehicle / ex-works, so no freight on the bill
 }
 
+/** A price offered for a few days (lib/stone/quotes.ts). It holds no stock; `saleId` is the invoice it became. Added Dec 2026. */
+export interface Quote {
+  id: string;
+  no: string;
+  date: string;
+  till: string; // valid till
+  customerId?: string; // when the buyer is in Masters
+  to: { name: string; company?: string; phone: string; email?: string; city: string; state: string; gstin?: string };
+  lines: SaleLine[];
+  freight: number;
+  gstRate: number;
+  hsn: string;
+  notes: string;
+  terms: string;
+  status: "draft" | "sent" | "billed" | "lost";
+  sentAt?: string; // ISO time
+  said?: { name: string; spec: string }[]; // how each line read when saved, for when its lot is cleared later
+  leadId?: string; // the marketplace enquiry it answers
+  saleId?: string;
+  firmId?: string;
+  by?: string;
+}
+
 export type StoreCat = "epoxy" | "resin" | "polish" | "abrasive" | "blades" | "netting" | "chemicals" | "fuel" | "spares" | "packing" | "other";
 
 /** Consumables and stores: epoxy, resin, polishing powder, abrasives, blades, wire, spares, packing, diesel. */
@@ -611,6 +634,8 @@ export interface StoneSettings {
   catalogue?: { enabled: boolean; showRates: boolean; whatsapp: string; note: string };
   /** Marketplace: the company's public page and what of its stock is on it (lib/market/types.ts). Off unless switched on. Added Dec 2026. */
   market?: import("@/lib/market/types").MarketSettings;
+  /** Terms printed on quotations, as last typed. */
+  quoteTerms?: string;
   /** Settings → Menu: sections switched off for the whole company, e.g. "stores" or "inventory:gallery". */
   hiddenNav?: string[];
   /** Settings → Menu: sections that start switched off (MENU_OFF_BY_DEFAULT) and the company switched on, e.g. "trolley". */
@@ -711,6 +736,7 @@ export interface StoneDB {
   counts?: StockCount[];
   /** Saw runs typed in on Manufacturing efficiency (block in, slabs out), not tied to a lot. Added Dec 2026; missing in older data. */
   sawRuns?: SawRun[];
+  quotes?: Quote[];
 }
 
 // ─── Job work: cutting a customer's own block into slabs for a charge ───
