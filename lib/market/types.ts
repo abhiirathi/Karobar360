@@ -28,7 +28,10 @@ export interface MarketSettings {
   photos?: string[];
   slabs?: ShowRule; // unset = all
   blocks?: ShowRule; // unset = all
-  rates?: boolean; // show the list price
+  rates?: boolean; // show the price of slabs
+  priceBy?: "sqft" | "slab" | "both"; // how it is shown; unset = per sq ft
+  blockRates?: boolean; // show the price of blocks that have one
+  nego?: boolean; // "Open to offers" beside every price
   qty?: boolean; // show the exact sq ft and slab count; unset = yes
 }
 
@@ -38,7 +41,11 @@ export interface MarketItem {
   top?: boolean; // first on the company's page
   text?: string; // a line for buyers
   colour?: Colour;
+  price?: boolean; // true = show its price, false = hide it, whatever the page's rule
+  rate?: number; // its price for buyers: a slab lot per sq ft (unset = its list price), a block as `per` says
+  per?: BlockPer; // blocks only; unset = tonne
 }
+export type BlockPer = "tonne" | "block";
 
 export type Colour = "white" | "beige" | "grey" | "black" | "brown" | "green" | "blue" | "pink" | "yellow" | "multi";
 
@@ -67,7 +74,10 @@ export interface Listing {
   tonnes?: number;
   slabs: number; // free slabs (1 for a block); -1 = not told
   sqft: number; // free sq ft; -1 = not told
-  rate: number; // ₹ per sq ft; 0 = ask
+  rate: number; // ₹; 0 = ask. Slabs: always per sq ft. Blocks: see `per`
+  per: "sqft" | "slab" | "both" | BlockPer; // how the price is shown
+  each: number; // ₹ for an average slab, when shown by the slab
+  nego?: boolean;
   photos: string[];
   text: string;
   top: boolean;

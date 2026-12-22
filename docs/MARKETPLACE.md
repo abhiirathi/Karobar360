@@ -1,6 +1,14 @@
 # Marketplace
 
-Public pages at `/marketplace`, for buyers. Companies run their side from the dashboard: **Marketplace** in the sidebar.
+A site of its own at `/marketplace`, with its own name (`MARKET_NAME` in `lib/market/open.ts`), look (`app/marketplace/market.css`) and company area (`/marketplace/manage`). It opens in a new tab from the SankhyaOS sidebar. Only the stock behind it is shared.
+
+## Preview
+
+`MARKET_PUBLIC` in `lib/market/open.ts` is `false`: only the logins in `lib/server/marketgate.ts` (and `K360_MARKET_PREVIEW`) can open it. Every page and API checks. Nothing on the website links to it. Set it to `true` to open it to everyone.
+
+## Prices
+
+Hidden until the company shows them. My page has the rule: slabs, blocks, and per sq ft, per slab or both. Stock and prices can show or hide one lot or block, or give it another price. `publicPrice` in `lib/market/project.ts` is the only place a price leaves by; it never reads a cost.
 
 ## How stock stays live
 
@@ -30,4 +38,4 @@ No new tables. `settings.market` (page and rules), `lots[].market` and `blocks[]
 
 ## Pictures
 
-`public/market/stones` (drawn stones) and `public/market/rooms` (rendered rooms) were made for this site. A room is three pictures: the light, the reflections and a mask of where the stone is; `components/market/Room.tsx` lays the chosen stone on it in the browser. They are left out of the pen drive build.
+`public/market/hall*` and `tiles` (the opening picture and the tiles), `public/market/stones` (drawn stones) and `public/market/rooms` (rendered rooms) were made for this site. A room is three pictures: the light, the reflections and a mask of where the stone is; `components/market/Room.tsx` lays the chosen stone on it in the browser. They are left out of the pen drive build.

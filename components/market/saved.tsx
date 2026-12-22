@@ -1,7 +1,6 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { Bookmark } from "lucide-react";
-import Link from "next/link";
+import { Heart } from "lucide-react";
 import type { Listing } from "@/lib/market/types";
 
 // The shortlist lives in this browser: no account needed. "yard/id" keys, newest first; a link can carry it to someone else.
@@ -28,20 +27,11 @@ export function SavedProvider({ children }: { children: React.ReactNode }) {
 export function SaveButton({ x, label }: { x: Pick<Listing, "yard" | "id" | "name">; label?: boolean }) {
   const s = useSaved(), on = s.has(x);
   const go = (e: React.MouseEvent) => { e.preventDefault(); e.stopPropagation(); s.toggle(x); };
-  if (label) return <button type="button" onClick={go} aria-pressed={on} className="btn btn-quiet"><Bookmark size={17} fill={on ? "currentColor" : "none"} />{on ? "On your shortlist" : "Add to shortlist"}</button>;
+  if (label) return <button type="button" onClick={go} aria-pressed={on} className="btn btn-quiet"><Heart size={17} fill={on ? "currentColor" : "none"} />{on ? "Saved" : "Save"}</button>;
   return (
-    <button type="button" onClick={go} aria-pressed={on} aria-label={on ? `Take ${x.name} off your shortlist` : `Add ${x.name} to your shortlist`}
-      className={`focusable absolute right-2.5 top-2.5 z-10 grid size-10 place-items-center rounded-full backdrop-blur transition-[transform,background-color] active:scale-90 ${on ? "bg-accent text-accent-ink" : "bg-black/40 text-white hover:bg-black/60"}`}>
-      <Bookmark size={17} strokeWidth={2} fill={on ? "currentColor" : "none"} />
+    <button type="button" onClick={go} aria-pressed={on} aria-label={on ? `Take ${x.name} off your saved stones` : `Add ${x.name} to your saved stones`}
+      className={`focusable absolute right-4.5 top-4.5 z-10 grid size-10 place-items-center rounded-full backdrop-blur transition-[transform,background-color] active:scale-90 ${on ? "bg-surface text-accent shadow" : "bg-surface text-ink shadow hover:text-accent"}`}>
+      <Heart size={17} strokeWidth={2} fill={on ? "currentColor" : "none"} />
     </button>
-  );
-}
-
-export function SavedLink() {
-  const { keys } = useSaved();
-  return (
-    <Link href="/marketplace/saved" className="focusable inline-flex h-10 items-center gap-2 rounded-full bg-surface px-3.5 text-[0.92rem] font-medium transition-colors hover:bg-surface-2">
-      <Bookmark size={16} fill={keys.length ? "currentColor" : "none"} /><span className="max-sm:sr-only">Shortlist</span>{keys.length > 0 && <span key={keys.length} className="num enter">{keys.length}</span>}
-    </Link>
   );
 }

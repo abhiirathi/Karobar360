@@ -70,7 +70,7 @@ export function Free({ x, className = "" }: { x: Listing; className?: string }) 
   if (l.sqft < 0) return <span className={className}>In stock, ask how much</span>;
   return (
     <span key={hit} data-hit={hit || undefined} className={`live num inline-block whitespace-nowrap ${className}`}>
-      <Roll n={l.sqft} /> sq ft{l.slabs > 0 && <span className="text-ink-3"> in <Roll n={l.slabs} /> slab{l.slabs === 1 ? "" : "s"}</span>}
+      <Roll n={l.sqft} /> sq ft{l.slabs > 0 && <span className="mk-in text-ink-3"> in <Roll n={l.slabs} /> slab{l.slabs === 1 ? "" : "s"}</span>}
     </span>
   );
 }

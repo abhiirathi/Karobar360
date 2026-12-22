@@ -37,7 +37,7 @@ export default async function Company({ params, searchParams }: P) {
       {ld && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />}
       <div className="slabpic !rounded-none h-[38vw] max-h-[460px] min-h-52"><img src={at(cover, 1920)} alt={y.cover ? `${y.name}, yard` : ""} fetchPriority="high" /></div>
       <div className="mk-wrap">
-        <div className="relative z-10 -mt-12 flex items-end gap-5 sm:-mt-16">{y.logo ? <img src={at(y.logo, 360)} alt={`${y.name} logo`} className="size-24 rounded-[3px] bg-white object-contain p-1.5 shadow-lg sm:size-32" /> : <span aria-hidden className="cond grid size-24 place-items-center rounded-[3px] bg-surface text-[3.4rem] shadow-lg sm:size-32 sm:text-[4.4rem]">{y.name.slice(0, 1)}</span>}</div>
+        <div className="relative z-10 -mt-12 flex items-end gap-5 sm:-mt-16">{y.logo ? <img src={at(y.logo, 360)} alt={`${y.name} logo`} className="size-24 rounded-[12px] bg-white object-contain p-1.5 shadow-lg sm:size-32" /> : <span aria-hidden className="cond grid size-24 place-items-center rounded-[12px] bg-surface text-[3.4rem] shadow-lg sm:size-32 sm:text-[4.4rem]">{y.name.slice(0, 1)}</span>}</div>
         <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16">
           <div>
             <h1 className="cond text-[2.9rem] sm:text-[4.4rem]">{y.name}</h1>
@@ -64,7 +64,7 @@ export default async function Company({ params, searchParams }: P) {
             </div>
           </section>
         )}
-        {y.photos.length > 0 && <section className="pt-20"><h2 className="cond text-[2.3rem] sm:text-[3rem]">Yard and work</h2><div className="mt-7 columns-2 gap-3 lg:columns-3 [&>*]:mb-3">{y.photos.map((s, i) => <img key={s} src={at(s, 720)} alt={`${y.name}, photo ${i + 1}`} loading="lazy" className="w-full rounded-[3px]" />)}</div></section>}
+        {y.photos.length > 0 && <section className="pt-20"><h2 className="cond text-[2.3rem] sm:text-[3rem]">Yard and work</h2><div className="mt-7 columns-2 gap-3 lg:columns-3 [&>*]:mb-3">{y.photos.map((s, i) => <img key={s} src={at(s, 720)} alt={`${y.name}, photo ${i + 1}`} loading="lazy" className="w-full rounded-[12px]" />)}</div></section>}
       </div>
     </LiveStock>
   );

@@ -12,7 +12,7 @@ import { AreaInputs, useArea } from "./Calc";
 import Enquire, { hit, waHref, waText, type Ask } from "./Enquire";
 import Room, { RoomTabs } from "./Room";
 import { SaveButton } from "./saved";
-import { Pic, light, sizeOf } from "./Slab";
+import { Pic, light, sizeOf, Price } from "./Slab";
 
 /** The picture of the stone, large; the pointer is a lens over the veins. */
 function Photos({ x }: { x: ListingFull }) {
@@ -41,7 +41,7 @@ function Photos({ x }: { x: ListingFull }) {
         <span className="pointer-events-none absolute bottom-3 right-3 z-10 inline-flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1.5 text-[0.82rem] text-white backdrop-blur"><ZoomIn size={14} />{pics.length > 1 ? `${i + 1} of ${pics.length}` : "Zoom"}</span>
         {(x.sample || !x.photos.length) && <span className="pointer-events-none absolute bottom-3 left-3 z-10 rounded-full bg-black/55 px-3 py-1.5 text-[0.82rem] text-white backdrop-blur">{x.sample ? "Sample stock" : "Drawing, ask the company for photos"}</span>}
       </div>
-      {pics.length > 1 && <div className="no-bar mt-2 flex gap-2 overflow-x-auto p-1">{pics.map((p, n) => <button key={p} type="button" aria-label={`Photo ${n + 1}`} aria-pressed={n === i} onClick={() => setI(n)} className={`focusable h-16 w-24 shrink-0 overflow-hidden rounded-[2px] ${n === i ? "ring-2 ring-accent ring-offset-2 ring-offset-ground" : "opacity-75 hover:opacity-100"}`}><img src={at(p, 360)} alt="" loading="lazy" className="h-full w-full object-cover" /></button>)}</div>}
+      {pics.length > 1 && <div className="no-bar mt-2 flex gap-2 overflow-x-auto p-1">{pics.map((p, n) => <button key={p} type="button" aria-label={`Photo ${n + 1}`} aria-pressed={n === i} onClick={() => setI(n)} className={`focusable h-16 w-24 shrink-0 overflow-hidden rounded-[9px] ${n === i ? "ring-2 ring-accent ring-offset-2 ring-offset-ground" : "opacity-75 hover:opacity-100"}`}><img src={at(p, 360)} alt="" loading="lazy" className="h-full w-full object-cover" /></button>)}</div>}
       <dialog ref={dlg} onClose={() => setFull(false)} aria-label={`${x.name}, full screen`} onKeyDown={(e) => { if (e.key === "ArrowRight") step(1); if (e.key === "ArrowLeft") step(-1); }} className="m-0 h-dvh max-h-none w-screen max-w-none bg-black/95 p-0 backdrop:bg-black">
         {full && <div className="relative grid h-full place-items-center">
           <img src={at(src, 1920)} alt={x.name} className="max-h-[100dvh] max-w-full object-contain" />
@@ -90,7 +90,7 @@ export default function Detail({ x, yard }: { x: ListingFull; yard: Yard }) {
         <div>
           <h1 className="cond text-[2.9rem] sm:text-[3.6rem]">{x.name}</h1>
           {x.aliases.length > 0 && <p className="mt-1 text-[0.95rem] text-ink-3">Also sold as {x.aliases.join(", ")}</p>}
-          <p className="num mt-4 text-[1.5rem] font-semibold tracking-tight">{x.kind === "slab" && l.rate > 0 ? <>₹{nf(l.rate)} <span className="text-[1rem] font-normal text-ink-2">per sq ft, before GST and delivery</span></> : "Price on request"}</p>
+          <div className="mt-4"><Price x={x} big />{l.rate > 0 && <p className="text-[0.86rem] text-ink-3">Before GST and delivery</p>}</div>
           <p className="mt-2 text-[1.12rem]"><Free x={x} /></p>
           <Checked className="mt-1 text-[0.84rem] text-ink-3" />
           {x.text && <p className="mt-4 text-ink-2">{x.text}</p>}
@@ -102,7 +102,7 @@ export default function Detail({ x, yard }: { x: ListingFull; yard: Yard }) {
           <dl className="mt-7 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-surface-3 pt-6 text-[0.98rem]">{facts.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt className="text-[0.88rem] text-ink-3">{k}</dt><dd className="mt-0.5 font-medium">{v}</dd></div>)}</dl>
           <div className="mt-6 border-t border-surface-3 pt-6">
             <Link href={`/marketplace/${yard.slug}`} className="focusable group flex items-center gap-3.5">
-              {yard.logo ? <img src={at(yard.logo, 96)} alt="" className="size-13 shrink-0 rounded-[3px] bg-white object-contain" /> : <span className="cond grid size-13 shrink-0 place-items-center rounded-[3px] bg-surface text-[1.6rem]" aria-hidden>{yard.name.slice(0, 1)}</span>}
+              {yard.logo ? <img src={at(yard.logo, 96)} alt="" className="size-13 shrink-0 rounded-[12px] bg-white object-contain" /> : <span className="cond grid size-13 shrink-0 place-items-center rounded-[12px] bg-surface text-[1.6rem]" aria-hidden>{yard.name.slice(0, 1)}</span>}
               <span className="min-w-0"><span className="block truncate font-semibold group-hover:text-accent">{yard.name}</span><span className="block truncate text-[0.9rem] text-ink-2">{[yard.city, `${yard.lots + yard.blocks} stones in stock`].filter(Boolean).join(", ")}</span></span>
             </Link>
             <div className="mt-4 flex flex-wrap gap-2"><SaveButton x={x} label />{yard.phone && <a className="btn btn-quiet" href={`tel:${yard.phone.replace(/[^\d+]/g, "")}`} onClick={() => hit(x.yard, "w", x.id)}><Phone size={16} />Call</a>}</div>

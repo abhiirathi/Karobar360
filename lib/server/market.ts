@@ -1,3 +1,4 @@
+import { MARKET_NAME } from "@/lib/market/open";
 // The marketplace, server side. A company is listed when three things hold: its address is claimed (k_config
 // "market:<slug>" = its id), its own switch is on (settings.market.on), and its account is not locked.
 // Stock is read from the company's own records each time and kept for a few seconds, never stored a second time.
@@ -261,9 +262,9 @@ export async function mailLead(org: string, email: string, company: string, l: L
   const stone = l.items.map((i) => `${i.name}${i.code ? ` (${i.kind === "block" ? "block" : "lot"} ${i.code})` : ""}${i.slabs ? `, ${i.slabs} slab${i.slabs === 1 ? "" : "s"}` : ""}${i.sqft ? `, ${Math.round(i.sqft)} sq ft` : ""}`).join("; ");
   const rows: [string, string][] = [["Name", l.name], ["Mobile", l.phone], ["Email", l.email], ["City", l.city], ["Buyer", l.role], ["Wants", l.kind === "need" ? "Stone for a job" : wantLabel(l.want)], ["Stone", stone || (l.need?.stone ?? "")], ["For", l.need?.use ?? ""], ["Area", l.need?.area ? `${l.need.area} sq ft` : ""], ["Budget", l.need?.budget ? `₹${l.need.budget} per sq ft` : ""], ["Needed by", l.need?.by ?? ""], ["Message", l.message]];
   const on = rows.filter(([, v]) => v);
-  const url = `${SITE_URL}/stone?v=market&t=leads`;
+  const url = `${SITE_URL}/marketplace/manage?t=leads`;
   const subject = l.kind === "need" ? `Marketplace: ${l.name} needs ${l.need?.stone || "stone"}` : `Marketplace: ${l.name} asked about ${l.items[0]?.name ?? company}`;
-  const text = `${l.name} sent an enquiry to ${company} from the SankhyaOS marketplace.\n\n${on.map(([k, v]) => `${k}: ${v}`).join("\n")}\n\nReply to them directly, or open your enquiries: ${url}`;
+  const text = `${l.name} sent an enquiry to ${company} from ${MARKET_NAME}.\n\n${on.map(([k, v]) => `${k}: ${v}`).join("\n")}\n\nReply to them directly, or open your enquiries: ${url}`;
   const html = `<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;max-width:520px;margin:0 auto;padding:28px 22px;color:#1b1d1c"><div style="font-weight:700;font-size:18px">Sankhya OS</div>
 <h1 style="font-size:20px;margin:22px 0 14px;line-height:1.25">${esc(subject.replace(/^Marketplace: /, ""))}</h1><table style="border-collapse:collapse;font-size:15px">${on.map(([k, v]) => `<tr><td style="padding:6px 14px 6px 0;color:#7f837f;vertical-align:top;white-space:nowrap">${k}</td><td style="padding:6px 0">${esc(v).replace(/\n/g, "<br>")}</td></tr>`).join("")}</table>
 <a href="${url}" style="display:inline-block;margin-top:22px;background:#0d6b4e;color:#fff;text-decoration:none;padding:12px 20px;border-radius:999px;font-weight:600">Open your enquiries</a></div>`;
