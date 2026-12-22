@@ -28,6 +28,13 @@ describe("PDF catalogue stock", () => {
     for (const b of db.blocks) if (!["godown", "at_mine"].includes(b.status)) expect(blocks).not.toContain(b.no);
     expect(new Set(items.map((i) => i.key)).size).toBe(items.length);
   });
+  it("puts all slabs first, then the blocks", () => {
+    const db = seed(), kinds = catalogueStock(db, db, o).items.map((i) => i.key.split(":")[0]);
+    const first = kinds.indexOf("block");
+    expect(first).toBeGreaterThan(0);
+    expect(kinds.slice(0, first).every((k) => k === "lot")).toBe(true);
+    expect(kinds.slice(first).every((k) => k === "block")).toBe(true);
+  });
   it("shows only what is free to sell in a lot, with its block's number", () => {
     const db = seed(), { items } = catalogueStock(db, db, o);
     const l = db.lots.find((x) => x.lotNo === "L-118")!, i = items.find((x) => x.lotNo === "L-118")!;

@@ -54,6 +54,8 @@ export function catalogueStock(db: StoneDB, root: StoneDB, o: CatOptions): CatSt
     if (sqft <= 0) { noSize.push(b.no); continue; }
     items.push({ key: `block:${b.id}`, blockNo: b.no, lotNo: "", quality: b.variety, finish: o.finish, thicknessMm: o.thicknessMm, sqft, photos: [...new Set(b.photos ?? [])] });
   }
-  items.sort((a, b) => a.quality.localeCompare(b.quality) || (a.blockNo || a.lotNo).localeCompare(b.blockNo || b.lotNo, undefined, { numeric: true }));
+  // Slabs ready to sell come first, then the blocks; each by quality and number.
+  const uncut = (i: CatItem) => (i.key.startsWith("block:") ? 1 : 0);
+  items.sort((a, b) => uncut(a) - uncut(b) || a.quality.localeCompare(b.quality) || (a.blockNo || a.lotNo).localeCompare(b.blockNo || b.lotNo, undefined, { numeric: true }));
   return { items, noSize };
 }
