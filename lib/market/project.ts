@@ -113,7 +113,7 @@ export const brief = ({ items: _i, ...x }: ListingFull): Listing => x;
 
 export const slugify = (v: string) => v.normalize("NFKD").toLowerCase().replace(/&/g, " and ").replace(/\b(pvt|private|ltd|limited|llp|inc)\b\.?/g, " ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48).replace(/-+$/, "");
 /** Addresses the marketplace itself uses. */
-export const RESERVED_SLUGS = new Set(["stones", "companies", "saved", "sell", "requirement", "api", "admin", "sample-yard", "about", "help", "search", "sankhyaos", "marketplace"]);
+export const RESERVED_SLUGS = new Set(["blocks", "planner", "manage", "stones", "companies", "saved", "sell", "requirement", "api", "admin", "sample-yard", "about", "help", "search", "sankhyaos", "marketplace"]);
 export const validSlug = (v: string) => /^[a-z0-9](?:[a-z0-9-]{1,46}[a-z0-9])$/.test(v) && !RESERVED_SLUGS.has(v);
 /** Why an address cannot be used, or "". */
 export const slugProblem = (v: string) => (validSlug(v) ? "" : RESERVED_SLUGS.has(v) ? "The marketplace uses this address itself. Try your company name." : "The page address needs 3 to 48 small letters, numbers and dashes.");

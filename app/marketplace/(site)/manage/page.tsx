@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import StoneApp from "@/components/stone/StoneApp";
 import { marketGate } from "@/lib/server/marketgate";
 
-export const metadata: Metadata = { title: "My factory", robots: { index: false } };
+export const metadata: Metadata = { title: "My company", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
 /** The company's side of the marketplace: its page, stock and prices, and enquiries, on the same records as SankhyaOS. */

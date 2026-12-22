@@ -146,25 +146,25 @@ function MyPage({ ctx, m }: { ctx: Ctx; m: MarketState }) {
       {m.info?.hidden && <div className="mb-5"><Note tone="neg">Your page has been taken down by the SankhyaOS team. Contact us to bring it back.</Note></div>}
       {m.err && <div className="mb-5"><Note tone="warn">{m.err}</Note></div>}
 
-      <section className="relative overflow-hidden rounded-2xl bg-night bg-cover bg-center p-5 text-white sm:p-7" style={{ backgroundImage: `linear-gradient(90deg, rgba(38,22,14,0.95), rgba(38,22,14,0.6)), url(${texUrl("tanbrown")})`, backgroundColor: "#2a1a11" }}>
+      <section className="relative overflow-hidden rounded-2xl bg-night bg-cover bg-center p-5 text-white sm:p-7" style={{ backgroundImage: `linear-gradient(90deg, rgba(9,24,18,0.9), rgba(9,24,18,0.55)), url(${texUrl("udaipur")})`, backgroundColor: "#17362a" }}>
         {live ? (
           <>
             <h2 className="text-[1.35rem] font-semibold tracking-tight">Your page is live</h2>
             <p className="mt-1 max-w-[62ch] text-white/80"><span>Buyers see now:</span> {what}. <span>When you add, reserve or bill stock, the page follows within seconds.</span></p>
             <div className="mt-4 flex flex-wrap items-center gap-2">
-              <a className="btn btn-sm bg-white text-[#2b1f17] hover:bg-white/90" href={ctx.mode === "cloud" ? `/marketplace/${saved.slug}` : "/marketplace/sample-yard"} target="_blank" rel="noreferrer"><ExternalLink size={15} />Open page</a>
+              <a className="btn btn-sm bg-white text-[#12241c] hover:bg-white/90" href={ctx.mode === "cloud" ? `/marketplace/${saved.slug}` : "/marketplace/sample-yard"} target="_blank" rel="noreferrer"><ExternalLink size={15} />Open page</a>
               <button className="btn btn-sm bg-white/15 text-white hover:bg-white/25" onClick={copy}><Copy size={15} />Copy link</button>
               <a className="btn btn-sm bg-white/15 text-white hover:bg-white/25" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(`${d.name || S.company}: see our stone in stock now, with photos and sizes: ${url}`)}`}><WhatsAppIcon size={15} />Share on WhatsApp</a>
               <button className="btn btn-sm bg-white/15 text-white hover:bg-white/25" onClick={showQr}><QrCode size={15} />QR code</button>
             </div>
             <p className="mt-3 truncate text-[0.88rem] text-white/60" translate="no">{url.replace("https://", "")}</p>
-            {qr && <div className="mt-4 flex flex-wrap items-center gap-4"><img src={qr} alt="QR code of your page" className="size-40 rounded-lg bg-white" /><a className="btn btn-sm bg-white text-[#2b1f17]" download={`${saved.slug}-qr.png`} href={qr}>Download to print</a></div>}
+            {qr && <div className="mt-4 flex flex-wrap items-center gap-4"><img src={qr} alt="QR code of your page" className="size-40 rounded-lg bg-white" /><a className="btn btn-sm bg-white text-[#12241c]" download={`${saved.slug}-qr.png`} href={qr}>Download to print</a></div>}
           </>
         ) : (
           <>
             <h2 className="text-[1.5rem] font-semibold tracking-tight">Show your stock to architects, builders and homeowners</h2>
             <p className="mt-1.5 max-w-[64ch] text-white/80">Your company gets its own page on the SankhyaOS marketplace, filled from this stock. A lot you add is listed; a lot you bill is gone. Enquiries come here.</p>
-            <ul className="mt-4 space-y-1.5 text-[0.95rem] text-white/90">{["Costs, suppliers, customers, racks and notes are never shown", "You choose which stock shows, and whether prices and quantities do", "Switch it off at any time"].map((t) => <li key={t} className="flex gap-2"><Check size={17} className="mt-0.5 shrink-0 text-[#f0b48c]" />{t}</li>)}</ul>
+            <ul className="mt-4 space-y-1.5 text-[0.95rem] text-white/90">{["Costs, suppliers, customers, racks and notes are never shown", "You choose which stock shows, and whether prices and quantities do", "Switch it off at any time"].map((t) => <li key={t} className="flex gap-2"><Check size={17} className="mt-0.5 shrink-0 text-[#7fd6ae]" />{t}</li>)}</ul>
           </>
         )}
       </section>

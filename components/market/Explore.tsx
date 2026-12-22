@@ -1,13 +1,13 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Camera, Search, SlidersHorizontal, X } from "lucide-react";
+import { Camera, Search, SlidersHorizontal, X, LayoutGrid, Rows3 } from "lucide-react";
 import { COLOURS, MATERIALS, USES, colourLabel, materialLabel, texUrl } from "@/lib/market/stones";
 import { nf, numText } from "@/lib/market/calc";
 import type { Listing } from "@/lib/market/types";
 import type { Match } from "@/lib/stone/photomatch";
 import { EMPTY, LISTS, toQuery, type Filters as F } from "@/lib/market/filters";
-import Card from "./Slab";
+import Card, { StockRow } from "./Slab";
 import { Checked, useLiveMap } from "./live";
 import { matchPhoto } from "./byphoto";
 
@@ -15,7 +15,9 @@ const PAGE = 24;
 
 /** Every listing, searched and filtered in the browser so results change as you type. */
 export default function Explore({ listings, start, fixedCompany }: { listings: Listing[]; start: F; fixedCompany?: boolean }) {
-  const [f, setF] = useState<F>(start), [more, setMore] = useState(PAGE), [sheet, setSheet] = useState(false);
+  const [f, setF] = useState<F>(start), [more, setMore] = useState(PAGE), [sheet, setSheet] = useState(false), [board, setBoard] = useState(false);
+  useEffect(() => { try { setBoard(localStorage.getItem("sankhya.market.view") === "board"); } catch {} }, []);
+  const view = (b: boolean) => { setBoard(b); try { localStorage.setItem("sankhya.market.view", b ? "board" : "pictures"); } catch {} };
   const [photo, setPhoto] = useState<{ url: string; hits: Map<string, { score: number; match: Match }> | null; done: number; all: number } | null>(null);
   const file = useRef<HTMLInputElement>(null), asked = useRef(false);
   const { map } = useLiveMap();
@@ -81,8 +83,8 @@ export default function Explore({ listings, start, fixedCompany }: { listings: L
       {opts.blocks > 0 && <div role="group" aria-label="Slabs or blocks" className="flex gap-1.5">{[["", "All"], ["slab", "Slabs"], ["block", "Blocks"]].map(([k, l]) => <button key={k} type="button" className="chip focusable" data-on={f.kind === k} aria-pressed={f.kind === k} onClick={() => set({ kind: k })}>{l}</button>)}</div>}
       <fieldset><legend className="mb-2.5 font-semibold">Colour</legend>
         <div className="grid grid-cols-5 gap-x-2 gap-y-3">{COLOURS.filter((c) => opts.colour.has(c.key)).map((c) => (
-          <button key={c.key} type="button" aria-pressed={f.colour.includes(c.key)} onClick={() => flip("colour", c.key)} className="focusable group rounded-[12px] text-center text-[0.8rem] text-ink-2">
-            <span className={`block h-9 rounded-[9px] bg-cover bg-center transition-shadow ${f.colour.includes(c.key) ? "ring-2 ring-accent ring-offset-2 ring-offset-ground" : ""}`} style={{ backgroundImage: `url(${texUrl(c.tex, true)})` }} /><span className={`mt-1.5 block ${f.colour.includes(c.key) ? "font-semibold text-ink" : ""}`}>{c.label}</span>
+          <button key={c.key} type="button" aria-pressed={f.colour.includes(c.key)} onClick={() => flip("colour", c.key)} className="focusable group rounded-[3px] text-center text-[0.8rem] text-ink-2">
+            <span className={`block h-9 rounded-[2px] bg-cover bg-center transition-shadow ${f.colour.includes(c.key) ? "ring-2 ring-accent ring-offset-2 ring-offset-ground" : ""}`} style={{ backgroundImage: `url(${texUrl(c.tex, true)})` }} /><span className={`mt-1.5 block ${f.colour.includes(c.key) ? "font-semibold text-ink" : ""}`}>{c.label}</span>
           </button>))}</div>
       </fieldset>
       <fieldset><legend className="mb-2 font-semibold">Where it will go</legend><div className="flex flex-wrap gap-1.5">{USES.map((u) => <button key={u.key} type="button" className="chip focusable" data-on={f.use === u.key} aria-pressed={f.use === u.key} onClick={() => set({ use: f.use === u.key ? "" : u.key })}>{u.label}</button>)}</div></fieldset>
@@ -105,35 +107,38 @@ export default function Explore({ listings, start, fixedCompany }: { listings: L
       <div className="flex flex-wrap items-center gap-2">
         <label className="relative min-w-0 flex-1 basis-72"><span className="sr-only">Search stones</span><Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-3" /><input type="search" className="field !rounded-full !py-3 !pl-11" value={f.q} onChange={(e) => set({ q: e.target.value })} placeholder="Name, colour, lot number or company" /></label>
         <label className="btn btn-quiet focus-within:outline-2 focus-within:outline-accent"><Camera size={17} />Search by photo<input ref={file} type="file" accept="image/*" className="sr-only" onChange={(e) => { const x = e.target.files?.[0]; if (x) void search(x); e.target.value = ""; }} /></label>
-        <button type="button" className="btn btn-quiet lg:hidden" onClick={() => setSheet(true)}><SlidersHorizontal size={17} />Filters{chips.length ? ` (${chips.length})` : ""}</button>
+        <button type="button" className="btn btn-quiet xl:hidden" onClick={() => setSheet(true)}><SlidersHorizontal size={17} />Filters{chips.length ? ` (${chips.length})` : ""}</button>
       </div>
 
       {photo && (
         <div className="mt-4 flex items-center gap-4 rounded-2xl bg-surface p-3 pr-4">
-          <img src={photo.url} alt="Your photo" className="h-16 w-20 rounded-[12px] object-cover" />
+          <img src={photo.url} alt="Your photo" className="h-16 w-20 rounded-[3px] object-cover" />
           <p className="min-w-0 flex-1 text-[0.98rem]" aria-live="polite">{photo.hits ? (rows.length && [...photo.hits.values()].every((h) => h.match === "none") ? <><b className="font-semibold">Nothing in stock is a close match.</b> These are nearest in colour. A straight, close photo of the stone alone works best.</> : rows.length ? <><b className="font-semibold">{rows.length} stone{rows.length === 1 ? " looks" : "s look"} like your photo.</b> The closest come first.</> : <><b className="font-semibold">Nothing in stock looks like this.</b> Try a straight, close photo of the stone alone.</>) : `Comparing with stock photos${photo.all ? `, ${photo.done} of ${photo.all}` : ""}…`}</p>
           <button type="button" className="btn btn-quiet btn-sm" onClick={() => setPhoto(null)}>Remove photo</button>
         </div>
       )}
 
-      <div className="mt-8 grid gap-10 lg:grid-cols-[17.5rem_minmax(0,1fr)] xl:gap-14">
-        <aside className="scroll-thin hidden self-start lg:sticky lg:top-6 lg:block lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto lg:pb-6 lg:pl-1 lg:pr-3 lg:pt-1" aria-label="Filters">{filters}</aside>
+      <div className="mt-8 grid gap-10 xl:grid-cols-[16.5rem_minmax(0,1fr)] xl:gap-10">
+        <aside className="scroll-thin mk-panel hidden self-start p-5 xl:sticky xl:top-5 xl:block xl:max-h-[calc(100dvh-2.5rem)] xl:overflow-y-auto" aria-label="Filters">{filters}</aside>
         <div>
           <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-3">
             <p className="text-[1.05rem]" aria-live="polite"><b className="num font-semibold">{nf(rows.length)}</b> {rows.length === 1 ? "stone" : "stones"} in stock</p>
             <Checked className="text-[0.86rem] text-ink-3" />
-            {!photo?.hits && <label className="ml-auto flex items-center gap-2 text-[0.92rem] text-ink-2">Sort <select className="field !w-auto !py-2" value={f.sort} onChange={(e) => set({ sort: e.target.value })}><option value="">Newest with photos</option><option value="most">Most in stock</option>{opts.priced && <><option value="low">Price, low to high</option><option value="high">Price, high to low</option></>}</select></label>}
+            <div role="group" aria-label="Show as" className="ml-auto flex rounded-full bg-surface p-1">{([[false, LayoutGrid, "Pictures"], [true, Rows3, "Board"]] as const).map(([b, I, l]) => <button key={l} type="button" aria-pressed={board === b} onClick={() => view(b)} className={`focusable flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[0.88rem] ${board === b ? "bg-accent text-accent-ink" : "text-ink-2"}`}><I size={15} />{l}</button>)}</div>
+            {!photo?.hits && <label className=" flex items-center gap-2 text-[0.92rem] text-ink-2">Sort <select className="field !w-auto !py-2" value={f.sort} onChange={(e) => set({ sort: e.target.value })}><option value="">Newest with photos</option><option value="most">Most in stock</option>{opts.priced && <><option value="low">Price, low to high</option><option value="high">Price, high to low</option></>}</select></label>}
           </div>
           {chips.length > 0 && <div className="mb-6 flex flex-wrap items-center gap-1.5">{chips.map((c) => <button key={c.t} type="button" onClick={c.off} className="focusable inline-flex items-center gap-1.5 rounded-full bg-accent-soft py-1.5 pl-3.5 pr-2.5 text-[0.88rem] font-medium" aria-label={`Remove ${c.t}`}>{c.t}<X size={14} /></button>)}<button type="button" onClick={clear} className="mk-link focusable ml-1 text-[0.9rem] font-medium text-accent">Clear all</button></div>}
           {rows.length ? (
-            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            board ? <ul className="mk-panel divide-y divide-surface-2 overflow-hidden">{rows.slice(0, more).map((x) => <StockRow key={`${x.yard}/${x.id}`} x={x} company={!fixedCompany} />)}</ul> : (
+            <div className="grid gap-x-5 gap-y-9 sm:grid-cols-2 min-[1500px]:grid-cols-3">
               {rows.slice(0, more).map((x, i) => <Card key={`${x.yard}/${x.id}`} x={x} eager={i < 3} company={!fixedCompany} />)}
             </div>
+            )
           ) : (
             <div className="rounded-[20px] bg-surface p-8 sm:p-12">
               <h2 className="text-[1.4rem] font-semibold tracking-tight">{listings.length ? "No stone fits all of that" : "No stock listed yet"}</h2>
-              <p className="mt-2 max-w-[52ch] text-ink-2">{listings.length ? "Take off a filter, or post what you need and let companies with matching stock come to you." : "Companies are setting up. Post what you need and we will find it for you."}</p>
-              <div className="mt-6 flex flex-wrap gap-2">{listings.length > 0 && <button type="button" className="btn btn-primary" onClick={clear}>Clear filters</button>}<Link href={`/marketplace/requirement${f.q ? `?stone=${encodeURIComponent(f.q)}` : ""}`} className="btn btn-quiet">Post a requirement</Link></div>
+              <p className="mt-2 max-w-[52ch] text-ink-2">{listings.length ? "Take off a filter, or get quotes and let companies with matching stock come to you." : "Companies are setting up. Get quotes and we will find it for you."}</p>
+              <div className="mt-6 flex flex-wrap gap-2">{listings.length > 0 && <button type="button" className="btn btn-primary" onClick={clear}>Clear filters</button>}<Link href={`/marketplace/requirement${f.q ? `?stone=${encodeURIComponent(f.q)}` : ""}`} className="btn btn-quiet">Get quotes</Link></div>
             </div>
           )}
           {rows.length > more && <div className="mt-12 text-center"><button type="button" className="btn btn-quiet" onClick={() => setMore(more + PAGE)}>Show {Math.min(PAGE, rows.length - more)} more</button></div>}
@@ -142,7 +147,7 @@ export default function Explore({ listings, start, fixedCompany }: { listings: L
       </div>
 
       {sheet && (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Filters">
+        <div className="fixed inset-0 z-50 xl:hidden" role="dialog" aria-modal="true" aria-label="Filters">
           <button type="button" aria-label="Close filters" className="fade-in absolute inset-0 bg-black/45" onClick={() => setSheet(false)} />
           <div className="sheet-up absolute inset-x-0 bottom-0 flex max-h-[86dvh] flex-col rounded-t-[22px] bg-ground">
             <div className="flex items-center px-5 pb-2 pt-4"><h2 className="text-[1.2rem] font-semibold">Filters</h2><button type="button" aria-label="Close" className="focusable ml-auto grid size-10 place-items-center rounded-full bg-surface" onClick={() => setSheet(false)}><X size={18} /></button></div>

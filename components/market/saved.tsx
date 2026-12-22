@@ -1,6 +1,6 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { Heart } from "lucide-react";
+import { Bookmark } from "lucide-react";
 import type { Listing } from "@/lib/market/types";
 
 // The shortlist lives in this browser: no account needed. "yard/id" keys, newest first; a link can carry it to someone else.
@@ -24,14 +24,14 @@ export function SavedProvider({ children }: { children: React.ReactNode }) {
   return <Ctx.Provider value={v}>{children}</Ctx.Provider>;
 }
 
-export function SaveButton({ x, label }: { x: Pick<Listing, "yard" | "id" | "name">; label?: boolean }) {
+export function SaveButton({ x, label, bare }: { x: Pick<Listing, "yard" | "id" | "name">; label?: boolean; /** in a line of the board */ bare?: boolean }) {
   const s = useSaved(), on = s.has(x);
   const go = (e: React.MouseEvent) => { e.preventDefault(); e.stopPropagation(); s.toggle(x); };
-  if (label) return <button type="button" onClick={go} aria-pressed={on} className="btn btn-quiet"><Heart size={17} fill={on ? "currentColor" : "none"} />{on ? "Saved" : "Save"}</button>;
+  if (label) return <button type="button" onClick={go} aria-pressed={on} className="btn btn-quiet"><Bookmark size={17} fill={on ? "currentColor" : "none"} />{on ? "On my board" : "Add to my board"}</button>;
   return (
-    <button type="button" onClick={go} aria-pressed={on} aria-label={on ? `Take ${x.name} off your saved stones` : `Add ${x.name} to your saved stones`}
-      className={`focusable absolute right-4.5 top-4.5 z-10 grid size-10 place-items-center rounded-full backdrop-blur transition-[transform,background-color] active:scale-90 ${on ? "bg-surface text-accent shadow" : "bg-surface text-ink shadow hover:text-accent"}`}>
-      <Heart size={17} strokeWidth={2} fill={on ? "currentColor" : "none"} />
+    <button type="button" onClick={go} aria-pressed={on} aria-label={on ? `Take ${x.name} off your board` : `Add ${x.name} to your board`}
+      className={`focusable z-10 grid size-10 place-items-center rounded-full transition-[transform,background-color] active:scale-90 ${bare ? (on ? "text-accent" : "text-ink-3 hover:bg-surface-2 hover:text-ink") : `absolute right-2.5 top-2.5 ${on ? "bg-accent text-accent-ink" : "bg-black/45 text-white hover:bg-black/65"}`}`}>
+      <Bookmark size={17} strokeWidth={2} fill={on ? "currentColor" : "none"} />
     </button>
   );
 }
