@@ -17,7 +17,7 @@ import { fileSrc } from "./files";
 import { pdfOf } from "./WhatsApp";
 import { Area, Badge, DelButton, Drawer, Empty, F, Filter, Grid, Note, NumIn, Pick, Section, Sel, Table, TextIn, sizeText, useDimUnit, type Col } from "./ui";
 
-const LABEL: Record<QuoteState, { l: string; tone: "plain" | "good" | "warn" | "neg" | "info" }> = { draft: { l: "Not sent", tone: "info" }, sent: { l: "Sent", tone: "warn" }, expired: { l: "Expired", tone: "neg" }, billed: { l: "Invoiced", tone: "good" }, lost: { l: "Lost", tone: "plain" } };
+const LABEL: Record<QuoteState, { l: string; tone: "plain" | "good" | "warn" | "neg" | "info" }> = { draft: { l: "Not sent", tone: "info" }, sent: { l: "Sent", tone: "warn" }, expired: { l: "Expired", tone: "neg" }, billed: { l: "Invoiced", tone: "good" }, lost: { l: "Not taken", tone: "plain" } };
 export const QuoteBadge = ({ q }: { q: Quote }) => { const s = LABEL[quoteState(q)]; return <Badge tone={s.tone}>{s.l}</Badge>; };
 
 export const saveQuote = (ctx: Ctx, q: Quote) => {
@@ -69,7 +69,7 @@ export function QuoteForm({ ctx, initial, page, onClose, onSaved }: { ctx: Ctx; 
             <div className="num pb-2.5 text-right font-medium">{rs(lineValue(l))}</div>
             <button className="btn btn-quiet btn-sm !px-2" aria-label="Remove line" onClick={() => setQ({ ...q, lines: q.lines.filter((_, j) => j !== i) })}><Trash2 size={14} /></button>
             {!!lot?.slabs?.length && <SlabCount lot={lot} saleId="" customerId={party?.id ?? ""} line={l} onChange={(ids) => line(i, { slabIds: ids, sqft: Math.round(lot.slabs!.filter((s) => ids.includes(s.id)).reduce((a, s) => a + s.sqft, 0) * 100) / 100 })} />}
-            {!!lot?.slabs?.length && !!l.slabIds?.length && free < l.slabIds.length && <p className="text-[0.82rem] text-warn sm:col-span-5">{free} of these {l.slabIds.length} slabs are still free. The invoice will carry only the free ones.</p>}
+            {!!lot?.slabs?.length && !!l.slabIds?.length && free < l.slabIds.length && <p className="text-[0.82rem] text-warn sm:col-span-5">{`${free} of these ${l.slabIds.length} slabs are still free. The invoice will carry only the free ones.`}</p>}
           </div>; })}</div>
       </Section>
       <Section title="Price">
@@ -107,9 +107,9 @@ export function QuoteView({ ctx, quote: q, onEdit, onInvoice, onSent, onClose }:
   };
   return (
     <Drawer open wide title={`Quotation ${q.no}`} sub={`${q.to.company || q.to.name} · ${LABEL[state].l}`} onClose={onClose}
-      footer={<><button className="btn btn-primary" onClick={send} disabled={busy}><WhatsAppIcon size={15} />{busy ? "Making PDF…" : "Send on WhatsApp"}</button>{onInvoice && can && q.status !== "billed" && <button className="btn btn-quiet" onClick={onInvoice}><ReceiptText size={15} />Make invoice</button>}{inv && <button className="btn btn-quiet" onClick={() => ctx.go("sales", `inv:${inv.id}`)}><ReceiptText size={15} />Open invoice {inv.invoiceNo}</button>}<button className="btn btn-quiet" onClick={() => window.print()}><Printer size={15} />Print or save PDF</button>{onEdit && can && q.status !== "billed" && <button className="btn btn-quiet" onClick={onEdit}><Pencil size={15} />Edit</button>}</>}>
-      {state === "expired" && <div className="mb-4"><Note tone="warn"><span className="flex flex-wrap items-center gap-3">This quotation was valid till {dmy(q.till)}.{can && <button type="button" className="btn btn-quiet btn-sm" onClick={() => { mark({ till: addDays(today(), 7) }); ctx.say("Valid for 7 more days", "good"); }}>Extend by 7 days</button>}</span></Note></div>}
-      {can && q.status !== "billed" && <div className="mb-4 flex flex-wrap items-center gap-2 text-[0.88rem] text-ink-2">{q.status === "lost" ? <>Marked as lost.<button type="button" className="btn btn-quiet btn-sm" onClick={() => mark({ status: q.sentAt ? "sent" : "draft" })}>Reopen</button></> : <><button type="button" className="btn btn-quiet btn-sm" onClick={() => mark(q.status === "sent" ? { status: "lost" } : { status: "sent", sentAt: new Date().toISOString() })}>{q.status === "sent" ? "Mark as lost" : "Mark as sent"}</button>{q.sentAt && <span>Sent {dmy(q.sentAt.slice(0, 10))}</span>}</>}</div>}
+      footer={<><button className="btn btn-primary" onClick={send} disabled={busy}><WhatsAppIcon size={15} />{busy ? "Making PDF…" : "Send on WhatsApp"}</button>{onInvoice && can && q.status !== "billed" && <button className="btn btn-quiet" onClick={onInvoice}><ReceiptText size={15} />Make invoice</button>}{inv && <button className="btn btn-quiet" onClick={() => ctx.go("sales", `inv:${inv.id}`)}><ReceiptText size={15} />{`Open invoice ${inv.invoiceNo}`}</button>}<button className="btn btn-quiet" onClick={() => window.print()}><Printer size={15} />Print or save PDF</button>{onEdit && can && q.status !== "billed" && <button className="btn btn-quiet" onClick={onEdit}><Pencil size={15} />Edit</button>}</>}>
+      {state === "expired" && <div className="mb-4"><Note tone="warn"><span className="flex flex-wrap items-center gap-3">{`This quotation was valid till ${dmy(q.till)}.`}{can && <button type="button" className="btn btn-quiet btn-sm" onClick={() => { mark({ till: addDays(today(), 7) }); ctx.say("Valid for 7 more days", "good"); }}>Extend by 7 days</button>}</span></Note></div>}
+      {can && q.status !== "billed" && <div className="mb-4 flex flex-wrap items-center gap-2 text-[0.88rem] text-ink-2">{q.status === "lost" ? <>Marked as not taken.<button type="button" className="btn btn-quiet btn-sm" onClick={() => mark({ status: q.sentAt ? "sent" : "draft" })}>Reopen</button></> : <><button type="button" className="btn btn-quiet btn-sm" onClick={() => mark(q.status === "sent" ? { status: "lost" } : { status: "sent", sentAt: new Date().toISOString() })}>{q.status === "sent" ? "Mark as not taken" : "Mark as sent"}</button>{q.sentAt && <span>{`Sent ${dmy(q.sentAt.slice(0, 10))}`}</span>}</>}</div>}
       <div className="print-area rounded-2xl bg-white p-6 text-[13px] text-black max-sm:p-4">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-black/15 pb-4">
           <div><div className="text-lg font-bold">{S.company}</div><div>{S.address}</div><div>{S.city}{S.pincode ? ` ${S.pincode}` : ""}, {STATES[S.state]}</div>{S.gstin && <div>GSTIN: {S.gstin}</div>}{S.phone && <div>Ph: {S.phone}</div>}</div>
@@ -140,7 +140,7 @@ type Show = "open" | "sent" | "expired" | "billed" | "all";
 /** Sales → Quotations. */
 export function QuoteList({ ctx, openId, onInvoice }: { ctx: Ctx; openId?: string; onInvoice: (q: Quote) => void }) {
   const quotes = useMemo(() => [...(ctx.db.quotes ?? [])].reverse(), [ctx.db.quotes]), can = ctx.edit("sales") && ctx.money;
-  const [f, setF] = useState<Show>("open"), [form, setForm] = useState<Quote | null | "new">(null), [view, setView] = useState(openId ?? "");
+  const [f, setF] = useState<Show>(() => (quotes.some((q) => ["draft", "sent"].includes(quoteState(q))) ? "open" : "all")), [form, setForm] = useState<Quote | null | "new">(null), [view, setView] = useState(openId ?? "");
   const is = (q: Quote, k: Show) => { const s = quoteState(q); return k === "all" || (k === "open" ? s === "draft" || s === "sent" : s === k); };
   const rows = quotes.filter((q) => is(q, f)), q = quotes.find((x) => x.id === view), n = (k: Show) => quotes.filter((x) => is(x, k)).length;
   const cols: Col<Quote>[] = [

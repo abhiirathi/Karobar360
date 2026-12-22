@@ -2,12 +2,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { texUrl } from "@/lib/market/stones";
+import { at, texUrl } from "@/lib/market/stones";
 import { nf } from "@/lib/market/calc";
+import StockLink from "./store/StockLink";
 
-export type RackStone = { key: string; name: string; lots: number; sqft: number; href: string; /** only the sample company has it */ sample?: boolean };
+export type RackStone = { key: string; name: string; lots: number; sqft: number; href: string; /** only the sample company has it */ sample?: boolean; /** the company's own photo of it, in place of our drawing */ img?: string; /** on a company's own page: the filter that shows these */ pick?: { slug: string; q: string } };
 /** The slab in front at first: the middle one, or the nearest to it that is in stock. */
-const startOf = (xs: RackStone[]) => xs.map((x, i) => ({ i, d: Math.abs(i - 5) + (x.lots ? 0 : 100) })).sort((a, b) => a.d - b.d)[0]?.i ?? 0;
+const startOf = (xs: RackStone[]) => xs.map((x, i) => ({ i, d: Math.abs(i - Math.min(5, Math.floor((xs.length - 1) / 2))) + (x.lots ? 0 : 100) })).sort((a, b) => a.d - b.d)[0]?.i ?? 0;
 
 // Where a slab stands for its distance `o` from the front: the one in front faces you, the rest stand edge-on behind it.
 function place(o: number, phone: boolean) {
@@ -16,6 +17,8 @@ function place(o: number, phone: boolean) {
   const z = 60 - t * 170 - Math.max(0, a - 1) * 26;
   return { tf: `translate3d(${x.toFixed(3)}vw,0,${z.toFixed(1)}px) rotateY(${(-s * t * 66).toFixed(2)}deg)`, shade: Math.min(0.5, t * 0.16 + Math.max(0, a - 1) * 0.045), shine: Math.max(0, 1 - a) };
 }
+
+const face = (x: RackStone, small?: boolean) => (x.img ? at(x.img, small ? 720 : 1280) : texUrl(x.key.split("|")[0], small));
 
 /** Slabs standing in a rack. Drag, use the arrow keys or tap a slab to bring it to the front. */
 export default function Rack({ stones }: { stones: RackStone[] }) {
@@ -89,13 +92,13 @@ export default function Rack({ stones }: { stones: RackStone[] }) {
       >
         <div ref={stage} className="rack-stage" aria-hidden>
           {stones.map((x, i) => {
-            const p = place(i - START, false), bg = `url(${texUrl(x.key, sharp !== i)})`;
+            const p = place(i - START, false), bg = `url(${face(x, sharp !== i)})`;
             return (
               <div key={x.key} data-slab={i + 1} className="rack-slab" style={{ transform: p.tf, zIndex: 100 - Math.abs(i - START) * 4, ["--shade" as string]: p.shade, ["--shine" as string]: p.shine }}>
-                <div className="rack-edge" data-side="l" style={{ backgroundImage: `url(${texUrl(x.key, true)})` }} />
-                <div className="rack-edge" data-side="r" style={{ backgroundImage: `url(${texUrl(x.key, true)})` }} />
+                <div className="rack-edge" data-side="l" style={{ backgroundImage: `url(${face(x, true)})` }} />
+                <div className="rack-edge" data-side="r" style={{ backgroundImage: `url(${face(x, true)})` }} />
                 <div className="rack-face" style={{ backgroundImage: bg }} />
-                <div className="rack-mirror" style={{ backgroundImage: `url(${texUrl(x.key, true)})` }} />
+                <div className="rack-mirror" style={{ backgroundImage: `url(${face(x, true)})` }} />
               </div>
             );
           })}
@@ -108,10 +111,10 @@ export default function Rack({ stones }: { stones: RackStone[] }) {
           <button type="button" className="focusable grid size-11 place-items-center rounded-full bg-surface transition-colors hover:bg-surface-2 disabled:opacity-40" aria-label="Next stone" disabled={front >= max} onClick={() => go(front + 1)}><ChevronRight size={20} /></button>
         </div>
         <div key={s.key} className="fade-in min-w-0" aria-live="polite">
-          <span className="cond text-[1.9rem] sm:text-[2.3rem]">{s.name}</span>
+          <span className="cond text-[1.9rem] sm:text-[2.3rem]" translate="no">{s.name}</span>
           <span className="num ml-3 text-[0.98rem] text-ink-2">{s.lots ? `${nf(s.sqft)} sq ft in ${s.lots} ${s.sample ? "sample " : ""}lot${s.lots === 1 ? "" : "s"} right now` : "None listed today"}</span>
         </div>
-        <Link href={s.lots ? s.href : `/marketplace/requirement?stone=${encodeURIComponent(s.name)}`} className="btn btn-quiet sm:ml-auto">{s.lots ? "See these slabs" : "Ask companies for it"}</Link>
+        {s.pick ? <StockLink slug={s.pick.slug} f={{ q: s.pick.q }} className="btn btn-quiet !bg-surface sm:ml-auto">See these slabs</StockLink> : <Link href={s.lots ? s.href : `/marketplace/requirement?stone=${encodeURIComponent(s.name)}`} className="btn btn-quiet sm:ml-auto">{s.lots ? "See these slabs" : "Ask companies for it"}</Link>}
       </div>
     </div>
   );

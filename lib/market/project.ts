@@ -96,24 +96,34 @@ const link = (v: unknown, hosts?: RegExp) => { const t = s(v, 300); if (!t) retu
 export const MAP_HOSTS = /(^|\.)(google\.[a-z.]+|goo\.gl)$/i;
 export const digits = (v: unknown) => s(v, 40).replace(/\D/g, "");
 
+/** Until a logo is put on the page, the one on the company's invoices. Pictures only, and small. */
+const ownLogo = (v: unknown) => (typeof v === "string" && v.length < 300_000 && /^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/.test(v) ? v : "");
+
 export function yardOf(o: ProjectOpts, d: StockIn, ls: Listing[]): Yard {
   const m = marketOf(d.settings), st = d.settings;
   return {
     slug: o.slug, name: companyName(st), tagline: s(m.tagline, 140), about: s(m.about, 2000), since: /^\d{4}$/.test(s(m.since)) ? s(m.since) : "",
     address: s(m.address || st.address, 240), city: s(m.city || st.city, 60), map: link(m.map, MAP_HOSTS), hours: s(m.hours, 80),
     phone: s(m.phone || st.phone, 30), whatsapp: digits(m.whatsapp || m.phone || st.phone), website: link(m.website), instagram: s(m.instagram, 60).replace(/^.*instagram\.com\//i, "").replace(/[^\w.]/g, ""),
-    works: list(m.works, 16), services: list(m.services, 12), logo: publicPhoto(o.slug, m.logo), cover: publicPhoto(o.slug, m.cover), photos: photosOf(o.slug, m.photos ?? []),
+    works: list(m.works, 16), services: list(m.services, 12), logo: publicPhoto(o.slug, m.logo) || (o.sample ? "" : ownLogo(st.logo)), cover: publicPhoto(o.slug, m.cover), photos: photosOf(o.slug, m.photos ?? []),
     ...(o.sample ? { sample: true } : {}), lots: ls.filter((x) => x.kind === "slab").length, blocks: ls.filter((x) => x.kind === "block").length, sqft: Math.round(ls.reduce((a, x) => a + Math.max(0, x.sqft), 0)),
   };
 }
 
-export const liveOf = (ls: Listing[]): LiveMap => Object.fromEntries(ls.map((x) => [`${x.yard}/${x.id}`, [x.sqft, x.slabs, x.rate]]));
+/** Changes when anything a buyer sees of a stone other than its figures does: photos, name, finish, the seller's line. */
+export function markOf(x: Listing) {
+  const t = [x.name, x.code, x.finish, x.thicknessMm, x.grade, x.text, x.top, x.colour, x.l, x.w, x.h, x.tonnes, x.per, x.nego, x.company, ...x.photos].join("|");
+  let h = 5381;
+  for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+export const liveOf = (ls: Listing[]): LiveMap => Object.fromEntries(ls.map((x) => [`${x.yard}/${x.id}`, [x.sqft, x.slabs, x.rate, markOf(x)]]));
 /** A listing without its slab list, for lists and searches. */
 export const brief = ({ items: _i, ...x }: ListingFull): Listing => x;
 
 export const slugify = (v: string) => v.normalize("NFKD").toLowerCase().replace(/&/g, " and ").replace(/\b(pvt|private|ltd|limited|llp|inc)\b\.?/g, " ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48).replace(/-+$/, "");
 /** Addresses the marketplace itself uses. */
-export const RESERVED_SLUGS = new Set(["blocks", "planner", "manage", "stones", "companies", "saved", "sell", "requirement", "api", "admin", "sample-yard", "about", "help", "search", "sankhyaos", "marketplace"]);
+export const RESERVED_SLUGS = new Set(["open", "blocks", "planner", "manage", "stones", "companies", "saved", "sell", "requirement", "api", "admin", "sample-yard", "about", "www", "app", "mail", "help", "search", "sankhyaos", "marketplace"]);
 export const validSlug = (v: string) => /^[a-z0-9](?:[a-z0-9-]{1,46}[a-z0-9])$/.test(v) && !RESERVED_SLUGS.has(v);
 /** Why an address cannot be used, or "". */
 export const slugProblem = (v: string) => (validSlug(v) ? "" : RESERVED_SLUGS.has(v) ? "The marketplace uses this address itself. Try your company name." : "The page address needs 3 to 48 small letters, numbers and dashes.");

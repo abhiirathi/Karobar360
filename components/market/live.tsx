@@ -1,38 +1,52 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { RefreshCw } from "lucide-react";
-import type { Listing, LiveMap } from "@/lib/market/types";
+import { markOf } from "@/lib/market/project";
+import type { Listing, LiveMap, OwnStock } from "@/lib/market/types";
 
 // Live stock on every open page: asks what is free every few seconds while the page is in view, and tells the cards what changed.
-const EVERY = 8_000;
-type Live = { map: LiveMap | null; at: number; ok: boolean; hits: Map<string, number> };
-const Ctx = createContext<Live>({ map: null, at: 0, ok: true, hits: new Map() });
+// A company looking at its own page is asked for more often, and at once when its dashboard saves in another tab.
+const EVERY = 8_000, OWN_EVERY = 3_000;
+export const STOCK_CHANNEL = "sankhya-stock";
+export type Move = { k: string; from: number; to: number; slabs: number; at: number; kind: "new" | "gone" | "less" | "more" };
+type Live = { map: LiveMap | null; at: number; ok: boolean; hits: Map<string, number>; own?: OwnStock; on?: boolean; moves: Move[] };
+const NONE: Live = { map: null, at: 0, ok: true, hits: new Map(), moves: [] };
+const Ctx = createContext<Live>(NONE);
 
-export function LiveStock({ children, yard }: { children: React.ReactNode; yard?: string }) {
-  const [s, set] = useState<Live>({ map: null, at: 0, ok: true, hits: new Map() });
+export function LiveStock({ children, yard, own }: { children: React.ReactNode; yard?: string; /** its own company is looking */ own?: boolean }) {
+  const [s, set] = useState<Live>(NONE);
   const last = useRef<LiveMap | null>(null);
   const ask = useCallback(async () => {
     try {
-      const r = await fetch(`/api/market/live${yard ? `?yard=${encodeURIComponent(yard)}` : ""}`);
+      const r = await fetch(`/api/market/live${yard ? `?yard=${encodeURIComponent(yard)}${own ? "&own=1" : ""}` : ""}`);
       if (!r.ok) throw new Error();
-      const j = (await r.json()) as { items: LiveMap; wait?: string[] };
+      const j = (await r.json()) as { items: LiveMap; wait?: string[]; own?: OwnStock; on?: boolean };
       const was = last.current;
       if (j.wait?.length) { if (!was) throw new Error(); for (const k of Object.keys(was)) if (j.wait.some((y) => k.startsWith(`${y}/`))) j.items[k] = was[k]; }
       last.current = j.items;
       set((o) => {
-        const hits = new Map(o.hits);
-        if (was) for (const k of new Set([...Object.keys(was), ...Object.keys(j.items)])) if (JSON.stringify(was[k]) !== JSON.stringify(j.items[k])) hits.set(k, Date.now());
-        return { map: j.items, at: Date.now(), ok: true, hits };
+        const hits = new Map(o.hits), at = Date.now(), moves: Move[] = [];
+        if (was) for (const k of new Set([...Object.keys(was), ...Object.keys(j.items)])) {
+          const a = was[k], b = j.items[k];
+          if (a && b && a[0] === b[0] && a[1] === b[1] && a[2] === b[2]) continue;
+          hits.set(k, at);
+          const from = Math.max(0, a?.[0] ?? 0), to = Math.max(0, b?.[0] ?? 0);
+          if (!a || !b || from !== to) moves.push({ k, from, to, slabs: Math.abs(Math.max(0, b?.[1] ?? 0) - Math.max(0, a?.[1] ?? 0)), at, kind: !a ? "new" : !b ? "gone" : to < from ? "less" : "more" });
+        }
+        return { map: j.items, at, ok: true, hits, own: j.own ?? o.own, on: j.on ?? o.on, moves: [...moves, ...o.moves].slice(0, 6) };
       });
     } catch { set((o) => ({ ...o, ok: false })); }
-  }, [yard]);
+  }, [yard, own]);
   useEffect(() => {
     let t = 0;
-    const loop = () => { window.clearInterval(t); if (!document.hidden) { void ask(); t = window.setInterval(ask, EVERY); } };
+    const loop = () => { window.clearInterval(t); if (!document.hidden) { void ask(); t = window.setInterval(ask, own ? OWN_EVERY : EVERY); } };
     loop();
     document.addEventListener("visibilitychange", loop);
-    return () => { window.clearInterval(t); document.removeEventListener("visibilitychange", loop); };
-  }, [ask]);
+    let ch: BroadcastChannel | null = null;
+    if (own) try { ch = new BroadcastChannel(STOCK_CHANNEL); ch.onmessage = () => void ask(); } catch {}
+    return () => { ch?.close(); window.clearInterval(t); document.removeEventListener("visibilitychange", loop); };
+  }, [ask, own]);
   return <Ctx.Provider value={s}>{children}</Ctx.Provider>;
 }
 
@@ -47,6 +61,28 @@ export function useLive(x: Pick<Listing, "yard" | "id" | "sqft" | "slabs" | "rat
   }, [map, v, hits, k, x.sqft, x.slabs, x.rate, x.sold]);
 }
 export const useLiveMap = () => useContext(Ctx);
+
+/**
+ * Keeps a list drawn by the server in step with the stock: when a stone is added, or its photos, name or finish change,
+ * the page is drawn again in place. One that sold stays a few seconds, marked sold out, and then leaves.
+ */
+export function useFollow(listings: Listing[], yard?: string, /** this list is only some of the stock: new stones elsewhere are not its business */ part?: boolean) {
+  const { map } = useContext(Ctx), router = useRouter(), asked = useRef("");
+  // In words, so that the wait below is not started again by every answer that says the same.
+  const [soon, late] = useMemo(() => {
+    if (!map) return ["", ""];
+    const have = new Map(listings.map((x) => [`${x.yard}/${x.id}`, markOf(x)])), now = Object.keys(map).filter((k) => !yard || k.startsWith(`${yard}/`));
+    const added = part ? [] : now.filter((k) => !have.has(k)), other = now.filter((k) => have.has(k) && map[k][3] !== have.get(k)), gone = [...have.keys()].filter((k) => !map[k]);
+    return [[...added, ...other.map((k) => k + map[k][3])].sort().join(), gone.sort().join()];
+  }, [map, listings, yard, part]);
+  useEffect(() => {
+    // Asked once for each difference: an answer that still differs waits for the next change instead of asking for ever.
+    const key = `${soon}|${late}`;
+    if (key === "|" || key === asked.current) return;
+    const t = window.setTimeout(() => { asked.current = key; router.refresh(); }, soon ? 150 : 6000);
+    return () => window.clearTimeout(t);
+  }, [soon, late, router]);
+}
 
 /** A whole number whose digits roll to the new value. */
 export function Roll({ n }: { n: number }) {

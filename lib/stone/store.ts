@@ -229,6 +229,8 @@ export function useStone(mode: StoneMode, member: Me | null = null) {
           if (touched) set(cur as unknown as StoneDB);
         }
         setSaveError(false);
+        // The company's marketplace page, open in another tab, looks at its stock again now instead of at its next round.
+        try { const ch = new BroadcastChannel("sankhya-stock"); ch.postMessage(1); ch.close(); } catch {}
         return;
       }
       if (r.status === 409 && attempt < 2) {

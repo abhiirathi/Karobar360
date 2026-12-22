@@ -20,3 +20,6 @@ export async function marketGate() {
 }
 /** For the marketplace's APIs: the answer to send when this person may not see it, else null. */
 export const marketClosed = async () => ((await canSeeMarket()) ? null : Response.json({ error: "Not found" }, { status: 404, headers: { "Cache-Control": "no-store" } }));
+
+/** The company of the person looking, so it can see its own page before buyers do. "" when signed out. */
+export const viewerOrg = cache(async () => (await currentUser())?.me.orgId ?? "");

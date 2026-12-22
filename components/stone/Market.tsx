@@ -10,6 +10,8 @@ import type { Block, Quote, Reservation, SlabLot } from "@/lib/stone/types";
 import { onShow, publicPrice, slugify, slugProblem } from "@/lib/market/project";
 import { COLOURS, stoneLook, texUrl } from "@/lib/market/stones";
 import { nf } from "@/lib/market/calc";
+import { alertLead, alertsOn, canAlert, setAlerts } from "@/lib/market/device";
+import { forSale, pageFirm, setPageSettings, stockOf } from "@/lib/market/firm";
 import type { Lead, LeadStatus, MarketItem, MarketSettings, MarketStats, ShowRule } from "@/lib/market/types";
 import { fileSrc } from "./files";
 import { QuoteBadge, QuoteForm, QuoteView } from "./Quotes";
@@ -19,22 +21,37 @@ import type { Ctx } from "./StoneApp";
 import { Toggle } from "./Team";
 import { Area, Badge, Drawer, Empty, F, Grid, Note, Section, Seg, Sel, Stat, TextIn } from "./ui";
 
-export type MarketInfo = { slug: string; hidden: boolean; demo: boolean; leads: Lead[]; stats: MarketStats };
+export type MarketInfo = { slugs: Record<string, string>; hidden: boolean; demo: boolean; /** WhatsApp sending is set up on the server */ wa?: boolean; leads: Lead[]; stats: MarketStats };
 const SITE = "sankhyaos.co.in";
+/** Enquiries of the firm on screen: in the group view all of them. One from before firms had their own pages shows everywhere. */
+export const leadsFor = (ls: Lead[], firm?: string | null) => ls.filter((l) => !firm || !l.firm || l.firm === firm);
+export const newLeads = (ls: Lead[], firm?: string | null) => leadsFor(ls, firm).filter((l) => l.status === "new").length;
+/** The page these screens are about: the firm on screen, else the group's distribution. Its stock and its settings. */
+function usePageOf(ctx: Ctx, m: MarketState) {
+  const { settings, lots, blocks } = ctx.root, firm = pageFirm(settings, ctx.firm?.id);
+  const d = useMemo(() => stockOf({ settings, lots, blocks }, firm), [settings, lots, blocks, firm]);
+  const set = d.settings.market ?? {}, slug = (ctx.mode === "cloud" && m.info && !m.info.demo ? m.info.slugs[firm] : set.slug) ?? "";
+  return { firm, d, set, slug, live: !!set.on && !!slug };
+}
 
 /** The company's marketplace as the server has it: address, enquiries, visits. Asked again every minute while the app is in view. */
 export function useMarket(on: boolean): { info: MarketInfo | null; err: string; reload: () => Promise<void>; set: (f: (i: MarketInfo) => MarketInfo) => void; fresh: number } {
-  const [info, setInfo] = useState<MarketInfo | null>(null), [err, setErr] = useState("");
+  const [info, setInfo] = useState<MarketInfo | null>(null), [err, setErr] = useState(""), known = useRef<Set<string> | null>(null);
   const reload = useCallback(async () => {
     try {
       const r = await fetch("/api/stone/market", { cache: "no-store" }), j = await r.json().catch(() => ({}));
-      if (r.ok) { setInfo(j); setErr(""); } else setErr(j.error ?? "Could not load the marketplace. Try again in a minute.");
+      if (r.ok) {
+        const ls: Lead[] = j.leads ?? [];
+        if (known.current && alertsOn() && !j.demo) for (const l of ls.filter((x) => x.status === "new" && !known.current!.has(x.id)).slice(0, 3)) void alertLead("", l);
+        known.current = new Set(ls.map((l) => l.id));
+        setInfo(j); setErr("");
+      } else setErr(j.error ?? "Could not load the marketplace. Try again in a minute.");
     } catch { setErr("No connection. Enquiries show when you are online."); }
   }, []);
   useEffect(() => {
     if (!on) return;
     void reload();
-    const t = window.setInterval(() => { if (!document.hidden) void reload(); }, 60_000);
+    const t = window.setInterval(() => { if (!document.hidden || alertsOn()) void reload(); }, 60_000);
     return () => window.clearInterval(t);
   }, [on, reload]);
   return { info, err, reload, set: (f) => setInfo((i) => (i ? f(i) : i)), fresh: info?.leads.filter((l) => l.status === "new").length ?? 0 };
@@ -79,21 +96,24 @@ const RULES: { key: ShowRule; label: string; hint: string }[] = [
 ];
 const SERVICES = ["Cutting to size", "Edge polishing", "Delivery across India", "Export packing", "Site measurement", "Installation", "Job work"];
 
-function counts(ctx: Ctx, m: MarketSettings) {
-  const lots = ctx.root.lots.filter((l) => l.variety && freeSqft(l) > 0 && onShow(m.slabs, l)), blocks = ctx.root.blocks.filter((b) => b.variety && inStock(b) && onShow(m.blocks, b));
-  return { lots: lots.length, blocks: blocks.length, sqft: Math.round(lots.reduce((a, l) => a + freeSqft(l), 0)), noPhoto: lots.filter((l) => !l.photos?.length && !l.slabs?.some((x) => x.photos?.length)).length };
+function counts(d: ReturnType<typeof stockOf>, m: MarketSettings) {
+  const lots = d.lots.filter((l) => l.variety && freeSqft(l) > 0 && onShow(m.slabs, l)), blocks = d.blocks.filter((b) => b.variety && inStock(b) && onShow(m.blocks, b));
+  return { lots: lots.length, blocks: blocks.length, sqft: Math.round(lots.reduce((a, l) => a + Math.round(freeSqft(l) * 10) / 10, 0)), noPhoto: lots.filter((l) => !l.photos?.length && !l.slabs?.some((x) => x.photos?.length)).length };
 }
 
 function MyPage({ ctx, m }: { ctx: Ctx; m: MarketState }) {
-  const S = ctx.root.settings, saved: MarketSettings = S.market ?? {}, can = ctx.edit("settings"), demo = ctx.mode === "demo" || !!m.info?.demo;
-  const [d, setD] = useState<MarketSettings>(saved), [slug, setSlug] = useState(saved.slug || slugify(saved.name || S.company)), [err, setErr] = useState(""), [busy, setBusy] = useState(""), [qr, setQr] = useState("");
+  const pg = usePageOf(ctx, m), S = pg.d.settings, saved: MarketSettings = pg.set, can = ctx.edit("settings"), demo = ctx.mode === "demo" || !!m.info?.demo;
+  const [d, setD] = useState<MarketSettings>(saved), [slug, setSlug] = useState(pg.slug || slugify(saved.name || S.company || "")), [err, setErr] = useState(""), [busy, setBusy] = useState(""), [qr, setQr] = useState("");
   const was = useRef(JSON.stringify(saved));
   // Changed elsewhere (another device, the stock page): take it, unless something is being typed here.
   useEffect(() => { const now = JSON.stringify(S.market ?? {}); if (now !== was.current && JSON.stringify(d) === was.current) setD(S.market ?? {}); was.current = now; }, [S.market]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (p: Partial<MarketSettings>) => { setD((o) => ({ ...o, ...p })); setErr(""); };
-  const dirty = JSON.stringify(d) !== JSON.stringify(saved), live = !!saved.on && !!saved.slug && (ctx.mode !== "cloud" || !m.info || m.info.demo || m.info.slug === saved.slug), n = counts(ctx, d);
-  const url = saved.slug ? `https://www.${SITE}/marketplace/${saved.slug}` : "";
-  const keep = (x: MarketSettings) => ctx.update((db) => { db.settings.market = x; });
+  // The address is given on the server the first time the page is opened: it can arrive after this screen.
+  const gotSlug = pg.slug;
+  useEffect(() => { if (gotSlug) setSlug(gotSlug); }, [gotSlug]);
+  const dirty = JSON.stringify(d) !== JSON.stringify(saved), live = pg.live, n = counts(pg.d, d);
+  const url = pg.slug ? `https://www.${SITE}/marketplace/${pg.slug}` : "";
+  const keep = (x: MarketSettings) => ctx.update((db) => { setPageSettings(db.settings, pg.firm, x); });
 
   const upload = async (file: File, max: number, png = false): Promise<string | null> => {
     let data = "";
@@ -112,7 +132,7 @@ function MyPage({ ctx, m }: { ctx: Ctx; m: MarketState }) {
     setBusy("live"); setErr("");
     const next: MarketSettings = { ...d, on: true, slug: s };
     if (ctx.mode === "cloud") {
-      const r = await post({ action: "claim", slug: s });
+      const r = await post({ action: "claim", slug: s, firm: pg.firm });
       if (!r.ok) { setErr(r.error ?? "Could not open the page. Try again."); setBusy(""); return; }
       // The logo already printed on the catalogue starts the page off.
       if (!next.logo && S.logo?.startsWith("data:image/")) { const l = await post({ action: "photo", data: S.logo }); if (l.ref) next.logo = l.ref; }
@@ -123,10 +143,10 @@ function MyPage({ ctx, m }: { ctx: Ctx; m: MarketState }) {
   };
   const save = async () => {
     const s = slug.trim().toLowerCase(), next = { ...d };
-    if (live && s !== saved.slug) {
+    if (pg.slug && s !== pg.slug) {
       if (slugProblem(s)) { setErr(slugProblem(s)); return; }
-      if (ctx.mode === "cloud") { setBusy("save"); const r = await post({ action: "claim", slug: s }); setBusy(""); if (!r.ok) { setErr(r.error ?? "Could not change the address."); return; } }
-      next.slug = s; setD(next);
+      if (ctx.mode === "cloud") { setBusy("save"); const r = await post({ action: "claim", slug: s, firm: pg.firm }); setBusy(""); if (!r.ok) { setErr(r.error ?? "Could not change the address."); return; } }
+      next.slug = s; setD(next); void m.reload();
     }
     keep(next); ctx.say("Page saved. Buyers see it in a few seconds.", "good");
   };
@@ -154,13 +174,13 @@ function MyPage({ ctx, m }: { ctx: Ctx; m: MarketState }) {
             <h2 className="text-[1.35rem] font-semibold tracking-tight">Your page is live</h2>
             <p className="mt-1 max-w-[62ch] text-white/80"><span>Buyers see now:</span> {what}. <span>When you add, reserve or bill stock, the page follows within seconds.</span></p>
             <div className="mt-4 flex flex-wrap items-center gap-2">
-              <a className="btn btn-sm bg-white text-[#12241c] hover:bg-white/90" href={ctx.mode === "cloud" ? `/marketplace/${saved.slug}` : "/marketplace/sample-yard"} target="_blank" rel="noreferrer"><ExternalLink size={15} />Open page</a>
+              <a className="btn btn-sm bg-white text-[#12241c] hover:bg-white/90" href={ctx.mode === "cloud" ? `/marketplace/${pg.slug}` : "/marketplace/sample-yard"} target="_blank" rel="noreferrer"><ExternalLink size={15} />Open page</a>
               <button className="btn btn-sm bg-white/15 text-white hover:bg-white/25" onClick={copy}><Copy size={15} />Copy link</button>
               <a className="btn btn-sm bg-white/15 text-white hover:bg-white/25" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(`${d.name || S.company}: see our stone in stock now, with photos and sizes: ${url}`)}`}><WhatsAppIcon size={15} />Share on WhatsApp</a>
               <button className="btn btn-sm bg-white/15 text-white hover:bg-white/25" onClick={showQr}><QrCode size={15} />QR code</button>
             </div>
             <p className="mt-3 truncate text-[0.88rem] text-white/60" translate="no">{url.replace("https://", "")}</p>
-            {qr && <div className="mt-4 flex flex-wrap items-center gap-4"><img src={qr} alt="QR code of your page" className="size-40 rounded-lg bg-white" /><a className="btn btn-sm bg-white text-[#12241c]" download={`${saved.slug}-qr.png`} href={qr}>Download to print</a></div>}
+            {qr && <div className="mt-4 flex flex-wrap items-center gap-4"><img src={qr} alt="QR code of your page" className="size-40 rounded-lg bg-white" /><a className="btn btn-sm bg-white text-[#12241c]" download={`${pg.slug}-qr.png`} href={qr}>Download to print</a></div>}
           </>
         ) : (
           <>
@@ -234,6 +254,18 @@ function MyPage({ ctx, m }: { ctx: Ctx; m: MarketState }) {
           </Grid></div>
         </Section>
 
+        <Section title="When a buyer writes">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Toggle on={d.alert !== false} onChange={(v) => set({ alert: v ? undefined : false })} label="Alert on WhatsApp" hint="For every enquiry and every visit booked" />
+            <DeviceAlerts say={ctx.say} />
+          </div>
+          {d.alert !== false && <div className="mt-3 flex flex-wrap items-end gap-3">
+            <div className="min-w-0 flex-1 basis-72"><F label="Send it to" hint="Up to 3 numbers, with commas between them. Empty: the WhatsApp for buyers below"><TextIn type="tel" value={d.alertTo ?? ""} onChange={(v) => set({ alertTo: v })} placeholder={d.whatsapp || d.phone || S.phone || "98290 12345, 98280 54321"} /></F></div>
+            <button type="button" className="btn btn-quiet mb-6" disabled={busy === "test" || m.info?.wa === false} onClick={async () => { setBusy("test"); const r = await post({ action: "alert-test", to: d.alertTo || d.whatsapp || d.phone || S.phone || "" }); setBusy(""); ctx.say(r.ok ? "Test sent. Look at WhatsApp." : r.error ?? "Could not send. Try again.", r.ok ? "good" : "neg"); }}><WhatsAppIcon size={15} />{busy === "test" ? "Sending…" : "Send me a test"}</button>
+          </div>}
+          {m.info?.wa === false && d.alert !== false && <div className="mt-2"><Note>WhatsApp alerts start once the SankhyaOS WhatsApp number is approved by Meta. Save your number now; until then each enquiry comes by email, with a button to reply on WhatsApp, and shows here.</Note></div>}
+        </Section>
+
         <Section title="Contact and place">
           <Grid>
             <F label="WhatsApp for buyers"><TextIn type="tel" value={d.whatsapp ?? ""} onChange={(v) => set({ whatsapp: v })} placeholder={S.phone || "98290 12345"} /></F>
@@ -250,8 +282,8 @@ function MyPage({ ctx, m }: { ctx: Ctx; m: MarketState }) {
       </fieldset>
 
       {can && (
-        <div className="sticky bottom-0 z-20 -mx-4 mt-8 flex flex-wrap items-center gap-3 border-t border-surface-3 bg-ground/95 px-4 pb-[calc(0.8rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
-          {live ? <button type="button" className="btn btn-primary" disabled={!!busy || (!dirty && slug === saved.slug)} onClick={save}>{busy === "save" ? "Saving…" : "Save page"}</button>
+        <div className="sticky bottom-0 max-lg:bottom-[calc(3.9rem+env(safe-area-inset-bottom))] z-20 -mx-4 mt-8 flex flex-wrap items-center gap-3 border-t border-surface-3 bg-ground/95 px-4 pb-[calc(0.8rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
+          {live ? <button type="button" className="btn btn-primary" disabled={!!busy || (!dirty && slug === pg.slug)} onClick={save}>{busy === "save" ? "Saving…" : "Save page"}</button>
             : <button type="button" className="btn btn-primary" disabled={!!busy || !!m.info?.demo} onClick={publish}>{busy === "live" ? "Opening…" : "Put my page live"}</button>}
           {!live && dirty && <button type="button" className="btn btn-quiet" onClick={() => { keep(d); ctx.say("Saved. Nobody sees it until you put it live.", "good"); }}>Save for later</button>}
           {err ? <span role="alert" className="text-[0.9rem] text-neg">{err}</span> : <span className="text-[0.88rem] text-ink-3">{live ? (dirty ? "Not saved yet" : "Saved") : <><span>Anyone will be able to see:</span> {what}</>}</span>}
@@ -286,14 +318,23 @@ function Drop({ label, hint, src, busy, contain, multiple, small, onFiles, onCle
   );
 }
 
+/** This phone or computer: an alert when a buyer writes, while SankhyaOS is open. */
+function DeviceAlerts({ say }: { say: Ctx["say"] }) {
+  const [on, setOn] = useState(false);
+  useEffect(() => { setOn(alertsOn()); }, []);
+  if (!canAlert()) return null;
+  return <Toggle on={on} onChange={async (v) => { const x = await setAlerts(v); setOn(x); if (v && !x) say("This browser is blocking alerts. Allow notifications for sankhyaos.co.in in its settings.", "neg"); }} label="Alert on this device" hint="Pops up while SankhyaOS is open, even in another tab" />;
+}
+
 // ─── Stock on show ───
 
 type Row = { kind: "lot"; x: SlabLot } | { kind: "block"; x: Block };
 function OnShow({ ctx, m }: { ctx: Ctx; m: MarketState }) {
-  const S = ctx.root.settings.market ?? {}, [q, setQ] = useState(""), [f, setF] = useState<"all" | "on" | "off" | "photo">("all"), [open, setOpen] = useState<Row | null>(null);
+  const pg = usePageOf(ctx, m), S = pg.set, all = ctx.root.settings, [q, setQ] = useState(""), [f, setF] = useState<"all" | "on" | "off" | "photo">("all"), [open, setOpen] = useState<Row | null>(null);
   const canLot = ctx.edit("stock") || ctx.edit("sales"), canBlock = ctx.edit("blocks") || ctx.edit("quarry") || ctx.edit("sales");
-  const rows = useMemo<Row[]>(() => [...ctx.root.lots.filter((l) => l.variety && freeSqft(l) > 0).map((x) => ({ kind: "lot" as const, x })), ...ctx.root.blocks.filter((b) => b.variety && inStock(b)).map((x) => ({ kind: "block" as const, x }))], [ctx.root.lots, ctx.root.blocks]);
-  const shows = (r: Row) => onShow(r.kind === "lot" ? S.slabs : S.blocks, r.x), pics = (r: Row) => r.x.photos?.length || (r.kind === "lot" && r.x.slabs?.some((s) => s.photos?.length));
+  const rows = useMemo<Row[]>(() => [...(ctx.firm ? ctx.db.lots : pg.firm ? pg.d.lots : ctx.root.lots).filter((l) => l.variety && freeSqft(l) > 0).map((x) => ({ kind: "lot" as const, x })), ...pg.d.blocks.filter((b) => b.variety && inStock(b)).map((x) => ({ kind: "block" as const, x }))], [ctx.firm, ctx.db.lots, ctx.root.lots, pg.d, pg.firm]);
+  const atUnit = (r: Row) => r.kind === "lot" && !forSale(r.x, all);
+  const shows = (r: Row) => !atUnit(r) && onShow(r.kind === "lot" ? S.slabs : S.blocks, r.x), pics = (r: Row) => r.x.photos?.length || (r.kind === "lot" && r.x.slabs?.some((s) => s.photos?.length));
   const no = (r: Row) => (r.kind === "lot" ? r.x.lotNo : r.x.no);
   const list = rows.filter((r) => (f === "on" ? shows(r) : f === "off" ? !shows(r) : f === "photo" ? !pics(r) : true) && `${r.x.variety} ${no(r)} ${(r.x.aliases ?? []).join(" ")}`.toLowerCase().includes(q.trim().toLowerCase()));
   const change = (r: Row, p: Partial<MarketItem>) => ctx.update((d) => {
@@ -304,7 +345,7 @@ function OnShow({ ctx, m }: { ctx: Ctx; m: MarketState }) {
     x.market = Object.keys(n).length ? n : undefined;
   });
   const priceOf = (r: Row) => Math.round(Number(r.x.market?.rate ?? (r.kind === "lot" ? r.x.listRate : 0)) || 0), told = (r: Row) => publicPrice(S, r.x) > 0;
-  const on = rows.filter(shows).length, live = !!S.on && !!S.slug;
+  const on = rows.filter(shows).length, live = pg.live;
   return (
     <div>
       <p className="mb-4 max-w-[70ch] text-ink-2">{live ? "This is your stock as buyers find it. Sold and reserved slabs leave the marketplace by themselves; you never update it twice." : "Your page is not live yet. Set it up under My page; these choices are kept."} {!live && <button className="font-medium text-accent underline-offset-4 hover:underline" onClick={() => ctx.go("market", "page")}>Set up my page</button>}</p>
@@ -324,7 +365,8 @@ function OnShow({ ctx, m }: { ctx: Ctx; m: MarketState }) {
                     <span className="flex items-center gap-1.5 truncate font-medium">{r.x.market?.top && <Star size={14} className="shrink-0 text-accent" fill="currentColor" aria-label="Shown first" />}<span className="truncate">{r.x.variety}</span></span>
                     <span className="num block truncate text-[0.84rem] leading-normal text-ink-3">{r.kind === "lot" ? `Lot ${r.x.lotNo} · ${r.x.thicknessMm} mm · ${nf(freeSqft(r.x))} sq ft free` : `Block ${r.x.no} · ${r.x.tonnes || r.x.billedTonnes || 0} t`}</span>
                   </button>
-                  {!pics(r) && <span className="max-md:hidden"><Badge tone="warn">No photo</Badge></span>}
+                  {atUnit(r) && <span className="max-sm:hidden" title="Slabs go on sale once they are sent to distribution"><Badge>At the unit</Badge></span>}
+                  {!pics(r) && !atUnit(r) && <span className="max-md:hidden"><Badge tone="warn">No photo</Badge></span>}
                   {ctx.money && (priceOf(r) ? <button type="button" disabled={!can} aria-pressed={told(r)} aria-label={told(r) ? `Hide the price of ${r.x.variety} ${no(r)}` : `Show the price of ${r.x.variety} ${no(r)}`} onClick={() => change(r, { price: !told(r) })} className={`btn btn-sm num shrink-0 ${told(r) ? "bg-accent-soft text-accent" : "btn-quiet text-ink-3"}`}>{told(r) ? <Eye size={14} /> : <EyeOff size={14} />}<span className={told(r) ? "" : "line-through"}>₹{nf(priceOf(r))}</span><span className="font-normal max-sm:hidden">{r.kind === "lot" ? "/ sq ft" : r.x.market?.per === "block" ? "/ block" : "/ tonne"}</span></button>
                     : <button type="button" disabled={!can} onClick={() => setOpen(r)} className="btn btn-quiet btn-sm shrink-0">Set price</button>)}
                   <button type="button" disabled={!can} aria-pressed={s} onClick={() => change(r, { show: !s })} className={`btn btn-sm shrink-0 ${s ? "bg-accent-soft text-accent" : "btn-quiet"}`}>{s ? <><Eye size={14} />On show</> : <><EyeOff size={14} />Hidden</>}</button>
@@ -334,7 +376,7 @@ function OnShow({ ctx, m }: { ctx: Ctx; m: MarketState }) {
           </ul>
         )}
       {list.length > 300 && <p className="mt-3 text-[0.88rem] text-ink-3">{`Showing the first 300 of ${list.length}. Search to find the rest.`}</p>}
-      {open && <ItemForm ctx={ctx} r={rows.find((x) => x.kind === open.kind && x.x.id === open.x.id) ?? open} can={open.kind === "lot" ? canLot : canBlock} slug={live && ctx.mode === "cloud" && !m.info?.demo ? S.slug! : ""} onSave={(p) => { change(open, p); setOpen(null); ctx.say("Saved", "good"); }} onClose={() => setOpen(null)} />}
+      {open && <ItemForm ctx={ctx} r={rows.find((x) => x.kind === open.kind && x.x.id === open.x.id) ?? open} can={open.kind === "lot" ? canLot : canBlock} slug={live && ctx.mode === "cloud" && !m.info?.demo ? pg.slug : ""} onSave={(p) => { change(open, p); setOpen(null); ctx.say("Saved", "good"); }} onClose={() => setOpen(null)} />}
     </div>
   );
 }
@@ -381,7 +423,7 @@ function samples(ctx: Ctx): Lead[] {
 function Leads({ ctx, m }: { ctx: Ctx; m: MarketState }) {
   const demo = ctx.mode === "demo" || !!m.info?.demo, [ex, setEx] = useState<Lead[]>(() => (demo ? samples(ctx) : []));
   useEffect(() => { if (demo && !ex.length) setEx(samples(ctx)); }, [demo]); // eslint-disable-line react-hooks/exhaustive-deps
-  const leads = demo ? [...ex, ...(m.info?.leads ?? [])] : m.info?.leads ?? [];
+  const pg = usePageOf(ctx, m), mine = leadsFor(m.info?.leads ?? [], ctx.firm?.id), leads = demo ? [...ex, ...mine] : mine;
   const [f, setF] = useState<"open" | "won" | "all">("open"), [id, setId] = useState(""), [hold, setHold] = useState<{ lot: SlabLot; r: Reservation } | null>(null);
   const [quote, setQuote] = useState<{ q: Quote; edit: boolean } | null>(null);
   const can = ctx.edit("sales"), list = leads.filter((l) => (f === "all" ? true : f === "won" ? l.status === "won" : !["won", "lost"].includes(l.status)));
@@ -411,12 +453,12 @@ function Leads({ ctx, m }: { ctx: Ctx; m: MarketState }) {
     setHold({ lot, r: have ? { ...have, slabIds: [...new Set([...have.slabIds, ...slabIds])] } : { id: uid(), customerId, slabIds, on: today(), till: addDays(today(), RESERVE_DAYS), rate: lot.listRate || 0, note: "From the marketplace" } });
   };
   if (!demo && !m.info) return m.err ? <Note tone="warn">{m.err}</Note> : <p className="py-10 text-center text-ink-3">Loading enquiries…</p>;
-  if (!leads.length) return <Empty title="No enquiries yet" action={ctx.root.settings.market?.on ? <a className="btn btn-primary" href={`https://wa.me/?text=${encodeURIComponent(`See our stone in stock now: https://www.${SITE}/marketplace/${ctx.root.settings.market.slug}`)}`} target="_blank" rel="noreferrer"><Share2 size={15} />Share my page</a> : <button className="btn btn-primary" onClick={() => ctx.go("market", "page")}>Set up my page</button>}>When a buyer asks about your stone, it lands here with the slabs they picked and their number. You also get an email.</Empty>;
+  if (!leads.length) return <Empty title="No enquiries yet" action={pg.live ? <a className="btn btn-primary" href={`https://wa.me/?text=${encodeURIComponent(`See our stone in stock now: https://www.${SITE}/marketplace/${pg.slug}`)}`} target="_blank" rel="noreferrer"><Share2 size={15} />Share my page</a> : <button className="btn btn-primary" onClick={() => ctx.go("market", "page")}>Set up my page</button>}>When a buyer asks about your stone, it lands here with the slabs they picked and their number. You also get an email.</Empty>;
 
   const card = l && (
     <div className="rounded-2xl bg-surface p-5 sm:p-6">
       <div className="flex flex-wrap items-start gap-3"><div className="min-w-0 flex-1"><h2 className="text-[1.3rem] font-semibold tracking-tight">{l.name}</h2><p className="text-ink-2">{[l.role, l.city, ago(l.at)].filter(Boolean).join(" · ")}</p></div>
-        <div className="flex flex-wrap gap-2"><a className="btn btn-primary btn-sm" target="_blank" rel="noreferrer" href={`https://wa.me/${ten(l.phone).length === 10 ? `91${ten(l.phone)}` : l.phone.replace(/\D/g, "")}?text=${encodeURIComponent(`Hello ${l.name.replace(/^Example: /, "")}, this is ${ctx.root.settings.market?.name || ctx.root.settings.company}. Thank you for asking about ${l.items.length ? l.items.map((i) => `${i.name}${i.code ? ` (${i.code})` : ""}`).join(", ") : l.need?.stone || "our stone"} on the SankhyaOS marketplace.`)}`} onClick={() => { if (l.status === "new" && can) void patch(l, { status: "talking" }); }}><WhatsAppIcon size={15} />Reply on WhatsApp</a><a className="btn btn-quiet btn-sm" href={`tel:${l.phone.replace(/[^\d+]/g, "")}`}><Phone size={14} />Call</a></div></div>
+        <div className="flex flex-wrap gap-2"><a className="btn btn-primary btn-sm" target="_blank" rel="noreferrer" href={`https://wa.me/${ten(l.phone).length === 10 ? `91${ten(l.phone)}` : l.phone.replace(/\D/g, "")}?text=${encodeURIComponent(`Hello ${l.name.replace(/^Example: /, "")}, this is ${pg.set.name || pg.d.settings.company}. Thank you for asking about ${l.items.length ? l.items.map((i) => `${i.name}${i.code ? ` (${i.code})` : ""}`).join(", ") : l.need?.stone || "our stone"} on the SankhyaOS marketplace.`)}`} onClick={() => { if (l.status === "new" && can) void patch(l, { status: "talking" }); }}><WhatsAppIcon size={15} />Reply on WhatsApp</a><a className="btn btn-quiet btn-sm" href={`tel:${l.phone.replace(/[^\d+]/g, "")}`}><Phone size={14} />Call</a></div></div>
       <p className="mt-4 font-medium">{l.kind === "need" ? "Needs stone for a job" : WANT[l.want] ?? WANT.price}</p>
       {l.need && <dl className="mt-3 grid grid-cols-2 gap-3 text-[0.92rem] sm:grid-cols-3">{([["Stone", l.need.stone], ["For", l.need.use], ["Area", l.need.area ? `${nf(l.need.area)} sq ft` : ""], ["Budget", l.need.budget ? `₹${nf(l.need.budget)} per sq ft` : ""], ["Needed by", l.need.by]] as const).filter(([, v]) => v).map(([k, v]) => <div key={k}><dt className="text-ink-3">{k}</dt><dd className="font-medium">{v}</dd></div>)}</dl>}
       {l.items.length > 0 && <ul className="mt-3 divide-y divide-surface-2 rounded-xl bg-ground/60 px-4">{l.items.map((i) => {
@@ -440,7 +482,7 @@ function Leads({ ctx, m }: { ctx: Ctx; m: MarketState }) {
         </>; })()}
         {ctx.admin && <button className="btn btn-quiet btn-sm ml-auto !text-neg" onClick={() => void drop(l)}><Trash2 size={14} />Delete</button>}
       </div>
-      {ctx.money && quoteOf(l) && (() => { const q = quoteOf(l)!; return <button type="button" onClick={() => openQuote(l)} className="focusable mt-4 flex w-full flex-wrap items-center gap-x-4 gap-y-1 rounded-xl bg-accent-soft px-4 py-3 text-left"><FileText size={17} className="text-accent" /><span className="font-medium">Quotation {q.no}</span><span className="num text-ink-2">{rs(Math.round(quoteTotals(ctx.root, q).total))} · till {dmy(q.till)}</span><span className="ml-auto"><QuoteBadge q={q} /></span></button>; })()}
+      {ctx.money && quoteOf(l) && (() => { const q = quoteOf(l)!; return <button type="button" onClick={() => openQuote(l)} className="focusable mt-4 flex w-full flex-wrap items-center gap-x-4 gap-y-1 rounded-xl bg-accent-soft px-4 py-3 text-left"><FileText size={17} className="text-accent" /><span className="font-medium">{`Quotation ${q.no}`}</span><span className="num text-ink-2">{`${rs(Math.round(quoteTotals(ctx.root, q).total))} · till ${dmy(q.till)}`}</span><span className="ml-auto"><QuoteBadge q={q} /></span></button>; })()}
       <div className="mt-5"><div className="mb-1.5 text-[0.82rem] font-medium text-ink-2">Where it stands</div><div className="flex flex-wrap gap-1.5">{STATUS.map((s) => <button key={s.key} type="button" className="chip" disabled={!can} data-on={l.status === s.key} aria-pressed={l.status === s.key} onClick={() => void patch(l, { status: s.key })}>{s.label}</button>)}</div></div>
       <LeadNote key={l.id} l={l} can={can} onSave={(note) => void patch(l, { note })} />
     </div>

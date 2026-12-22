@@ -1,4 +1,4 @@
-import { marketClosed } from "@/lib/server/marketgate";
+import { marketClosed, viewerOrg } from "@/lib/server/marketgate";
 import { countHit, loadYard } from "@/lib/server/market";
 import { allowAttempt, clientIp } from "@/lib/server/license";
 import { after } from "next/server";
@@ -15,9 +15,10 @@ export async function POST(req: Request) {
   let b: { y?: unknown; k?: unknown; id?: unknown } = {};
   try { const t = await req.text(); if (t.length < 500) b = JSON.parse(t); } catch { return done; }
   const slug = String(b.y ?? "").slice(0, 60), kind = b.k === "w" ? "w" : "v", id = String(b.id ?? "").slice(0, 60);
+  const viewer = await viewerOrg();
   after(async () => {
     const y = await loadYard(slug).catch(() => null);
-    if (!y?.org || (id && !y.list.some((x) => x.id === id))) return;
+    if (!y?.org || y.org === viewer /* the company looking at its own page */ || (id && !y.list.some((x) => x.id === id))) return;
     if (await allowAttempt([`mkh:${clientIp(req)}:${slug}`], 120, 3600)) await countHit(y.org, kind, id);
   });
   return done;

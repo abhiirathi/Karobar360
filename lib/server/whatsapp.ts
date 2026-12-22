@@ -8,6 +8,7 @@ import { isDemoRow, type InstallRow } from "./license";
 import { DEFAULT_SETTINGS } from "@/lib/stone/seed";
 import { WA_DEFAULT, buildInsights, waNumber, type InsightParts, type WhatsAppSettings } from "@/lib/stone/whatsapp";
 import type { StoneDB } from "@/lib/stone/types";
+import type { LeadAlert } from "@/lib/market/alert";
 
 type Stored = Record<string, { data: unknown; version: number; at: string }>;
 const SECTIONS = ["settings", "parties", "sales", "payments", "blocks", "jobs", "lots"];
@@ -18,17 +19,14 @@ export const waReady = () => !!(process.env.WHATSAPP_TOKEN && process.env.WHATSA
 // Template variables cannot hold line breaks, tabs or long runs of spaces.
 const param = (s: string, max = 1000) => s.replace(/[\n\t]+/g, " ").replace(/ {4,}/g, "   ").trim().slice(0, max);
 
-export async function sendInsights(to: string, p: InsightParts): Promise<{ ok: boolean; reason?: string }> {
+/** Sends one approved template with its variables. Until Meta is set up nothing is sent, and the answer says so. */
+async function sendTemplate(to: string, name: string, lang: string | undefined, vars: string[]): Promise<{ ok: boolean; reason?: string }> {
   const number = waNumber(to);
   if (!number) return { ok: false, reason: "bad_number" };
   if (!waReady()) return { ok: false, reason: "not_configured" };
   const body = {
     messaging_product: "whatsapp", to: number, type: "template",
-    template: {
-      name: process.env.WHATSAPP_TEMPLATE || "sankhya_daily_summary",
-      language: { code: p.lang === "hi" ? "hi" : "en" },
-      components: [{ type: "body", parameters: [{ type: "text", text: param(p.company, 80) }, { type: "text", text: param(p.date, 40) }, { type: "text", text: param(p.lines.map((l) => l.text).join("  •  ")) }] }],
-    },
+    template: { name, language: { code: lang === "hi" ? "hi" : "en" }, components: [{ type: "body", parameters: vars.map((text) => ({ type: "text", text: text || "-" })) }] },
   };
   try {
     const r = await fetch(`${GRAPH}/${process.env.WHATSAPP_PHONE_ID}/messages`, {
@@ -37,13 +35,23 @@ export async function sendInsights(to: string, p: InsightParts): Promise<{ ok: b
     });
     if (r.ok) return { ok: true };
     const j = (await r.json().catch(() => ({}))) as { error?: { message?: string; code?: number } };
-    console.error("whatsapp", r.status, j.error?.code, j.error?.message);
+    console.error("whatsapp", name, r.status, j.error?.code, j.error?.message);
     return { ok: false, reason: j.error?.message ?? `http_${r.status}` };
   } catch (e) {
-    console.error("whatsapp", e);
+    console.error("whatsapp", name, e);
     return { ok: false, reason: "network" };
   }
 }
+
+export const sendInsights = (to: string, p: InsightParts) =>
+  sendTemplate(to, process.env.WHATSAPP_TEMPLATE || "sankhya_daily_summary", p.lang, [param(p.company, 80), param(p.date, 40), param(p.lines.map((l) => l.text).join("  •  "))]);
+
+/**
+ * A marketplace enquiry or visit, to the company's own WhatsApp: template WHATSAPP_LEAD_TEMPLATE (default
+ * "sankhya_new_enquiry"): {{1}} company, {{2}} buyer, {{3}} what they want, {{4}} their number.
+ */
+export const sendLeadAlert = (to: string, p: LeadAlert) =>
+  sendTemplate(to, process.env.WHATSAPP_LEAD_TEMPLATE || "sankhya_new_enquiry", p.lang, [param(p.company, 80), param(p.buyer, 120), param(p.wants, 500), param(p.phone, 30)]);
 
 /** The parts of a company's data the summary needs, shaped like the app's own. */
 export async function insightData(org: string, orgName = ""): Promise<StoneDB> {

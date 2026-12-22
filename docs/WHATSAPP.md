@@ -32,4 +32,15 @@ A business can only message a customer first through an approved **template**, s
    - `CRON_SECRET` is already set for the email updates; the 8 pm job uses it too.
 6. In the app, Dashboard → WhatsApp → **Send me one now** to check.
 
+## Marketplace enquiry alerts (same setup, one more template)
+
+Each enquiry or visit is sent to the numbers under Marketplace → My page → **When a buyer writes** (up to three; empty uses the page's WhatsApp). It uses the same number and token. In WhatsApp Manager → Message templates create, category **Utility**, name `sankhya_new_enquiry` (or set `WHATSAPP_LEAD_TEMPLATE`), in **English (en)** and **Hindi (hi)**:
+
+- English body: `New enquiry for *{{1}}* on SankhyaOS. {{2}} {{3}}. Their number is {{4}}. Reply soon, buyers often ask more than one yard.`
+- Hindi body: `SankhyaOS पर *{{1}}* के लिए नई पूछताछ। {{2}}: {{3}}। उनका नंबर {{4}} है। जल्दी जवाब दें, खरीदार अक्सर कई जगह पूछते हैं।`
+- Sample values: `Shyam Stone Gallery`, `Ritu Mehta, Architect, Jaipur`, `wants to visit. Statuario L-101, 3 slabs, 94 sq ft. Wants to visit on Tue, 5 Jan, afternoon.`, `98290 12345`
+- Button (optional): **Visit website**, text `Open enquiries`, `https://www.sankhyaos.co.in/marketplace/manage?t=leads`
+
+The language is the one picked for the 8 pm summary. **Send me a test** on My page checks it. At most 60 alerts a day go out per company.
+
 Meta charges per utility message sent to India (check the current rate in WhatsApp Manager → Pricing). Until the setup is done, "Send me one now" explains that sending is not switched on yet, and nothing is sent.

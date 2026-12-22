@@ -212,6 +212,8 @@ export interface Firm {
   invoicePrefix: string;
   firstInvoiceNo?: string; // this firm's first invoice no.; its later invoices follow it
   logo?: string; // this firm's own logo (small data URL); without one it uses the company's
+  /** This firm's own marketplace page. Added Dec 2026. */
+  market?: import("@/lib/market/types").MarketSettings;
   modules: Modules;
 }
 
