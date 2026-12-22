@@ -19,7 +19,8 @@ export function ReserveForm({ ctx, lot, initial, onClose }: { ctx: Ctx; lot: Sla
   const C = ctx.costs;
   const customers = db.parties.filter((p) => p.kind === "customer");
   const tracked = !!lot.slabs?.length;
-  const [cur, setCur] = useState<Reservation | undefined>(initial);
+  // A reservation started from a marketplace enquiry comes filled in but is not saved on the lot yet: it is a new one.
+  const [cur, setCur] = useState<Reservation | undefined>(initial && lot.reserves?.some((r) => r.id === initial.id) ? initial : undefined);
   const [customerId, setCustomerId] = useState(initial?.customerId ?? "");
   const [ids, setIds] = useState<string[]>(() => initial?.slabIds ?? (tracked ? pickable(lot, "").slice(0, 1).map((s) => s.id) : []));
   const [count, setCount] = useState(initial?.slabIds.length ?? 1);

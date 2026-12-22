@@ -160,8 +160,8 @@ export function PhoneTabs({ ctx, nav, shown, onPlan, onSignOut }: { ctx: Ctx; na
                 const I = n.icon;
                 return (
                   <button key={n.key} type="button" aria-current={shown === n.key ? "page" : undefined} onClick={() => go(n.key, first(n))}
-                    className={`focusable flex h-[5.25rem] flex-col items-center justify-center gap-2 rounded-2xl px-1 text-center text-[0.84rem] font-medium leading-tight ${shown === n.key ? "bg-accent-soft text-accent" : "bg-surface text-ink"}`}>
-                    <I size={21} strokeWidth={1.8} className={shown === n.key ? "" : "text-accent"} />{shortLabel(n)}
+                    className={`focusable flex h-[5.25rem] flex-col items-center justify-center gap-2 rounded-2xl px-1 text-center text-[0.84rem] font-medium leading-tight ${n.key === "market" ? "nav-market" : shown === n.key ? "bg-accent-soft text-accent" : "bg-surface text-ink"}`}>
+                    <I size={21} strokeWidth={1.8} className={shown === n.key || n.key === "market" ? "" : "text-accent"} /><span>{shortLabel(n)}</span>
                   </button>
                 );
               })}

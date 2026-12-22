@@ -97,6 +97,7 @@ export interface Block {
   imp?: ImportBill; // import purchase: BL, CIF and charges of the whole bill
   jw?: BlockJobWork; // sent to an outside job worker for cutting (depot)
   cutPhotos?: BlockPhotos; // real photos of the block and its faces, for the Cut planner
+  market?: import("@/lib/market/types").MarketItem; // marketplace choices for this block. Added Dec 2026
 }
 
 // ─── Real photos of a block, for the Cut planner (lib/stone/blockphotos.ts) ───
@@ -329,6 +330,7 @@ export interface SlabLot {
   trail?: Transfer[];
   reserves?: Reservation[]; // slabs kept aside for customers, one entry per customer
   adjust?: StockAdjust[]; // stock corrected by hand or by a physical count, oldest first
+  market?: import("@/lib/market/types").MarketItem; // marketplace choices for this lot. Added Dec 2026
 }
 
 /** A correction to a lot's stock: slabs found that were never recorded, or recorded slabs not in the yard. */
@@ -607,6 +609,8 @@ export interface StoneSettings {
   firms?: Firm[]; // the companies of the group; the first one holds records with no firm set
   dashboard?: { hidden: string[]; order: string[]; kpis?: string[]; theme?: string; kpiStyle?: "classic" | "compact" | "bold" };
   catalogue?: { enabled: boolean; showRates: boolean; whatsapp: string; note: string };
+  /** Marketplace: the company's public page and what of its stock is on it (lib/market/types.ts). Off unless switched on. Added Dec 2026. */
+  market?: import("@/lib/market/types").MarketSettings;
   /** Settings → Menu: sections switched off for the whole company, e.g. "stores" or "inventory:gallery". */
   hiddenNav?: string[];
   /** Settings → Menu: sections that start switched off (MENU_OFF_BY_DEFAULT) and the company switched on, e.g. "trolley". */

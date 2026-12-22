@@ -9,6 +9,7 @@ import { hm, summarize, type UsageLog } from "@/lib/usage";
 import Website from "./Website";
 import Errors from "./Errors";
 import Backups from "./Backups";
+import Market from "./Market";
 import { Badge, Drawer, F, Filter, Grid, Note, NumIn, Seg, Stat, Table, TextIn, type Col } from "@/components/stone/ui";
 
 type Install = {
@@ -68,7 +69,7 @@ async function post(action: string, body: unknown) {
 export default function Admin({ me }: { me: string }) {
   const [data, setData] = useState<Data | null>(null);
   const [err, setErr] = useState("");
-  const [tab, setTab] = useState<"installs" | "website" | "ledgers" | "codes" | "referrals" | "requests" | "errors" | "backups">("installs");
+  const [tab, setTab] = useState<"installs" | "website" | "market" | "ledgers" | "codes" | "referrals" | "requests" | "errors" | "backups">("installs");
   const load = useCallback(async (quiet = false) => {
     const r = await fetch("/api/admin/all", { cache: "no-store" }).catch(() => null);
     const j = r?.ok ? await r.json().catch(() => null) : null;
@@ -99,7 +100,7 @@ export default function Admin({ me }: { me: string }) {
           <Summary data={data} />
           <ExeCard />
           <UpdatesCard />
-          <div className="mt-8"><Seg value={tab} onChange={setTab} tabs={[{ key: "installs", label: "Master sheet", count: data.installs.length }, { key: "website", label: "Website" }, { key: "ledgers", label: "Ledgers" }, { key: "codes", label: "Activation codes", count: data.codes.filter((c) => c.status === "new").length }, { key: "referrals", label: "Referrals", count: data.referrals.length }, { key: "requests", label: "Requests" }, { key: "errors", label: "Errors" }, { key: "backups", label: "Backups" }]} /></div>
+          <div className="mt-8"><Seg value={tab} onChange={setTab} tabs={[{ key: "installs", label: "Master sheet", count: data.installs.length }, { key: "website", label: "Website" }, { key: "market", label: "Marketplace" }, { key: "ledgers", label: "Ledgers" }, { key: "codes", label: "Activation codes", count: data.codes.filter((c) => c.status === "new").length }, { key: "referrals", label: "Referrals", count: data.referrals.length }, { key: "requests", label: "Requests" }, { key: "errors", label: "Errors" }, { key: "backups", label: "Backups" }]} /></div>
           <div className="mt-4">
             {tab === "installs" && <Installs data={data} reload={load} />}
             {tab === "website" && <Website />}
@@ -109,6 +110,7 @@ export default function Admin({ me }: { me: string }) {
             {tab === "requests" && <Requests />}
             {tab === "errors" && <Errors />}
             {tab === "backups" && <Backups />}
+            {tab === "market" && <Market />}
           </div>
         </>
       )}
@@ -173,7 +175,7 @@ const adminPassOf = (i: Install) => /^Admin password: (\S+)/m.exec(i.notes ?? ""
 /** Pen drives count their own use, also offline, and send it when online. Company accounts send theirs every few minutes. */
 const isDrive = (i: Install) => i.kind === "pendrive" || i.kind === "desktop";
 const dm = (day: string) => new Date(`${day}T12:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-const SCREEN: Record<string, string> = { overview: "Overview", inventory: "Inventory", unit: "Processing unit", jobout: "Job work out", stores: "Stores", purchases: "Purchases", sales: "Sales", parties: "Parties", tally: "Tally", settings: "Settings", help: "Help", scan: "Scan", labour: "Labour", ledgers: "Ledgers", trolley: "Trolley planner", team: "Team", services: "Website and services", pricing: "Pricing" };
+const SCREEN: Record<string, string> = { overview: "Overview", market: "Marketplace", inventory: "Inventory", unit: "Processing unit", jobout: "Job work out", stores: "Stores", purchases: "Purchases", sales: "Sales", parties: "Parties", tally: "Tally", settings: "Settings", help: "Help", scan: "Scan", labour: "Labour", ledgers: "Ledgers", trolley: "Trolley planner", team: "Team", services: "Website and services", pricing: "Pricing" };
 const screenName = (k: string) => { const [v, t] = k.split("/"); const a = SCREEN[v] ?? v.charAt(0).toUpperCase() + v.slice(1); return t ? `${a} · ${t}` : a; };
 
 /** Master sheet cell: days used in the last 14, and when last used. */
@@ -445,7 +447,7 @@ function packName(code: string) {
 }
 
 type Req = { id: string; kind: string; name: string; company: string; phone: string; email: string; message: string; details?: Record<string, string> | null; created_at: string; emailed?: boolean };
-const REQ_KIND: Record<string, string> = { contact: "Contact", quote: "Quote / demo", website: "Website", gbp: "Google Business Profile", photos: "Slab photo shoot", whatsapp: "WhatsApp Business", setup: "Data setup", training: "Training", custom: "Custom feature" };
+const REQ_KIND: Record<string, string> = { contact: "Contact", market: "Marketplace", quote: "Quote / demo", website: "Website", gbp: "Google Business Profile", photos: "Slab photo shoot", whatsapp: "WhatsApp Business", setup: "Data setup", training: "Training", custom: "Custom feature" };
 
 /** Contact and service requests from the website, company accounts and pen drives (they are also emailed). */
 function Requests() {

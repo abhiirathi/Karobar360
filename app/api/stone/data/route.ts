@@ -4,6 +4,7 @@ import { ALL_SECTIONS, permsOf, sectionAccess, type Me, type Section } from "@/l
 import { NEEDED, mergeFor, seesAll, viewFor, type Secs } from "@/lib/stone/access";
 import { accountLicense } from "@/lib/server/license";
 import { dailyPointBeforeSave } from "@/lib/server/backup";
+import { freshStock } from "@/lib/server/market";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -121,6 +122,7 @@ export async function PUT(req: Request) {
   await dailyPointBeforeSave(u.me.orgId);
   const r = await rpc<{ ok: boolean; versions?: Record<string, number>; conflict?: string[] }>("k_data_put_many", { p_org: u.me.orgId, p_user: u.me.id, p_items: items });
   if (!r.ok) return json({ ok: false, conflict: r.conflict }, 409);
+  freshStock(u.me.orgId); // the marketplace shows this change on its next look
   // Send back what was stored when files were extracted, so the browser drops the heavy data URLs.
   const back = items.filter((i) => i.section === "blocks" || i.section === "lots" || i.section === "shipments" || (i.section === "jobwork" && jobFiles)).map((i) => i.section);
   const echo = u.me.isOwner ? Object.fromEntries(items.filter((i) => back.includes(i.section)).map((i) => [i.section, i.data])) : viewFor(full, p, back);
