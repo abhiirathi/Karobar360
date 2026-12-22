@@ -126,14 +126,16 @@ export async function loadYard(slug: string): Promise<YardStock | null> {
 
 // ─── The sample company: the shared demo account, always marked as a sample ───
 
-let demoOrg: string | null = null;
+let demoOrg = "", demoLooked = 0;
 async function findDemoOrg(): Promise<string> {
-  if (demoOrg !== null) return demoOrg;
+  if (demoOrg || Date.now() - demoLooked < 5 * 60_000) return demoOrg; // not found: look again in 5 minutes
   const d = await directory().catch(() => null);
   if (!d || NO_DB) return "";
   if (d.demo) return (demoOrg = d.demo);
   let id = "";
-  try { id = (await rpc<InstallRow[]>("k_admin_installs", {})).find(isDemoRow)?.org_id ?? ""; } catch { return ""; }
+  try { id = (await rpc<InstallRow[]>("k_admin_installs", {})).find(isDemoRow)?.org_id ?? ""; } catch (e) { console.error("market sample: installs", e instanceof Error ? e.message : e); return ""; }
+  demoLooked = Date.now();
+  if (!id) console.warn("market sample: no demo account found, using its starting stock");
   if (id) await rpc("k_admin_config_set", { p_key: "mkt_demo_org", p_value: id }).catch(() => {});
   return (demoOrg = id);
 }
@@ -144,14 +146,17 @@ async function findDemoOrg(): Promise<string> {
 async function sampleYard(): Promise<YardStock> {
   const org = await findDemoOrg();
   let d: StockIn | null = null;
-  if (org) try { d = await readStock(org); } catch { d = null; }
+  if (org) try { d = await readStock(org); } catch (e) { console.error("market sample: stock", e instanceof Error ? e.message : e); }
+  // No demo account to read: the starting stock of the demo stands in, and the page does not call it live.
+  const live = !!d?.lots.length;
   if (!d?.lots.length) { const x = seed(); addDemoPhotos(x); d = { settings: x.settings, lots: x.lots, blocks: x.blocks }; }
   const safe = <T extends SlabLot | Block>(xs: T[]) => xs.filter((x) => typeof x.variety === "string" && x.variety.length < 40 && /^[\w .-]+$/.test(x.variety) && knownStone(x.variety))
     .map((x) => ({ ...x, aliases: undefined, market: undefined, photos: (x.photos ?? []).filter((p) => /^\/demo-photos\//.test(p)), ...("slabs" in x ? { slabs: (x as SlabLot).slabs?.map((q) => ({ ...q, photos: undefined })) } : {}) }));
   const data: StockIn = {
     settings: { company: "SankhyaOS sample company", city: "Kishangarh", firms: [], market: {
       on: true, rates: true, tagline: "Sample stock, so you can try the marketplace", since: "",
-      about: "This is not a real seller. It shows how a company's page looks and how its stock stays live: the figures come from the SankhyaOS demo account, and change when someone bills or adds stock there.",
+      about: live ? "This is not a real seller. It shows how a company's page looks and how its stock stays live: the figures come from the SankhyaOS demo account, and change when someone bills or adds stock there."
+        : "This is not a real seller. It shows how a company's page looks. On a real page the figures come from the company's own SankhyaOS stock and change when it bills or adds stock.",
       works: ["Makrana Albeta", "Agariya White", "Carrara White", "Udaipur Green", "Jalore Rosy Pink"], services: ["Cutting to size", "Delivery across India"],
       cover: texUrl("statuario"),
     } } as unknown as StoneSettings,

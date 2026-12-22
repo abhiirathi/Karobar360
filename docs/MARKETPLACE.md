@@ -26,7 +26,7 @@ No new tables. `settings.market` (page and rules), `lots[].market` and `blocks[]
 
 ## Sample company
 
-`/marketplace/sample-yard` shows the shared demo account's stock, always marked as a sample. Only stones known by name and our own pictures are shown from it, because anyone with the demo login can type there. It leaves the lists once 12 real listings are up.
+`/marketplace/sample-yard` shows the shared demo account's stock, always marked as a sample. Only stones known by name and our own pictures are shown from it, because anyone with the demo login can type there. It leaves the lists once 12 real listings are up. If there is no demo account to read, the demo's starting stock is shown and the page does not say it is live.
 
 ## Pictures
 
