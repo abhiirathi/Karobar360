@@ -1,5 +1,7 @@
 // The PDF catalogue's list: free slab stock and blocks in hand together, block quantity kept at least 15% under the estimate.
 import { describe, expect, it } from "vitest";
+import { catHead } from "@/lib/stone/cataloguePdf";
+import { scope } from "@/lib/stone/firms";
 import { DEFAULT_KERF, maxSqftOf } from "@/lib/stone/machines";
 import { freeSqft } from "@/lib/stone/reserve";
 import { seed } from "@/lib/stone/seed";
@@ -41,5 +43,20 @@ describe("PDF catalogue stock", () => {
     expect(got.items.find((x) => x.lotNo === "L-118")!.photos).toEqual(["file:abc"]);
     expect(got.noSize).toEqual(["MW-227"]);
     expect(got.items.some((x) => x.key === `block:${w.id}`)).toBe(false);
+  });
+});
+
+describe("PDF catalogue contact details", () => {
+  const s = { company: "Shyam Marbles", address: "Plot 14, RIICO", city: "Kishangarh", state: "08", pincode: "305801", phone: " 98290 12345 ", logo: undefined };
+  it("completes the address once, without repeating what it already says", () => {
+    expect(catHead(s)).toMatchObject({ phone: "98290 12345", address: "Plot 14, RIICO, Kishangarh, Rajasthan 305801" });
+    expect(catHead({ ...s, address: "Plot 14, Kishangarh, Rajasthan 305801," }).address).toBe("Plot 14, Kishangarh, Rajasthan 305801");
+    expect(catHead({ ...s, address: "", city: "", pincode: "" }).address).toBe("");
+  });
+  it("uses a firm's own logo, else the company's", () => {
+    const db = seed(), [a, b] = db.settings.firms!;
+    db.settings.logo = "data:company"; a.logo = "data:own";
+    expect(scope(db, a.id).settings.logo).toBe("data:own");
+    expect(scope(db, b.id).settings.logo).toBe("data:company");
   });
 });

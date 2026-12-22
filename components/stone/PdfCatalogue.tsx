@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { FileDown, Share2 } from "lucide-react";
 import { n0, today } from "@/lib/stone/calc";
-import { cataloguePdf } from "@/lib/stone/cataloguePdf";
+import { catHead, cataloguePdf } from "@/lib/stone/cataloguePdf";
 import { FINISHES } from "@/lib/stone/jobwork";
 import { save } from "@/lib/stone/sheetExport";
 import { MIN_CUTOFF, catalogueStock } from "@/lib/stone/stockcatalogue";
@@ -12,7 +12,7 @@ import { Drawer, F, Filter, Grid, Note, NumIn } from "./ui";
 
 /** Inventory → Gallery → PDF catalogue: the stock in hand with its photos, as a PDF to send to buyers. */
 export default function PdfCatalogue({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
-  const S = ctx.root.settings;
+  const head = catHead(ctx.db.settings); // the selected firm's own details, or the company's
   const [thicknessMm, setThick] = useState(18);
   const [finish, setFinish] = useState("Polished");
   const [cutoff, setCutoff] = useState(MIN_CUTOFF);
@@ -34,10 +34,11 @@ export default function PdfCatalogue({ ctx, onClose }: { ctx: Ctx; onClose: () =
   const lowCut = cutoff < MIN_CUTOFF;
   const canShare = !!made && typeof navigator !== "undefined" && !!navigator.canShare?.({ files: [made] });
 
+  const missing = [!head.logo && "logo", !head.phone && "phone", !ctx.db.settings.address?.trim() && "address"].filter(Boolean) as string[];
+
   const make = async () => {
     setErr(""); setStep(0);
     try {
-      const head = { company: ctx.firm?.name || S.company, line: ctx.firm?.city || S.city || "", phone: ctx.firm?.phone || S.phone };
       const { blob, unread } = await cataloguePdf(picked, head, fileSrc, setStep);
       const name = `stock-catalogue-${today()}.pdf`;
       save(blob, name);
@@ -57,6 +58,15 @@ export default function PdfCatalogue({ ctx, onClose }: { ctx: Ctx; onClose: () =
         <button className="btn btn-quiet" onClick={onClose}>Close</button>
         {err && <span className="text-sm text-neg">{err}</span>}
       </>}>
+      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl bg-surface p-4">
+        {head.logo && <span className="grid h-14 w-24 shrink-0 place-items-center rounded-lg bg-white p-1"><img src={head.logo} alt="" className="max-h-full max-w-full object-contain" /></span>}
+        <div className="min-w-0 flex-1 basis-48">
+          <div className="font-medium">{head.company}</div>
+          <div className="text-[0.84rem] text-ink-3">{[head.phone, head.address].filter(Boolean).join(" · ")}</div>
+          {missing.length > 0 && <div className="text-[0.84rem] text-warn">Not added yet: {missing.join(", ")}</div>}
+        </div>
+        {ctx.edit("settings") && <button type="button" className="btn btn-quiet btn-sm" onClick={() => { onClose(); ctx.go("settings", "company"); }}>{missing.length ? "Add in Settings" : "Change"}</button>}
+      </div>
       <div className="rounded-2xl bg-surface p-4">
         <div className="font-medium">Stock not cut yet</div>
         <p className="mb-3 mt-0.5 text-[0.84rem] text-ink-3">Blocks go in like the rest, with the sq ft they should give at this thickness.</p>
