@@ -7,7 +7,7 @@ import { inStock } from "@/lib/stone/godowns";
 import { RESERVE_DAYS, addDays, freeSqft, reserveOf, reservedMap } from "@/lib/stone/reserve";
 import { emptyParty } from "@/lib/stone/seed";
 import type { Block, Reservation, SlabLot } from "@/lib/stone/types";
-import { onShow, slugify, slugProblem } from "@/lib/market/project";
+import { onShow, publicPrice, slugify, slugProblem } from "@/lib/market/project";
 import { COLOURS, stoneLook, texUrl } from "@/lib/market/stones";
 import { nf } from "@/lib/market/calc";
 import type { Lead, LeadStatus, MarketItem, MarketSettings, MarketStats, ShowRule } from "@/lib/market/types";
@@ -60,7 +60,7 @@ async function shrink(file: File, max: number, png = false): Promise<string> {
 
 export default function Market({ ctx, page, m }: { ctx: Ctx; page: "page" | "stock" | "leads"; m: MarketState }) {
   if (ctx.mode === "offline") return (
-    <Empty title="The marketplace runs from your web account" action={<div className="flex flex-wrap justify-center gap-2"><a className="btn btn-primary" href={`https://www.${SITE}/stone?v=market`} target="_blank" rel="noreferrer">Open it on the website</a><button className="btn btn-quiet" onClick={() => ctx.go("settings", "data")}>Web account sync</button></div>}>
+    <Empty title="The marketplace runs from your web account" action={<div className="flex flex-wrap justify-center gap-2"><a className="btn btn-primary" href={`https://www.${SITE}/marketplace/manage`} target="_blank" rel="noreferrer">Open it on the website</a><button className="btn btn-quiet" onClick={() => ctx.go("settings", "data")}>Web account sync</button></div>}>
       Buyers see stock from your web account. Link this pen drive to it in Settings, and your stock on the marketplace updates each time the drive syncs.
     </Empty>
   );
@@ -146,25 +146,25 @@ function MyPage({ ctx, m }: { ctx: Ctx; m: MarketState }) {
       {m.info?.hidden && <div className="mb-5"><Note tone="neg">Your page has been taken down by the SankhyaOS team. Contact us to bring it back.</Note></div>}
       {m.err && <div className="mb-5"><Note tone="warn">{m.err}</Note></div>}
 
-      <section className="relative overflow-hidden rounded-2xl bg-night bg-cover bg-center p-5 text-white sm:p-7" style={{ backgroundImage: `linear-gradient(90deg, rgba(9,24,18,0.9), rgba(9,24,18,0.55)), url(${texUrl("udaipur")})`, backgroundColor: "#17362a" }}>
+      <section className="relative overflow-hidden rounded-2xl bg-night bg-cover bg-center p-5 text-white sm:p-7" style={{ backgroundImage: `linear-gradient(90deg, rgba(38,22,14,0.95), rgba(38,22,14,0.6)), url(${texUrl("tanbrown")})`, backgroundColor: "#2a1a11" }}>
         {live ? (
           <>
             <h2 className="text-[1.35rem] font-semibold tracking-tight">Your page is live</h2>
             <p className="mt-1 max-w-[62ch] text-white/80"><span>Buyers see now:</span> {what}. <span>When you add, reserve or bill stock, the page follows within seconds.</span></p>
             <div className="mt-4 flex flex-wrap items-center gap-2">
-              <a className="btn btn-sm bg-white text-[#12241c] hover:bg-white/90" href={ctx.mode === "cloud" ? `/marketplace/${saved.slug}` : "/marketplace/sample-yard"} target="_blank" rel="noreferrer"><ExternalLink size={15} />Open page</a>
+              <a className="btn btn-sm bg-white text-[#2b1f17] hover:bg-white/90" href={ctx.mode === "cloud" ? `/marketplace/${saved.slug}` : "/marketplace/sample-yard"} target="_blank" rel="noreferrer"><ExternalLink size={15} />Open page</a>
               <button className="btn btn-sm bg-white/15 text-white hover:bg-white/25" onClick={copy}><Copy size={15} />Copy link</button>
               <a className="btn btn-sm bg-white/15 text-white hover:bg-white/25" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(`${d.name || S.company}: see our stone in stock now, with photos and sizes: ${url}`)}`}><WhatsAppIcon size={15} />Share on WhatsApp</a>
               <button className="btn btn-sm bg-white/15 text-white hover:bg-white/25" onClick={showQr}><QrCode size={15} />QR code</button>
             </div>
             <p className="mt-3 truncate text-[0.88rem] text-white/60" translate="no">{url.replace("https://", "")}</p>
-            {qr && <div className="mt-4 flex flex-wrap items-center gap-4"><img src={qr} alt="QR code of your page" className="size-40 rounded-lg bg-white" /><a className="btn btn-sm bg-white text-[#12241c]" download={`${saved.slug}-qr.png`} href={qr}>Download to print</a></div>}
+            {qr && <div className="mt-4 flex flex-wrap items-center gap-4"><img src={qr} alt="QR code of your page" className="size-40 rounded-lg bg-white" /><a className="btn btn-sm bg-white text-[#2b1f17]" download={`${saved.slug}-qr.png`} href={qr}>Download to print</a></div>}
           </>
         ) : (
           <>
             <h2 className="text-[1.5rem] font-semibold tracking-tight">Show your stock to architects, builders and homeowners</h2>
             <p className="mt-1.5 max-w-[64ch] text-white/80">Your company gets its own page on the SankhyaOS marketplace, filled from this stock. A lot you add is listed; a lot you bill is gone. Enquiries come here.</p>
-            <ul className="mt-4 space-y-1.5 text-[0.95rem] text-white/90">{["Costs, suppliers, customers, racks and notes are never shown", "You choose which stock shows, and whether prices and quantities do", "Switch it off at any time"].map((t) => <li key={t} className="flex gap-2"><Check size={17} className="mt-0.5 shrink-0 text-[#7fd6ae]" />{t}</li>)}</ul>
+            <ul className="mt-4 space-y-1.5 text-[0.95rem] text-white/90">{["Costs, suppliers, customers, racks and notes are never shown", "You choose which stock shows, and whether prices and quantities do", "Switch it off at any time"].map((t) => <li key={t} className="flex gap-2"><Check size={17} className="mt-0.5 shrink-0 text-[#f0b48c]" />{t}</li>)}</ul>
           </>
         )}
       </section>
@@ -188,10 +188,21 @@ function MyPage({ ctx, m }: { ctx: Ctx; m: MarketState }) {
             ))}
           </div>
           <p className="mt-3 text-[0.9rem] text-ink-2"><span>With these choices buyers see:</span> {what}.{n.noPhoto > 0 && <> <button type="button" className="font-medium text-accent underline-offset-4 hover:underline" onClick={() => ctx.go("inventory", "gallery")}>{n.noPhoto === 1 ? "1 lot without photos. Add photos" : `${n.noPhoto} lots without photos. Add photos`}</button></>}</p>
-          <div className="mt-4 grid gap-2 sm:grid-cols-2">
-            <Toggle on={!!d.rates} onChange={(v) => set({ rates: v })} label="Show the list price" hint="Per sq ft, from each lot. Off: buyers ask for the price." />
+          <div className="mt-4">
             <Toggle on={d.qty !== false} onChange={(v) => set({ qty: v })} label="Show how much is free" hint="Sq ft, slab count and the slabs to pick from. Off: only “in stock”." />
           </div>
+        </Section>
+
+        <Section title="Prices">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Toggle on={!!d.rates} onChange={(v) => set({ rates: v })} label="Show prices of slabs" hint="The selling price of each lot. Off: buyers ask for the price." />
+            <Toggle on={!!d.blockRates} onChange={(v) => set({ blockRates: v })} label="Show prices of blocks" hint="For blocks you have given a price in Stock and prices." />
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <div role="group" aria-label="Slab prices shown" className="flex flex-wrap items-center gap-1.5"><span className="mr-1 text-[0.88rem] text-ink-2">Slab prices shown</span>{([["sqft", "Per sq ft"], ["slab", "Per slab"], ["both", "Both"]] as const).map(([k, l]) => <button key={k} type="button" className="chip" data-on={(d.priceBy ?? "sqft") === k} aria-pressed={(d.priceBy ?? "sqft") === k} onClick={() => set({ priceBy: k })}>{l}</button>)}</div>
+            <label className="flex items-center gap-2 text-[0.92rem]"><input type="checkbox" className="size-4.5 accent-[var(--accent)]" checked={!!d.nego} onChange={(e) => set({ nego: e.target.checked || undefined })} />Say “Open to offers” beside prices</label>
+          </div>
+          <p className="mt-3 text-[0.88rem] text-ink-3">One lot or block can differ from this: show or hide its price in Stock and prices. What you paid is never shown.</p>
         </Section>
 
         <Section title="Pictures">
@@ -237,7 +248,7 @@ function MyPage({ ctx, m }: { ctx: Ctx; m: MarketState }) {
       </fieldset>
 
       {can && (
-        <div className="sticky bottom-0 z-20 -mx-4 mt-8 flex flex-wrap items-center gap-3 border-t border-surface-3 bg-ground/95 px-4 pb-[calc(0.8rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur max-lg:bottom-16 sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
+        <div className="sticky bottom-0 z-20 -mx-4 mt-8 flex flex-wrap items-center gap-3 border-t border-surface-3 bg-ground/95 px-4 pb-[calc(0.8rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
           {live ? <button type="button" className="btn btn-primary" disabled={!!busy || (!dirty && slug === saved.slug)} onClick={save}>{busy === "save" ? "Saving…" : "Save page"}</button>
             : <button type="button" className="btn btn-primary" disabled={!!busy || !!m.info?.demo} onClick={publish}>{busy === "live" ? "Opening…" : "Put my page live"}</button>}
           {!live && dirty && <button type="button" className="btn btn-quiet" onClick={() => { keep(d); ctx.say("Saved. Nobody sees it until you put it live.", "good"); }}>Save for later</button>}
@@ -290,6 +301,7 @@ function OnShow({ ctx, m }: { ctx: Ctx; m: MarketState }) {
     for (const k of Object.keys(n) as (keyof MarketItem)[]) if (n[k] === undefined || n[k] === "" || (k === "top" && !n[k])) delete n[k];
     x.market = Object.keys(n).length ? n : undefined;
   });
+  const priceOf = (r: Row) => Math.round(Number(r.x.market?.rate ?? (r.kind === "lot" ? r.x.listRate : 0)) || 0), told = (r: Row) => publicPrice(S, r.x) > 0;
   const on = rows.filter(shows).length, live = !!S.on && !!S.slug;
   return (
     <div>
@@ -310,7 +322,9 @@ function OnShow({ ctx, m }: { ctx: Ctx; m: MarketState }) {
                     <span className="flex items-center gap-1.5 truncate font-medium">{r.x.market?.top && <Star size={14} className="shrink-0 text-accent" fill="currentColor" aria-label="Shown first" />}<span className="truncate">{r.x.variety}</span></span>
                     <span className="num block truncate text-[0.84rem] leading-normal text-ink-3">{r.kind === "lot" ? `Lot ${r.x.lotNo} · ${r.x.thicknessMm} mm · ${nf(freeSqft(r.x))} sq ft free` : `Block ${r.x.no} · ${r.x.tonnes || r.x.billedTonnes || 0} t`}</span>
                   </button>
-                  {!pics(r) && <span className="max-sm:hidden"><Badge tone="warn">No photo</Badge></span>}
+                  {!pics(r) && <span className="max-md:hidden"><Badge tone="warn">No photo</Badge></span>}
+                  {ctx.money && (priceOf(r) ? <button type="button" disabled={!can} aria-pressed={told(r)} aria-label={told(r) ? `Hide the price of ${r.x.variety} ${no(r)}` : `Show the price of ${r.x.variety} ${no(r)}`} onClick={() => change(r, { price: !told(r) })} className={`btn btn-sm num shrink-0 ${told(r) ? "bg-accent-soft text-accent" : "btn-quiet text-ink-3"}`}>{told(r) ? <Eye size={14} /> : <EyeOff size={14} />}<span className={told(r) ? "" : "line-through"}>₹{nf(priceOf(r))}</span><span className="font-normal max-sm:hidden">{r.kind === "lot" ? "/ sq ft" : r.x.market?.per === "block" ? "/ block" : "/ tonne"}</span></button>
+                    : <button type="button" disabled={!can} onClick={() => setOpen(r)} className="btn btn-quiet btn-sm shrink-0">Set price</button>)}
                   <button type="button" disabled={!can} aria-pressed={s} onClick={() => change(r, { show: !s })} className={`btn btn-sm shrink-0 ${s ? "bg-accent-soft text-accent" : "btn-quiet"}`}>{s ? <><Eye size={14} />On show</> : <><EyeOff size={14} />Hidden</>}</button>
                 </li>
               );
@@ -326,11 +340,16 @@ function OnShow({ ctx, m }: { ctx: Ctx; m: MarketState }) {
 function ItemForm({ ctx, r, can, slug, onSave, onClose }: { ctx: Ctx; r: Row; can: boolean; slug: string; onSave: (p: Partial<MarketItem>) => void; onClose: () => void }) {
   const m0 = r.x.market ?? {}, [m, setM] = useState<MarketItem>(m0), auto = COLOURS.find((c) => c.key === stoneLook(r.x.variety, r.x.stoneType).colour)?.label;
   return (
-    <Drawer open title={r.x.variety} sub={r.kind === "lot" ? `Lot ${r.x.lotNo}` : `Block ${r.x.no}`} onClose={onClose} footer={<><button className="btn btn-primary" disabled={!can} onClick={() => onSave({ show: m.show, top: m.top, text: m.text?.trim(), colour: m.colour })}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{slug && <a className="btn btn-quiet btn-sm ml-auto" href={`/marketplace/${slug}/${slugify(r.x.variety) || "stone"}--${encodeURIComponent(r.x.id)}`} target="_blank" rel="noreferrer"><ExternalLink size={14} />See it live</a>}</>}>
+    <Drawer open title={r.x.variety} sub={r.kind === "lot" ? `Lot ${r.x.lotNo}` : `Block ${r.x.no}`} onClose={onClose} footer={<><button className="btn btn-primary" disabled={!can} onClick={() => onSave({ show: m.show, top: m.top, text: m.text?.trim(), colour: m.colour, price: m.price, rate: m.rate || undefined, per: r.kind === "block" && m.rate ? m.per ?? "tonne" : undefined })}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{slug && <a className="btn btn-quiet btn-sm ml-auto" href={`/marketplace/${slug}/${slugify(r.x.variety) || "stone"}--${encodeURIComponent(r.x.id)}`} target="_blank" rel="noreferrer"><ExternalLink size={14} />See it live</a>}</>}>
       <div className="space-y-4">
         {!!r.x.photos?.length && <div className="flex gap-2 overflow-x-auto">{r.x.photos.map((p, i) => <img key={i} src={fileSrc(p)} alt={`Photo ${i + 1}`} className="h-28 rounded-lg object-cover" />)}</div>}
         <button className="btn btn-quiet btn-sm" onClick={() => ctx.go("inventory", "gallery")}><ImagePlus size={14} />Add photos in the Gallery</button>
         <F label="On the marketplace"><Sel value={m.show === undefined ? "" : m.show ? "1" : "0"} onChange={(v) => setM({ ...m, show: v === "" ? undefined : v === "1" })} options={[{ v: "", l: "Follow my page's rule" }, { v: "1", l: "Always show" }, { v: "0", l: "Never show" }]} /></F>
+        {ctx.money && <div className="grid gap-3 sm:grid-cols-2">
+          <F label={r.kind === "lot" ? "Price for buyers, ₹ per sq ft" : "Price for buyers, ₹"} hint={r.kind === "lot" ? "Empty: the lot's list price" : "Your selling price"}><TextIn value={m.rate ? String(m.rate) : ""} onChange={(v) => setM({ ...m, rate: Number(v.replace(/[^\d.]/g, "")) || undefined })} placeholder={r.kind === "lot" && r.x.listRate ? String(r.x.listRate) : "0"} /></F>
+          {r.kind === "block" && <F label="That price is"><Sel value={m.per ?? "tonne"} onChange={(v) => setM({ ...m, per: v as MarketItem["per"] })} options={[{ v: "tonne", l: "Per tonne" }, { v: "block", l: "For the whole block" }]} /></F>}
+          <F label="Do buyers see it?"><Sel value={m.price === undefined ? "" : m.price ? "1" : "0"} onChange={(v) => setM({ ...m, price: v === "" ? undefined : v === "1" })} options={[{ v: "", l: "Follow my page's rule" }, { v: "1", l: "Always show the price" }, { v: "0", l: "Hide: buyers ask" }]} /></F>
+        </div>}
         <Toggle on={!!m.top} onChange={(v) => setM({ ...m, top: v })} label="Show it first" hint="At the top of your page" />
         <F label="A line for buyers" hint="Only this is public. The lot's own note stays private."><Area rows={3} value={m.text ?? ""} onChange={(v) => setM({ ...m, text: v.slice(0, 240) })} placeholder="All slabs from one block, good for book-matching" /></F>
         <F label="Colour" hint="Buyers search by colour"><Sel value={m.colour ?? ""} onChange={(v) => setM({ ...m, colour: (v || undefined) as MarketItem["colour"] })} options={[{ v: "", l: `From its name (${auto})` }, ...COLOURS.map((c) => ({ v: c.key, l: c.label }))]} /></F>

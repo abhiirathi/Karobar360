@@ -5,3 +5,5 @@
 export const MARKET_PUBLIC: boolean = false;
 /** Where the marketplace is. The pen drive edition opens it on the website, in the computer's browser. */
 export const MARKET_URL = "/marketplace";
+/** The marketplace's own name. A working name: change it here and it changes everywhere. */
+export const MARKET_NAME = "Stone Market";

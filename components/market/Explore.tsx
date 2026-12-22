@@ -35,7 +35,7 @@ export default function Explore({ listings, start, fixedCompany }: { listings: L
   const free = (x: Listing) => (map ? map[`${x.yard}/${x.id}`]?.[0] ?? 0 : x.sqft);
   const opts = useMemo(() => {
     const count = (get: (x: Listing) => string) => { const m = new Map<string, number>(); for (const x of listings) { const k = get(x); if (k) m.set(k, (m.get(k) ?? 0) + 1); } return m; };
-    return { material: count((x) => x.material), colour: count((x) => x.colour), mm: count((x) => (x.thicknessMm ? String(x.thicknessMm) : "")), finish: count((x) => x.finish), city: count((x) => x.city), company: new Map(listings.map((x) => [x.yard, x.company])), blocks: listings.filter((x) => x.kind === "block").length, priced: listings.some((x) => x.rate > 0), imported: listings.some((x) => x.imported) && listings.some((x) => !x.imported) };
+    return { material: count((x) => x.material), colour: count((x) => x.colour), mm: count((x) => (x.thicknessMm ? String(x.thicknessMm) : "")), finish: count((x) => x.finish), city: count((x) => x.city), company: new Map(listings.map((x) => [x.yard, x.company])), blocks: listings.filter((x) => x.kind === "block").length, priced: listings.some((x) => x.kind === "slab" && x.rate > 0), imported: listings.some((x) => x.imported) && listings.some((x) => !x.imported) };
   }, [listings]);
 
   const rows = useMemo(() => {
@@ -50,15 +50,15 @@ export default function Explore({ listings, start, fixedCompany }: { listings: L
       if (f.company && x.yard !== f.company) return false;
       if (f.from && x.imported !== (f.from === "imported")) return false;
       if (use && !use.ok.includes(x.material)) return false;
-      if (Number(f.max) && !(x.rate > 0 && x.rate <= Number(f.max))) return false;
+      if (Number(f.max) && !(x.kind === "slab" && x.rate > 0 && x.rate <= Number(f.max))) return false;
       if (Number(f.area) && !(x.kind === "slab" && x.sqft >= Number(f.area))) return false;
       if (photo?.hits && !photo.hits.has(`${x.yard}/${x.id}`)) return false;
       if (words.length) { const hay = `${x.name} ${x.aliases.join(" ")} ${x.code} ${materialLabel(x.material)} ${colourLabel(x.colour)} ${x.finish} ${x.company} ${x.city} ${x.kind} ${x.imported ? "imported" : "indian"}`.toLowerCase(); if (!words.every((w) => hay.includes(w))) return false; }
       return true;
     });
     if (photo?.hits) return out.sort((a, b) => photo.hits!.get(`${b.yard}/${b.id}`)!.score - photo.hits!.get(`${a.yard}/${a.id}`)!.score);
-    if (f.sort === "low") return out.sort((a, b) => (a.rate || 1e9) - (b.rate || 1e9));
-    if (f.sort === "high") return out.sort((a, b) => b.rate - a.rate);
+    if (f.sort === "low") return out.sort((a, b) => (a.kind === "slab" && a.rate || 1e9) - (b.kind === "slab" && b.rate || 1e9));
+    if (f.sort === "high") return out.sort((a, b) => (b.kind === "slab" ? b.rate : 0) - (a.kind === "slab" ? a.rate : 0));
     if (f.sort === "most") return out.sort((a, b) => b.sqft - a.sqft);
     return out.sort((a, b) => Number(!!a.sample) - Number(!!b.sample) || (fixedCompany ? Number(b.top) - Number(a.top) : 0) || Number(a.kind === "block") - Number(b.kind === "block") || Number(!!b.photos.length) - Number(!!a.photos.length) || b.at.localeCompare(a.at));
   }, [listings, f, photo?.hits, fixedCompany]);
@@ -81,8 +81,8 @@ export default function Explore({ listings, start, fixedCompany }: { listings: L
       {opts.blocks > 0 && <div role="group" aria-label="Slabs or blocks" className="flex gap-1.5">{[["", "All"], ["slab", "Slabs"], ["block", "Blocks"]].map(([k, l]) => <button key={k} type="button" className="chip focusable" data-on={f.kind === k} aria-pressed={f.kind === k} onClick={() => set({ kind: k })}>{l}</button>)}</div>}
       <fieldset><legend className="mb-2.5 font-semibold">Colour</legend>
         <div className="grid grid-cols-5 gap-x-2 gap-y-3">{COLOURS.filter((c) => opts.colour.has(c.key)).map((c) => (
-          <button key={c.key} type="button" aria-pressed={f.colour.includes(c.key)} onClick={() => flip("colour", c.key)} className="focusable group rounded-[3px] text-center text-[0.8rem] text-ink-2">
-            <span className={`block h-9 rounded-[2px] bg-cover bg-center transition-shadow ${f.colour.includes(c.key) ? "ring-2 ring-accent ring-offset-2 ring-offset-ground" : ""}`} style={{ backgroundImage: `url(${texUrl(c.tex, true)})` }} /><span className={`mt-1.5 block ${f.colour.includes(c.key) ? "font-semibold text-ink" : ""}`}>{c.label}</span>
+          <button key={c.key} type="button" aria-pressed={f.colour.includes(c.key)} onClick={() => flip("colour", c.key)} className="focusable group rounded-[12px] text-center text-[0.8rem] text-ink-2">
+            <span className={`block h-9 rounded-[9px] bg-cover bg-center transition-shadow ${f.colour.includes(c.key) ? "ring-2 ring-accent ring-offset-2 ring-offset-ground" : ""}`} style={{ backgroundImage: `url(${texUrl(c.tex, true)})` }} /><span className={`mt-1.5 block ${f.colour.includes(c.key) ? "font-semibold text-ink" : ""}`}>{c.label}</span>
           </button>))}</div>
       </fieldset>
       <fieldset><legend className="mb-2 font-semibold">Where it will go</legend><div className="flex flex-wrap gap-1.5">{USES.map((u) => <button key={u.key} type="button" className="chip focusable" data-on={f.use === u.key} aria-pressed={f.use === u.key} onClick={() => set({ use: f.use === u.key ? "" : u.key })}>{u.label}</button>)}</div></fieldset>
@@ -110,7 +110,7 @@ export default function Explore({ listings, start, fixedCompany }: { listings: L
 
       {photo && (
         <div className="mt-4 flex items-center gap-4 rounded-2xl bg-surface p-3 pr-4">
-          <img src={photo.url} alt="Your photo" className="h-16 w-20 rounded-[3px] object-cover" />
+          <img src={photo.url} alt="Your photo" className="h-16 w-20 rounded-[12px] object-cover" />
           <p className="min-w-0 flex-1 text-[0.98rem]" aria-live="polite">{photo.hits ? (rows.length && [...photo.hits.values()].every((h) => h.match === "none") ? <><b className="font-semibold">Nothing in stock is a close match.</b> These are nearest in colour. A straight, close photo of the stone alone works best.</> : rows.length ? <><b className="font-semibold">{rows.length} stone{rows.length === 1 ? " looks" : "s look"} like your photo.</b> The closest come first.</> : <><b className="font-semibold">Nothing in stock looks like this.</b> Try a straight, close photo of the stone alone.</>) : `Comparing with stock photos${photo.all ? `, ${photo.done} of ${photo.all}` : ""}…`}</p>
           <button type="button" className="btn btn-quiet btn-sm" onClick={() => setPhoto(null)}>Remove photo</button>
         </div>
@@ -126,7 +126,7 @@ export default function Explore({ listings, start, fixedCompany }: { listings: L
           </div>
           {chips.length > 0 && <div className="mb-6 flex flex-wrap items-center gap-1.5">{chips.map((c) => <button key={c.t} type="button" onClick={c.off} className="focusable inline-flex items-center gap-1.5 rounded-full bg-accent-soft py-1.5 pl-3.5 pr-2.5 text-[0.88rem] font-medium" aria-label={`Remove ${c.t}`}>{c.t}<X size={14} /></button>)}<button type="button" onClick={clear} className="mk-link focusable ml-1 text-[0.9rem] font-medium text-accent">Clear all</button></div>}
           {rows.length ? (
-            <div className="grid gap-x-6 gap-y-11 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
               {rows.slice(0, more).map((x, i) => <Card key={`${x.yard}/${x.id}`} x={x} eager={i < 3} company={!fixedCompany} />)}
             </div>
           ) : (

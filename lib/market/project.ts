@@ -36,6 +36,12 @@ export function onShow(rule: ShowRule | undefined, item: { market?: { show?: boo
   return true;
 }
 
+/** The price buyers see for a lot or block, or 0 when the company keeps it to itself. Only a selling price: never a cost. */
+export function publicPrice(m: MarketSettings, x: SlabLot | Block): number {
+  const lot = "lotNo" in x, show = x.market?.price ?? (lot ? !!m.rates : !!m.blockRates);
+  return show ? Math.max(0, Math.round(Number(x.market?.rate ?? (lot ? (x as SlabLot).listRate : 0)) || 0)) : 0;
+}
+
 const companyName = (st: StoneSettings) => s(marketOf(st).name || st.company, 90);
 const cityOf = (x: { firmId?: string }, st: StoneSettings) => {
   const f = firmsOf(st).find((q) => q.id === firmOf(x as Parameters<typeof firmOf>[0], st));
@@ -54,7 +60,7 @@ function base(o: ProjectOpts, st: StoneSettings, x: SlabLot | Block) {
 
 export function lotListing(o: ProjectOpts, d: StockIn, l: SlabLot): ListingFull {
   const m = marketOf(d.settings), tell = m.qty !== false;
-  const free = freeSlabs(l), sqft = r1(freeSqft(l)), n = freeCount(l);
+  const rate = publicPrice(m, l), free = freeSlabs(l), sqft = r1(freeSqft(l)), n = freeCount(l);
   const freeIds = new Set(free.map((x) => x.id));
   const sized = (free.length ? free : l.slabs ?? []).filter((x) => x.l > 0 && x.w > 0);
   const avg = (k: "l" | "w") => (sized.length ? Math.round(sized.reduce((a, x) => a + x[k], 0) / sized.length) : 0);
@@ -63,7 +69,7 @@ export function lotListing(o: ProjectOpts, d: StockIn, l: SlabLot): ListingFull 
   return {
     ...base(o, d.settings, l), kind: "slab", code: s(l.lotNo, 40), imported: l.source === "import" || !!l.shipmentId || block?.source === "import",
     thicknessMm: Number(l.thicknessMm) || 0, finish: s(l.finish, 40), l: avg("l"), w: avg("w"),
-    slabs: tell ? n : -1, sqft: tell ? sqft : -1, rate: m.rates ? Math.max(0, Math.round(Number(l.listRate) || 0)) : 0,
+    slabs: tell ? n : -1, sqft: tell ? sqft : -1, rate, per: m.priceBy === "slab" || m.priceBy === "both" ? m.priceBy : "sqft", each: rate && n > 0 ? Math.round((rate * sqft) / n / 10) * 10 : 0, ...(m.nego && rate ? { nego: true } : {}),
     photos: own.length ? own : photosOf(o.slug, block?.photos ?? []), at: s(l.createdAt, 10), sold: !(sqft > 0),
     // A buyer picks slabs by size and photo. Slab numbers stay inside the company.
     items: tell ? (l.slabs ?? []).filter((x) => x.status === "stock").slice(0, 400).map((x) => ({ id: x.id, l: x.l, w: x.w, sqft: r1(x.sqft), grade: known(x.grade), free: freeIds.has(x.id), ...(x.photos?.[0] && publicPhoto(o.slug, x.photos[0]) ? { photo: publicPhoto(o.slug, x.photos[0]) } : {}) })) : [],
@@ -71,9 +77,10 @@ export function lotListing(o: ProjectOpts, d: StockIn, l: SlabLot): ListingFull 
 }
 
 export function blockListing(o: ProjectOpts, d: StockIn, b: Block): ListingFull {
+  const m = marketOf(d.settings), rate = publicPrice(m, b);
   return {
     ...base(o, d.settings, b), kind: "block", code: s(b.no, 40), imported: b.source === "import", thicknessMm: 0, finish: "", l: Math.round(b.l), w: Math.round(b.w), h: Math.round(b.h),
-    tonnes: r1(b.tonnes || b.billedTonnes || 0), slabs: 1, sqft: 0, rate: 0, photos: photosOf(o.slug, b.photos ?? []), at: s(b.receivedOn || b.date, 10), sold: !inStock(b), items: [],
+    tonnes: r1(b.tonnes || b.billedTonnes || 0), slabs: 1, sqft: 0, rate, per: b.market?.per === "block" ? "block" : "tonne", each: 0, ...(m.nego && rate ? { nego: true } : {}), photos: photosOf(o.slug, b.photos ?? []), at: s(b.receivedOn || b.date, 10), sold: !inStock(b), items: [],
   };
 }
 

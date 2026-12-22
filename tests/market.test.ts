@@ -1,3 +1,6 @@
+import type { Block, SlabLot } from "@/lib/stone/types";
+import { publicPrice } from "@/lib/market/project";
+import { priceText } from "@/lib/market/calc";
 import { describe, expect, it } from "vitest";
 import { seed } from "@/lib/stone/seed";
 import { saveReserve } from "@/lib/stone/reserve";
@@ -104,5 +107,27 @@ describe("marketplace: sorting and sums", () => {
     expect(stoneNeed({ area: 100, waste: 10, slabSqft: 55 })).toEqual({ buy: 110, slabs: 2 });
     expect(stoneNeed({ area: 100, waste: 12, slabSqft: 55 })).toEqual({ buy: 112, slabs: 3 });
     expect(stoneNeed({ area: 0, waste: 10, slabSqft: 55 })).toEqual({ buy: 0, slabs: 0 });
+  });
+});
+
+describe("prices on the marketplace", () => {
+  const lot = { id: "p1", lotNo: "L-1", variety: "Statuario", listRate: 95, cost: 61, available: 100, sqft: 100, createdAt: "2026-12-01" } as unknown as SlabLot;
+  const block = { id: "p2", no: "B-1", variety: "Statuario", costPerTonne: 4000 } as unknown as Block;
+  it("are hidden until the company shows them", () => {
+    expect(publicPrice({}, lot)).toBe(0);
+    expect(publicPrice({ rates: true }, lot)).toBe(95);
+    expect(publicPrice({ rates: true }, block)).toBe(0);
+  });
+  it("follow the choice on one lot or block over the page's rule", () => {
+    expect(publicPrice({ rates: true }, { ...lot, market: { price: false } })).toBe(0);
+    expect(publicPrice({}, { ...lot, market: { price: true, rate: 120 } })).toBe(120);
+    expect(publicPrice({ blockRates: true }, { ...block, market: { rate: 9000 } })).toBe(9000);
+    expect(publicPrice({ blockRates: true }, block)).toBe(0); // no price given: never a cost in its place
+  });
+  it("read in the unit the company chose", () => {
+    expect(priceText({ kind: "slab", per: "both", each: 3100 }, 95)).toMatchObject({ main: "₹95", unit: "per sq ft", also: "About ₹3,100 a slab" });
+    expect(priceText({ kind: "slab", per: "slab", each: 3100 }, 95)?.main).toBe("₹3,100");
+    expect(priceText({ kind: "block", per: "block", each: 0 }, 90000)).toMatchObject({ main: "₹90,000", unit: "for the block" });
+    expect(priceText({ kind: "block", per: "tonne", each: 0 }, 0)).toBeNull();
   });
 });

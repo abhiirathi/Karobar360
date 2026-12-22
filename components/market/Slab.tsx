@@ -3,7 +3,7 @@ import { ViewTransition } from "react";
 import Link from "next/link";
 import type { Listing } from "@/lib/market/types";
 import { stoneHref } from "@/lib/market/project";
-import { cmToFtIn, nf } from "@/lib/market/calc";
+import { cmToFtIn, priceText } from "@/lib/market/calc";
 import { at, texUrl } from "@/lib/market/stones";
 import { Free, useLive } from "./live";
 import { SaveButton } from "./saved";
@@ -23,27 +23,37 @@ export function Pic({ src, alt, sizes = "(min-width: 1024px) 30vw, (min-width: 6
 export const sizeOf = (x: Listing) => (x.l && x.w ? (x.kind === "block" ? `${cmToFtIn(x.l)} × ${cmToFtIn(x.w)}${x.h ? ` × ${cmToFtIn(x.h)}` : ""}` : `${cmToFtIn(x.l)} × ${cmToFtIn(x.w)}`) : "");
 export const specOf = (x: Listing) => (x.kind === "block" ? ["Block", x.tonnes ? `${x.tonnes} tonnes` : "", sizeOf(x)] : [x.thicknessMm ? `${x.thicknessMm} mm` : "", x.finish.toLowerCase(), sizeOf(x)]).filter(Boolean).join(", ");
 
-/** One stone in a list. */
-export default function Card({ x, eager, big, company = true }: { x: Listing; eager?: boolean; big?: boolean; company?: boolean }) {
-  const l = useLive(x);
-  const drawn = !x.photos.length;
+/** The price as the company shows it, following the live figure. */
+export function Price({ x, big }: { x: Listing; big?: boolean }) {
+  const l = useLive(x), p = priceText(x, l.rate);
+  if (!p) return <span className={`text-ink-2 ${big ? "text-[1.35rem]" : "text-[0.98rem]"}`}>Price on request</span>;
   return (
-    <article className="card group relative" data-sold={l.sold}>
-      <Link href={stoneHref(x)} className="focusable block rounded-[3px]" onPointerMove={(e) => { const p = e.currentTarget.querySelector<HTMLElement>(".slabpic"); if (p) { const r = p.getBoundingClientRect(); p.style.setProperty("--mx", `${((e.clientX - r.left) / r.width) * 100}%`); p.style.setProperty("--my", `${((e.clientY - r.top) / r.height) * 100}%`); } }}>
-        <ViewTransition name={`stone-${x.yard}-${x.id}`} share="slab" default="none">
-          <div className={`slabpic ${big ? "aspect-[8/5.4]" : "aspect-[8/5]"}`}>
-            <Pic src={x.photos[0] ?? texUrl(x.tex)} alt={drawn ? `Drawing of ${x.name}` : `${x.name}, ${x.kind === "block" ? "block" : "slab"} at ${x.company}`} eager={eager} sizes={big ? "(min-width: 1024px) 58vw, 92vw" : undefined} />
-            {(x.sample || drawn) && <span className="absolute bottom-2.5 left-2.5 z-10 rounded-full bg-black/55 px-2.5 py-1 text-[0.76rem] text-white backdrop-blur">{x.sample ? "Sample stock" : "Drawing, ask for photos"}</span>}
-          </div>
-        </ViewTransition>
-        <div className="mt-3 flex items-baseline justify-between gap-4">
-          <h3 className={`${big ? "cond text-[2rem] sm:text-[2.6rem]" : "text-[1.08rem] font-semibold tracking-tight"} min-w-0`}>{x.name}</h3>
-          <span className="num shrink-0 text-[0.98rem] font-semibold">{x.kind === "block" ? "Ask price" : l.rate ? <>₹{nf(l.rate)} <span className="font-normal text-ink-3">per sq ft</span></> : "Ask price"}</span>
+    <span className="num block">
+      <span className={`font-semibold ${big ? "text-[1.9rem] tracking-tight" : "text-[1.12rem]"}`}>{p.main}</span> <span className="text-[0.9rem] text-ink-2">{p.unit}</span>
+      {(p.also || x.nego) && <span className="block text-[0.86rem] text-ink-3">{[p.also, x.nego ? "Open to offers" : ""].filter(Boolean).join(". ")}</span>}
+    </span>
+  );
+}
+
+/** One stone in a list. */
+export default function Card({ x, eager, company = true }: { x: Listing; eager?: boolean; company?: boolean }) {
+  const l = useLive(x), drawn = !x.photos.length, second = x.photos[1];
+  return (
+    <article className="card mk-card group relative flex flex-col" data-sold={l.sold}>
+      <ViewTransition name={`stone-${x.yard}-${x.id}`} share="slab" default="none">
+        <div className="slabpic m-2.5 mb-0 aspect-[4/3]" onPointerMove={light}>
+          <Pic src={x.photos[0] ?? texUrl(x.tex)} alt={drawn ? `Drawing of ${x.name}` : `${x.name}, ${x.kind === "block" ? "block" : "slab"} at ${x.company}`} eager={eager} sizes="(min-width: 1280px) 22vw, (min-width: 640px) 44vw, 92vw" />
+          {(x.sample || drawn) && <span className="absolute left-2.5 top-2.5 z-10 rounded-full bg-black/60 px-2.5 py-1 text-[0.76rem] text-white">{x.sample ? "Sample stock" : "Drawing, ask for photos"}</span>}
+          {second && <span className="absolute bottom-2.5 right-2.5 z-10 size-15 overflow-hidden rounded-[10px] border-2 border-white shadow-md"><img src={at(second, 360)} alt="" loading="lazy" className="h-full w-full object-cover" /></span>}
         </div>
-        <p className="mt-0.5 text-[0.92rem] text-ink-2">{specOf(x)}</p>
-        <p className="mt-1.5 text-[0.92rem]"><Free x={x} /></p>
-        {company && <p className="mt-0.5 truncate text-[0.88rem] text-ink-3">{x.company}{x.city && `, ${x.city}`}</p>}
-      </Link>
+      </ViewTransition>
+      <div className="flex flex-1 flex-col p-4 pt-3.5">
+        <h3 className="mk-serif text-[1.3rem] font-semibold leading-tight"><Link href={stoneHref(x)} className="mk-cover">{x.name}</Link></h3>
+        <p className="mt-1 truncate text-[0.9rem] text-ink-2">{company ? x.company : specOf(x)}</p>
+        {company && <p className="truncate text-[0.88rem] text-ink-3">{specOf(x)}</p>}
+        <div className="mt-3.5 flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5 border-t border-surface-3 pt-3.5"><Price x={x} /><span className="rounded-full bg-surface-2/80 px-3 py-1 text-[0.86rem]"><Free x={x} /></span></div>
+        <span className="flex-1" aria-hidden /><span aria-hidden className="mk-cta">View details</span>
+      </div>
       <SaveButton x={x} />
     </article>
   );
