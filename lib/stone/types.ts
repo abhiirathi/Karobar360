@@ -210,6 +210,7 @@ export interface Firm {
   phone: string;
   invoicePrefix: string;
   firstInvoiceNo?: string; // this firm's first invoice no.; its later invoices follow it
+  logo?: string; // this firm's own logo (small data URL); without one it uses the company's
   modules: Modules;
 }
 
@@ -583,6 +584,8 @@ export interface StoneSettings {
   state: string;
   phone: string;
   invoicePrefix: string;
+  /** Company logo as a small data URL, printed on the PDF catalogue (Settings → Company → Logo). */
+  logo?: string;
   firstInvoiceNo?: string; // first invoice no. the owner fed in; later invoices follow it
   firstBlockNo?: string; // first block no.; later blocks follow it (else each quality has its own series)
   royaltyPerTonne: number;

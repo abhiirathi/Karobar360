@@ -38,7 +38,7 @@ function saveButton(): HTMLButtonElement | null {
   const scope: ParentNode = feet[feet.length - 1] ?? document;
   const btns = [...scope.querySelectorAll<HTMLButtonElement>("button.btn-primary")].filter((b) => b.offsetParent !== null);
   // The footer's main button (Save, Add 1 block, Make job order…); not one that opens another entry or sends something.
-  return btns.find((b) => !/receipt|payment|entry|print|share|whatsapp|send|download/i.test(b.textContent ?? "")) ?? null;
+  return btns.find((b) => !/receipt|payment|entry|print|share|whatsapp|send|download|pdf/i.test(b.textContent ?? "")) ?? null;
 }
 
 /** Computer only: Alt + letter for new entries, Ctrl+K or / for search, Ctrl+S to save, ? for the list. */

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Camera, ChevronLeft, ChevronRight, ImagePlus, Images, Trash2, Upload, X } from "lucide-react";
+import { Camera, ChevronLeft, ChevronRight, FileDown, ImagePlus, Images, Trash2, Upload, X } from "lucide-react";
 import { blockCost, cbm, dmy, n0, n2, rs, rs2, nt } from "@/lib/stone/calc";
 import { lotUnit } from "@/lib/stone/costing";
 import { firmName, firmOf } from "@/lib/stone/firms";
@@ -12,6 +12,7 @@ import type { Block, Slab, SlabLot } from "@/lib/stone/types";
 import { fileSrc } from "./files";
 import { blockNames, lotAliases, lotNames } from "@/lib/stone/aliases";
 import { isDirectBlock } from "@/lib/stone/directblock";
+import PdfCatalogue from "./PdfCatalogue";
 import type { Ctx } from "./StoneApp";
 import { Drawer, F, Filter, Note, Pick, Seg, Stat, readPhoto, sizeText, useDimUnit } from "./ui";
 
@@ -36,6 +37,7 @@ export default function Gallery({ ctx }: { ctx: Ctx }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<GRef | null>(null);
   const [upload, setUpload] = useState(false);
+  const [pdf, setPdf] = useState(false);
   const [limit, setLimit] = useState(60); // cards drawn at once; more on request
   const canBlocks = ctx.edit("blocks") || ctx.edit("quarry") || ctx.edit("processing");
   const canSlabs = ctx.edit("stock") || ctx.edit("processing");
@@ -127,6 +129,7 @@ export default function Gallery({ ctx }: { ctx: Ctx }) {
         <Filter label="Show" value={show} onChange={setShow} options={[{ key: "all", label: "All" }, { key: "with", label: "With photos", count: list.filter((i) => i.photos.length).length }, { key: "without", label: "Without photos", count: list.filter((i) => !i.photos.length).length }]} />
         {qualities.length > 1 && <Filter label="Quality" value={quality} onChange={setQuality} options={[{ key: "", label: "All" }, ...qualities.map((v) => ({ key: v, label: v, count: list.filter((i) => i.quality === v).length }))]} />}
         <div className="ml-auto flex flex-wrap gap-2">
+          <button className="btn btn-quiet btn-sm" onClick={() => setPdf(true)}><FileDown size={15} />PDF catalogue</button>
           {(canBlocks || canSlabs) && <button className="btn btn-primary btn-sm" onClick={() => setUpload(true)}><Upload size={15} />Add photos</button>}
         </div>
       </div>
@@ -157,6 +160,7 @@ export default function Gallery({ ctx }: { ctx: Ctx }) {
       <p className="mt-3 text-[0.8rem] text-ink-3 max-lg:hidden">Photos taken on the phone go to the right record by number: open Add photos on the phone, type or pick the block, lot or slab no., and take the photo. Many photos at once are matched by their file names.</p>
 
       {current && <Detail ctx={ctx} item={current} canEdit={canEdit(current.ref.kind)} onClose={() => setOpen(null)} />}
+      {pdf && <PdfCatalogue ctx={ctx} onClose={() => setPdf(false)} />}
       {upload && <UploadDrawer ctx={ctx} canKind={canEdit} onClose={() => setUpload(false)} />}
     </div>
   );

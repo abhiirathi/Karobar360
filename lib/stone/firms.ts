@@ -74,7 +74,7 @@ export function scope(db: StoneDB, firmId: string | null): StoneDB {
   out.tally = tallyOfFirm(db, f);
   // Extraction and production are flows: they stay with the firm where they happened, wherever the block is now.
   withFlow(out, db.blocks.filter((b) => originFirm(b, db.settings) === f.id));
-  out.settings = { ...db.settings, company: f.name, gstin: f.gstin, address: f.address, city: f.city, state: f.state, pincode: f.pincode, phone: f.phone || db.settings.phone, invoicePrefix: f.invoicePrefix, firstInvoiceNo: f.firstInvoiceNo, modules: f.modules };
+  out.settings = { ...db.settings, company: f.name, gstin: f.gstin, address: f.address, city: f.city, state: f.state, pincode: f.pincode, phone: f.phone || db.settings.phone, logo: f.logo ?? db.settings.logo, invoicePrefix: f.invoicePrefix, firstInvoiceNo: f.firstInvoiceNo, modules: f.modules };
   return out;
 }
 

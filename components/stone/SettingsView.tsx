@@ -12,6 +12,7 @@ import type { LedgerKind } from "@/lib/stone/ledger";
 import { MODULE_INFO, hasBlocks, modOn, modulesOf } from "@/lib/stone/modules";
 import { F, Grid, Note, NumIn, Section, Sel, TextIn, usePhone } from "./ui";
 import FirmsSettings from "./Firms";
+import LogoSetting from "./LogoSetting";
 import MenuSettings, { Switch } from "./MenuSettings";
 import { jobSettings } from "@/lib/stone/jobwork";
 import type { JobSettings } from "@/lib/stone/types";
@@ -25,7 +26,7 @@ import { TYPE_LABEL, TYPE_MODULES, activeChoice, changeFits, overPack, typesOf, 
 
 /** One line under each Settings sub-page in the phone's list. */
 const SETTINGS_HINT: Record<string, string> = {
-  company: "Company on invoices, GSTIN, address",
+  company: "Company on invoices, GSTIN, address, logo",
   money: "Valuations and prices, ledgers, settled invoices",
   production: "Quarries, machines, rates, job work",
   menu: "Sections in the menu",
@@ -54,10 +55,10 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
       if (firm) {
         // Company details and sections belong to the selected firm; rates and clean-up are shared by the group.
         const firms = (d.settings.firms ?? []).map((x) => x.id === firm.id ? { ...x, name: s.company, gstin: s.gstin, address: s.address, city: s.city, state: s.state, pincode: s.pincode ?? "", phone: s.phone, invoicePrefix: s.invoicePrefix, firstInvoiceNo: s.firstInvoiceNo, modules: modulesOf(s) } : x);
-        const keep = { company: d.settings.company, gstin: d.settings.gstin, address: d.settings.address, city: d.settings.city, state: d.settings.state, pincode: d.settings.pincode, phone: d.settings.phone, invoicePrefix: d.settings.invoicePrefix, firstInvoiceNo: d.settings.firstInvoiceNo, modules: d.settings.modules };
+        const keep = { company: d.settings.company, gstin: d.settings.gstin, address: d.settings.address, city: d.settings.city, state: d.settings.state, pincode: d.settings.pincode, phone: d.settings.phone, logo: d.settings.logo, invoicePrefix: d.settings.invoicePrefix, firstInvoiceNo: d.settings.firstInvoiceNo, modules: d.settings.modules };
         d.settings = { ...d.settings, ...s, ...keep, firms, catalogue: d.settings.catalogue, dashboard: d.settings.dashboard, hiddenNav: d.settings.hiddenNav, shownNav: d.settings.shownNav, hideMoney: d.settings.hideMoney, hideMoneyDrive: d.settings.hideMoneyDrive };
       } else {
-        d.settings = { ...d.settings, ...s, firms: d.settings.firms, catalogue: d.settings.catalogue, dashboard: d.settings.dashboard, hiddenNav: d.settings.hiddenNav, shownNav: d.settings.shownNav, hideMoney: d.settings.hideMoney, hideMoneyDrive: d.settings.hideMoneyDrive };
+        d.settings = { ...d.settings, ...s, firms: d.settings.firms, logo: d.settings.logo, catalogue: d.settings.catalogue, dashboard: d.settings.dashboard, hiddenNav: d.settings.hiddenNav, shownNav: d.settings.shownNav, hideMoney: d.settings.hideMoney, hideMoneyDrive: d.settings.hideMoneyDrive };
       }
     });
     setMsg("Saved.");
@@ -142,6 +143,7 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
           <F label="Invoice prefix"><TextIn value={s.invoicePrefix} onChange={(v) => set("invoicePrefix", v)} /></F>
         </Grid>
       </Section>
+      <LogoSetting ctx={ctx} canEdit={canEdit} />
       {!phone && <Section title="Numbering">
                 <Grid>
           <F label="First invoice no." hint={`Next invoice: ${nextInvoiceNo({ ...db, settings: { ...db.settings, ...s } })}`}><TextIn value={s.firstInvoiceNo ?? ""} onChange={(v) => set("firstInvoiceNo", v.trim() ? v : undefined)} upper placeholder={`${s.invoicePrefix}0001`} /></F>

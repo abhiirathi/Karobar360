@@ -721,7 +721,7 @@ function FootKeys() {
   const [on, setOn] = useState(false);
   useEffect(() => {
     const b = ref.current?.parentElement?.querySelector("button.btn-primary");
-    setOn(!!b && !/receipt|payment|entry|print|share|whatsapp|send|download/i.test(b.textContent ?? ""));
+    setOn(!!b && !/receipt|payment|entry|print|share|whatsapp|send|download|pdf/i.test(b.textContent ?? ""));
   });
   return <span ref={ref} className={`ml-auto text-[0.78rem] text-ink-3 ${on ? "hidden lg:inline" : "hidden"}`}>Ctrl + S saves</span>;
 }
