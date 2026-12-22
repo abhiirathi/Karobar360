@@ -28,10 +28,14 @@ type Stored = Record<string, { data: unknown; version: number } | undefined>;
 
 type Dir = { yards: Map<string, string>; hidden: Set<string>; demo: string };
 let dir: { at: number; v: Promise<Dir> } | null = null;
+let lastDir: Dir | null = null; // used when the database does not answer
+/** Preview builds have no database key: they show the sample company only. */
+const NO_DB = process.env.VERCEL_ENV === "preview" && !process.env.K360_SECRET && process.env.K360_LOCAL !== "1";
 export const freshDirectory = () => { dir = null; };
 
 function directory(): Promise<Dir> {
   if (dir && Date.now() - dir.at < DIR_TTL) return dir.v;
+  if (NO_DB) return Promise.resolve({ yards: new Map(), hidden: new Set(), demo: "" });
   const v = (async () => {
     const c = (await rpc<Record<string, string> | null>("k_config_get", {})) ?? {};
     const yards = new Map<string, string>(), hidden = new Set<string>();
@@ -39,10 +43,9 @@ function directory(): Promise<Dir> {
       if (k.startsWith("market:") && x) yards.set(k.slice(7), x);
       if (k.startsWith("mkthide:") && x) hidden.add(k.slice(8));
     }
-    return { yards, hidden, demo: c.mkt_demo_org ?? "" };
-  })();
+    return (lastDir = { yards, hidden, demo: c.mkt_demo_org ?? "" });
+  })().catch((e) => { dir = null; if (lastDir) return lastDir; throw e; });
   dir = { at: Date.now(), v };
-  v.catch(() => { dir = null; });
   return v;
 }
 
@@ -85,6 +88,7 @@ async function locked(org: string) {
 // ─── Stock, straight from the company's records ───
 
 const stock = new Map<string, { at: number; v: Promise<StockIn> }>();
+const lastStock = new Map<string, { at: number; v: StockIn }>(); // stands in for up to 5 minutes when a read fails, so stock does not look sold out
 async function readStock(org: string): Promise<StockIn> {
   const c = stock.get(org);
   if (c && Date.now() - c.at < STOCK_TTL) return c.v;
@@ -92,9 +96,13 @@ async function readStock(org: string): Promise<StockIn> {
     settings: (g?.settings?.data ?? {}) as StoneSettings,
     lots: (Array.isArray(g?.lots?.data) ? g.lots.data : []) as SlabLot[],
     blocks: (Array.isArray(g?.blocks?.data) ? g.blocks.data : []) as Block[],
-  }));
+  })).then((x) => { lastStock.set(org, { at: Date.now(), v: x }); return x; }, (e) => {
+    stock.delete(org);
+    const old = lastStock.get(org);
+    if (old && Date.now() - old.at < 5 * 60_000) return old.v;
+    throw e;
+  });
   stock.set(org, { at: Date.now(), v });
-  v.catch(() => stock.delete(org));
   return v;
 }
 /** Called after a company saves on this server, so its next view is worked out afresh. */
@@ -121,7 +129,8 @@ export async function loadYard(slug: string): Promise<YardStock | null> {
 let demoOrg: string | null = null;
 async function findDemoOrg(): Promise<string> {
   if (demoOrg !== null) return demoOrg;
-  const d = await directory();
+  const d = await directory().catch(() => null);
+  if (!d || NO_DB) return "";
   if (d.demo) return (demoOrg = d.demo);
   let id = "";
   try { id = (await rpc<InstallRow[]>("k_admin_installs", {})).find(isDemoRow)?.org_id ?? ""; } catch { return ""; }
@@ -154,14 +163,14 @@ async function sampleYard(): Promise<YardStock> {
   return { org: "", yard: { ...yardOf(o, data, list), phone: "", whatsapp: "", address: "" }, list, data, leadEmail: "" };
 }
 
-export type Market = { yards: Yard[]; listings: Listing[]; at: number };
+export type Market = { yards: Yard[]; listings: Listing[]; at: number; /** companies whose stock could not be read just now */ failed?: string[] };
 export async function loadMarket(): Promise<Market> {
-  const d = await directory();
-  const real = (await Promise.all([...d.yards.keys()].map((slug) => loadYard(slug).catch((e) => { console.error("market yard", slug, e instanceof Error ? e.message : e); return null; })))).filter((x): x is YardStock => !!x);
+  const d = await directory(), failed: string[] = [];
+  const real = (await Promise.all([...d.yards.keys()].map((slug) => loadYard(slug).catch((e) => { console.error("market yard", slug, e instanceof Error ? e.message : e); failed.push(slug); return null; })))).filter((x): x is YardStock => !!x);
   const listings = real.flatMap((y) => y.list.map(brief));
   const all = listings.length < SAMPLE_UNTIL ? [...real, await sampleYard()] : real;
   const yards = all.map((y) => y.yard);
-  return { yards, listings: all.flatMap((y) => y.list.map(brief)), at: Date.now() };
+  return { yards, listings: all.flatMap((y) => y.list.map(brief)), at: Date.now(), failed };
 }
 
 /** One listing by its id, also when it has just sold out, so a shared link still says what happened. */

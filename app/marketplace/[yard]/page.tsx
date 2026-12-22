@@ -14,7 +14,7 @@ import { LiveStock } from "@/components/market/live";
 
 export const dynamic = "force-dynamic";
 type P = { params: Promise<{ yard: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
-const get = cache(async (slug: string) => loadYard(slug).catch(() => null));
+const get = cache(async (slug: string) => loadYard(slug));
 
 export async function generateMetadata({ params }: P): Promise<Metadata> {
   const r = await get((await params).yard);

@@ -6,6 +6,6 @@ import { LiveStock } from "@/components/market/live";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Your shortlist", robots: { index: false } };
 export default async function Saved() {
-  const m = await loadMarket().catch(() => ({ yards: [], listings: [], at: 0 }));
+  const m = await loadMarket();
   return <LiveStock><div className="mk-wrap pt-6 sm:pt-10"><h1 className="cond text-[2.8rem] sm:text-[4rem]">Your shortlist</h1><SavedPage listings={m.listings} /></div></LiveStock>;
 }

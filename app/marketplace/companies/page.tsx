@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Stone companies", description: "Marble, granite and natural stone companies with their live stock.", alternates: { canonical: "/marketplace/companies" } };
 
 export default async function Companies() {
-  const m = await loadMarket().catch(() => ({ yards: [], listings: [], at: 0 }));
+  const m = await loadMarket();
   const ys = [...m.yards].sort((a, b) => Number(!!a.sample) - Number(!!b.sample) || b.lots + b.blocks - a.lots - a.blocks);
   return (
     <div className="mk-wrap pt-6 sm:pt-10">

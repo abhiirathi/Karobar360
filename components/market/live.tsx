@@ -15,8 +15,9 @@ export function LiveStock({ children, yard }: { children: React.ReactNode; yard?
     try {
       const r = await fetch(`/api/market/live${yard ? `?yard=${encodeURIComponent(yard)}` : ""}`);
       if (!r.ok) throw new Error();
-      const j = (await r.json()) as { items: LiveMap };
+      const j = (await r.json()) as { items: LiveMap; wait?: string[] };
       const was = last.current;
+      if (j.wait?.length) { if (!was) throw new Error(); for (const k of Object.keys(was)) if (j.wait.some((y) => k.startsWith(`${y}/`))) j.items[k] = was[k]; }
       last.current = j.items;
       set((o) => {
         const hits = new Map(o.hits);

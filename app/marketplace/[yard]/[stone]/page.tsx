@@ -13,7 +13,7 @@ import { LiveStock } from "@/components/market/live";
 
 export const dynamic = "force-dynamic";
 type P = { params: Promise<{ yard: string; stone: string }> };
-const get = cache(async (yard: string, stone: string) => loadListing(yard, idOfPath(stone)).catch(() => null));
+const get = cache(async (yard: string, stone: string) => loadListing(yard, idOfPath(stone)));
 
 export async function generateMetadata({ params }: P): Promise<Metadata> {
   const { yard, stone } = await params, r = await get(yard, stone);

@@ -10,9 +10,11 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const slug = new URL(req.url).searchParams.get("yard");
   try {
-    const items = slug ? liveOf((await loadYard(slug))?.list ?? []) : liveOf((await loadMarket()).listings);
-    return Response.json({ at: Date.now(), items }, { headers: { "Cache-Control": "public, max-age=0, s-maxage=3, stale-while-revalidate=5" } });
-  } catch {
+    // `wait`: companies whose stock could not be read this time. Pages keep the figures they have for them.
+    const m = slug ? { listings: (await loadYard(slug))?.list ?? [], failed: [] } : await loadMarket();
+    return Response.json({ at: Date.now(), items: liveOf(m.listings), wait: m.failed }, { headers: { "Cache-Control": "public, max-age=0, s-maxage=3, stale-while-revalidate=5" } });
+  } catch (e) {
+    console.error("market live", slug ?? "", e instanceof Error ? e.message : e);
     return Response.json({ error: "busy" }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
 }

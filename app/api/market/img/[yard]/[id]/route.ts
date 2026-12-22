@@ -11,7 +11,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ yard: st
   if (!UUID.test(id)) return new Response("Not found", { status: 404 });
   const want = Number(new URL(req.url).searchParams.get("w")) || 1280;
   const w = WIDTHS.find((x) => x >= want) ?? 1920;
-  const f = await publicFile(yard, id).catch(() => null);
+  const f = await publicFile(yard, id).catch(() => "busy" as const);
+  if (f === "busy") return new Response("Try again", { status: 503, headers: { "Cache-Control": "no-store" } });
   if (!f) return new Response("Not found", { status: 404, headers: { "Cache-Control": "public, max-age=30" } });
   const raw = Buffer.from(f.data, "base64");
   // A day at the CDN, not forever: a photo taken off the marketplace must stop being served.
