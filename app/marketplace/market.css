@@ -43,6 +43,18 @@
 }
 .card[data-sold="true"] .slabpic > img { filter: grayscale(1) contrast(0.85) brightness(1.05); }
 
+/* A stone that came in while the page was open, and one that has just sold: it greys, stays long enough to be read, then lifts out. */
+.card[data-fresh] { animation: stone-in 900ms cubic-bezier(0.2, 0.75, 0.2, 1) both; }
+@keyframes stone-in { from { opacity: 0; transform: translateY(-26px) scale(0.985); } to { opacity: 1; transform: none; } }
+.card[data-sold="true"] { animation: stone-out 5800ms cubic-bezier(0.5, 0, 0.3, 1) both; }
+@keyframes stone-out { 0%, 84% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-14px) scale(0.98); } }
+.sold-tag { animation: fade-tag 420ms ease both; }
+@keyframes fade-tag { from { opacity: 0; } to { opacity: 1; } }
+.move-in { animation: move-in 520ms cubic-bezier(0.2, 0.75, 0.2, 1) both; }
+@keyframes move-in { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
+/* The strip only the company itself sees, over its own page. */
+.mk-owner { background: #12261e; }
+
 /* A figure that has just changed: it rolls to the new number and the line under it runs once. */
 .roll { display: inline-block; line-height: 1.2; clip-path: inset(0 -1px); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .roll .dw { display: inline-block; position: relative; }
@@ -103,6 +115,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .slabpic > img, .strip, .strip-img, .roll .d, .stackslab, .pick { transition: none; }
-  .bm > span, .live[data-hit]::after, .pick-in, .sheet-in { animation: none; }
+  .bm > span, .live[data-hit]::after, .pick-in, .sheet-in, .card[data-fresh], .card[data-sold="true"], .sold-tag, .move-in { animation: none; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }

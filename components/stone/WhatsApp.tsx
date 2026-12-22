@@ -9,7 +9,7 @@ import { Drawer, Note, Seg } from "./ui";
 import type { Ctx } from "./StoneApp";
 
 /** The language the app is shown in (English or Hindi), for messages written for customers. */
-const uiLang = (): WaLang => (typeof document !== "undefined" && document.documentElement.lang === "hi" ? "hi" : "en");
+export const uiLang = (): WaLang => (typeof document !== "undefined" && document.documentElement.lang === "hi" ? "hi" : "en");
 
 /** The WhatsApp logo, small, in the button's colour. */
 export function WaIcon({ size = 15 }: { size?: number }) {

@@ -41,3 +41,13 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(fetch(req).catch(() => new Response(OFFLINE, { headers: { "Content-Type": "text/html; charset=utf-8" } })));
   }
 });
+
+// An alert about a buyer's enquiry was pressed: bring the open enquiries page forward, or open it.
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || "/stone", self.location.origin).href;
+  e.waitUntil((async () => {
+    for (const c of await self.clients.matchAll({ type: "window", includeUncontrolled: true })) if (c.url === url) return c.focus();
+    return self.clients.openWindow(url);
+  })());
+});

@@ -8,22 +8,35 @@ import type { Listing } from "@/lib/market/types";
 import type { Match } from "@/lib/stone/photomatch";
 import { EMPTY, LISTS, toQuery, type Filters as F } from "@/lib/market/filters";
 import Card, { StockRow } from "./Slab";
-import { Checked, useLiveMap } from "./live";
+import { Checked, useFollow, useLiveMap } from "./live";
+import { PICK } from "./store/StockLink";
 import { matchPhoto } from "./byphoto";
 
 const PAGE = 24;
 
 /** Every listing, searched and filtered in the browser so results change as you type. */
-export default function Explore({ listings, start, fixedCompany }: { listings: Listing[]; start: F; fixedCompany?: boolean }) {
+export default function Explore({ listings, start, fixedCompany, part }: { listings: Listing[]; start: F; fixedCompany?: boolean; /** only some of the stock is in `listings` */ part?: boolean }) {
   const [f, setF] = useState<F>(start), [more, setMore] = useState(PAGE), [sheet, setSheet] = useState(false), [board, setBoard] = useState(false);
   useEffect(() => { try { setBoard(localStorage.getItem("sankhya.market.view") === "board"); } catch {} }, []);
   const view = (b: boolean) => { setBoard(b); try { localStorage.setItem("sankhya.market.view", b ? "board" : "pictures"); } catch {} };
   const [photo, setPhoto] = useState<{ url: string; hits: Map<string, { score: number; match: Match }> | null; done: number; all: number } | null>(null);
   const file = useRef<HTMLInputElement>(null), asked = useRef(false);
   const { map } = useLiveMap();
+  useFollow(listings, fixedCompany ? start.company || listings[0]?.yard : undefined, part);
+  // Stones that came in while the page was open drop into place; the ones it was drawn with do not.
+  const first = useRef<Set<string> | null>(null);
+  first.current ??= new Set(listings.map((x) => `${x.yard}/${x.id}`));
+  const fresh = (x: Listing) => !first.current!.has(`${x.yard}/${x.id}`);
+  // The company page's menu and rack filter this list in place.
+  useEffect(() => {
+    if (!fixedCompany) return;
+    const pick = (e: Event) => { setPhoto(null); setMore(PAGE); setF((o) => ({ ...EMPTY, company: o.company, ...(e as CustomEvent<Partial<F>>).detail })); };
+    window.addEventListener(PICK, pick);
+    return () => window.removeEventListener(PICK, pick);
+  }, [fixedCompany]);
   const set = (p: Partial<F>) => { setF((o) => ({ ...o, ...p })); setMore(PAGE); };
   const flip = (k: (typeof LISTS)[number], v: string) => set({ [k]: f[k].includes(v) ? f[k].filter((x) => x !== v) : [...f[k], v] });
-  useEffect(() => { const q = toQuery(f); window.history.replaceState(window.history.state, "", `${window.location.pathname}${q ? `?${q}` : ""}`); }, [f]);
+  useEffect(() => { const q = toQuery(fixedCompany ? { ...f, company: "" } : f); window.history.replaceState(window.history.state, "", `${window.location.pathname}${q ? `?${q}` : ""}${window.location.hash}`); }, [f, fixedCompany]);
 
   const search = async (x: File) => {
     const url = URL.createObjectURL(x);
@@ -105,7 +118,7 @@ export default function Explore({ listings, start, fixedCompany }: { listings: L
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
-        <label className="relative min-w-0 flex-1 basis-72"><span className="sr-only">Search stones</span><Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-3" /><input type="search" className="field !rounded-full !py-3 !pl-11" value={f.q} onChange={(e) => set({ q: e.target.value })} placeholder="Name, colour, lot number or company" /></label>
+        <label className="relative min-w-0 flex-1 basis-72"><span className="sr-only">Search stones</span><Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-3" /><input type="search" className="field !rounded-full !py-3 !pl-11" value={f.q} onChange={(e) => set({ q: e.target.value })} placeholder={fixedCompany ? "Name, colour or lot number" : "Name, colour, lot number or company"} /></label>
         <label className="btn btn-quiet focus-within:outline-2 focus-within:outline-accent"><Camera size={17} />Search by photo<input ref={file} type="file" accept="image/*" className="sr-only" onChange={(e) => { const x = e.target.files?.[0]; if (x) void search(x); e.target.value = ""; }} /></label>
         <button type="button" className="btn btn-quiet xl:hidden" onClick={() => setSheet(true)}><SlidersHorizontal size={17} />Filters{chips.length ? ` (${chips.length})` : ""}</button>
       </div>
@@ -129,9 +142,9 @@ export default function Explore({ listings, start, fixedCompany }: { listings: L
           </div>
           {chips.length > 0 && <div className="mb-6 flex flex-wrap items-center gap-1.5">{chips.map((c) => <button key={c.t} type="button" onClick={c.off} className="focusable inline-flex items-center gap-1.5 rounded-full bg-accent-soft py-1.5 pl-3.5 pr-2.5 text-[0.88rem] font-medium" aria-label={`Remove ${c.t}`}>{c.t}<X size={14} /></button>)}<button type="button" onClick={clear} className="mk-link focusable ml-1 text-[0.9rem] font-medium text-accent">Clear all</button></div>}
           {rows.length ? (
-            board ? <ul className="mk-panel divide-y divide-surface-2 overflow-hidden">{rows.slice(0, more).map((x) => <StockRow key={`${x.yard}/${x.id}`} x={x} company={!fixedCompany} />)}</ul> : (
+            board ? <ul className="mk-panel divide-y divide-surface-2 overflow-hidden">{rows.slice(0, more).map((x) => <StockRow key={`${x.yard}/${x.id}`} x={x} company={!fixedCompany} fresh={fresh(x)} />)}</ul> : (
             <div className="grid gap-x-5 gap-y-9 sm:grid-cols-2 min-[1500px]:grid-cols-3">
-              {rows.slice(0, more).map((x, i) => <Card key={`${x.yard}/${x.id}`} x={x} eager={i < 3} company={!fixedCompany} />)}
+              {rows.slice(0, more).map((x, i) => <Card key={`${x.yard}/${x.id}`} x={x} eager={i < 3} company={!fixedCompany} fresh={fresh(x)} />)}
             </div>
             )
           ) : (

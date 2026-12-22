@@ -39,15 +39,17 @@ const label = (x: Listing) => (x.sample ? "Sample stock" : !x.photos.length ? "D
 const alt = (x: Listing) => (x.photos.length ? `${x.name}, ${x.kind === "block" ? "block" : "slab"} at ${x.company}` : `Drawing of ${x.name}`);
 
 /** One stone as a picture: the slab first, its facts under it, no frame around them. */
-export default function Card({ x, eager, company = true }: { x: Listing; eager?: boolean; company?: boolean }) {
+export default function Card({ x, eager, company = true, fresh }: { x: Listing; eager?: boolean; company?: boolean; /** came into stock while the page was open */ fresh?: boolean }) {
   const l = useLive(x);
   return (
-    <article className="card group relative" data-sold={l.sold}>
+    <article className="card group relative" data-sold={l.sold} data-fresh={fresh || undefined}>
       <Link href={stoneHref(x)} className="focusable block rounded-[3px]">
         <ViewTransition name={`stone-${x.yard}-${x.id}`} share="slab" default="none">
           <div className="slabpic aspect-[8/5]" onPointerMove={light}>
             <Pic src={x.photos[0] ?? texUrl(x.tex)} alt={alt(x)} eager={eager} />
-            {label(x) && <span className="absolute bottom-2.5 left-2.5 z-10 rounded-full bg-black/60 px-2.5 py-1 text-[0.76rem] text-white">{label(x)}</span>}
+            {fresh && !l.sold && <span className="absolute left-2.5 top-2.5 z-10 rounded-full bg-accent px-2.5 py-1 text-[0.76rem] font-medium text-accent-ink">Just added</span>}
+            {l.sold && <span className="sold-tag absolute inset-0 z-10 grid place-items-center"><span className="rounded-full bg-black/70 px-4 py-2 font-medium text-white">Sold out</span></span>}
+            {label(x) && !l.sold && <span className="absolute bottom-2.5 left-2.5 z-10 rounded-full bg-black/60 px-2.5 py-1 text-[0.76rem] text-white">{label(x)}</span>}
           </div>
         </ViewTransition>
         <div className="mt-3 flex items-start justify-between gap-4"><h3 className="min-w-0 text-[1.1rem] font-semibold tracking-tight">{x.name}</h3><span className="shrink-0 text-right leading-tight"><Price x={x} /></span></div>
@@ -60,10 +62,10 @@ export default function Card({ x, eager, company = true }: { x: Listing; eager?:
 }
 
 /** One stone as a line of the stock board. */
-export function StockRow({ x, company = true }: { x: Listing; company?: boolean }) {
+export function StockRow({ x, company = true, fresh }: { x: Listing; company?: boolean; fresh?: boolean }) {
   const l = useLive(x);
   return (
-    <li className="card relative" data-sold={l.sold}>
+    <li className="card relative" data-sold={l.sold} data-fresh={fresh || undefined}>
       <Link href={stoneHref(x)} className="focusable mk-row px-3 py-2.5 sm:px-4">
         <span className="slabpic row-span-2 aspect-[8/5] w-full min-[900px]:row-span-1"><Pic src={x.photos[0] ?? texUrl(x.tex)} alt={alt(x)} sizes="130px" /></span>
         <span className="min-w-0"><span className="block truncate font-semibold tracking-tight">{x.name}</span><span className="block truncate text-[0.88rem] text-ink-3">{x.sample ? "Sample stock" : company ? `${x.company}${x.city ? `, ${x.city}` : ""}` : x.code}</span></span>

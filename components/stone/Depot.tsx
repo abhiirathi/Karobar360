@@ -2,6 +2,9 @@
 import { SendInvoiceWhatsApp, pdfOf } from "./WhatsApp";
 import ExportMenu from "./ExportMenu";
 import { PartyForm } from "./Parties";
+import { SlabCount } from "./SlabCount";
+import { QuoteList } from "./Quotes";
+import { quoteParty, saleFromQuote } from "@/lib/stone/quotes";
 import { placeAt } from "@/lib/stone/factories";
 import { downloadXlsx, save as saveFile } from "@/lib/stone/sheetExport";
 import { downloadPdf } from "@/lib/stone/sheetPdf";
@@ -18,7 +21,7 @@ import { lotSellable } from "@/lib/stone/flow";
 import { saleMissing } from "@/lib/stone/required";
 import { emptyParty } from "@/lib/stone/seed";
 import { PORTS, checks, eInvoice, eWayBill } from "@/lib/stone/gst";
-import type { Block, Party, Sale, SaleLine, SlabLot, StoneDB } from "@/lib/stone/types";
+import type { Block, Party, Quote, Sale, SaleLine, SlabLot, StoneDB } from "@/lib/stone/types";
 import { canSetSqft, returnSqft, slabCount, syncLot } from "@/lib/stone/slabs";
 import { isDirect, lotTonnes } from "@/lib/stone/directlot";
 import { isDirectBlock } from "@/lib/stone/directblock";
@@ -48,6 +51,26 @@ export default function Depot({ ctx }: { ctx: Ctx }) {
   const billFor = ctx.sub.startsWith("bill:") ? ctx.sub.slice(5) : "";
   // Dispatch → "Sell the block" opens a new invoice with that block on it.
   const blockFor = ctx.sub.startsWith("sellblock:") ? ctx.sub.slice(10) : "";
+  // Sales has two lists: invoices, and quotations. "quote:<id>" opens one, "fromquote:<id>" starts its invoice.
+  const subQuote = ctx.sub.startsWith("fromquote:") ? ctx.sub.slice(10) : "", quoteOpen = ctx.sub.startsWith("quote:") ? ctx.sub.slice(6) : "";
+  const [list, setList] = useState<"invoices" | "quotes">(ctx.sub === "quotes" || quoteOpen ? "quotes" : "invoices");
+  const [fromQuote, setFromQuote] = useState<Quote | null>(null);
+  /** The buyer goes into Masters the first time they are invoiced. */
+  const invoiceQuote = (q: Quote) => {
+    if (q.saleId && ctx.root.sales.some((x) => x.id === q.saleId)) { ctx.say(`${q.no} is already invoiced`, "neg"); return; }
+    if (!quoteParty(ctx.root, q) && ctx.edit("parties")) {
+      const p: Party = { ...emptyParty("customer"), id: uid(), company: q.to.company || q.to.name, contact: q.to.name, phone: q.to.phone, whatsapp: q.to.phone, email: q.to.email ?? "", city: q.to.city, state: q.to.state || db.settings.state, gstin: q.to.gstin ?? "", notes: `From quotation ${q.no}`, createdAt: today() };
+      update((d) => { d.parties.push(p); const x = (d.quotes ?? []).find((y) => y.id === q.id); if (x) x.customerId = p.id; });
+      setFromQuote({ ...q, customerId: p.id });
+    } else setFromQuote(q);
+    setSale("new");
+  };
+  useEffect(() => {
+    if (ctx.sub === "quotes" || quoteOpen || subQuote) setUrlTab("");
+    if (!subQuote) return;
+    const q = (ctx.root.quotes ?? []).find((x) => x.id === subQuote);
+    if (q && ctx.edit("sales")) invoiceQuote(q); else { setList("quotes"); ctx.say("That quotation is not here. If it was just saved, reload in a few seconds.", "neg"); }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [sale, setSale] = useState<Sale | null | "new">((ctx.sub === "new" || billFor || blockFor) && ctx.edit("sales") ? "new" : null);
   useEffect(() => { if (ctx.sub === "new" || billFor || blockFor) setUrlTab(""); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [inv, setInv] = useState<Sale | null>(() => (ctx.sub.startsWith("inv:") ? db.sales.find((x) => x.id === ctx.sub.slice(4)) ?? null : null));
@@ -109,9 +132,16 @@ export default function Depot({ ctx }: { ctx: Ctx }) {
     { key: "a", label: "", render: (s) => <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>{unpaid(s) && ctx.edit("sales") && cust(s.customerId) && <button className="btn btn-quiet btn-sm lg:!px-2" title="Receipt: record a full or part payment" aria-label="Receipt" onClick={() => setReceipt(s)}><HandCoins size={15} /><span className="lg:hidden">Receipt</span></button>}<button className="btn btn-quiet btn-sm lg:!px-2" title="View or print the invoice" aria-label="Invoice" onClick={() => setInv(s)}><Printer size={15} /><span className="lg:hidden">Invoice</span></button></div> },
   ];
 
-  if (sale) return <SaleForm ctx={ctx} initial={sale === "new" ? null : sale} billFor={sale === "new" ? billFor : ""} blockFor={sale === "new" ? blockFor : ""} onClose={() => setSale(null)} onSaved={(s) => { setSale(null); setInv(s); }} />;
+  if (sale) return <SaleForm ctx={ctx} initial={sale === "new" ? null : sale} billFor={sale === "new" && !fromQuote ? billFor : ""} blockFor={sale === "new" && !fromQuote ? blockFor : ""} quote={sale === "new" ? fromQuote : null} onClose={() => { setSale(null); setFromQuote(null); }} onSaved={(s) => {
+    // The enquiry behind the quotation is won.
+    if (fromQuote?.leadId && ctx.mode === "cloud") void fetch("/api/stone/market", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "lead", id: fromQuote.leadId, status: "won" }) }).catch(() => {});
+    setSale(null); setFromQuote(null); setList("invoices"); setInv(s);
+  }} />;
+  const tabs = <Seg value={list} onChange={setList} tabs={[{ key: "invoices", label: "Invoices" }, { key: "quotes", label: "Quotations", count: (db.quotes ?? []).length || undefined }]} />;
+  if (list === "quotes") return <div>{tabs}<QuoteList ctx={ctx} openId={quoteOpen} onInvoice={invoiceQuote} /></div>;
   return (
     <div>
+      <div className="mb-4 lg:mb-5">{tabs}</div>
       <div className="stats grid grid-cols-2 lg:grid-cols-4 lg:gap-3">
         <Stat label="India sales, last 30 days" value={lakh(sum(recent.filter((x) => !exp(x))))} sub={`${recent.filter((x) => !exp(x)).length} invoices · ${lakh(sum(fy.filter((x) => !exp(x))))} this year`} />
         <Stat label="Export sales, last 30 days" value={lakh(sum(recent.filter(exp)))} sub={`${recent.filter(exp).length} invoices · ${lakh(sum(fy.filter(exp)))} this year`} />
@@ -286,6 +316,8 @@ function moveBack(d: StoneDB, b: Block, sale: Sale) {
 export function deleteSale(d: StoneDB, sale: Sale) {
   for (const l of sale.lines) release(d, l, sale);
   d.sales = d.sales.filter((x) => x.id !== sale.id);
+  // The quotation it came from can be invoiced again.
+  for (const q of d.quotes ?? []) if (q.saleId === sale.id) { q.status = q.sentAt ? "sent" : "draft"; delete q.saleId; }
 }
 
 function release(d: StoneDB, l: SaleLine, sale?: Sale) {
@@ -304,31 +336,6 @@ function take(d: StoneDB, l: SaleLine, saleId: string, sale?: Sale) {
   if (!lot) return;
   if (l.slabIds && lot.slabs?.length) { for (const x of lot.slabs) if (l.slabIds.includes(x.id)) { x.status = "sold"; x.saleId = saleId; } syncLot(lot); tidyReserves(lot); }
   else lot.available -= l.sqft;
-}
-
-/**
- * How many slabs of the lot go on the invoice. Slabs are not labelled in the yard, so only the count is asked;
- * the app takes this customer's reserved slabs first, then free ones in slab order.
- */
-function SlabCount({ lot, saleId, customerId, line, onChange }: { lot: SlabLot; saleId: string; customerId: string; line: SaleLine; onChange: (ids: string[]) => void }) {
-  const picked = new Set(line.slabIds ?? []);
-  const res = reservedMap(lot);
-  const mine = (id: string) => !!customerId && res.get(id)?.customerId === customerId;
-  const ok = (lot.slabs ?? []).filter((x) => sellableTo(lot, x, customerId) || picked.has(x.id) || (saleId && x.saleId === saleId));
-  const rank = (id: string) => (picked.has(id) ? 0 : mine(id) ? 1 : 2);
-  const order = [...ok].sort((a, b) => rank(a.id) - rank(b.id) || a.no.localeCompare(b.no, "en", { numeric: true }));
-  const reserved = ok.filter((x) => mine(x.id)).length;
-  const others = (lot.slabs ?? []).filter((x) => x.status === "stock" && !ok.includes(x)).length;
-  const set = (v: number) => onChange(order.slice(0, Math.max(0, Math.min(order.length, Math.round(v)))).map((x) => x.id));
-  return (
-    <div className="flex flex-wrap items-end gap-3 sm:col-span-4">
-      <div className="w-40"><F label="No. of slabs"><NumIn value={picked.size} onChange={set} /></F></div>
-      <div className="pb-2.5 text-[0.82rem] text-ink-3">
-        {order.length} available{reserved ? ` · ${reserved} reserved for this customer, taken first` : ""}{others ? ` · ${others} reserved for others` : ""}
-        {picked.size < order.length && <button type="button" className="ml-2 underline" onClick={() => set(order.length)}>All</button>}
-      </div>
-    </div>
-  );
 }
 
 /** Invoice lines for every slab reserved for this customer in the firm on screen, at the agreed rates. */
@@ -351,7 +358,7 @@ function withReserved(lines: SaleLine[], add: SaleLine[], lots: SlabLot[]): Sale
   return out;
 }
 
-function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved }: { ctx: Ctx; initial: Sale | null; billFor?: string; blockFor?: string; onClose: () => void; onSaved: (s: Sale) => void }) {
+function SaleForm({ ctx, initial, billFor = "", blockFor = "", quote = null, onClose, onSaved }: { ctx: Ctx; initial: Sale | null; billFor?: string; blockFor?: string; quote?: Quote | null; onClose: () => void; onSaved: (s: Sale) => void }) {
   const [dimU] = useDimUnit();
   const { db, update } = ctx;
   const C = ctx.costs;
@@ -371,8 +378,9 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
   // A draft's invoice no. may have been used by a sale saved since: then it takes the next free one.
   const restoreSale = (d: Sale | null) => (d ? { ...d, id: "", invoiceNo: db.sales.some((x) => x.invoiceNo === d.invoiceNo) ? nextNo : d.invoiceNo } : null);
   // A new sale (not one opened for a customer's reserved slabs or a block) keeps a draft as you type.
-  const dKey = !initial && !billFor && !blockFor ? `${draftScope(ctx.mode, ctx.me)}:sale` : null;
-  const [s, setS] = useState<Sale>(() => initial ? structuredClone(initial) : restoreSale(readDraft<Sale>(dKey)) ?? { id: "", invoiceNo: nextNo, date: today(), customerId: billFor, lines: billFor ? reservedLines(db, billFor) : [], freight: 0, vehicleNo: "", ewayBill: "", gstRate: 18, hsn: "6802", paid: false, notes: "" });
+  const made = useMemo(() => (quote ? saleFromQuote(ctx.root, quote, nextInvoiceNo(quote.firmId && !ctx.firm && ctx.firms.length > 1 ? scope(ctx.root, quote.firmId) : db)) : null), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const dKey = !initial && !billFor && !blockFor && !quote ? `${draftScope(ctx.mode, ctx.me)}:sale` : null;
+  const [s, setS] = useState<Sale>(() => initial ? structuredClone(initial) : made ? made.sale : restoreSale(readDraft<Sale>(dKey)) ?? { id: "", invoiceNo: nextNo, date: today(), customerId: billFor, lines: billFor ? reservedLines(db, billFor) : [], freight: 0, vehicleNo: "", ewayBill: "", gstRate: 18, hsn: "6802", paid: false, notes: "" });
   const discardDraft = useDraftSaver(dKey, { label: "New sale", detail: db.parties.find((p) => p.id === s.customerId)?.company, view: "sales", sub: "new" }, s);
   // Slabs are sold from distribution: lots still at the unit appear once they are sent on.
   const lotsAvail = db.lots.filter((l) => (lotSellable(l, ctx.root) && sellableSqft(l, s.customerId) > 0) || s.lines.some((x) => x.lotId === l.id));
@@ -417,7 +425,7 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
   const cost = saleCost(s, db.lots, db.blocks, (l) => lotUnit(ctx.root, l));
   const sameFirm = s.toFirm && s.toFirm !== SELF && s.lines.some((l) => { const b = ctx.root.blocks.find((x) => x.id === l.blockId); return b && firmOf(b, ctx.root.settings) === s.toFirm; });
   const mixed = s.toFirm && !ctx.firm && new Set(s.lines.map((l) => { const b = ctx.root.blocks.find((x) => x.id === l.blockId); return b ? firmOf(b, ctx.root.settings) : ""; })).size > 1;
-  const dupNo = !!s.invoiceNo.trim() && ctx.root.sales.some((x) => x.id !== s.id && x.invoiceNo.trim().toUpperCase() === s.invoiceNo.trim().toUpperCase() && firmOf(x, ctx.root.settings) === firmOf(initial ?? { firmId: ctx.firm?.id }, ctx.root.settings));
+  const dupNo = !!s.invoiceNo.trim() && ctx.root.sales.some((x) => x.id !== s.id && x.invoiceNo.trim().toUpperCase() === s.invoiceNo.trim().toUpperCase() && firmOf(x, ctx.root.settings) === firmOf(initial ?? { firmId: s.firmId || ctx.firm?.id }, ctx.root.settings));
   const err = saleMissing(s, { blocks: sellBlocks }) || (dupNo ? `Invoice no. ${s.invoiceNo.trim()} is already used` : "") || (s.toFirm && s.lines.some((l) => !l.blockId) ? "Invoices to your own firm carry blocks. Send slab lots with Send to firm on the lot." : "") || (sameFirm ? `A block on this bill is already with ${toFirm?.name}` : "") || (mixed ? "Blocks of one firm per invoice: pick the firm on top, or bill them separately" : "") || (s.lines.some((l) => l.slabIds && !l.slabIds.length) ? "Enter the number of slabs for each lot" : clash ? `Slab ${clash.lot?.slabs?.find((y) => y.id === clash.id)?.no ?? ""} is reserved for ${db.parties.find((p) => p.id === clash.r!.customerId)?.company ?? "another customer"}` : s.lines.some((l) => !l.blockId && l.sqft > avail(l.lotId)) ? "More sq ft than in stock" : "");
   const isBlockSale = s.lines.some((l) => l.blockId);
   // Credit limit: what the customer already owes across the group, plus this bill.
@@ -441,6 +449,7 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
       for (const l of out.lines) take(d, l, out.id, out);
       const i = d.sales.findIndex((x) => x.id === out.id);
       if (i >= 0) d.sales[i] = out; else d.sales.push(out);
+      if (quote) { const q = (d.quotes ?? []).find((x) => x.id === quote.id); if (q) { q.status = "billed"; q.saleId = out.id; q.customerId = out.customerId; } }
     });
     discardDraft();
     onSaved(out);
@@ -468,6 +477,7 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", onClose, onSaved 
     <Drawer open wide page title={initial ? `Invoice ${initial.invoiceNo}` : "New sale"} sub={C ? "Pick lots or blocks. Prices below cost are flagged before you bill." : "Pick lots or blocks from stock."} onClose={onClose}
       footer={<><button className="btn btn-primary" disabled={Boolean(err)} onClick={save}>{initial ? "Save" : "Save and view invoice"}</button><button className="btn btn-quiet" onClick={() => { discardDraft(); onClose(); }}>Cancel</button>{err && <span className="text-sm text-ink-3">{err}</span>}{initial && ctx.admin && <DelButton label="Cancel invoice" why={saleWhy(ctx.root, initial)} onYes={del} />}</>}>
       {overLimit && <div className="mb-4"><Note tone="warn">{c!.company} already owes {rs(owes)}. With this bill of {rs(t.total)} it comes to {rs(owes + t.total)}, over their credit limit of {rs(c!.creditLimit)} by {rs(owes + t.total - c!.creditLimit)}. Take an advance, or check with the owner before dispatch.</Note></div>}
+      {quote && <div className="mb-4"><Note tone={made?.gone ? "warn" : "good"}><span>{`From quotation ${quote.no}.`}</span> {made?.gone ? "Some of it has been sold or reserved since: only what is free was filled in. Check the quantities." : "Everything is filled in. Check it and save."}</Note></div>}
       <Section title="Bill to" aside={canAddCust ? <button type="button" className="btn btn-quiet btn-sm" onClick={() => addCustomer()}><Plus size={14} />Add customer</button> : undefined}>
         <Grid cols={3}>
           <F label="Customer *" span={2} hint={s.toFirm ? (self ? "Same firm, same GSTIN: printed as a delivery challan, no GST. The block moves into your unit's godown." : `${toFirm?.gstin || "No GSTIN"} · the block moves to ${toFirm?.name ?? "that firm"} on saving`) : c ? (c.intl ? `Export · ${c.country} · ${c.creditDays} days credit` : `${c.gstin || "No GSTIN"} · ${STATES[c.state] ?? ""} · ${c.creditDays} days credit`) : undefined}><Pick align="left" onPick={(v) => pickCustomer(v)} placeholder={s.toFirm ? (ownFirms.find((o) => o.v === `firm:${s.toFirm}`)?.l ?? "Own firm") : c ? `${c.company}${c.intl ? ` · ${c.country} (export)` : c.city ? ` · ${c.city}` : ""}` : "Choose customer"} search="Search name, city, GSTIN, mobile…" empty={canAddCust ? "No customer found. Add as new below." : "No customer found"} onAdd={canAddCust ? addCustomer : undefined} addLabel="Add new customer" options={[...ownFirms, ...customers.filter((p) => !p.intl).map((p) => ({ v: p.id, l: p.company, sub: [p.city, p.gstin].filter(Boolean).join(" · "), find: p.phone })), ...customers.filter((p) => p.intl).map((p) => ({ v: p.id, l: p.company, sub: `${p.country} (export)`, find: p.phone }))]} /></F>

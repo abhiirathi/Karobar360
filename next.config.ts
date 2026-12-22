@@ -38,6 +38,11 @@ const nextConfig = async (): Promise<NextConfig> => ({
   // Desktop: load each page's code when it is first opened, not every page at start. The pen drive app opens one
   // page, and reading all of them from a USB stick made the start several times slower.
   ...(process.env.K360_DESKTOP ? { experimental: { preloadEntriesOnStart: false } } : {}),
+  // shyam-stone-gallery.sankhyaos.co.in opens that company's page. Works for every address once *.sankhyaos.co.in points here (docs/MARKETPLACE.md).
+  async redirects() {
+    const to = "https://www.sankhyaos.co.in/marketplace/:yard", host = "(?<yard>(?!www\\.|app\\.|api\\.|mail\\.|staging\\.)[a-z0-9-]+)\\.sankhyaos\\.co\\.in";
+    return process.env.K360_DESKTOP ? [] : [{ source: "/", has: [{ type: "host", value: host }], destination: to, permanent: false }, { source: "/:stone([a-z0-9-]+--[^/]+)", has: [{ type: "host", value: host }], destination: `${to}/:stone`, permanent: false }];
+  },
   // The service worker must never be cached, so app updates reach installed copies at once.
   async headers() {
     return [{ source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }, { key: "Content-Type", value: "application/javascript; charset=utf-8" }] }];

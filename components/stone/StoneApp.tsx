@@ -55,7 +55,8 @@ import Scan from "./Scan";
 import Auth from "./Auth";
 import Help from "./Help";
 import Services from "./Services";
-import Market, { useMarket } from "./Market";
+import Market, { newLeads, useMarket } from "./Market";
+import { mainFirm, pageFirm, pageSettings } from "@/lib/market/firm";
 import GlobalSearch from "./Search";
 import Pricing from "@/components/Pricing";
 import { PageTabs, PhoneTabs, PhoneTop, phoneMenu, type FirmItem } from "./Phone";
@@ -266,13 +267,12 @@ export default function StoneApp({ mode, initialView, initialSub, solo = false }
   // Bumped on every navigation so a sidebar click leaves an open full-page form
   const [navN, setNavN] = useState(0);
   // The marketplace is a site of its own and always opens in a new tab. The pen drive opens it on the website, in the computer's browser.
-  const marketUrl = `${mode === "offline" ? "https://www.sankhyaos.co.in" : ""}${MARKET_URL}`;
   const marketTab = (v: View) => v === "market" && !solo;
   const go = (v: View, t = "") => {
     if (marketTab(v)) { window.open(marketUrl, "_blank", "noopener"); return; }
     if (solo) {
       if (v !== "market") { window.open(`${base}?v=${v}${t ? `&t=${t}` : ""}`, "_blank", "noopener"); return; }
-      setNavN((n) => n + 1); setSub(t); window.history.replaceState(null, "", `/marketplace/manage${t && t !== "page" ? `?t=${t}` : ""}`); window.scrollTo({ top: 0 });
+      setNavN((n) => n + 1); setSub(t); { const p = new URLSearchParams(); if (t && t !== "page") p.set("t", t); if (soloFirm) p.set("firm", soloFirm); window.history.replaceState(null, "", `/marketplace/manage${p.size ? `?${p}` : ""}`); }; window.scrollTo({ top: 0 });
       return;
     }
     setNavN((n) => n + 1);
@@ -320,8 +320,11 @@ export default function StoneApp({ mode, initialView, initialSub, solo = false }
   const myFirms = perms.firms?.length ? allFirms.filter((f) => perms.firms!.includes(f.id)) : allFirms;
   const firms = allFirms;
   const lockedFirm = allFirms.length > 1 && !!perms.firms?.length;
-  const firm = allFirms.length > 1 ? myFirms.find((f) => f.id === firmId) ?? (lockedFirm ? myFirms[0] ?? null : null) : null;
+  // The marketplace's own pages are always one firm's: the one in the address, else the one picked in the dashboard, else distribution.
+  const [soloFirm] = useState(() => (solo && typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("firm") : null));
+  const firm = allFirms.length > 1 && solo ? myFirms.find((f) => f.id === soloFirm) ?? myFirms.find((f) => f.id === firmId) ?? myFirms.find((f) => f.id === mainFirm(db?.settings)) ?? myFirms[0] ?? null : allFirms.length > 1 ? myFirms.find((f) => f.id === firmId) ?? (lockedFirm ? myFirms[0] ?? null : null) : null;
   const setFirm = (id: string | null) => { setFirmPick({ key: firmKey, id }); try { if (id) localStorage.setItem(firmKey, id); else localStorage.removeItem(firmKey); } catch {} };
+  const marketUrl = `${mode === "offline" ? "https://www.sankhyaos.co.in" : ""}${MARKET_URL}/open${firm ? `?firm=${encodeURIComponent(firm.id)}` : ""}`;
   const vdb = useMemo(() => (db ? scope(db, firm?.id ?? null) : db), [db, firm?.id]);
   const mods = useMemo(() => modulesOf(vdb?.settings), [vdb?.settings]);
   // Pen drive edition: no Tally (it has no internet link to a Tally PC).
@@ -382,11 +385,12 @@ export default function StoneApp({ mode, initialView, initialSub, solo = false }
   };
   const upd = (fn: (d: StoneDB) => void) => update((d) => {
     if (!firm) { fn(d); return; }
-    const before = { ...d, blocks: [...d.blocks], lots: [...d.lots], sales: [...d.sales], mineCosts: [...d.mineCosts], jobs: [...d.jobs], shipments: [...d.shipments], damages: [...d.damages], jobwork: [...(d.jobwork ?? [])], labour: [...(d.labour ?? [])], payments: [...(d.payments ?? [])], counts: [...(d.counts ?? [])], sawRuns: [...(d.sawRuns ?? [])] };
+    const before = { ...d, blocks: [...d.blocks], lots: [...d.lots], sales: [...d.sales], mineCosts: [...d.mineCosts], jobs: [...d.jobs], shipments: [...d.shipments], damages: [...d.damages], jobwork: [...(d.jobwork ?? [])], labour: [...(d.labour ?? [])], payments: [...(d.payments ?? [])], counts: [...(d.counts ?? [])], sawRuns: [...(d.sawRuns ?? [])], quotes: [...(d.quotes ?? [])] };
     fn(d);
     tagNew(before, d, firm.id);
   });
   const ctx: Ctx = { db: vdb!, update: fUpdate, go, sub, reset, replace: member ? () => say("Only the owner can do this.", "neg") : replace, driveSync, webCombo: mode === "cloud" ? lic.state?.info.combo ?? null : null, mode, me, owner, admin: owner || me?.role === "manager", perms, can, edit: (a) => can(a) === "edit", costs: perms.costs, money, mods, say, root: db, firms, firm, setFirm, pack, lock, updates: up, web };
+  const fresh = newLeads(market.info?.leads ?? [], firm?.id);
   const allowed = view === "scan" || nav.some((n) => n.key === view);
   const shown: View = allowed ? view : "overview";
   const current = nav.find((n) => n.key === shown);
@@ -406,7 +410,7 @@ export default function StoneApp({ mode, initialView, initialSub, solo = false }
   const phoneKids = phone && current?.children ? kids(current).filter((c) => c.sub === childSub || (phoneMenu([current])[0]?.children ?? []).some((x) => x.show && x.sub === c.sub)) : [];
 
   if (solo) return (
-    <ManageShell company={db.settings.market?.name || db.settings.company} tabs={current ? kids(current) : []} on={childSub} onTab={(t) => go("market", t)} fresh={market.fresh} page={db.settings.market?.on && db.settings.market.slug ? `/marketplace/${db.settings.market.slug}` : ""} saving={saving}>
+    <ManageShell company={pageSettings(db.settings, firm?.id ?? "").name || firm?.name || db.settings.company} tabs={current ? kids(current) : []} on={childSub} onTab={(t) => go("market", t)} fresh={market.info ? newLeads(market.info.leads, firm?.id) : 0} page={`${MARKET_URL}/open${firm ? `?firm=${encodeURIComponent(firm.id)}` : ""}`} firm={firm?.id} firms={myFirms} saving={saving}>
       {shown === "market" ? <Market ctx={ctx} m={market} page={childSub === "stock" ? "stock" : childSub === "leads" ? "leads" : "page"} key={navN} /> : <p className="mk-panel p-7 text-ink-2">Your login cannot open this. Ask the owner of your company for access to stock, sales or settings.</p>}
       {notice && <div role="status" className={`enter fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full px-5 py-2.5 text-sm font-medium shadow-lg ${notice.tone === "neg" ? "bg-neg text-white" : "bg-ink text-ground"}`}>{notice.text}</div>}
     </ManageShell>
@@ -449,8 +453,8 @@ export default function StoneApp({ mode, initialView, initialSub, solo = false }
               if (marketTab(n.key)) return (
                 <a key={n.key} href={marketUrl} target="_blank" rel="noopener" className="nav-market focusable flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[0.92rem] lg:my-2 lg:!py-3.5">
                   <I size={17} strokeWidth={1.9} className="shrink-0" />
-                  <span className="whitespace-nowrap font-medium">{n.label}<span className="block text-[0.74rem] font-normal opacity-80 max-lg:hidden">{db.settings.market?.on ? "Your page is live" : "Sell your stock online"}</span></span>
-                  {market.fresh > 0 && <span className="num grid h-5 min-w-5 place-items-center rounded-full bg-white px-1.5 text-[0.72rem] font-semibold text-[#12382a]" aria-label={`${market.fresh} new enquiries`}>{market.fresh}</span>}
+                  <span className="whitespace-nowrap font-medium">{n.label}<span className="block text-[0.74rem] font-normal opacity-80 max-lg:hidden">{pageSettings(db.settings, pageFirm(db.settings, firm?.id)).on ? "Your page is live" : "See your own page"}</span></span>
+                  {fresh > 0 && <span className="num grid h-5 min-w-5 place-items-center rounded-full bg-white px-1.5 text-[0.72rem] font-semibold text-[#12382a]" aria-label={`${fresh} new enquiries`}>{fresh}</span>}
                   <ArrowUpRight size={16} className="ml-auto shrink-0" aria-hidden /><span className="sr-only">Opens in a new tab</span>
                 </a>
               );

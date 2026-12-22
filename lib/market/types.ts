@@ -32,6 +32,8 @@ export interface MarketSettings {
   priceBy?: "sqft" | "slab" | "both"; // how it is shown; unset = per sq ft
   blockRates?: boolean; // show the price of blocks that have one
   nego?: boolean; // "Open to offers" beside every price
+  alert?: boolean; // WhatsApp alert for each enquiry and visit; unset = yes
+  alertTo?: string; // up to three numbers for it, separated by commas; unset = the page's WhatsApp or phone
   qty?: boolean; // show the exact sq ft and slab count; unset = yes
 }
 
@@ -86,6 +88,9 @@ export interface Listing {
   sample?: boolean;
 }
 
+/** The owner's view of the same stock (sq ft): in the dashboard, and what of it buyers see. shown + kept + hidden + unit = sqft. */
+export interface OwnStock { sqft: number; lots: number; blocks: number; shown: number; shownLots: number; shownBlocks: number; /** reserved for a customer */ kept: number; /** still at the manufacturing unit */ unit: number; hidden: number; noPhoto: number }
+
 export type ListingFull = Listing & { items: PubSlab[] };
 
 export interface Yard {
@@ -114,7 +119,7 @@ export interface Yard {
 }
 
 /** Live figures of one listing: [free sq ft, free slabs, rate]. A listing that is missing has sold out or was taken off. */
-export type LiveMap = Record<string, [number, number, number]>;
+export type LiveMap = Record<string, [number, number, number, string]>; // free sq ft, free slabs, price, and a mark that changes with anything else on it
 
 export type LeadStatus = "new" | "talking" | "quoted" | "won" | "lost";
 export interface LeadItem { id: string; kind: "slab" | "block"; name: string; code: string; slabIds?: string[]; slabs?: number; sqft?: number }
@@ -133,6 +138,8 @@ export interface Lead {
   items: LeadItem[];
   need?: { stone: string; use: string; area: number; budget: number; by: string };
   status: LeadStatus;
+  /** the firm of a group whose page it came from */
+  firm?: string;
   note?: string;
   partyId?: string;
 }
