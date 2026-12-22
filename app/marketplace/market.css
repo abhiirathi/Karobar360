@@ -1,0 +1,87 @@
+/* The marketplace. Colours, light and dark come from .site (app/globals.css). Pictures of stone keep the square
+   corners of a slab; only controls are round. */
+.mk { --slab: 3px; }
+.mk h1, .mk h2 { text-wrap: balance; }
+.mk-wrap { margin-inline: auto; width: 100%; max-width: 88rem; padding-inline: 1.25rem; }
+@media (min-width: 640px) { .mk-wrap { padding-inline: 2rem; } }
+.mk-link { text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.mk-link:hover { text-decoration-line: underline; }
+
+/* Polished stone: the pointer is the lamp. --mx/--my follow it (components/market/Slab.tsx). */
+.slabpic { position: relative; overflow: hidden; border-radius: var(--slab); background: var(--surface-2); isolation: isolate; }
+.slabpic > img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 900ms cubic-bezier(0.2, 0.7, 0.2, 1), filter 500ms ease; }
+.slabpic::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 420ms ease;
+  background: radial-gradient(38% 60% at var(--mx, 50%) var(--my, 40%), rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.12) 45%, transparent 72%);
+  mix-blend-mode: soft-light;
+}
+.slabpic::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -1px 0 rgba(0, 0, 0, 0.18); border-radius: inherit; }
+@media (hover: hover) {
+  .card:hover .slabpic > img, .slabpic.lit:hover > img { transform: scale(1.035); }
+  .card:hover .slabpic::after, .slabpic.lit:hover::after { opacity: 1; }
+}
+.card[data-sold="true"] .slabpic > img { filter: grayscale(1) contrast(0.85) brightness(1.05); }
+
+/* A figure that has just changed: it rolls to the new number and the line under it runs once. */
+.roll { display: inline-block; line-height: 1.2; clip-path: inset(0 -1px); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.roll .dw { display: inline-block; position: relative; }
+.roll .dw > b { visibility: hidden; font-weight: inherit; }
+.roll .d { position: absolute; left: 0; top: 0; transition: transform 700ms cubic-bezier(0.2, 0.75, 0.2, 1); }
+.roll .d > i { display: block; height: 1.2em; font-style: normal; }
+.live { position: relative; }
+.live::after { content: ""; position: absolute; left: 0; right: 0; bottom: -3px; height: 2px; background: var(--accent); transform: scaleX(0); transform-origin: left; }
+.live[data-hit]::after { animation: live-run 2200ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+@keyframes live-run { 0% { transform: scaleX(0); transform-origin: left; } 35% { transform: scaleX(1); transform-origin: left; } 65% { transform: scaleX(1); transform-origin: right; } 100% { transform: scaleX(0); transform-origin: right; } }
+
+/* ─── Opening: slabs standing in a rack ─── */
+.rack { position: relative; height: clamp(230px, 31.5vw, 480px); perspective: 1700px; perspective-origin: 50% 34%; touch-action: pan-y; cursor: grab; user-select: none; outline: none; }
+.rack:active { cursor: grabbing; }
+.rack-stage { position: absolute; inset: 0; transform-style: preserve-3d; }
+.rack-slab { position: absolute; left: 50%; top: 5%; width: min(42vw, 620px); aspect-ratio: 8 / 5; margin-left: calc(min(42vw, 620px) / -2); transform-style: preserve-3d; will-change: transform; }
+.rack-face, .rack-edge { position: absolute; border-radius: 2px; backface-visibility: hidden; }
+.rack-face { inset: 0; background-size: cover; background-position: center; transform: translateZ(9px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4); overflow: hidden; }
+.rack-slab::before { content: ""; position: absolute; left: 1%; right: 1%; bottom: -9px; height: 18px; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.42), transparent); filter: blur(5px); }
+.rack-face::before { content: ""; position: absolute; inset: 0; background: #000; opacity: var(--shade, 0); }
+.rack-face::after { content: ""; position: absolute; inset: 0; opacity: var(--shine, 0); background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.32) 48%, transparent 66%); transform: translateX(var(--sweep, 0%)); }
+.rack-edge { top: 0; bottom: 0; width: 18px; background-size: 900px 100%; filter: brightness(1.12) saturate(0.8); }
+.rack-edge[data-side="l"] { left: -9px; transform: rotateY(-90deg); }
+.rack-edge[data-side="r"] { right: -9px; transform: rotateY(90deg); }
+.rack-mirror { position: absolute; left: 0; right: 0; top: calc(100% + 5px); height: 40%; transform: translateZ(9px) scaleY(-1); background-size: 100% auto; background-position: 50% 100%; opacity: 0.24; -webkit-mask-image: linear-gradient(to top, #000, transparent 78%); mask-image: linear-gradient(to top, #000, transparent 78%); }
+@media (max-width: 639px) { .rack { height: 66vw; perspective: 1000px; } .rack-slab { width: 74vw; margin-left: -37vw; } .rack-face { transform: translateZ(6px); } .rack-edge { width: 12px; } .rack-edge[data-side="l"] { left: -6px; } .rack-edge[data-side="r"] { right: -6px; } }
+
+/* ─── Colour strips ─── */
+.strips { display: flex; height: clamp(320px, 38vw, 520px); gap: 5px; }
+.strip { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; border-radius: var(--slab); transition: flex-grow 720ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.strip-img { position: absolute; inset: 0; background-size: auto 104%; background-position: 50% 50%; transition: transform 1200ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+.strip-cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 4.5rem 1rem 0.9rem; color: #fff; background: linear-gradient(transparent, rgba(8, 10, 9, 0.78)); white-space: nowrap; }
+@media (hover: hover) { .strip:hover, .strip:focus-visible { flex-grow: 3.6; } .strip:hover .strip-img { transform: scale(1.04); } }
+@media (max-width: 767px) { .strips { flex-direction: column; height: auto; gap: 4px; } .strip { flex: none; height: 74px; } .strip-img { background-size: cover; } .strip-cap { top: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 1rem; background: linear-gradient(90deg, rgba(8, 10, 9, 0.62), rgba(8, 10, 9, 0.08) 55%, rgba(8, 10, 9, 0.4)); } }
+
+/* ─── Slab picker ─── */
+.pick { position: relative; overflow: hidden; border-radius: 2px; background-size: cover; background-position: center; outline: 1px solid rgba(0, 0, 0, 0.12); outline-offset: -1px; transition: transform 260ms cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 260ms ease; cursor: pointer; }
+.pick:hover { transform: translateY(-3px); }
+.pick[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--accent); transform: translateY(-3px); }
+.pick:disabled { cursor: not-allowed; filter: grayscale(1); opacity: 0.4; transform: none; }
+.pick-in { animation: pick-in 520ms cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(var(--i) * 22ms); }
+@keyframes pick-in { from { opacity: 0; transform: translateY(18px) rotateX(35deg); } to { opacity: 1; transform: none; } }
+
+/* ─── Live stock example ─── */
+.stackslab { position: absolute; left: 0; right: 0; height: 58%; border-radius: 2px; background-size: cover; border-bottom: 1px solid rgba(255, 255, 255, 0.28); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35), 0 14px 22px -16px rgba(0, 0, 0, 0.55); transition: transform 900ms cubic-bezier(0.5, 0, 0.2, 1), opacity 700ms ease 200ms; }
+.stackslab[data-gone="true"] { transform: translate(62%, -30%) rotate(7deg) !important; opacity: 0; }
+
+/* Range and selects in the filters */
+.mk input[type="range"] { accent-color: var(--accent); width: 100%; }
+.mk-check { display: flex; align-items: center; gap: 0.6rem; padding: 0.32rem 0; font-size: 0.93rem; cursor: pointer; }
+.mk-check input { width: 1.05rem; height: 1.05rem; accent-color: var(--accent); }
+.sheet-in { animation: sheet-in 340ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes sheet-in { from { transform: translateY(26px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* A stone's picture carries from the list to its own page. */
+::view-transition-group(.slab) { animation-duration: 460ms; animation-timing-function: cubic-bezier(0.2, 0.75, 0.2, 1); }
+::view-transition-old(.slab), ::view-transition-new(.slab) { height: 100%; width: 100%; object-fit: cover; }
+
+@media (prefers-reduced-motion: reduce) {
+  .slabpic > img, .strip, .strip-img, .roll .d, .stackslab, .pick { transition: none; }
+  .live[data-hit]::after, .pick-in, .sheet-in { animation: none; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}

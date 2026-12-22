@@ -8,6 +8,7 @@ import { infoWithPack, makeCodes, signInfo, type InstallRow } from "@/lib/server
 import { exeDownloadUrl, latestExe } from "@/lib/server/exe";
 import { publish, published, updateBuilds } from "@/lib/server/updates";
 import { listPoints, restorePoint, savePoint } from "@/lib/server/backup";
+import { adminYards, hideYard } from "@/lib/server/market";
 
 // Publishing an update fetches the build from GitHub and stores it: allow it time.
 export const maxDuration = 300;
@@ -68,6 +69,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ action: 
     const org = new URL(req.url).searchParams.get("org");
     try { return json(org ? { points: await listPoints(org) } : { orgs: await rpc("k_backup_orgs", {}) }); } catch { return json({ error: "setup" }, 501); }
   }
+  // Marketplace: every company with an address there, whether its page is on, and what it shows.
+  if (action === "market") {
+    try { return json({ yards: await adminYards() }); } catch { return json({ error: "busy" }, 503); }
+  }
   return json({ error: "unknown" }, 404);
 }
 
@@ -86,6 +91,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
   const s = (k: string) => (b[k] == null ? null : String(b[k]));
   if (action === "error-resolve") {
     try { return json(await rpc("k_admin_error_resolve", { p_fp: s("fp") })); } catch { return json({ error: "setup" }, 501); }
+  }
+  // Takes a company's page off the marketplace, or puts it back.
+  if (action === "market-hide") {
+    const org = s("org");
+    if (!org) return json({ error: "org needed" }, 400);
+    await hideYard(org, b.hide === true);
+    return json({ ok: true });
   }
   if (action === "backup-save" || action === "backup-restore") {
     const org = s("org");

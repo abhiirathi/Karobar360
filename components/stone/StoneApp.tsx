@@ -6,7 +6,7 @@ import { WhatsAppSender } from "./WhatsApp";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { setMoneyHidden } from "@/lib/stone/calc";
 import Link from "next/link";
-import { BookOpenCheck, Boxes, Building2, Check, ChevronDown, ChevronsUpDown, Eye, Globe, IndianRupee, LifeBuoy, Factory, ReceiptText, HardHat, LayoutDashboard, LogOut, Mountain, Package, Scissors, Settings, ShoppingCart, Truck, UserCog, Users, Wallet } from "lucide-react";
+import { BookOpenCheck, Boxes, Building2, Check, ChevronDown, ChevronsUpDown, Eye, Globe, IndianRupee, LifeBuoy, Factory, ReceiptText, HardHat, LayoutDashboard, LogOut, Mountain, Package, Scissors, Settings, ShoppingCart, Store, Truck, UserCog, Users, Wallet } from "lucide-react";
 import Logo from "@/components/Logo";
 import ThemeToggle from "@/components/ThemeToggle";
 import { LangCorner, LangSwitch, useHindi } from "./LangSwitch";
@@ -52,12 +52,13 @@ import Scan from "./Scan";
 import Auth from "./Auth";
 import Help from "./Help";
 import Services from "./Services";
+import Market, { useMarket } from "./Market";
 import GlobalSearch from "./Search";
 import Pricing from "@/components/Pricing";
 import { PageTabs, PhoneTabs, PhoneTop, phoneMenu, type FirmItem } from "./Phone";
 import { usePhone } from "./ui";
 
-export type View = "overview" | "inventory" | "unit" | "jobout" | "trolley" | "stores" | "purchases" | "sales" | "parties" | "tally" | "team" | "settings" | "services" | "pricing" | "help" | "scan" | "labour" | "ledgers";
+export type View = "overview" | "inventory" | "unit" | "jobout" | "trolley" | "stores" | "purchases" | "sales" | "parties" | "tally" | "team" | "settings" | "services" | "pricing" | "help" | "scan" | "labour" | "ledgers" | "market";
 
 /** Sections that were merged into others; old links still land in the right place. */
 const MOVED: Record<string, [View, string]> = { mines: ["inventory", "blocks"], depot: ["inventory", "slabs"], trade: ["purchases", "import"], trace: ["inventory", "blocks"] };
@@ -142,6 +143,8 @@ export function navFor(mods: Modules, can: (a: AreaKey) => Level, perms: Perms):
   const unitKids = [{ sub: "floor", label: "Production floor", show: floorOn }, { sub: "efficiency", label: "Manufacturing efficiency", show: v("processing") || v("jobwork") }, ...(mods.jobwork ? [{ sub: "jobwork", label: "Job work", show: jobOn }] : [])];
   return [
     { key: "overview", label: "Dashboard", icon: LayoutDashboard, show: true },
+    // The public marketplace: the company's page, what of its stock is on it, and buyers' enquiries. Drawn apart from the rest (MARKET_NAV).
+    { key: "market", label: "Marketplace", icon: Store, show: v("sales") || v("stock") || can("settings") === "edit", children: [{ sub: "page", label: "My page", show: true }, { sub: "stock", label: "Stock on show", show: v("stock") || v("sales") || v("blocks") }, { sub: "leads", label: "Enquiries", show: v("sales") }] },
     { key: "inventory", label: "Inventory", icon: Boxes, show: (blocksOn || slabsOn) && !jobOnly(mods), children: [{ sub: "blocks", label: "Blocks", show: blocksOn }, { sub: "slabs", label: "Slabs", show: slabsOn }, { sub: "gallery", label: "Gallery", show: blocksOn || slabsOn }, { sub: "find", label: "Find by photo", show: blocksOn || slabsOn }, { sub: "cutplan", label: "Cut planner", show: blocksOn || (mods.processing && v("processing")) }] },
     { key: "unit", label: "Manufacturing unit", icon: Factory, show: mods.processing && (floorOn || jobOn), children: unitKids },
     { key: "jobout", label: "Job work", icon: Scissors, show: jwOutOn(mods) && v("blocks") && !jobOnly(mods) },
@@ -215,6 +218,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
   const licOk = !!lic.state && usable(lic.state);
   useEffect(() => { if (status === "locked" && licOk) reload(); }, [status, licOk, reload]);
   const [plan, setPlan] = useState(false);
+  const market = useMarket(mode === "cloud" && status === "ready");
   const up = useUpdates();
   const web = useWebUpdates(mode !== "offline");
   // Pen drive linked to the web account: records kept the same both ways whenever online.
@@ -421,12 +425,13 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
                 setClosedNav((o) => { const x = new Set(o); if (expanded) x.add(n.key); else x.delete(n.key); return x; });
               };
               return (
-                <div key={n.key} className="flex shrink-0 gap-1 lg:flex-col">
+                <div key={n.key} className={`flex shrink-0 gap-1 lg:flex-col ${n.key === "market" ? "lg:my-2" : ""}`}>
                   <button onClick={toggle} aria-expanded={expanded} aria-current={on && !expanded ? "page" : undefined}
-                    className={`focusable flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[0.92rem] transition-colors lg:py-2.5 ${on ? (expanded ? "bg-surface-2 text-ink" : "bg-accent text-accent-ink") : "text-ink-2 hover:bg-surface-2 hover:text-ink"}`}>
+                    className={`focusable flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[0.92rem] transition-colors lg:py-2.5 ${n.key === "market" ? "nav-market lg:!py-3.5" : on ? (expanded ? "bg-surface-2 text-ink" : "bg-accent text-accent-ink") : "text-ink-2 hover:bg-surface-2 hover:text-ink"}`}>
                     <I size={17} strokeWidth={1.9} className="shrink-0" />
-                    <span className="whitespace-nowrap font-medium">{n.label}</span>
-                    <ChevronDown size={15} className={`ml-auto shrink-0 transition-transform ${on && !expanded ? "opacity-80" : "text-ink-3"} ${expanded ? "rotate-180" : ""}`} />
+                    <span className="whitespace-nowrap font-medium">{n.label}{n.key === "market" && <span className="block text-[0.74rem] font-normal opacity-80 max-lg:hidden">{db.settings.market?.on ? "Your page is live" : "Sell your stock online"}</span>}</span>
+                    {n.key === "market" && market.fresh > 0 && <span className="num grid h-5 min-w-5 place-items-center rounded-full bg-white px-1.5 text-[0.72rem] font-semibold text-[#12382a]" aria-label={`${market.fresh} new enquiries`}>{market.fresh}</span>}
+                    <ChevronDown size={15} className={`ml-auto shrink-0 transition-transform ${on && !expanded ? "opacity-80" : "text-ink-3"} ${n.key === "market" ? "!text-white" : ""} ${expanded ? "rotate-180" : ""}`} />
                   </button>
                   {expanded && cs.map((c) => {
                     const cOn = on && c.sub === childSub;
@@ -434,6 +439,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
                       <button key={c.sub} onClick={() => go(n.key, c.sub)} aria-current={cOn ? "page" : undefined}
                         className={`focusable flex shrink-0 items-center rounded-xl px-3 py-2 text-left text-[0.88rem] transition-colors lg:ml-6 ${cOn ? "bg-accent text-accent-ink" : "text-ink-2 hover:bg-surface-2 hover:text-ink"}`}>
                         <span className="whitespace-nowrap font-medium">{c.label}</span>
+                        {n.key === "market" && c.sub === "leads" && market.fresh > 0 && <span className={`num ml-auto grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[0.72rem] font-semibold ${cOn ? "bg-accent-ink text-accent" : "bg-accent text-accent-ink"}`}>{market.fresh}</span>}
                       </button>
                     );
                   })}
@@ -495,6 +501,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
         {saveError && mode !== "cloud" && <div className="no-print mb-4 rounded-full bg-neg-soft px-3 py-1 text-sm text-neg">{mode === "offline" && typeof window !== "undefined" && window.k360Desktop?.records ? "Could not save to the pen drive. Check it is still plugged in and has free space, then make the change again." : "Browser storage is full. Remove photos or export a backup."}</div>}
         {shown === "overview" && <Overview ctx={ctx} tools={phone ? undefined : tools} />}
         {shown === "inventory" && <Inventory ctx={ctx} page={childSub === "slabs" ? "slabs" : childSub === "gallery" ? "gallery" : childSub === "find" ? "find" : childSub === "cutplan" ? "cutplan" : "blocks"} key={`${sub || childSub}:${navN}`} />}
+        {shown === "market" && <Market ctx={ctx} m={market} page={childSub === "stock" ? "stock" : childSub === "leads" ? "leads" : "page"} key={navN} />}
         {shown === "unit" && (childSub === "jobwork" ? <JobWork ctx={ctx} key={navN} /> : childSub === "efficiency" ? <Efficiency ctx={ctx} /> : <Unit ctx={ctx} />)}
         {shown === "stores" && <StoresView ctx={ctx} key={navN} />}
         {shown === "labour" && <Labour ctx={ctx} key={navN} />}
@@ -528,7 +535,7 @@ export default function StoneApp({ mode, initialView, initialSub }: { mode: Ston
 const AREAS_OF: Partial<Record<View, (child: string) => AreaKey[]>> = {
   inventory: (c) => (c === "slabs" ? ["stock", "processing", "sales"] : c === "gallery" ? ["stock", "processing", "blocks", "quarry"] : c === "find" ? [] : ["blocks", "quarry", "processing"]),
   unit: (c) => (c === "jobwork" ? ["jobwork"] : ["blocks", "processing", "jobwork"]),
-  jobout: () => ["blocks"], stores: () => ["stores"], labour: () => ["labour"], purchases: () => ["blocks", "stock"], sales: () => ["sales"],
+  market: (c) => (c === "page" ? ["settings"] : c === "leads" ? ["sales"] : ["stock", "sales"]), jobout: () => ["blocks"], stores: () => ["stores"], labour: () => ["labour"], purchases: () => ["blocks", "stock"], sales: () => ["sales"],
   ledgers: () => ["ledgers"], parties: () => ["parties"], tally: () => ["tally"],
 };
 /** Slab purchases show to whoever keeps the slab stock. Someone who may only look at stock needs Blocks and purchases too. */

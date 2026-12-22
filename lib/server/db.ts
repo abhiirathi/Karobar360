@@ -73,7 +73,8 @@ function local(fn: string, a: Record<string, unknown>): unknown {
       out = { token: sess(d, u), user: uj(d, u) };
       break;
     }
-    case "k_config_get": out = {}; break;
+    case "k_config_get": out = (d as unknown as { config?: Record<string, string> }).config ?? {}; break;
+    case "k_admin_config_set": { ((d as unknown as { config?: Record<string, string> }).config ??= {})[s("p_key")] = s("p_value"); out = { ok: true }; break; }
     case "k_magic_put": { const m = ((d as unknown as { magic?: Record<string, { h: string; exp: number; tries: number }> }).magic ??= {}); m[s("p_email")] = { h: s("p_code_hash"), exp: Date.now() + 20 * 6e4, tries: 0 }; break; }
     case "k_magic_check": {
       const m = ((d as unknown as { magic?: Record<string, { h: string; exp: number; tries: number }> }).magic ??= {});

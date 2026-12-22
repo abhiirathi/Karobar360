@@ -10,6 +10,7 @@ Operations software for Indian MSMEs. The first vertical is natural stone: quarr
 - **Import and export**: FOB/CIF, freight booking, landed cost, minimum import price check, BL reading, and a step-by-step guide.
 - **Multi-firm groups**: separate firms for the mine, the processing unit and distribution. Blocks and lots move between firms with a challan, and "Trace a block" follows any block from quarry to customer.
 - **Stores, Tally export, team roles, dealer catalogue.**
+- **Marketplace** (`/marketplace`): a public page for each company, filled by its live stock, with enquiries back in the dashboard. See `docs/MARKETPLACE.md`.
 
 ## Stack
 
