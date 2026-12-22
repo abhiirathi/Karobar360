@@ -1,3 +1,4 @@
+import { previews } from "@/lib/server/marketgate";
 import { rpc } from "@/lib/server/db";
 import { currentUser, json } from "@/lib/server/auth";
 import { ALL_SECTIONS, permsOf, sectionAccess, type Me, type Section } from "@/lib/stone/perm";
@@ -42,7 +43,7 @@ export async function GET(req: Request) {
   const seen = viewFor(dataOf(got), p, read);
   const sections: Record<string, { data: unknown; version: number }> = {};
   for (const s of read) sections[s] = { data: got[s] ? seen[s] ?? null : null, version: got[s]?.version ?? 0 };
-  return json({ me: u.me, sections, read: [...read], write: [...write], lic: gate.lic, locked: gate.locked });
+  return json({ me: { ...u.me, market: previews(u.me.login) }, sections, read: [...read], write: [...write], lic: gate.lic, locked: gate.locked });
 }
 
 const DATA_URL = /^data:([\w/+.-]+);base64,(.+)$/s;

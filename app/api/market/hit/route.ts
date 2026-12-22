@@ -1,3 +1,4 @@
+import { marketClosed } from "@/lib/server/marketgate";
 import { countHit, loadYard } from "@/lib/server/market";
 import { allowAttempt, clientIp } from "@/lib/server/license";
 import { after } from "next/server";
@@ -7,6 +8,8 @@ const BOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|headles
 
 /** A page view, or a tap on WhatsApp or call, for the company's own figures. No name, number or address is kept. */
 export async function POST(req: Request) {
+  const closed = await marketClosed();
+  if (closed) return closed;
   const done = new Response(null, { status: 204 });
   if (BOT.test(req.headers.get("user-agent") ?? "")) return done;
   let b: { y?: unknown; k?: unknown; id?: unknown } = {};

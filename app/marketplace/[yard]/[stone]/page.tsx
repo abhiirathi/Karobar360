@@ -1,3 +1,4 @@
+import { marketGate } from "@/lib/server/marketgate";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -16,6 +17,7 @@ type P = { params: Promise<{ yard: string; stone: string }> };
 const get = cache(async (yard: string, stone: string) => loadListing(yard, idOfPath(stone)));
 
 export async function generateMetadata({ params }: P): Promise<Metadata> {
+  await marketGate();
   const { yard, stone } = await params, r = await get(yard, stone);
   if (!r) return { title: "Stone not found", robots: { index: false } };
   const { x } = r, what = x.kind === "block" ? "block" : "slabs";
@@ -25,6 +27,7 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
 }
 
 export default async function Stone({ params }: P) {
+  await marketGate();
   const { yard, stone } = await params, r = await get(yard, stone);
   if (!r) notFound();
   const { x, y } = r;

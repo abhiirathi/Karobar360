@@ -12,7 +12,7 @@ export interface Perms {
   firms?: string[];
 }
 
-export interface Me {
+export interface Me { /** may open the marketplace while it is a preview */ market?: boolean;
   id: string;
   orgId: string;
   orgName: string;
