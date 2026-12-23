@@ -149,7 +149,7 @@ function MyPage({ ctx, m }: { ctx: Ctx; m: MarketState }) {
       if (ctx.mode === "cloud") { setBusy("save"); const r = await post({ action: "claim", slug: s, firm: pg.firm }); setBusy(""); if (!r.ok) { setErr(r.error ?? "Could not change the address."); return; } }
       next.slug = s; setD(next); void m.reload();
     }
-    keep(next); ctx.say("Page saved. Buyers see it in a few seconds.", "good");
+    keep(next); ctx.say(live ? "Page saved. Buyers see it in a few seconds." : "Saved. Nobody sees it until you put it live.", "good");
   };
   const copy = () => { navigator.clipboard?.writeText(url).then(() => ctx.say("Link copied", "good")).catch(() => {}); };
   const showQr = async () => { if (qr) { setQr(""); return; } const Q = (await import("qrcode")).default; setQr(await Q.toDataURL(url, { width: 640, margin: 2 })); };
@@ -286,7 +286,7 @@ function MyPage({ ctx, m }: { ctx: Ctx; m: MarketState }) {
         <div className="sticky bottom-0 max-lg:bottom-[calc(3.9rem+env(safe-area-inset-bottom))] z-20 -mx-4 mt-8 flex flex-wrap items-center gap-3 border-t border-surface-3 bg-ground/95 px-4 pb-[calc(0.8rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
           {live ? <button type="button" className="btn btn-primary" disabled={!!busy || (!dirty && slug === pg.slug)} onClick={save}>{busy === "save" ? "Saving…" : "Save page"}</button>
             : <button type="button" className="btn btn-primary" disabled={!!busy || !!m.info?.demo} onClick={publish}>{busy === "live" ? "Opening…" : "Put my page live"}</button>}
-          {!live && dirty && <button type="button" className="btn btn-quiet" onClick={() => { keep(d); ctx.say("Saved. Nobody sees it until you put it live.", "good"); }}>Save for later</button>}
+          {!live && (dirty || (!!pg.slug && slug !== pg.slug)) && <button type="button" className="btn btn-quiet" disabled={!!busy} onClick={save}>Save for later</button>}
           {err ? <span role="alert" className="text-[0.9rem] text-neg">{err}</span> : <span className="text-[0.88rem] text-ink-3">{live ? (dirty ? "Not saved yet" : "Saved") : <><span>Anyone will be able to see:</span> {what}</>}</span>}
           {live && <button type="button" className="btn btn-quiet btn-sm ml-auto" onClick={() => { const x = { ...saved, on: false }; keep(x); setD(x); ctx.say("Your page is off. Buyers no longer see it.", "good"); }}><EyeOff size={14} />Take page down</button>}
         </div>
