@@ -43,9 +43,9 @@ Only the fields in `Listing` and `Yard` (`lib/market/types.ts`). Costs, supplier
 
 A company is listed when all of these hold:
 
-1. it has an address: `k_config` key `market:<slug>` = its company id, or `<company id>/<firm id>`
+1. it has an address in the address book: data section `mktBook` of the shared demo account, `{ yards: { <slug>: { org, firm } }, hidden: { <org>: <when> } }`. It is not in `k_config`: the live `k_admin_config_set` ignores a key it does not know, without an error
 2. its page is on: `market.on` in that firm's page settings
-3. its account is not locked, and /admin has not taken it down (`mkthide:<company id>`)
+3. its account is not locked, and /admin has not taken it down (`hidden` in the same record)
 
 ## Where things are kept
 
