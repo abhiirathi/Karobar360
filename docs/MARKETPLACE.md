@@ -1,24 +1,30 @@
 # Marketplace
 
-A site of its own at `/marketplace`, in the look of the SankhyaOS dashboard: a rail on the left, a live stock board, Udaipur green (`app/marketplace/market.css`). It opens in a new tab from the sidebar, and the installed app leaves it to the browser (`scope` in `app/manifest.ts`). Only the stock behind it is shared.
+Two places, one stock:
 
-Pages: Today, Slabs, Blocks, Yards, Project planner, My board, Get quotes, and My company (`/marketplace/manage`) for the seller. A stone's page also has slab picking, room view, book-match preview, visit booking and "is this lot enough".
+- **`www.sankhyaos.co.in/marketplace`** is for customers: every company's stone together. It has the look of the SankhyaOS dashboard: a rail on the left, a live stock board, Udaipur green (`app/marketplace/market.css`). It opens in a new tab, and the installed app leaves it to the browser (`scope` in `app/manifest.ts`). Pages: Today, Slabs, Blocks, Yards, Project planner, My board, Get quotes, a page for each stone, and My company (`/marketplace/manage`) for the seller.
+- **`<address>.sankhyaos.co.in`** is one company's own site, e.g. `shyamstones.sankhyaos.co.in`: its name, its stock, its contact, its own board of picked stones. No other company is on it.
+
+A stone's page also has slab picking, room view, book-match preview, visit booking and "is this lot enough".
 
 ## A site for each company
 
-The dashboard's Marketplace button opens `/marketplace/open?firm=<id>`, which goes straight to the page of the firm it was pressed in (Shyam Stone Gallery → `/marketplace/shyam-stone-gallery`). The first time, the address is made from the firm's name (`ensureSlug`). My page can change it.
+The dashboard's Marketplace button opens `/marketplace/open?firm=<id>`, which goes straight to the site of the firm it was pressed in. The first time, the address is made from the firm's name (`ensureSlug`: "Shyam Stone Gallery" gets `shyamstonegallery`). My page can change it; the last five addresses keep leading to the new one (`old` in the address book).
 
 - A company with one business has one page. In a group each firm has its own (`lib/market/firm.ts`): its name, address and phone, only its stock, its own rules (`settings.firms[].market`; a single business uses `settings.market`). With no firm picked, the distribution's page opens.
 - Slabs are sold from distribution. While a business has that step, a lot still at the unit is not on its page until it is sent on, or put on show by hand.
 - The company sees its page before buyers do, with a bar on top that only it sees: the sq ft in its SankhyaOS stock, split into free, reserved, at the unit and hidden, and the switch **Show this page to buyers**.
-- The pages live in `app/marketplace/(store)/[yard]`, with the parts in `components/market/store`.
+- The pages live in `app/store/[yard]`, with the parts in `components/market/store`. `next.config.ts` sends each company's host there, and the rest of the website (`/stone`, `/marketplace`, …) back to www. `lib/market/site.ts` reads and writes the addresses. In links, use `useWhere` and `useStoneHref` (`components/market/where.tsx`): the same card is used in both places.
+- On a computer without the domain: `shyamstonegallery.localhost:3000`. On a `vercel.app` address: `/store/<address>`.
 
-### shyam-stone-gallery.sankhyaos.co.in
+### Who is signed in there
 
-`next.config.ts` already sends `<address>.sankhyaos.co.in` to that company's page. To switch it on:
+Signing in happens on www only, and that cookie never reaches a company's site. The owner gets a **pass** on the way (`/marketplace/pass` on www, then `/pass` on the company's address): signed, for that one address, for two hours. It shows the owner's bar and works the publish switch (`/api/market/publish`), nothing else. When it runs out the page fetches another by itself, if the person is still signed in on www.
 
-1. GoDaddy → DNS for sankhyaos.co.in: add a CNAME record, name `*`, value `cname.vercel-dns.com`.
-2. Vercel → the project → Settings → Domains: add each company's `<address>.sankhyaos.co.in`. (Vercel issues the certificate for each name. A single `*.sankhyaos.co.in` entry works only if the domain's nameservers are moved to Vercel.)
+### The domain (done on 23 December 2026)
+
+1. GoDaddy DNS for sankhyaos.co.in: CNAME `*` → `cname.vercel-dns.com`, and NS `_acme-challenge` → `ns1.vercel-dns.com` and `ns2.vercel-dns.com`, so that Vercel can renew the certificate. Keep all three. The nameservers stay with GoDaddy.
+2. Vercel → the project → Domains: `*.sankhyaos.co.in`. A new company needs nothing here.
 
 ## Preview
 
@@ -33,7 +39,7 @@ Hidden until the company shows them. My page has the rule: slabs, blocks, and pe
 There is no copy of the stock. Every listing is worked out from the company's own `lots`, `blocks` and reservations when someone looks (`lib/market/project.ts`), so a sale, a reservation or a new lot is on the marketplace at once.
 
 - The server keeps a company's records for 4 seconds (`STOCK_TTL` in `lib/server/market.ts`), and a save on the same server clears that.
-- Open pages ask `/api/market/live` every 8 seconds and roll the numbers to the new ones. A company's own page asks every 3 seconds, and at once when its dashboard saves in another tab.
+- Open pages ask `/api/market/live` every 8 seconds and roll the numbers to the new ones. A company's own page asks every 3 seconds, so a sale shows there in one to three seconds.
 - New stones, photos and names appear without a reload: the answer carries a mark for each stone (`markOf`), and the page is drawn again when one differs (`useFollow`). A stone that sells turns grey, says Sold out, and leaves after six seconds.
 - Pen drives with the Combo version update the marketplace each time they sync with the web account.
 
@@ -43,7 +49,7 @@ Only the fields in `Listing` and `Yard` (`lib/market/types.ts`). Costs, supplier
 
 A company is listed when all of these hold:
 
-1. it has an address in the address book: data section `mktBook` of the shared demo account, `{ yards: { <slug>: { org, firm } }, hidden: { <org>: <when> } }`. It is not in `k_config`: the live `k_admin_config_set` ignores a key it does not know, without an error
+1. it has an address in the address book: data section `mktBook` of the shared demo account, `{ yards: { <slug>: { org, firm } }, hidden: { <org>: <when> }, old: { <slug>: { org, firm, at } } }`. It is not in `k_config`: the live `k_admin_config_set` ignores a key it does not know, without an error
 2. its page is on: `market.on` in that firm's page settings
 3. its account is not locked, and /admin has not taken it down (`hidden` in the same record)
 

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { RefreshCw } from "lucide-react";
 import { markOf } from "@/lib/market/project";
 import type { Listing, LiveMap, OwnStock } from "@/lib/market/types";
+import { useWhere } from "./where";
 
 // Live stock on every open page: asks what is free every few seconds while the page is in view, and tells the cards what changed.
 // A company looking at its own page is asked for more often, and at once when its dashboard saves in another tab.
@@ -16,12 +17,16 @@ const Ctx = createContext<Live>(NONE);
 
 export function LiveStock({ children, yard, own }: { children: React.ReactNode; yard?: string; /** its own company is looking */ own?: boolean }) {
   const [s, set] = useState<Live>(NONE);
-  const last = useRef<LiveMap | null>(null);
+  const last = useRef<LiveMap | null>(null), { slug, main } = useWhere(), again = useRef(false);
   const ask = useCallback(async () => {
     try {
       const r = await fetch(`/api/market/live${yard ? `?yard=${encodeURIComponent(yard)}${own ? "&own=1" : ""}` : ""}`);
+      // On a company's site the owner's pass has run out: fetch a new one from the main site, which knows if they are still signed in.
+      const renew = () => { if (!slug || !main || again.current) return false; again.current = true; window.location.replace(`${main}/marketplace/pass?to=${slug}&p=${encodeURIComponent(window.location.pathname + window.location.search)}`); return true; };
+      if (r.status === 404 && renew()) return;
       if (!r.ok) throw new Error();
       const j = (await r.json()) as { items: LiveMap; wait?: string[]; own?: OwnStock; on?: boolean };
+      if (own && !j.own && renew()) return;
       const was = last.current;
       if (j.wait?.length) { if (!was) throw new Error(); for (const k of Object.keys(was)) if (j.wait.some((y) => k.startsWith(`${y}/`))) j.items[k] = was[k]; }
       last.current = j.items;
@@ -37,7 +42,7 @@ export function LiveStock({ children, yard, own }: { children: React.ReactNode; 
         return { map: j.items, at, ok: true, hits, own: j.own ?? o.own, on: j.on ?? o.on, moves: [...moves, ...o.moves].slice(0, 6) };
       });
     } catch { set((o) => ({ ...o, ok: false })); }
-  }, [yard, own]);
+  }, [yard, own, slug, main]);
   useEffect(() => {
     let t = 0;
     const loop = () => { window.clearInterval(t); if (!document.hidden) { void ask(); t = window.setInterval(ask, own ? OWN_EVERY : EVERY); } };

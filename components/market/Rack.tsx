@@ -6,7 +6,7 @@ import { at, texUrl } from "@/lib/market/stones";
 import { nf } from "@/lib/market/calc";
 import StockLink from "./store/StockLink";
 
-export type RackStone = { key: string; name: string; lots: number; sqft: number; href: string; /** only the sample company has it */ sample?: boolean; /** the company's own photo of it, in place of our drawing */ img?: string; /** on a company's own page: the filter that shows these */ pick?: { slug: string; q: string } };
+export type RackStone = { key: string; name: string; lots: number; sqft: number; href: string; /** only the sample company has it */ sample?: boolean; /** the company's own photo of it, in place of our drawing */ img?: string; /** on a company's own page: the filter that shows these */ pick?: { q: string } };
 /** The slab in front at first: the middle one, or the nearest to it that is in stock. */
 const startOf = (xs: RackStone[]) => xs.map((x, i) => ({ i, d: Math.abs(i - Math.min(5, Math.floor((xs.length - 1) / 2))) + (x.lots ? 0 : 100) })).sort((a, b) => a.d - b.d)[0]?.i ?? 0;
 
@@ -114,7 +114,7 @@ export default function Rack({ stones }: { stones: RackStone[] }) {
           <span className="cond text-[1.9rem] sm:text-[2.3rem]" translate="no">{s.name}</span>
           <span className="num ml-3 text-[0.98rem] text-ink-2">{s.lots ? `${nf(s.sqft)} sq ft in ${s.lots} ${s.sample ? "sample " : ""}lot${s.lots === 1 ? "" : "s"} right now` : "None listed today"}</span>
         </div>
-        {s.pick ? <StockLink slug={s.pick.slug} f={{ q: s.pick.q }} className="btn btn-quiet !bg-surface sm:ml-auto">See these slabs</StockLink> : <Link href={s.lots ? s.href : `/marketplace/requirement?stone=${encodeURIComponent(s.name)}`} className="btn btn-quiet sm:ml-auto">{s.lots ? "See these slabs" : "Ask companies for it"}</Link>}
+        {s.pick ? <StockLink f={{ q: s.pick.q }} className="btn btn-quiet !bg-surface sm:ml-auto">See these slabs</StockLink> : <Link href={s.lots ? s.href : `/marketplace/requirement?stone=${encodeURIComponent(s.name)}`} className="btn btn-quiet sm:ml-auto">{s.lots ? "See these slabs" : "Ask companies for it"}</Link>}
       </div>
     </div>
   );

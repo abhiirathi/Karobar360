@@ -20,7 +20,7 @@ export default async function Sell() {
     <div className="mk-wrap pt-6 sm:pt-10">
       <div className="grid gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-end lg:gap-14">
         <h1 className="cond text-[3rem] sm:text-[4.6rem] xl:text-[5.4rem]">Your yard, open to every buyer</h1>
-        <div><p className="max-w-[46ch] text-[1.1rem] text-ink-2">Architects, builders and homeowners search this marketplace for stone in stock. If you run your yard on SankhyaOS, your stock can be here today.</p><div className="mt-6 flex flex-wrap gap-2"><Link className="btn btn-primary" href="/marketplace/manage">Open my page</Link><Link className="btn btn-quiet" href={`/marketplace/${SAMPLE_SLUG}`}>See a sample page</Link></div></div>
+        <div><p className="max-w-[46ch] text-[1.1rem] text-ink-2">Architects, builders and homeowners search this marketplace for stone in stock. If you run your yard on SankhyaOS, your stock can be here today.</p><div className="mt-6 flex flex-wrap gap-2"><Link className="btn btn-primary" href="/marketplace/manage">Open my page</Link><a className="btn btn-quiet" href={`/marketplace/${SAMPLE_SLUG}`}>See a sample page</a></div></div>
       </div>
       <div className="mt-12 h-56 rounded-[3px] bg-cover bg-center sm:h-80" style={{ backgroundImage: `url(${texUrl("udaipur")})` }} role="img" aria-label="Drawing of Udaipur Green marble" />
       <dl className="mt-12 grid gap-x-12 gap-y-9 sm:grid-cols-2">{DOES.map(([t, d]) => <div key={t}><dt className="text-[1.2rem] font-semibold tracking-tight">{t}</dt><dd className="mt-2 max-w-[52ch] text-[1.02rem] text-ink-2">{d}</dd></div>)}</dl>

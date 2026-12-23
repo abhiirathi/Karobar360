@@ -3,7 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { WASTE, nf, numText, stoneKg, stoneNeed } from "@/lib/market/calc";
 import type { Listing } from "@/lib/market/types";
-import { stoneHref } from "@/lib/market/project";
+import { useStoneHref, useWhere } from "./where";
 import { Pic } from "./Slab";
 import { texUrl } from "@/lib/market/stones";
 import { useLiveMap } from "./live";
@@ -29,7 +29,7 @@ export function AreaInputs({ a }: { a: ReturnType<typeof useArea> }) {
 
 /** Home page: a room's size in, the stone to buy out, and lots that have that much free. */
 export default function Calculator({ listings }: { listings: Listing[] }) {
-  const a = useArea();
+  const a = useArea(), href = useStoneHref(), w = useWhere();
   const { map } = useLiveMap();
   const slab = 58, need = stoneNeed({ area: a.area, waste: a.waste, slabSqft: slab });
   const free = (x: Listing) => (map ? map[`${x.yard}/${x.id}`]?.[0] ?? 0 : x.sqft);
@@ -46,7 +46,7 @@ export default function Calculator({ listings }: { listings: Listing[] }) {
         <h3 className="text-[1.08rem] font-semibold">{fits.length ? "Lots with enough free today" : "No single lot has that much free today"}</h3>
         <ul className="mt-4 divide-y divide-surface-3">
           {fits.map((x) => (
-            <li key={`${x.yard}/${x.id}`}><Link href={stoneHref(x)} className="focusable group flex items-center gap-4 py-3">
+            <li key={`${x.yard}/${x.id}`}><Link href={href(x)} className="focusable group flex items-center gap-4 py-3">
               <span className="slabpic h-16 w-28 shrink-0"><Pic src={x.photos[0] ?? texUrl(x.tex)} alt="" sizes="112px" /></span>
               <span className="min-w-0 flex-1"><span className="block truncate font-semibold group-hover:text-accent">{x.name}</span><span className="block truncate text-[0.9rem] text-ink-2">{x.sample ? "Sample stock" : x.company}</span></span>
               <span className="num shrink-0 text-right text-[0.95rem]">{nf(free(x))} sq ft</span>
@@ -54,7 +54,7 @@ export default function Calculator({ listings }: { listings: Listing[] }) {
           ))}
         </ul>
         {!fits.length && <p className="mt-2 text-ink-2">Two lots of the same block can be matched. Get quotes and companies will tell you what they can put together.</p>}
-        <Link href={fits.length ? `/marketplace/stones?area=${need.buy}` : "/marketplace/requirement"} className="btn btn-quiet mt-5">{fits.length ? "See every lot with enough" : "Get quotes"}</Link>
+        <Link href={fits.length ? `${w.main}/marketplace/stones?area=${need.buy}` : `${w.main}/marketplace/requirement`} className="btn btn-quiet mt-5">{fits.length ? "See every lot with enough" : "Get quotes"}</Link>
       </div>
     </div>
   );
