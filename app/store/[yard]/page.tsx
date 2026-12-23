@@ -1,4 +1,5 @@
-import { marketGate, viewerOrg } from "@/lib/server/marketgate";
+import { queryOf, storeGate, viewerOrg } from "@/lib/server/marketgate";
+import { publicUrl } from "@/lib/market/site";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
@@ -22,25 +23,27 @@ export const dynamic = "force-dynamic";
 type P = { params: Promise<{ yard: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 const get = cache(async (slug: string) => loadYard(slug, await viewerOrg()));
 
-export async function generateMetadata({ params }: P): Promise<Metadata> {
-  await marketGate();
-  const r = await get((await params).yard);
+export async function generateMetadata({ params, searchParams }: P): Promise<Metadata> {
+  const { yard } = await params;
+  await storeGate(yard, `/${queryOf(await searchParams)}`);
+  const r = await get(yard);
   if (!r) return { title: "Company not found", robots: { index: false } };
   const y = r.yard, d = `${y.name}${y.city ? `, ${y.city}` : ""}: ${y.lots} slab lots and ${y.blocks} blocks in stock now. ${y.tagline}`.trim(), img = y.cover ? (y.cover.startsWith("/api/") ? `${y.cover}?w=1280` : y.cover) : "/market/share.jpg";
-  return { title: { absolute: `${y.name}${y.city ? `, ${y.city}` : ""}` }, description: d, alternates: { canonical: `/marketplace/${y.slug}` }, robots: { index: !y.sample && r.on }, openGraph: { title: y.name, description: d, images: [img] } };
+  return { title: { absolute: `${y.name}${y.city ? `, ${y.city}` : ""}` }, description: d, alternates: { canonical: publicUrl(y.slug) }, robots: { index: !y.sample && r.on }, openGraph: { type: "website", siteName: y.name, url: publicUrl(y.slug), title: y.name, description: d, images: [img] }, twitter: { card: "summary_large_image", title: y.name, description: d, images: [img] } };
 }
 
 export default async function Company({ params, searchParams }: P) {
-  await marketGate();
-  const r = await get((await params).yard);
+  const { yard } = await params;
+  await storeGate(yard, `/${queryOf(await searchParams)}`);
+  const r = await get(yard);
   if (!r) notFound();
   const y = r.yard, list = r.list.map(brief), p = await searchParams;
-  const ld = y.sample || !r.on ? null : { "@context": "https://schema.org", "@type": "LocalBusiness", name: y.name, url: `${SITE_URL}/marketplace/${y.slug}`, ...(y.phone ? { telephone: y.phone } : {}), ...(y.address ? { address: { "@type": "PostalAddress", streetAddress: y.address, addressLocality: y.city, addressCountry: "IN" } } : {}), ...(y.logo ? { logo: `${SITE_URL}${y.logo}` } : {}), description: y.about || y.tagline };
+  const ld = y.sample || !r.on ? null : { "@context": "https://schema.org", "@type": "LocalBusiness", name: y.name, url: publicUrl(y.slug), ...(y.phone ? { telephone: y.phone } : {}), ...(y.address ? { address: { "@type": "PostalAddress", streetAddress: y.address, addressLocality: y.city, addressCountry: "IN" } } : {}), ...(y.logo ? { logo: `${SITE_URL}${y.logo}` } : {}), description: y.about || y.tagline };
   // The rack at the top stands this company's own stones, one slab of each, in its own photos.
   const kinds = new Map<string, RackStone & { best: number }>();
   for (const x of list) {
     if (x.kind !== "slab") continue;
-    const k = kinds.get(x.name) ?? { key: `${x.tex}|${x.name}`, name: x.name, lots: 0, sqft: 0, href: "", pick: { slug: y.slug, q: x.name }, best: -1 };
+    const k = kinds.get(x.name) ?? { key: `${x.tex}|${x.name}`, name: x.name, lots: 0, sqft: 0, href: "", pick: { q: x.name }, best: -1 };
     k.lots++; k.sqft += Math.max(0, x.sqft);
     if (x.photos.length && x.sqft > k.best) { k.img = x.photos[0]; k.best = x.sqft; }
     kinds.set(x.name, k);
@@ -78,8 +81,8 @@ export default async function Company({ params, searchParams }: P) {
           <div>
             <h2 className="cond text-[2.3rem] sm:text-[3rem]">{y.since ? `In stone since ${y.since}` : "Visit or call"}</h2>
             {y.about && <p className="mt-5 max-w-[64ch] whitespace-pre-line text-[1.05rem] leading-relaxed text-ink-2">{y.about}</p>}
-            {y.works.length > 0 && <div className="mt-7"><h3 className="font-semibold">Stones they deal in</h3><p className="mt-1.5 text-ink-2">{y.works.join(", ")}</p></div>}
-            {y.services.length > 0 && <div className="mt-6"><h3 className="font-semibold">What they do</h3><ul className="mt-1.5 list-disc space-y-1 pl-5 text-ink-2 marker:text-accent">{y.services.map((s) => <li key={s}>{s}</li>)}</ul></div>}
+            {y.works.length > 0 && <div className="mt-7"><h3 className="font-semibold">Stones we deal in</h3><p className="mt-1.5 text-ink-2">{y.works.join(", ")}</p></div>}
+            {y.services.length > 0 && <div className="mt-6"><h3 className="font-semibold">What we do</h3><ul className="mt-1.5 list-disc space-y-1 pl-5 text-ink-2 marker:text-accent">{y.services.map((s) => <li key={s}>{s}</li>)}</ul></div>}
           </div>
           <dl className="mk-panel grid content-start gap-y-5 self-start p-6 text-[1rem]">
             {(y.address || y.city) && <div><dt className="text-[0.88rem] text-ink-3">Yard</dt><dd className="mt-0.5 flex items-start gap-2"><MapPin size={17} className="mt-1 shrink-0 text-accent" aria-hidden /><span>{[y.address, y.address.toLowerCase().includes(y.city.toLowerCase()) ? "" : y.city].filter(Boolean).join(", ")}{!y.sample && <> <a className="mk-link whitespace-nowrap font-medium text-accent" target="_blank" rel="noreferrer" href={y.map || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([y.name, y.address, y.city].filter(Boolean).join(", "))}`}>Get directions</a></>}</span></dd></div>}

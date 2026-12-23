@@ -27,6 +27,11 @@ async function releaseNo(): Promise<string> {
   }
 }
 
+const NAME = "(?<yard>(?!(?:www|app|api|mail|staging)\\.)[a-z0-9-]+)";
+const COMPANY = [{ type: "host" as const, value: `${NAME}\\.sankhyaos\\.co\\.in` }];
+/** Also on a developer's computer: shyamstones.localhost:3000 */
+const COMPANY_ANY = [{ type: "host" as const, value: `${NAME}\\.(?:sankhyaos\\.co\\.in|localhost)` }];
+
 const nextConfig = async (): Promise<NextConfig> => ({
   reactStrictMode: true,
   env: { NEXT_PUBLIC_K360_DESKTOP: process.env.K360_DESKTOP ? "1" : "", NEXT_PUBLIC_VERCEL_ENV: process.env.VERCEL_ENV ?? "", NEXT_PUBLIC_BUILD_ID: BUILD_ID, NEXT_PUBLIC_BUILD_AT: new Date().toISOString(), NEXT_PUBLIC_BUILD_NO: await releaseNo() },
@@ -38,10 +43,18 @@ const nextConfig = async (): Promise<NextConfig> => ({
   // Desktop: load each page's code when it is first opened, not every page at start. The pen drive app opens one
   // page, and reading all of them from a USB stick made the start several times slower.
   ...(process.env.K360_DESKTOP ? { experimental: { preloadEntriesOnStart: false } } : {}),
-  // shyam-stone-gallery.sankhyaos.co.in opens that company's page. Works for every address once *.sankhyaos.co.in points here (docs/MARKETPLACE.md).
+  // <address>.sankhyaos.co.in is a company's own site (app/store); see lib/market/site.ts and docs/MARKETPLACE.md. The rest of
+  // the website stays on www.
   async redirects() {
-    const to = "https://www.sankhyaos.co.in/marketplace/:yard", host = "(?<yard>(?!www\\.|app\\.|api\\.|mail\\.|staging\\.)[a-z0-9-]+)\\.sankhyaos\\.co\\.in";
-    return process.env.K360_DESKTOP ? [] : [{ source: "/", has: [{ type: "host", value: host }], destination: to, permanent: false }, { source: "/:stone([a-z0-9-]+--[^/]+)", has: [{ type: "host", value: host }], destination: `${to}/:stone`, permanent: false }];
+    return process.env.K360_DESKTOP ? [] : ["stone", "admin", "marketplace", "store", "pricing", "contact", "c"].flatMap((p) => [`/${p}`, `/${p}/:rest*`].map((source) => ({ source, has: COMPANY, destination: `https://www.sankhyaos.co.in${source}`, permanent: false })));
+  },
+  async rewrites() {
+    return process.env.K360_DESKTOP ? [] : { beforeFiles: [
+      { source: "/", has: COMPANY_ANY, destination: "/store/:yard" },
+      { source: "/board", has: COMPANY_ANY, destination: "/store/:yard/board" },
+      { source: "/pass", has: COMPANY_ANY, destination: "/api/market/pass" },
+      { source: "/:stone([^/]+--[^/]+)", has: COMPANY_ANY, destination: "/store/:yard/:stone" },
+    ], afterFiles: [], fallback: [{ source: "/:rest", has: COMPANY_ANY, destination: "/store/:yard/:rest" }] }; // its own "not here" page
   },
   // The service worker must never be cached, so app updates reach installed copies at once.
   async headers() {

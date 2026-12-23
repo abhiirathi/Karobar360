@@ -7,7 +7,8 @@ import { inStock } from "@/lib/stone/godowns";
 import { RESERVE_DAYS, addDays, freeSqft, reserveOf, reservedMap } from "@/lib/stone/reserve";
 import { emptyParty } from "@/lib/stone/seed";
 import type { Block, Quote, Reservation, SlabLot } from "@/lib/stone/types";
-import { onShow, publicPrice, slugify, slugProblem } from "@/lib/market/project";
+import { onShow, publicPrice, slugify, slugProblem, stonePath } from "@/lib/market/project";
+import { publicUrl } from "@/lib/market/site";
 import { COLOURS, stoneLook, texUrl } from "@/lib/market/stones";
 import { nf } from "@/lib/market/calc";
 import { alertLead, alertsOn, canAlert, setAlerts } from "@/lib/market/device";
@@ -103,7 +104,7 @@ function counts(d: ReturnType<typeof stockOf>, m: MarketSettings) {
 
 function MyPage({ ctx, m }: { ctx: Ctx; m: MarketState }) {
   const pg = usePageOf(ctx, m), S = pg.d.settings, saved: MarketSettings = pg.set, can = ctx.edit("settings"), demo = ctx.mode === "demo" || !!m.info?.demo;
-  const [d, setD] = useState<MarketSettings>(saved), [slug, setSlug] = useState(pg.slug || slugify(saved.name || S.company || "")), [err, setErr] = useState(""), [busy, setBusy] = useState(""), [qr, setQr] = useState("");
+  const [d, setD] = useState<MarketSettings>(saved), [slug, setSlug] = useState(pg.slug || slugify(saved.name || S.company || "").replace(/-/g, "")), [err, setErr] = useState(""), [busy, setBusy] = useState(""), [qr, setQr] = useState("");
   const was = useRef(JSON.stringify(saved));
   // Changed elsewhere (another device, the stock page): take it, unless something is being typed here.
   useEffect(() => { const now = JSON.stringify(S.market ?? {}); if (now !== was.current && JSON.stringify(d) === was.current) setD(S.market ?? {}); was.current = now; }, [S.market]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -112,7 +113,7 @@ function MyPage({ ctx, m }: { ctx: Ctx; m: MarketState }) {
   const gotSlug = pg.slug;
   useEffect(() => { if (gotSlug) setSlug(gotSlug); }, [gotSlug]);
   const dirty = JSON.stringify(d) !== JSON.stringify(saved), live = pg.live, n = counts(pg.d, d);
-  const url = pg.slug ? `https://www.${SITE}/marketplace/${pg.slug}` : "";
+  const url = pg.slug ? publicUrl(pg.slug) : "";
   const keep = (x: MarketSettings) => ctx.update((db) => { setPageSettings(db.settings, pg.firm, x); });
 
   const upload = async (file: File, max: number, png = false): Promise<string | null> => {
@@ -242,7 +243,7 @@ function MyPage({ ctx, m }: { ctx: Ctx; m: MarketState }) {
         <Section title="About the company">
           <Grid>
             <F label="Name on the page"><TextIn value={d.name ?? ""} onChange={(v) => set({ name: v })} placeholder={S.company} /></F>
-            <F label="Page address" hint={<span translate="no">{`${SITE}/marketplace/${slug || "…"}`}</span>}><TextIn value={slug} onChange={(v) => { setSlug(v.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-{2,}/g, "-")); setErr(""); }} placeholder="your-company" /></F>
+            <F label="Page address" hint={<><span translate="no">{`${slug || "…"}.${SITE}`}</span>{!!pg.slug && slug !== pg.slug && <span className="block">Links to your old address will bring people here.</span>}</>}><TextIn value={slug} onChange={(v) => { setSlug(v.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-{2,}/g, "-")); setErr(""); }} placeholder="yourcompany" /></F>
             <F label="One line about you" span={2}><TextIn value={d.tagline ?? ""} onChange={(v) => set({ tagline: v.slice(0, 140) })} placeholder="White marble from our own mines, cut in our own unit" /></F>
             <F label="Your story" span={2} hint="What you are known for, who you supply, what a buyer can see at the yard"><Area rows={5} value={d.about ?? ""} onChange={(v) => set({ about: v.slice(0, 2000) })} /></F>
             <F label="Stones you deal in" span={2} hint="Separate with commas"><Words value={d.works} onChange={(v) => set({ works: v })} placeholder={[...new Set(ctx.root.lots.map((l) => l.variety))].slice(0, 4).join(", ") || "Makrana, Statuario, Udaipur Green"} /></F>
@@ -384,7 +385,7 @@ function OnShow({ ctx, m }: { ctx: Ctx; m: MarketState }) {
 function ItemForm({ ctx, r, can, slug, onSave, onClose }: { ctx: Ctx; r: Row; can: boolean; slug: string; onSave: (p: Partial<MarketItem>) => void; onClose: () => void }) {
   const m0 = r.x.market ?? {}, [m, setM] = useState<MarketItem>(m0), auto = COLOURS.find((c) => c.key === stoneLook(r.x.variety, r.x.stoneType).colour)?.label;
   return (
-    <Drawer open title={r.x.variety} sub={r.kind === "lot" ? `Lot ${r.x.lotNo}` : `Block ${r.x.no}`} onClose={onClose} footer={<><button className="btn btn-primary" disabled={!can} onClick={() => onSave({ show: m.show, top: m.top, text: m.text?.trim(), colour: m.colour, price: m.price, rate: m.rate || undefined, per: r.kind === "block" && m.rate ? m.per ?? "tonne" : undefined })}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{slug && <a className="btn btn-quiet btn-sm ml-auto" href={`/marketplace/${slug}/${slugify(r.x.variety) || "stone"}--${encodeURIComponent(r.x.id)}`} target="_blank" rel="noreferrer"><ExternalLink size={14} />See it live</a>}</>}>
+    <Drawer open title={r.x.variety} sub={r.kind === "lot" ? `Lot ${r.x.lotNo}` : `Block ${r.x.no}`} onClose={onClose} footer={<><button className="btn btn-primary" disabled={!can} onClick={() => onSave({ show: m.show, top: m.top, text: m.text?.trim(), colour: m.colour, price: m.price, rate: m.rate || undefined, per: r.kind === "block" && m.rate ? m.per ?? "tonne" : undefined })}>Save</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button>{slug && <a className="btn btn-quiet btn-sm ml-auto" href={`/marketplace/pass?to=${slug}&p=${encodeURIComponent(`/${stonePath({ id: r.x.id, name: r.x.variety })}`)}`} target="_blank" rel="noreferrer"><ExternalLink size={14} />See it live</a>}</>}>
       <div className="space-y-4">
         {!!r.x.photos?.length && <div className="flex gap-2 overflow-x-auto">{r.x.photos.map((p, i) => <img key={i} src={fileSrc(p)} alt={`Photo ${i + 1}`} className="h-28 rounded-lg object-cover" />)}</div>}
         <button className="btn btn-quiet btn-sm" onClick={() => ctx.go("inventory", "gallery")}><ImagePlus size={14} />Add photos in the Gallery</button>
@@ -453,7 +454,7 @@ function Leads({ ctx, m }: { ctx: Ctx; m: MarketState }) {
     setHold({ lot, r: have ? { ...have, slabIds: [...new Set([...have.slabIds, ...slabIds])] } : { id: uid(), customerId, slabIds, on: today(), till: addDays(today(), RESERVE_DAYS), rate: lot.listRate || 0, note: "From the marketplace" } });
   };
   if (!demo && !m.info) return m.err ? <Note tone="warn">{m.err}</Note> : <p className="py-10 text-center text-ink-3">Loading enquiries…</p>;
-  if (!leads.length) return <Empty title="No enquiries yet" action={pg.live ? <a className="btn btn-primary" href={`https://wa.me/?text=${encodeURIComponent(`See our stone in stock now: https://www.${SITE}/marketplace/${pg.slug}`)}`} target="_blank" rel="noreferrer"><Share2 size={15} />Share my page</a> : <button className="btn btn-primary" onClick={() => ctx.go("market", "page")}>Set up my page</button>}>When a buyer asks about your stone, it lands here with the slabs they picked and their number. You also get an email.</Empty>;
+  if (!leads.length) return <Empty title="No enquiries yet" action={pg.live ? <a className="btn btn-primary" href={`https://wa.me/?text=${encodeURIComponent(`See our stone in stock now: ${publicUrl(pg.slug)}`)}`} target="_blank" rel="noreferrer"><Share2 size={15} />Share my page</a> : <button className="btn btn-primary" onClick={() => ctx.go("market", "page")}>Set up my page</button>}>When a buyer asks about your stone, it lands here with the slabs they picked and their number. You also get an email.</Empty>;
 
   const card = l && (
     <div className="rounded-2xl bg-surface p-5 sm:p-6">

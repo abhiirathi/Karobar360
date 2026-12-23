@@ -37,8 +37,9 @@ type Stored = Record<string, { data: unknown; version: number } | undefined>;
 // (k_config is not used for it: the live database quietly ignores a key it does not know.) Nothing outside this file
 // reads or writes it, and the demo login cannot reach it: the data API only passes the sections in lib/stone/perm.ts.
 type Ref = { org: string; firm: string };
-type Book = { yards?: Record<string, Ref>; hidden?: Record<string, string> };
-type Dir = { yards: Map<string, Ref>; hidden: Set<string> };
+type Book = { yards?: Record<string, Ref>; hidden?: Record<string, string>; /** addresses a firm had before: they lead to the one it has now */ old?: Record<string, Ref & { at: string }> };
+type Dir = { yards: Map<string, Ref>; hidden: Set<string>; old: Map<string, Ref> };
+const OLD_KEPT = 5; // a firm's, newest first
 const BOOK = "mktBook";
 let dir: { at: number; v: Promise<Dir> } | null = null;
 let lastDir: Dir | null = null; // used when the database does not answer
@@ -57,7 +58,7 @@ function homeOrg(): Promise<string> {
     return id;
   })().catch((e) => { home = null; throw e; }));
 }
-const dirOf = (b: Book | null | undefined): Dir => ({ yards: new Map(Object.entries(b?.yards ?? {})), hidden: new Set(Object.keys(b?.hidden ?? {})) });
+const dirOf = (b: Book | null | undefined): Dir => ({ yards: new Map(Object.entries(b?.yards ?? {})), hidden: new Set(Object.keys(b?.hidden ?? {})), old: new Map(Object.entries(b?.old ?? {})) });
 function directory(): Promise<Dir> {
   if (dir && Date.now() - dir.at < DIR_TTL) return dir.v;
   if (NO_DB) return Promise.resolve(dirOf(null));
@@ -78,18 +79,25 @@ export async function slugsOf(org: string): Promise<Record<string, string>> {
   return out;
 }
 export const slugOf = async (org: string, firm: string) => (await slugsOf(org))[firm] ?? "";
-/** Gives a firm's page its address, dropping the one it had. Returns false when another company or firm has it. */
+/** An address its firm has since changed: the one it has now, or "". */
+export async function movedTo(slug: string): Promise<string> {
+  const d = await directory(), was = d.yards.has(slug) ? undefined : d.old.get(slug);
+  return was ? await slugOf(was.org, was.firm || pageFirm((await readStock(was.org)).settings)) : "";
+}
+/** Gives a firm's page its address. The one it had leads to the new one from then on. Returns false when another company or firm has it. */
 export async function claimSlug(org: string, slug: string, firm: string): Promise<boolean> {
   const main = pageFirm((await readStock(org)).settings), mine = (o: Ref) => o.org === org && (o.firm || main) === (firm || main);
   // Looked at and changed in one step, so two companies pressing at the same moment cannot both get it.
   let ok = true;
   await editBook((b) => {
-    const yards = { ...b.yards };
-    ok = !yards[slug] || mine(yards[slug]);
+    const yards = { ...b.yards }, old = { ...b.old };
+    ok = (!yards[slug] || mine(yards[slug])) && (!old[slug] || mine(old[slug]));
     if (!ok) return null;
-    for (const [k, o] of Object.entries(yards)) if (mine(o)) delete yards[k];
+    for (const [k, o] of Object.entries(yards)) if (mine(o)) { delete yards[k]; old[k] = { org, firm, at: new Date().toISOString() }; }
     yards[slug] = { org, firm };
-    return { ...b, yards };
+    delete old[slug];
+    for (const [k] of Object.entries(old).filter(([, o]) => mine(o)).sort(([, p], [, q]) => q.at.localeCompare(p.at)).slice(OLD_KEPT)) delete old[k];
+    return { ...b, yards, old };
   });
   // Read back: an address that was not kept must never be handed out as if it were.
   if (ok && !(await directory()).yards.has(slug)) throw new Error("the address was not saved");
@@ -100,8 +108,8 @@ export async function ensureSlug(org: string, want?: string | null): Promise<{ s
   const st = (await readStock(org)).settings, firm = pageFirm(st, want);
   const have = await slugOf(org, firm);
   if (have) return { slug: have, firm };
-  const me = stockOf({ settings: st, lots: [], blocks: [] }, firm).settings, base = slugify(marketOf(me).name || me.company || "") || "stone-yard", city = slugify((me.city ?? "").split(",")[0]);
-  const tries = [marketOf(me).slug ?? "", base, ...(city ? [`${base}-${city}`] : []), ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => `${base}-${n}`), `${base}-${org.slice(0, 6)}`].map((x) => x.slice(0, 48).replace(/-+$/, "")).map((x) => (x.length < 3 ? `${x}-stone` : x)).filter(validSlug);
+  const me = stockOf({ settings: st, lots: [], blocks: [] }, firm).settings, words = slugify(marketOf(me).name || me.company || "") || "stone-yard", base = words.replace(/-/g, ""), city = slugify((me.city ?? "").split(",")[0]).replace(/-/g, "");
+  const tries = [marketOf(me).slug ?? "", base, words, ...(city ? [`${base}${city}`] : []), ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => `${base}${n}`), `${base}-${org.slice(0, 6)}`].map((x) => x.slice(0, 48).replace(/-+$/, "")).map((x) => (x.length < 3 ? `${x}stone` : x)).filter(validSlug);
   for (const slug of tries) if (await claimSlug(org, slug, firm)) return { slug, firm };
   throw new Error("no free address");
 }

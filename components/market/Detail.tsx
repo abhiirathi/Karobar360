@@ -14,6 +14,7 @@ import Room, { RoomTabs } from "./Room";
 import { SaveButton } from "./saved";
 import { Pic, light, sizeOf, Price } from "./Slab";
 import BookMatch from "./BookMatch";
+import { useWhere } from "./where";
 
 /** The picture of the stone, large; the pointer is a lens over the veins. */
 function Photos({ x }: { x: ListingFull }) {
@@ -55,7 +56,7 @@ function Photos({ x }: { x: ListingFull }) {
 }
 
 export default function Detail({ x, yard }: { x: ListingFull; yard: Yard }) {
-  const l = useLive(x), a = useArea("10", "12");
+  const l = useLive(x), a = useArea("10", "12"), w = useWhere();
   const [ids, setIds] = useState<string[]>([]), [items, setItems] = useState(x.items), [open, setOpen] = useState<string | null>(null), [room, setRoom] = useState<RoomKey>(x.material === "granite" || x.material === "quartzite" ? "kitchen" : "living");
   const [all, setAll] = useState(false);
   useEffect(() => { hit(x.yard, "v", x.id); }, [x.yard, x.id]);
@@ -99,14 +100,15 @@ export default function Detail({ x, yard }: { x: ListingFull; yard: Yard }) {
             <button type="button" className="btn btn-primary !px-6 !py-3.5 text-[1rem]" onClick={() => setOpen("price")} disabled={l.sold}>{l.sold ? "Sold out" : mine.length ? `Ask about ${mine.length} slab${mine.length === 1 ? "" : "s"}` : "Ask for the best price"}</button>
             {yard.whatsapp && !l.sold && <a className="btn btn-quiet !py-3.5" target="_blank" rel="noreferrer" href={waHref(yard.whatsapp, waText(seller, [ask]))} onClick={() => hit(x.yard, "w", x.id)}><WhatsAppIcon size={18} />WhatsApp</a>}
           </div>
-          {l.sold && <p className="mt-3 text-[0.95rem] text-ink-2">The last of this lot has gone. <Link className="mk-link font-medium text-accent" href={`/marketplace/requirement?stone=${encodeURIComponent(x.name)}`}>Get quotes</Link> and companies with the same stone will reply.</p>}
+          {l.sold && w.slug && <p className="mt-3 text-[0.95rem] text-ink-2">The last of this lot has gone. <a className="mk-link font-medium text-accent" href={`${w.home || "/"}#stock`}>See what is in stock</a></p>}
+          {l.sold && !w.slug && <p className="mt-3 text-[0.95rem] text-ink-2">The last of this lot has gone. <Link className="mk-link font-medium text-accent" href={`/marketplace/requirement?stone=${encodeURIComponent(x.name)}`}>Get quotes</Link> and companies with the same stone will reply.</p>}
           <dl className="mt-7 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-surface-3 pt-6 text-[0.98rem]">{facts.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt className="text-[0.88rem] text-ink-3">{k}</dt><dd className="mt-0.5 font-medium">{v}</dd></div>)}</dl>
           <div className="mt-6 border-t border-surface-3 pt-6">
-            <Link href={`/marketplace/${yard.slug}`} className="focusable group flex items-center gap-3.5">
+            <a href={w.slug ? w.home || "/" : `/marketplace/${yard.slug}`} className="focusable group flex items-center gap-3.5">
               {yard.logo ? <img src={at(yard.logo, 96)} alt="" className="size-13 shrink-0 rounded-[3px] bg-white object-contain" /> : <span className="cond grid size-13 shrink-0 place-items-center rounded-[3px] bg-surface text-[1.6rem]" aria-hidden>{yard.name.slice(0, 1)}</span>}
               <span className="min-w-0"><span className="block truncate font-semibold group-hover:text-accent">{yard.name}</span><span className="block truncate text-[0.9rem] text-ink-2">{[yard.city, `${yard.lots + yard.blocks} stones in stock`].filter(Boolean).join(", ")}</span></span>
-            </Link>
-            <div className="mt-4 flex flex-wrap gap-2">{!l.sold && <button type="button" className="btn btn-quiet" onClick={() => setOpen("visit")}><CalendarDays size={16} />Book a visit</button>}<SaveButton x={x} label />{yard.phone && <a className="btn btn-quiet" href={`tel:${yard.phone.replace(/[^\d+]/g, "")}`} onClick={() => hit(x.yard, "w", x.id)}><Phone size={16} />Call</a>}</div>
+            </a>
+            <div className="mt-4 flex flex-wrap gap-2">{!l.sold && <button type="button" className="btn btn-quiet" onClick={() => setOpen("visit")}><CalendarDays size={16} />Book a visit</button>}<SaveButton x={x} label />{!w.slug && <a className="btn btn-quiet" href={`/marketplace/${yard.slug}`}>Visit their site</a>}{yard.phone && <a className="btn btn-quiet" href={`tel:${yard.phone.replace(/[^\d+]/g, "")}`} onClick={() => hit(x.yard, "w", x.id)}><Phone size={16} />Call</a>}</div>
           </div>
         </div>
       </div>

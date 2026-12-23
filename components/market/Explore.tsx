@@ -150,8 +150,8 @@ export default function Explore({ listings, start, fixedCompany, part }: { listi
           ) : (
             <div className="rounded-[20px] bg-surface p-8 sm:p-12">
               <h2 className="text-[1.4rem] font-semibold tracking-tight">{listings.length ? "No stone fits all of that" : "No stock listed yet"}</h2>
-              <p className="mt-2 max-w-[52ch] text-ink-2">{listings.length ? "Take off a filter, or get quotes and let companies with matching stock come to you." : "Companies are setting up. Get quotes and we will find it for you."}</p>
-              <div className="mt-6 flex flex-wrap gap-2">{listings.length > 0 && <button type="button" className="btn btn-primary" onClick={clear}>Clear filters</button>}<Link href={`/marketplace/requirement${f.q ? `?stone=${encodeURIComponent(f.q)}` : ""}`} className="btn btn-quiet">Get quotes</Link></div>
+              <p className="mt-2 max-w-[52ch] text-ink-2">{listings.length ? fixedCompany ? "Take off a filter to see the rest of our stock." : "Take off a filter, or get quotes and let companies with matching stock come to you." : "Companies are setting up. Get quotes and we will find it for you."}</p>
+              <div className="mt-6 flex flex-wrap gap-2">{listings.length > 0 && <button type="button" className="btn btn-primary" onClick={clear}>Clear filters</button>}{!fixedCompany && <Link href={`/marketplace/requirement${f.q ? `?stone=${encodeURIComponent(f.q)}` : ""}`} className="btn btn-quiet">Get quotes</Link>}</div>
             </div>
           )}
           {rows.length > more && <div className="mt-12 text-center"><button type="button" className="btn btn-quiet" onClick={() => setMore(more + PAGE)}>Show {Math.min(PAGE, rows.length - more)} more</button></div>}
