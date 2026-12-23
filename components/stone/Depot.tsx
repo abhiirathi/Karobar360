@@ -25,7 +25,7 @@ import type { Block, Party, Quote, Sale, SaleLine, SlabLot, StoneDB } from "@/li
 import { canSetSqft, returnSqft, slabCount, syncLot } from "@/lib/stone/slabs";
 import { isDirect, lotTonnes } from "@/lib/stone/directlot";
 import { isDirectBlock } from "@/lib/stone/directblock";
-import { nextInvoiceNo } from "@/lib/stone/numbering";
+import { nextInSeries, nextInvoiceNo } from "@/lib/stone/numbering";
 import { freeCount, reservations, reservedMap, sellableSqft, sellableTo, tidyReserves } from "@/lib/stone/reserve";
 import { cleanAliases, knownAliases, lotAliases } from "@/lib/stone/aliases";
 import type { Ctx } from "./StoneApp";
@@ -366,6 +366,8 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", quote = null, onC
   // Our own firms as buyers: another firm of the group (its own GSTIN), or our own unit in this same firm.
   // In the group view the seller is the firm holding the block, known once a block is picked.
   const pickedFirm = (lines: SaleLine[]) => { const b = ctx.root.blocks.find((x) => x.id === lines.find((l) => l.blockId)?.blockId); return b ? firmOf(b, ctx.root.settings) : ""; };
+  /** The firm whose slabs or block are on the bill: in the group view it is the one billing. */
+  const holderOf = (l: SaleLine | undefined) => { const x = l && (l.blockId ? ctx.root.blocks.find((b) => b.id === l.blockId) : ctx.root.lots.find((y) => y.id === l.lotId)); return x ? firmOf(x, ctx.root.settings) : ""; };
   const seller = initial?.firmId || ctx.firm?.id || "";
   const sellerFirm = ctx.firms.find((f) => f.id === seller);
   const ownFirms = [
@@ -378,13 +380,25 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", quote = null, onC
   // A draft's invoice no. may have been used by a sale saved since: then it takes the next free one.
   const restoreSale = (d: Sale | null) => (d ? { ...d, id: "", invoiceNo: db.sales.some((x) => x.invoiceNo === d.invoiceNo) ? nextNo : d.invoiceNo } : null);
   // A new sale (not one opened for a customer's reserved slabs or a block) keeps a draft as you type.
-  const made = useMemo(() => (quote ? saleFromQuote(ctx.root, quote, nextInvoiceNo(quote.firmId && !ctx.firm && ctx.firms.length > 1 ? scope(ctx.root, quote.firmId) : db)) : null), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const made = useMemo(() => (quote ? saleFromQuote(ctx.root, quote, free(nextInvoiceNo(quote.firmId && !ctx.firm && ctx.firms.length > 1 ? scope(ctx.root, quote.firmId) : db))) : null), []); // eslint-disable-line react-hooks/exhaustive-deps
   const dKey = !initial && !billFor && !blockFor && !quote ? `${draftScope(ctx.mode, ctx.me)}:sale` : null;
   const [s, setS] = useState<Sale>(() => initial ? structuredClone(initial) : made ? made.sale : restoreSale(readDraft<Sale>(dKey)) ?? { id: "", invoiceNo: nextNo, date: today(), customerId: billFor, lines: billFor ? reservedLines(db, billFor) : [], freight: 0, vehicleNo: "", ewayBill: "", gstRate: 18, hsn: "6802", paid: false, notes: "" });
   const discardDraft = useDraftSaver(dKey, { label: "New sale", detail: db.parties.find((p) => p.id === s.customerId)?.company, view: "sales", sub: "new" }, s);
   // Slabs are sold from distribution: lots still at the unit appear once they are sent on.
   const lotsAvail = db.lots.filter((l) => (lotSellable(l, ctx.root) && sellableSqft(l, s.customerId) > 0) || s.lines.some((x) => x.lotId === l.id));
   const heldAtUnit = db.lots.filter((l) => !lotSellable(l, ctx.root) && l.available > 0).length;
+  // Group view, a new bill: numbered in the series of the firm that owns the stone, until a number is typed by hand.
+  const group = !initial && !ctx.firm && ctx.firms.length > 1, biller = group ? s.firmId || holderOf(s.lines[0]) : "", billerDb = biller ? scope(ctx.root, biller) : db;
+  const numberFor = (id: string) => { const x = id ? scope(ctx.root, id) : db; return id && !(x.settings.invoicePrefix || x.settings.firstInvoiceNo || x.sales.length) ? nextNo : free(nextInvoiceNo(x)); };
+  /** Bills made in the group view before each went to its own firm may already have used the number. */
+  function free(no: string) { const used = ctx.root.sales.map((x) => x.invoiceNo).filter(Boolean); return used.includes(no) ? nextInSeries(no, used) : no; }
+  const offered = useRef(new Set([nextNo]));
+  useEffect(() => {
+    if (!group || quote) return;
+    const no = numberFor(biller), was = offered.current.has(s.invoiceNo);
+    offered.current.add(no);
+    if (was && s.invoiceNo !== no) setS((o) => ({ ...o, invoiceNo: no }));
+  }, [biller]); // eslint-disable-line react-hooks/exhaustive-deps
   const resLines = s.customerId ? reservedLines(db, s.customerId) : [];
   const resMissing = resLines.filter((r) => !r.slabIds!.every((id) => s.lines.some((l) => l.lotId === r.lotId && l.slabIds?.includes(id))));
   const resFor = (lot: SlabLot | undefined, id: string) => (lot ? reservedMap(lot).get(id) : undefined);
@@ -421,12 +435,13 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", quote = null, onC
   const orig = useMemo(() => Object.fromEntries((initial?.lines ?? []).filter((l) => l.lotId).map((l) => [l.lotId, l.sqft])), [initial]);
   const avail = (id: string) => (db.lots.find((l) => l.id === id)?.available ?? 0) + (orig[id] ?? 0);
   const c = db.parties.find((p) => p.id === s.customerId);
-  const t = saleTotals(s, db.settings.state, c?.state ?? db.settings.state);
+  const t = saleTotals(s, billerDb.settings.state, c?.state ?? billerDb.settings.state);
   const cost = saleCost(s, db.lots, db.blocks, (l) => lotUnit(ctx.root, l));
   const sameFirm = s.toFirm && s.toFirm !== SELF && s.lines.some((l) => { const b = ctx.root.blocks.find((x) => x.id === l.blockId); return b && firmOf(b, ctx.root.settings) === s.toFirm; });
   const mixed = s.toFirm && !ctx.firm && new Set(s.lines.map((l) => { const b = ctx.root.blocks.find((x) => x.id === l.blockId); return b ? firmOf(b, ctx.root.settings) : ""; })).size > 1;
-  const dupNo = !!s.invoiceNo.trim() && ctx.root.sales.some((x) => x.id !== s.id && x.invoiceNo.trim().toUpperCase() === s.invoiceNo.trim().toUpperCase() && firmOf(x, ctx.root.settings) === firmOf(initial ?? { firmId: s.firmId || ctx.firm?.id }, ctx.root.settings));
-  const err = saleMissing(s, { blocks: sellBlocks }) || (dupNo ? `Invoice no. ${s.invoiceNo.trim()} is already used` : "") || (s.toFirm && s.lines.some((l) => !l.blockId) ? "Invoices to your own firm carry blocks. Send slab lots with Send to firm on the lot." : "") || (sameFirm ? `A block on this bill is already with ${toFirm?.name}` : "") || (mixed ? "Blocks of one firm per invoice: pick the firm on top, or bill them separately" : "") || (s.lines.some((l) => l.slabIds && !l.slabIds.length) ? "Enter the number of slabs for each lot" : clash ? `Slab ${clash.lot?.slabs?.find((y) => y.id === clash.id)?.no ?? ""} is reserved for ${db.parties.find((p) => p.id === clash.r!.customerId)?.company ?? "another customer"}` : s.lines.some((l) => !l.blockId && l.sqft > avail(l.lotId)) ? "More sq ft than in stock" : "");
+  const twoFirms = group && !s.toFirm && new Set(s.lines.map(holderOf).filter(Boolean)).size > 1;
+  const dupNo = !!s.invoiceNo.trim() && ctx.root.sales.some((x) => x.id !== s.id && x.invoiceNo.trim().toUpperCase() === s.invoiceNo.trim().toUpperCase() && firmOf(x, ctx.root.settings) === firmOf(initial ?? { firmId: s.firmId || biller || ctx.firm?.id }, ctx.root.settings));
+  const err = saleMissing(s, { blocks: sellBlocks }) || (dupNo ? `Invoice no. ${s.invoiceNo.trim()} is already used` : "") || (s.toFirm && s.lines.some((l) => !l.blockId) ? "Invoices to your own firm carry blocks. Send slab lots with Send to firm on the lot." : "") || (sameFirm ? `A block on this bill is already with ${toFirm?.name}` : "") || (twoFirms ? "This bill has stone of two firms. Each firm has its own GSTIN: make one invoice for each" : "") || (mixed ? "Blocks of one firm per invoice: pick the firm on top, or bill them separately" : "") || (s.lines.some((l) => l.slabIds && !l.slabIds.length) ? "Enter the number of slabs for each lot" : clash ? `Slab ${clash.lot?.slabs?.find((y) => y.id === clash.id)?.no ?? ""} is reserved for ${db.parties.find((p) => p.id === clash.r!.customerId)?.company ?? "another customer"}` : s.lines.some((l) => !l.blockId && l.sqft > avail(l.lotId)) ? "More sq ft than in stock" : "");
   const isBlockSale = s.lines.some((l) => l.blockId);
   // Credit limit: what the customer already owes across the group, plus this bill.
   const owes = useMemo(() => (c && !c.ownFirm && c.creditLimit > 0 ? Math.max(0, ledgerOf(ctx.root, c, "customer").balance - (initial ? Math.round(saleTotals(initial, db.settings.state, c.state || db.settings.state).total) : 0)) : 0), [c, ctx.root, initial, db.settings.state]);
@@ -436,6 +451,7 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", quote = null, onC
     const out: Sale = { ...s, id: s.id || uid(), ...(self ? { paid: true, paidOn: s.date, gstRate: 0 } : {}) };
     // Group view: the firm that held the block is the one billing it.
     if (out.toFirm && !out.firmId && !ctx.firm && ctx.firms.length > 1) { const f = pickedFirm(out.lines); if (f) out.firmId = f; }
+    if (group && !out.firmId && biller) out.firmId = biller;
     if (!out.toFirm) delete out.toFirm;
     update((d) => {
       // The own firm becomes a customer in Masters the first time it is billed, with its GSTIN and address.
@@ -462,13 +478,7 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", quote = null, onC
   const addBlock = (id: string) => {
     const b = db.blocks.find((x) => x.id === id);
     if (!b) return;
-    // Group view: number the bill in the series of the firm that holds the block.
-    let invoiceNo = s.invoiceNo;
-    if (!initial && !ctx.firm && ctx.firms.length > 1 && invoiceNo === nextNo) {
-      const f = ctx.firms.find((x) => x.id === firmOf(b, ctx.root.settings));
-      if (f?.invoicePrefix) invoiceNo = nextInvoiceNo(scope(ctx.root, f.id));
-    }
-    setS({ ...s, invoiceNo, hsn: b.stoneType === "granite" ? "2516" : "2515", gstRate: s.lines.length ? s.gstRate : 5, lines: [...s.lines, { lotId: "", blockId: id, sqft: b.tonnes || b.billedTonnes, rate: 0 }] });
+    setS({ ...s, hsn: b.stoneType === "granite" ? "2516" : "2515", gstRate: s.lines.length ? s.gstRate : 5, lines: [...s.lines, { lotId: "", blockId: id, sqft: b.tonnes || b.billedTonnes, rate: 0 }] });
   };
 
   useEffect(() => { if (blockFor && !initial && db.blocks.some((b) => b.id === blockFor)) addBlock(blockFor); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -477,6 +487,7 @@ function SaleForm({ ctx, initial, billFor = "", blockFor = "", quote = null, onC
     <Drawer open wide page title={initial ? `Invoice ${initial.invoiceNo}` : "New sale"} sub={C ? "Pick lots or blocks. Prices below cost are flagged before you bill." : "Pick lots or blocks from stock."} onClose={onClose}
       footer={<><button className="btn btn-primary" disabled={Boolean(err)} onClick={save}>{initial ? "Save" : "Save and view invoice"}</button><button className="btn btn-quiet" onClick={() => { discardDraft(); onClose(); }}>Cancel</button>{err && <span className="text-sm text-ink-3">{err}</span>}{initial && ctx.admin && <DelButton label="Cancel invoice" why={saleWhy(ctx.root, initial)} onYes={del} />}</>}>
       {overLimit && <div className="mb-4"><Note tone="warn">{c!.company} already owes {rs(owes)}. With this bill of {rs(t.total)} it comes to {rs(owes + t.total)}, over their credit limit of {rs(c!.creditLimit)} by {rs(owes + t.total - c!.creditLimit)}. Take an advance, or check with the owner before dispatch.</Note></div>}
+      {group && biller && !s.toFirm && <div className="mb-4"><Note><span>{`This bill is from ${firmsOf(ctx.root.settings).find((f) => f.id === biller)?.name ?? ""}, which owns this stone.`}</span></Note></div>}
       {quote && <div className="mb-4"><Note tone={made?.gone ? "warn" : "good"}><span>{`From quotation ${quote.no}.`}</span> {made?.gone ? "Some of it has been sold or reserved since: only what is free was filled in. Check the quantities." : "Everything is filled in. Check it and save."}</Note></div>}
       <Section title="Bill to" aside={canAddCust ? <button type="button" className="btn btn-quiet btn-sm" onClick={() => addCustomer()}><Plus size={14} />Add customer</button> : undefined}>
         <Grid cols={3}>

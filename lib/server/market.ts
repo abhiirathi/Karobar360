@@ -1,10 +1,11 @@
 import { MARKET_NAME } from "@/lib/market/open";
-// The marketplace, server side. A company is listed when three things hold: its address is claimed (k_config
-// "market:<slug>" = its id, or "<id>/<firm id>" for a firm of a group), its own switch is on (settings.market.on), and its account is not locked.
+// The marketplace, server side. A company is listed when three things hold: it has an address (the
+// address book below), its own switch is on (settings.market.on), and its account is not locked.
 // Stock is read from the company's own records each time and kept for a few seconds, never stored a second time.
 import { randomUUID } from "node:crypto";
 import { rpc } from "./db";
 import { config } from "./config";
+import { demoSession } from "./demo";
 import { sendUpdate } from "./mail";
 import { infoOf, isDemoRow, type InstallRow } from "./license";
 import { comboOfNotes, stateOf, usable } from "@/lib/license";
@@ -32,29 +33,42 @@ type Stored = Record<string, { data: unknown; version: number } | undefined>;
 
 // ─── Who is listed ───
 
+// The address book is one record, "mktBook", kept with the shared demo account: the only account that is always there.
+// (k_config is not used for it: the live database quietly ignores a key it does not know.) Nothing outside this file
+// reads or writes it, and the demo login cannot reach it: the data API only passes the sections in lib/stone/perm.ts.
 type Ref = { org: string; firm: string };
-type Dir = { yards: Map<string, Ref>; hidden: Set<string>; demo: string };
+type Book = { yards?: Record<string, Ref>; hidden?: Record<string, string> };
+type Dir = { yards: Map<string, Ref>; hidden: Set<string> };
+const BOOK = "mktBook";
 let dir: { at: number; v: Promise<Dir> } | null = null;
 let lastDir: Dir | null = null; // used when the database does not answer
 /** Preview builds have no database key: they show the sample company only. */
 const NO_DB = process.env.VERCEL_ENV === "preview" && !process.env.K360_SECRET && process.env.K360_LOCAL !== "1";
 export const freshDirectory = () => { dir = null; };
 
+let home: Promise<string> | null = null;
+/** The demo account's id. It is made on its first sign-in; if nobody has done that yet, it is made here. */
+function homeOrg(): Promise<string> {
+  return (home ??= (async () => {
+    const find = async () => (await rpc<InstallRow[]>("k_admin_installs", {})).find(isDemoRow)?.org_id ?? "";
+    let id = await find();
+    if (!id) { const r = await demoSession(); id = "user" in r ? r.user.orgId : await find(); }
+    if (!id) throw new Error("no account to keep the address book in");
+    return id;
+  })().catch((e) => { home = null; throw e; }));
+}
+const dirOf = (b: Book | null | undefined): Dir => ({ yards: new Map(Object.entries(b?.yards ?? {})), hidden: new Set(Object.keys(b?.hidden ?? {})) });
 function directory(): Promise<Dir> {
   if (dir && Date.now() - dir.at < DIR_TTL) return dir.v;
-  if (NO_DB) return Promise.resolve({ yards: new Map(), hidden: new Set(), demo: "" });
+  if (NO_DB) return Promise.resolve(dirOf(null));
   const v = (async () => {
-    const c = (await rpc<Record<string, string> | null>("k_config_get", {})) ?? {};
-    const yards = new Map<string, Ref>(), hidden = new Set<string>();
-    for (const [k, x] of Object.entries(c)) {
-      if (k.startsWith("market:") && x) { const [org, firm = ""] = x.split("/"); yards.set(k.slice(7), { org, firm }); }
-      if (k.startsWith("mkthide:") && x) hidden.add(k.slice(8));
-    }
-    return (lastDir = { yards, hidden, demo: c.mkt_demo_org ?? "" });
+    const g = await rpc<Stored>("k_data_get", { p_org: await homeOrg(), p_sections: [BOOK] });
+    return (lastDir = dirOf(g?.[BOOK]?.data as Book | null));
   })().catch((e) => { dir = null; if (lastDir) return lastDir; throw e; });
   dir = { at: Date.now(), v };
   return v;
 }
+const editBook = async (fn: (b: Book) => Book | null) => { const r = await change<Book>(await homeOrg(), BOOK, {}, fn, 8); freshDirectory(); return r; };
 
 /** Addresses of this company, by firm. One claimed before its firms had their own pages counts for the main firm. */
 export async function slugsOf(org: string): Promise<Record<string, string>> {
@@ -66,14 +80,20 @@ export async function slugsOf(org: string): Promise<Record<string, string>> {
 export const slugOf = async (org: string, firm: string) => (await slugsOf(org))[firm] ?? "";
 /** Gives a firm's page its address, dropping the one it had. Returns false when another company or firm has it. */
 export async function claimSlug(org: string, slug: string, firm: string): Promise<boolean> {
-  freshDirectory();
-  const d = await directory(), has = d.yards.get(slug), main = pageFirm((await readStock(org)).settings);
-  const mine = (o: Ref) => o.org === org && (o.firm || main) === (firm || main);
-  if (has && !mine(has)) return false;
-  await rpc("k_admin_config_set", { p_key: `market:${slug}`, p_value: firm ? `${org}/${firm}` : org });
-  for (const [k, o] of d.yards) if (mine(o) && k !== slug) await rpc("k_admin_config_set", { p_key: `market:${k}`, p_value: "" });
-  freshDirectory();
-  return true;
+  const main = pageFirm((await readStock(org)).settings), mine = (o: Ref) => o.org === org && (o.firm || main) === (firm || main);
+  // Looked at and changed in one step, so two companies pressing at the same moment cannot both get it.
+  let ok = true;
+  await editBook((b) => {
+    const yards = { ...b.yards };
+    ok = !yards[slug] || mine(yards[slug]);
+    if (!ok) return null;
+    for (const [k, o] of Object.entries(yards)) if (mine(o)) delete yards[k];
+    yards[slug] = { org, firm };
+    return { ...b, yards };
+  });
+  // Read back: an address that was not kept must never be handed out as if it were.
+  if (ok && !(await directory()).yards.has(slug)) throw new Error("the address was not saved");
+  return ok;
 }
 /** The address of a firm's page, making one from its name the first time it is opened from the dashboard. */
 export async function ensureSlug(org: string, want?: string | null): Promise<{ slug: string; firm: string }> {
@@ -81,7 +101,7 @@ export async function ensureSlug(org: string, want?: string | null): Promise<{ s
   const have = await slugOf(org, firm);
   if (have) return { slug: have, firm };
   const me = stockOf({ settings: st, lots: [], blocks: [] }, firm).settings, base = slugify(marketOf(me).name || me.company || "") || "stone-yard", city = slugify((me.city ?? "").split(",")[0]);
-  const tries = [base, ...(city ? [`${base}-${city}`] : []), ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => `${base}-${n}`), `${base}-${org.slice(0, 6)}`].map((x) => x.slice(0, 48).replace(/-+$/, "")).map((x) => (x.length < 3 ? `${x}-stone` : x)).filter(validSlug);
+  const tries = [marketOf(me).slug ?? "", base, ...(city ? [`${base}-${city}`] : []), ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => `${base}-${n}`), `${base}-${org.slice(0, 6)}`].map((x) => x.slice(0, 48).replace(/-+$/, "")).map((x) => (x.length < 3 ? `${x}-stone` : x)).filter(validSlug);
   for (const slug of tries) if (await claimSlug(org, slug, firm)) return { slug, firm };
   throw new Error("no free address");
 }
@@ -96,8 +116,7 @@ export async function publishPage(org: string, firm: string, on: boolean) {
   freshStock(org);
 }
 export async function hideYard(org: string, hide: boolean) {
-  await rpc("k_admin_config_set", { p_key: `mkthide:${org}`, p_value: hide ? new Date().toISOString() : "" });
-  freshDirectory();
+  await editBook((b) => { const hidden = { ...b.hidden }; if (hide) hidden[org] = new Date().toISOString(); else delete hidden[org]; return { ...b, hidden }; });
   stock.delete(org);
 }
 export const isHidden = async (org: string) => (await directory()).hidden.has(org);
@@ -165,19 +184,7 @@ export async function loadYard(slug: string, viewer = ""): Promise<YardStock | n
 
 // ─── The sample company: the shared demo account, always marked as a sample ───
 
-let demoOrg = "", demoLooked = 0;
-async function findDemoOrg(): Promise<string> {
-  if (demoOrg || Date.now() - demoLooked < 5 * 60_000) return demoOrg; // not found: look again in 5 minutes
-  const d = await directory().catch(() => null);
-  if (!d || NO_DB) return "";
-  if (d.demo) return (demoOrg = d.demo);
-  let id = "";
-  try { id = (await rpc<InstallRow[]>("k_admin_installs", {})).find(isDemoRow)?.org_id ?? ""; } catch (e) { console.error("market sample: installs", e instanceof Error ? e.message : e); return ""; }
-  demoLooked = Date.now();
-  if (!id) console.warn("market sample: no demo account found, using its starting stock");
-  if (id) await rpc("k_admin_config_set", { p_key: "mkt_demo_org", p_value: id }).catch(() => {});
-  return (demoOrg = id);
-}
+const findDemoOrg = () => (NO_DB ? Promise.resolve("") : homeOrg().catch((e) => { console.error("market sample: demo account", e instanceof Error ? e.message : e); return ""; }));
 /**
  * Anyone with the demo login can type in the demo account, so only what we wrote ourselves is shown from it: stones we
  * know by name, their live quantities, and our own pictures. Never text, prices or photos typed or uploaded there.
