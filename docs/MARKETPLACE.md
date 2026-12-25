@@ -2,10 +2,23 @@
 
 Two places, one stock:
 
-- **`www.sankhyaos.co.in/marketplace`** is for customers: every company's stone together. It has the look of the SankhyaOS dashboard: a rail on the left, a live stock board, Udaipur green (`app/marketplace/market.css`). It opens in a new tab, and the installed app leaves it to the browser (`scope` in `app/manifest.ts`). Pages: Today, Slabs, Blocks, Yards, Project planner, My board, Get quotes, a page for each stone, and My company (`/marketplace/manage`) for the seller.
+- **`www.sankhyaos.co.in/marketplace`** is for customers: every company's stone together, without the companies' names. It has the look of the SankhyaOS dashboard: a rail on the left, a live stock board, Udaipur green (`app/marketplace/market.css`). It opens in a new tab, and the installed app leaves it to the browser (`scope` in `app/manifest.ts`). Pages: Today, Slabs, Blocks, Yards, Project planner, My board, Get quotes, a page for each stone, and My company (`/marketplace/manage`) for the seller.
 - **`<address>.sankhyaos.co.in`** is one company's own site, e.g. `shyamstones.sankhyaos.co.in`: its name, its stock, its contact, its own board of picked stones. No other company is on it.
 
 A stone's page also has slab picking, room view, book-match preview, visit booking and "is this lot enough".
+
+## Suppliers are not named
+
+On `/marketplace` a buyer never learns whose stone it is. They see "Supplier K7QF", the city and the stone, and write through the enquiry form; the company gets the buyer's name and number and answers.
+
+- `lib/market/mask.ts` decides what goes out. Each firm's page has a code (`s_` and eight characters, made from the server secret in `codeOf`) that takes the place of its address in links, photo addresses, live figures and enquiries. A line, alias or name typed by the seller that holds a phone, a link or the company's name is left out.
+- `loadMarket`, `loadOffer` and `loadSlabs` give masked data. `loadYard` and `loadListing` give the whole page: never send what they return to a marketplace page.
+- `/marketplace/<code>` lists that supplier's stock. `/marketplace/<address>` still leads to the company's own site, which keeps its name and contact, because the company shares that link itself.
+- /admin → Marketplace says which company each number is. `tests/marketmask.test.ts` fails if a name, phone, address or link gets through. A name painted into a photo cannot be caught.
+
+## Search
+
+`lib/market/search.ts`: words are looked for as typed; only when nothing in stock has them, a word one or two letters away is used, and the page says so ("carara" shows Carrara). Lot numbers and real words such as "black" are never changed.
 
 ## A site for each company
 

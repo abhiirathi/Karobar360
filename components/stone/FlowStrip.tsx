@@ -22,9 +22,9 @@ export default function FlowStrip({ ctx, here }: { ctx: Ctx; here: "mine" | "uni
   // Live inventory at each place stone sits: the mine, the manufacturing unit (blocks and the slabs cut there), distribution.
   const unitSub = [`${n0(c.unit.t)} t`, c.cut.lots ? `${n0(c.cut.sqft)} sq ft slabs in ${c.cut.lots} lots` : "", c.unit.jw ? `${c.unit.jw} at job worker` : ""].filter(Boolean).join(" · ");
   const steps: Step[] = [
-    { key: "mine", n: 0, title: "Mines", value: `${c.mine.n} blocks`, sub: `${n0(c.mine.t)} t at the quarry`, firm: pickFirm(mineFirms(S)), go: ["inventory", "blocks"] as [View, string], on: here === "mine" },
-    { key: "unit", n: 0, title: "Manufacturing unit", value: `${c.unit.n} blocks`, sub: unitSub, firm: pickFirm(unitFirms(S)), go: ["unit", "floor"] as [View, string], on: here === "unit" || here === "cut" },
-    { key: "dist", n: 0, title: "Distribution", value: `${n0(c.dist.sqft)} sq ft`, sub: [`${c.dist.lots} lots for sale`, c.dist.blocks ? `${c.dist.blocks} blocks` : ""].filter(Boolean).join(" · "), firm: pickFirm(distFirms(S)), go: ["inventory", "slabs"] as [View, string], on: here === "dist" },
+    { key: "mine", n: 0, title: "Mines", value: c.mine.n === 1 ? "1 block" : `${c.mine.n} blocks`, sub: `${n0(c.mine.t)} t at the quarry`, firm: pickFirm(mineFirms(S)), go: ["inventory", "blocks"] as [View, string], on: here === "mine" },
+    { key: "unit", n: 0, title: "Manufacturing unit", value: c.unit.n === 1 ? "1 block" : `${c.unit.n} blocks`, sub: unitSub, firm: pickFirm(unitFirms(S)), go: ["unit", "floor"] as [View, string], on: here === "unit" || here === "cut" },
+    { key: "dist", n: 0, title: "Distribution", value: `${n0(c.dist.sqft)} sq ft`, sub: [`${c.dist.lots} lots for sale`, c.dist.blocks === 1 ? "1 block" : c.dist.blocks ? `${c.dist.blocks} blocks` : ""].filter(Boolean).join(" · "), firm: pickFirm(distFirms(S)), go: ["inventory", "slabs"] as [View, string], on: here === "dist" },
   ].map((s, i) => ({ ...s, n: i + 1 }));
 
   const open = (s: Step) => {

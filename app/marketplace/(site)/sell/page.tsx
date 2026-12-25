@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Sell your stone", description: "Your
 const DOES: [string, string][] = [
   ["Your page, your photos", "Logo, cover, story, services, yard photos, map and hours. You edit it in the dashboard and it changes here."],
   ["Stock lists itself", "Lots and blocks you enter for your yard are the listing. Choose all of it, only what has photos, or pick one by one."],
-  ["Private stays private", "Costs, suppliers, customers, racks and notes never leave your account. You decide which prices show: for slabs, for blocks, or for one single lot."],
+  ["Private stays private", "Costs, suppliers, customers, racks and notes never leave your account. On the marketplace buyers see you as a numbered supplier, without your name or phone. You decide which prices show: for slabs, for blocks, or for one single lot."],
   ["Enquiries you can act on", "A buyer picks slabs and asks. You see which slabs, reserve them in one step, and bill from the same screen."],
 ];
 export default async function Sell() {

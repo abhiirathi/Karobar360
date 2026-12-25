@@ -11,7 +11,7 @@ export default function BookMatch({ src, name, photo }: { src: string; name: str
       <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4"><h2 id="bm-h" className="cond text-[2.3rem] sm:text-[3rem]">Open it like a book</h2>
         <div role="group" aria-label="How many slabs" className="flex flex-wrap gap-1.5">{SETS.map((x, n) => <button key={x.n} type="button" className="chip focusable" data-on={n === i} aria-pressed={n === i} onClick={() => setI(n)}>{x.label}</button>)}<button type="button" className="chip focusable" data-on={turn} aria-pressed={turn} onClick={() => setTurn(!turn)}>Join the other edge</button></div></div>
       <div role="img" aria-label={`${name}, ${s.n} slabs book-matched`} className="bm mt-6" style={{ gridTemplateColumns: `repeat(${s.cols}, minmax(0, 1fr))` }}>{s.flips.map((f, n) => <span key={`${i}${turn}${n}`} style={{ backgroundImage: `url(${src})`, transform: `${turn ? "scaleX(-1) " : ""}${f}` || undefined, aspectRatio: s.n === 4 ? "8 / 5" : s.n === 6 ? "3 / 5" : undefined, animationDelay: `${n * 90}ms` }} />)}</div>
-      <p className="mt-3 max-w-[70ch] text-[0.9rem] text-ink-3">{photo ? "Made by mirroring the company's photo." : "Made by mirroring a drawing of this kind of stone."} Real book-matching needs slabs cut next to each other from one block, so ask the company which slabs are in sequence.</p>
+      <p className="mt-3 max-w-[70ch] text-[0.9rem] text-ink-3">{photo ? "Made by mirroring the seller's photo." : "Made by mirroring a drawing of this kind of stone."} Real book-matching needs slabs cut next to each other from one block, so ask which slabs are in sequence.</p>
     </section>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, ViewTransition } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Phone, X, ZoomIn, CalendarDays } from "lucide-react";
+import { ChevronLeft, ChevronRight, Phone, ShieldCheck, X, ZoomIn, CalendarDays } from "lucide-react";
 import WhatsAppIcon from "@/components/WhatsAppIcon";
 import { CARE, at, materialLabel, texUrl } from "@/lib/market/stones";
 import { cmToFtIn, nf, stoneKg, stoneNeed } from "@/lib/market/calc";
@@ -101,14 +101,15 @@ export default function Detail({ x, yard }: { x: ListingFull; yard: Yard }) {
             {yard.whatsapp && !l.sold && <a className="btn btn-quiet !py-3.5" target="_blank" rel="noreferrer" href={waHref(yard.whatsapp, waText(seller, [ask]))} onClick={() => hit(x.yard, "w", x.id)}><WhatsAppIcon size={18} />WhatsApp</a>}
           </div>
           {l.sold && w.slug && <p className="mt-3 text-[0.95rem] text-ink-2">The last of this lot has gone. <a className="mk-link font-medium text-accent" href={`${w.home || "/"}#stock`}>See what is in stock</a></p>}
-          {l.sold && !w.slug && <p className="mt-3 text-[0.95rem] text-ink-2">The last of this lot has gone. <Link className="mk-link font-medium text-accent" href={`/marketplace/requirement?stone=${encodeURIComponent(x.name)}`}>Get quotes</Link> and companies with the same stone will reply.</p>}
+          {l.sold && !w.slug && <p className="mt-3 text-[0.95rem] text-ink-2">The last of this lot has gone. <Link className="mk-link font-medium text-accent" href={`/marketplace/requirement?stone=${encodeURIComponent(x.name)}`}>Get quotes</Link> and suppliers with the same stone will reply.</p>}
           <dl className="mt-7 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-surface-3 pt-6 text-[0.98rem]">{facts.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt className="text-[0.88rem] text-ink-3">{k}</dt><dd className="mt-0.5 font-medium">{v}</dd></div>)}</dl>
           <div className="mt-6 border-t border-surface-3 pt-6">
-            <a href={w.slug ? w.home || "/" : `/marketplace/${yard.slug}`} className="focusable group flex items-center gap-3.5">
+            <a href={w.slug ? w.home || "/" : `/marketplace/stones?company=${yard.slug}`} className="focusable group flex items-center gap-3.5">
               {yard.logo ? <img src={at(yard.logo, 96)} alt="" className="size-13 shrink-0 rounded-[3px] bg-white object-contain" /> : <span className="cond grid size-13 shrink-0 place-items-center rounded-[3px] bg-surface text-[1.6rem]" aria-hidden>{yard.name.slice(0, 1)}</span>}
               <span className="min-w-0"><span className="block truncate font-semibold group-hover:text-accent">{yard.name}</span><span className="block truncate text-[0.9rem] text-ink-2">{[yard.city, `${yard.lots + yard.blocks} stones in stock`].filter(Boolean).join(", ")}</span></span>
             </a>
-            <div className="mt-4 flex flex-wrap gap-2">{!l.sold && <button type="button" className="btn btn-quiet" onClick={() => setOpen("visit")}><CalendarDays size={16} />Book a visit</button>}<SaveButton x={x} label />{!w.slug && <a className="btn btn-quiet" href={`/marketplace/${yard.slug}`}>Visit their site</a>}{yard.phone && <a className="btn btn-quiet" href={`tel:${yard.phone.replace(/[^\d+]/g, "")}`} onClick={() => hit(x.yard, "w", x.id)}><Phone size={16} />Call</a>}</div>
+            <div className="mt-4 flex flex-wrap gap-2">{!l.sold && <button type="button" className="btn btn-quiet" onClick={() => setOpen("visit")}><CalendarDays size={16} />Book a visit</button>}<SaveButton x={x} label />{yard.phone && <a className="btn btn-quiet" href={`tel:${yard.phone.replace(/[^\d+]/g, "")}`} onClick={() => hit(x.yard, "w", x.id)}><Phone size={16} />Call</a>}</div>
+            {!w.slug && !yard.sample && <p className="mt-4 flex gap-2 text-[0.9rem] text-ink-2"><ShieldCheck size={17} className="mt-0.5 shrink-0 text-accent" aria-hidden />We keep supplier names private. Send your enquiry here and this supplier contacts you.</p>}
           </div>
         </div>
       </div>
@@ -142,7 +143,7 @@ export default function Detail({ x, yard }: { x: ListingFull; yard: Yard }) {
         <section className="pt-20" aria-labelledby="room-h">
           <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4"><h2 id="room-h" className="cond text-[2.3rem] sm:text-[3rem]">See it in a room</h2><RoomTabs room={room} onRoom={setRoom} /></div>
           <Room room={room} src={isPhoto ? at(pic, 1280) : pic} photo={isPhoto} label={`${x.name} in a room`} className="mt-6 aspect-[4/5] w-full sm:aspect-[8/5]" />
-          <p className="mt-3 text-[0.9rem] text-ink-3">{isPhoto ? "Made from the middle of the company's photo. Colour changes with your screen and the light, so see the slab before you buy." : "Made from a drawing of this kind of stone, not this lot. Ask the company for photos."}</p>
+          <p className="mt-3 text-[0.9rem] text-ink-3">{isPhoto ? "Made from the middle of the seller's photo. Colour changes with your screen and the light, so see the slab before you buy." : "Made from a drawing of this kind of stone, not this lot. Ask the supplier for photos."}</p>
         </section>
       )}
 
@@ -156,7 +157,7 @@ export default function Detail({ x, yard }: { x: ListingFull; yard: Yard }) {
           </div>
           <div className="lg:pt-3">
             <p className="cond num text-[3.4rem] sm:text-[4.2rem]">{nf(need.buy)} sq ft</p>
-            <p className="mt-2 text-[1.05rem]">{l.sqft < 0 ? `About ${need.slabs} slabs. Ask the company if they have this much.` : enough ? <><b className="font-semibold">Yes.</b> About {need.slabs} slab{need.slabs === 1 ? "" : "s"}{x.thicknessMm ? `, ${nf(Math.round(stoneKg(need.buy, x.thicknessMm) / 10) * 10)} kg` : ""}{l.rate > 0 ? `, near ₹${nf(need.buy * l.rate)} for the stone` : ""}.</> : <><b className="font-semibold">Not quite.</b> {nf(l.sqft)} sq ft is free. Ask if they can match it from the next block.</>}</p>
+            <p className="mt-2 text-[1.05rem]">{l.sqft < 0 ? `About ${need.slabs} slabs. Ask the supplier if they have this much.` : enough ? <><b className="font-semibold">Yes.</b> About {need.slabs} slab{need.slabs === 1 ? "" : "s"}{x.thicknessMm ? `, ${nf(Math.round(stoneKg(need.buy, x.thicknessMm) / 10) * 10)} kg` : ""}{l.rate > 0 ? `, near ₹${nf(need.buy * l.rate)} for the stone` : ""}.</> : <><b className="font-semibold">Not quite.</b> {nf(l.sqft)} sq ft is free. Ask if they can match it from the next block.</>}</p>
             {enough && items.length > 0 && need.buy > 0 && !l.sold && <button type="button" className="btn btn-quiet mt-5" onClick={take}>Pick that many slabs</button>}
             <p className="mt-6 max-w-[56ch] text-[0.95rem] text-ink-2">{CARE[x.material] ?? CARE.other}</p>
           </div>

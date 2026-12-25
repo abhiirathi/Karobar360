@@ -32,7 +32,7 @@ export default function Rail({ company }: { company: boolean }) {
     <>
       <aside className="mk-rail sticky top-0 hidden h-screen flex-col overflow-y-auto border-r border-surface-2 bg-surface/60 px-3.5 pb-5 pt-5 lg:flex">
         <div className="px-1.5"><Brand /></div>
-        <form action="/marketplace/stones" role="search" className="relative mt-6"><label><span className="sr-only">Search stones</span><Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" /><input name="q" type="search" className="field !py-2.5 !pl-9 text-[0.92rem]" placeholder="Stone, lot or yard" /></label></form>
+        <form action="/marketplace/stones" role="search" className="relative mt-6"><label><span className="sr-only">Search stones</span><Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" /><input name="q" type="search" className="field !py-2.5 !pl-9 text-[0.92rem]" placeholder="Stone, city or lot no." /></label></form>
         <nav aria-label="Marketplace" className="mt-4 space-y-1">{links}</nav>
         <div className="mt-4">{sell}</div>
         <div className="mt-auto flex items-center gap-3 px-1.5 pt-6 text-[0.85rem] text-ink-3"><ThemeToggle /><Link href="/contact" className="hover:text-ink">Help</Link><Link href="/" className="hover:text-ink">About SankhyaOS</Link></div>

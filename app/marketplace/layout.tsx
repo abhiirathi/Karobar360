@@ -5,7 +5,7 @@ import "./market.css";
 
 export const metadata: Metadata = {
   title: { default: `${MARKET_NAME}: marble and granite in stock, straight from the yard`, template: `%s · ${MARKET_NAME}` },
-  description: "Marble, granite, onyx and sandstone slabs and blocks in stock at yards in Rajasthan and across India. Pick the exact slabs, see them in a room and deal with the company directly.",
+  description: "Marble, granite, onyx and sandstone slabs and blocks in stock at yards in Rajasthan and across India. Pick the exact slabs, see them in a room and ask the supplier for a price.",
   ...(MARKET_PUBLIC ? {} : { robots: { index: false, follow: false } }),
   openGraph: { type: "website", siteName: MARKET_NAME, locale: "en_IN", images: [{ url: "/market/share.jpg", width: 1200, height: 630 }] },
   twitter: { card: "summary_large_image", images: ["/market/share.jpg"] },
