@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
   const { x } = r, what = x.kind === "block" ? "block" : "slabs";
   const d = `${x.name} ${materialLabel(x.material).toLowerCase()} ${what} at ${x.company}${x.city ? `, ${x.city}` : ""}. ${x.sold ? "Sold out." : x.kind === "slab" && x.sqft > 0 ? `${nf(x.sqft)} sq ft in stock${x.thicknessMm ? `, ${x.thicknessMm} mm` : ""}${x.finish ? ` ${x.finish.toLowerCase()}` : ""}.` : "In stock."} Pick your slabs and ask for a price.`;
   const img = x.photos[0] ? (x.photos[0].startsWith("/api/") ? `${x.photos[0]}?w=1280` : x.photos[0]) : texUrl(x.tex);
-  return { title: `${x.name} ${what}`, description: d, alternates: { canonical: publicUrl(x.yard, `/${stonePath(x)}`) }, robots: { index: !x.sample && !x.sold && r.y.on }, openGraph: { title: `${x.name} ${what} at ${x.company}`, description: d, images: [img] }, twitter: { card: "summary_large_image", images: [img] } };
+  return { title: `${x.name} ${what}`, description: d, alternates: { canonical: publicUrl(x.yard, `/${stonePath(x)}`) }, openGraph: { title: `${x.name} ${what} at ${x.company}`, description: d, images: [img] }, twitter: { card: "summary_large_image", images: [img] } };
 }
 
 export default async function Stone({ params }: P) {

@@ -41,7 +41,9 @@ Signing in happens on www only, and that cookie never reaches a company's site. 
 
 ## Preview
 
-`MARKET_PUBLIC` in `lib/market/open.ts` is `false`: only the logins in `lib/server/marketgate.ts` (and `K360_MARKET_PREVIEW`) can open it. Every page and API checks. Nothing on the website links to it. Set it to `true` to open it to everyone.
+Open to everyone since 25 December 2026: `MARKET_PUBLIC` in `lib/market/open.ts` is `true`. Set it to `false` to close it again: then only the logins in `lib/server/marketgate.ts` (and `K360_MARKET_PREVIEW`) can open it, and nothing on the website links to it.
+
+Companies' own sites open to anyone with the address but stay out of search engines (`app/store/layout.tsx`), so that searching a lot number does not lead from a numbered supplier to its name.
 
 ## Prices
 
