@@ -4,6 +4,13 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 const key = () => process.env.K360_SECRET || (process.env.K360_LOCAL === "1" ? "local-dev-secret" : "");
 
+/** The same answer for the same value every time, and no way back from it without the secret. */
+export function fingerprint(purpose: string, value: string): Buffer {
+  const k = key();
+  if (!k) throw new Error("K360_SECRET is not set on the server");
+  return createHmac("sha256", k).update(`${purpose}\n${value}`).digest();
+}
+
 const b64 = (s: string | Buffer) => Buffer.from(s).toString("base64url");
 
 export function sign(purpose: string, data: Record<string, unknown>, ttlSec: number): string {

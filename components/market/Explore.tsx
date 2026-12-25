@@ -11,11 +11,12 @@ import Card, { StockRow } from "./Slab";
 import { Checked, useFollow, useLiveMap } from "./live";
 import { PICK } from "./store/StockLink";
 import { matchPhoto } from "./byphoto";
+import { find } from "@/lib/market/search";
 
 const PAGE = 24;
 
 /** Every listing, searched and filtered in the browser so results change as you type. */
-export default function Explore({ listings, start, fixedCompany, part }: { listings: Listing[]; start: F; fixedCompany?: boolean; /** only some of the stock is in `listings` */ part?: boolean }) {
+export default function Explore({ listings, start, fixedCompany, part, head }: { listings: Listing[]; start: F; fixedCompany?: boolean; /** only some of the stock is in `listings` */ part?: boolean; /** a heading that says what is listed */ head?: boolean }) {
   const [f, setF] = useState<F>(start), [more, setMore] = useState(PAGE), [sheet, setSheet] = useState(false), [board, setBoard] = useState(false);
   useEffect(() => { try { setBoard(localStorage.getItem("sankhya.market.view") === "board"); } catch {} }, []);
   const view = (b: boolean) => { setBoard(b); try { localStorage.setItem("sankhya.market.view", b ? "board" : "pictures"); } catch {} };
@@ -53,8 +54,9 @@ export default function Explore({ listings, start, fixedCompany, part }: { listi
     return { material: count((x) => x.material), colour: count((x) => x.colour), mm: count((x) => (x.thicknessMm ? String(x.thicknessMm) : "")), finish: count((x) => x.finish), city: count((x) => x.city), company: new Map(listings.map((x) => [x.yard, x.company])), blocks: listings.filter((x) => x.kind === "block").length, priced: listings.some((x) => x.kind === "slab" && x.rate > 0), imported: listings.some((x) => x.imported) && listings.some((x) => !x.imported) };
   }, [listings]);
 
+  const words = useMemo(() => find(f.q, listings), [f.q, listings]);
   const rows = useMemo(() => {
-    const words = f.q.toLowerCase().split(/\s+/).filter(Boolean), use = USES.find((u) => u.key === f.use);
+    const use = USES.find((u) => u.key === f.use);
     const out = listings.filter((x) => {
       if (f.kind && x.kind !== f.kind) return false;
       if (f.material.length && !f.material.includes(x.material)) return false;
@@ -68,15 +70,14 @@ export default function Explore({ listings, start, fixedCompany, part }: { listi
       if (Number(f.max) && !(x.kind === "slab" && x.rate > 0 && x.rate <= Number(f.max))) return false;
       if (Number(f.area) && !(x.kind === "slab" && x.sqft >= Number(f.area))) return false;
       if (photo?.hits && !photo.hits.has(`${x.yard}/${x.id}`)) return false;
-      if (words.length) { const hay = `${x.name} ${x.aliases.join(" ")} ${x.code} ${materialLabel(x.material)} ${colourLabel(x.colour)} ${x.finish} ${x.company} ${x.city} ${x.kind} ${x.imported ? "imported" : "indian"}`.toLowerCase(); if (!words.every((w) => hay.includes(w))) return false; }
-      return true;
+      return words.hit(x);
     });
     if (photo?.hits) return out.sort((a, b) => photo.hits!.get(`${b.yard}/${b.id}`)!.score - photo.hits!.get(`${a.yard}/${a.id}`)!.score);
     if (f.sort === "low") return out.sort((a, b) => (a.kind === "slab" && a.rate || 1e9) - (b.kind === "slab" && b.rate || 1e9));
     if (f.sort === "high") return out.sort((a, b) => (b.kind === "slab" ? b.rate : 0) - (a.kind === "slab" ? a.rate : 0));
     if (f.sort === "most") return out.sort((a, b) => b.sqft - a.sqft);
     return out.sort((a, b) => Number(!!a.sample) - Number(!!b.sample) || (fixedCompany ? Number(b.top) - Number(a.top) : 0) || Number(a.kind === "block") - Number(b.kind === "block") || Number(!!b.photos.length) - Number(!!a.photos.length) || b.at.localeCompare(a.at));
-  }, [listings, f, photo?.hits, fixedCompany]);
+  }, [listings, f, words, photo?.hits, fixedCompany]);
 
   const chips: { t: string; off: () => void }[] = [
     ...f.material.map((v) => ({ t: materialLabel(v), off: () => flip("material", v) })), ...f.colour.map((v) => ({ t: colourLabel(v), off: () => flip("colour", v) })),
@@ -111,14 +112,15 @@ export default function Explore({ listings, start, fixedCompany, part }: { listi
       {checks({ k: "finish", title: "Finish", label: (v) => v })}
       {opts.imported && <fieldset><legend className="mb-2 font-semibold">Origin</legend><div className="flex gap-1.5">{[["indian", "Indian"], ["imported", "Imported"]].map(([k, l]) => <button key={k} type="button" className="chip focusable" data-on={f.from === k} aria-pressed={f.from === k} onClick={() => set({ from: f.from === k ? "" : k })}>{l}</button>)}</div></fieldset>}
       {checks({ k: "city", title: "City", label: (v) => v })}
-      {!fixedCompany && opts.company.size > 1 && <label className="block"><span className="mb-1 block font-semibold">Company</span><select className="field" value={f.company} onChange={(e) => set({ company: e.target.value })}><option value="">Every company</option>{[...opts.company].map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>}
+      {!fixedCompany && opts.company.size > 1 && <label className="block"><span className="mb-1 block font-semibold">Supplier</span><select className="field" value={f.company} onChange={(e) => set({ company: e.target.value })}><option value="">Every supplier</option>{[...opts.company].map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>}
     </div>
   );
 
   return (
     <div>
+      {head && <h1 className="cond mb-6 text-[2.8rem] sm:text-[4rem]">{f.kind === "slab" ? "Slabs in stock" : f.kind === "block" ? "Blocks in stock" : "Stone in stock"}</h1>}
       <div className="flex flex-wrap items-center gap-2">
-        <label className="relative min-w-0 flex-1 basis-72"><span className="sr-only">Search stones</span><Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-3" /><input type="search" className="field !rounded-full !py-3 !pl-11" value={f.q} onChange={(e) => set({ q: e.target.value })} placeholder={fixedCompany ? "Name, colour or lot number" : "Name, colour, lot number or company"} /></label>
+        <label className="relative min-w-0 flex-1 basis-72"><span className="sr-only">Search stones</span><Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-3" /><input type="search" className="field !rounded-full !py-3 !pl-11" value={f.q} onChange={(e) => set({ q: e.target.value })} placeholder={fixedCompany ? "Name, colour or lot number" : "Name, colour, city or lot number"} /></label>
         <label className="btn btn-quiet focus-within:outline-2 focus-within:outline-accent"><Camera size={17} />Search by photo<input ref={file} type="file" accept="image/*" className="sr-only" onChange={(e) => { const x = e.target.files?.[0]; if (x) void search(x); e.target.value = ""; }} /></label>
         <button type="button" className="btn btn-quiet xl:hidden" onClick={() => setSheet(true)}><SlidersHorizontal size={17} />Filters{chips.length ? ` (${chips.length})` : ""}</button>
       </div>
@@ -140,6 +142,7 @@ export default function Explore({ listings, start, fixedCompany, part }: { listi
             <div role="group" aria-label="Show as" className="ml-auto flex rounded-full bg-surface p-1">{([[false, LayoutGrid, "Pictures"], [true, Rows3, "Board"]] as const).map(([b, I, l]) => <button key={l} type="button" aria-pressed={board === b} onClick={() => view(b)} className={`focusable flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[0.88rem] ${board === b ? "bg-accent text-accent-ink" : "text-ink-2"}`}><I size={15} />{l}</button>)}</div>
             {!photo?.hits && <label className=" flex items-center gap-2 text-[0.92rem] text-ink-2">Sort <select className="field !w-auto !py-2" value={f.sort} onChange={(e) => set({ sort: e.target.value })}><option value="">Newest with photos</option><option value="most">Most in stock</option>{opts.priced && <><option value="low">Price, low to high</option><option value="high">Price, high to low</option></>}</select></label>}
           </div>
+          {words.as && <p className="mb-5 text-ink-2" role="status">No “{f.q.trim()}” in stock. Showing <b className="font-semibold text-ink">{words.as}</b>.</p>}
           {chips.length > 0 && <div className="mb-6 flex flex-wrap items-center gap-1.5">{chips.map((c) => <button key={c.t} type="button" onClick={c.off} className="focusable inline-flex items-center gap-1.5 rounded-full bg-accent-soft py-1.5 pl-3.5 pr-2.5 text-[0.88rem] font-medium" aria-label={`Remove ${c.t}`}>{c.t}<X size={14} /></button>)}<button type="button" onClick={clear} className="mk-link focusable ml-1 text-[0.9rem] font-medium text-accent">Clear all</button></div>}
           {rows.length ? (
             board ? <ul className="mk-panel divide-y divide-surface-2 overflow-hidden">{rows.slice(0, more).map((x) => <StockRow key={`${x.yard}/${x.id}`} x={x} company={!fixedCompany} fresh={fresh(x)} />)}</ul> : (
@@ -150,7 +153,7 @@ export default function Explore({ listings, start, fixedCompany, part }: { listi
           ) : (
             <div className="rounded-[20px] bg-surface p-8 sm:p-12">
               <h2 className="text-[1.4rem] font-semibold tracking-tight">{listings.length ? "No stone fits all of that" : "No stock listed yet"}</h2>
-              <p className="mt-2 max-w-[52ch] text-ink-2">{listings.length ? fixedCompany ? "Take off a filter to see the rest of our stock." : "Take off a filter, or get quotes and let companies with matching stock come to you." : "Companies are setting up. Get quotes and we will find it for you."}</p>
+              <p className="mt-2 max-w-[52ch] text-ink-2">{listings.length ? fixedCompany ? "Take off a filter to see the rest of our stock." : "Take off a filter, or get quotes and let suppliers with matching stock come to you." : "Suppliers are setting up. Get quotes and we will find it for you."}</p>
               <div className="mt-6 flex flex-wrap gap-2">{listings.length > 0 && <button type="button" className="btn btn-primary" onClick={clear}>Clear filters</button>}{!fixedCompany && <Link href={`/marketplace/requirement${f.q ? `?stone=${encodeURIComponent(f.q)}` : ""}`} className="btn btn-quiet">Get quotes</Link>}</div>
             </div>
           )}

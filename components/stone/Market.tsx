@@ -187,7 +187,7 @@ function MyPage({ ctx, m }: { ctx: Ctx; m: MarketState }) {
           <>
             <h2 className="text-[1.5rem] font-semibold tracking-tight">Show your stock to architects, builders and homeowners</h2>
             <p className="mt-1.5 max-w-[64ch] text-white/80">Your company gets its own page on the SankhyaOS marketplace, filled from this stock. A lot you add is listed; a lot you bill is gone. Enquiries come here.</p>
-            <ul className="mt-4 space-y-1.5 text-[0.95rem] text-white/90">{["Costs, suppliers, customers, racks and notes are never shown", "You choose which stock shows, and whether prices and quantities do", "Switch it off at any time"].map((t) => <li key={t} className="flex gap-2"><Check size={17} className="mt-0.5 shrink-0 text-[#7fd6ae]" />{t}</li>)}</ul>
+            <ul className="mt-4 space-y-1.5 text-[0.95rem] text-white/90">{["Costs, suppliers, customers, racks and notes are never shown", "On the marketplace buyers see a supplier number, not your name or phone", "You choose which stock shows, and whether prices and quantities do", "Switch it off at any time"].map((t) => <li key={t} className="flex gap-2"><Check size={17} className="mt-0.5 shrink-0 text-[#7fd6ae]" />{t}</li>)}</ul>
           </>
         )}
       </section>

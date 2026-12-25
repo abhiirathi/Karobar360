@@ -53,7 +53,7 @@ export default function Calculator({ listings }: { listings: Listing[] }) {
             </Link></li>
           ))}
         </ul>
-        {!fits.length && <p className="mt-2 text-ink-2">Two lots of the same block can be matched. Get quotes and companies will tell you what they can put together.</p>}
+        {!fits.length && <p className="mt-2 text-ink-2">Two lots of the same block can be matched. Get quotes and suppliers will tell you what they can put together.</p>}
         <Link href={fits.length ? `${w.main}/marketplace/stones?area=${need.buy}` : `${w.main}/marketplace/requirement`} className="btn btn-quiet mt-5">{fits.length ? "See every lot with enough" : "Get quotes"}</Link>
       </div>
     </div>

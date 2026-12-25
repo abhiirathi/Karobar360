@@ -16,6 +16,9 @@ import { orderedFirms } from "@/lib/stone/firms";
 import type { Block, SlabLot, StoneSettings } from "@/lib/stone/types";
 import { brief, blockListing, listingsOf, lotListing, marketOf, onShow, slugify, validSlug, yardOf, type StockIn } from "@/lib/market/project";
 import { knownStone, texUrl } from "@/lib/market/stones";
+import { isCode, maskListing, maskName, maskSlabs, maskYard } from "@/lib/market/mask";
+import { meant, wordsOf } from "@/lib/market/search";
+import { fingerprint } from "./sign";
 import { ownStock, pageFirm, pageSettings, setPageSettings, stockOf } from "@/lib/market/firm";
 import { alertNumbers, leadAlert } from "@/lib/market/alert";
 import { sendLeadAlert } from "./whatsapp";
@@ -70,6 +73,21 @@ function directory(): Promise<Dir> {
   return v;
 }
 const editBook = async (fn: (b: Book) => Book | null) => { const r = await change<Book>(await homeOrg(), BOOK, {}, fn, 8); freshDirectory(); return r; };
+
+/** What stands for a firm's page on the marketplace, where buyers do not see whose stone it is (lib/market/mask.ts). */
+function codeOf(r: Ref): string {
+  const abc = "abcdefghjkmnpqrstuvwxyz23456789";
+  return `s_${[...fingerprint("mkcode", `${r.org}|${r.firm}`).subarray(0, 8)].map((b) => abc[b % abc.length]).join("")}`;
+}
+/** The address behind a code, or "". Any other address is given back as it is. */
+async function addressOf(key: string): Promise<string> {
+  if (!isCode(key)) return key;
+  const look = async () => { for (const [slug, r] of (await directory()).yards) if (codeOf(r) === key) return slug; return ""; };
+  const now = await look();
+  if (now || Date.now() - (dir?.at ?? 0) < 3000) return now;
+  freshDirectory(); // its page may have opened a moment ago through another server
+  return look();
+}
 
 /** Addresses of this company, by firm. One claimed before its firms had their own pages counts for the main firm. */
 export async function slugsOf(org: string): Promise<Record<string, string>> {
@@ -166,13 +184,16 @@ async function readStock(org: string, ttl = STOCK_TTL): Promise<StockIn> {
 /** Called after a company saves on this server, so its next view is worked out afresh. */
 export const freshStock = (org: string) => { stock.delete(org); };
 
-export type YardStock = { org: string; firm: string; yard: Yard; list: ListingFull[]; data: StockIn; leadEmail: string; /** numbers told on WhatsApp */ alertTo: string[]; lang: "en" | "hi"; /** buyers can see it */ on: boolean; /** the company itself is looking */ own?: OwnStock };
+export type YardStock = { org: string; firm: string; /** its name on the marketplace, as a code */ code: string; yard: Yard; list: ListingFull[]; data: StockIn; leadEmail: string; /** numbers told on WhatsApp */ alertTo: string[]; lang: "en" | "hi"; /** buyers can see it */ on: boolean; /** the company itself is looking */ own?: OwnStock };
 
 /**
  * A firm's page. `viewer` is the company of the person looking: it sees its own page before buyers do, with its stock read
- * a second ago at most.
+ * a second ago at most. The address may also be the page's code: what comes back is still the whole page, for the server
+ * to work with; `forBuyers` and `loadOffer` give what may be shown on the marketplace.
  */
-export async function loadYard(slug: string, viewer = ""): Promise<YardStock | null> {
+export async function loadYard(key: string, viewer = ""): Promise<YardStock | null> {
+  const slug = await addressOf(key);
+  if (!slug) return null;
   if (slug === SAMPLE_SLUG) return sampleYard();
   let d = await directory();
   // A page opened a moment ago through another server: look again before saying it does not exist.
@@ -187,7 +208,7 @@ export async function loadYard(slug: string, viewer = ""): Promise<YardStock | n
   const data = stockOf(all, firm), m = marketOf(data.settings), on = !!m.on && !d.hidden.has(ref.org);
   if (!own && (!on || (await locked(ref.org)))) return null;
   const list = listingsOf({ slug }, data);
-  return { org: ref.org, firm, yard: yardOf({ slug }, data, list), list, data, leadEmail: m.email ?? "", alertTo: alertNumbers(m, data.settings.phone), lang: all.settings.whatsapp?.lang === "hi" ? "hi" : "en", on, ...(own ? { own: ownStock(all, firm) } : {}) };
+  return { org: ref.org, firm, code: codeOf(ref), yard: yardOf({ slug }, data, list), list, data, leadEmail: m.email ?? "", alertTo: alertNumbers(m, data.settings.phone), lang: all.settings.whatsapp?.lang === "hi" ? "hi" : "en", on, ...(own ? { own: ownStock(all, firm) } : {}) };
 }
 
 // ─── The sample company: the shared demo account, always marked as a sample ───
@@ -219,23 +240,30 @@ async function sampleYard(): Promise<YardStock> {
   const o = { slug: SAMPLE_SLUG, sample: true };
   // The drawn stone first: several demo photos show the same rock.
   const list = listingsOf(o, data).map((x) => ({ ...x, code: /^[\w./-]{1,20}$/.test(x.code) ? x.code : "", photos: x.kind === "slab" ? [texUrl(x.tex)] : x.photos }));
-  return { org: "", firm: "", on: true, yard: { ...yardOf(o, data, list), phone: "", whatsapp: "", address: "" }, list, data, leadEmail: "", alertTo: [], lang: "en" };
+  return { org: "", firm: "", code: SAMPLE_SLUG, on: true, yard: { ...yardOf(o, data, list), phone: "", whatsapp: "", address: "" }, list, data, leadEmail: "", alertTo: [], lang: "en" };
+}
+
+const alsoCalled = (y: YardStock) => [y.data.settings.company ?? "", ...(y.data.settings.firms ?? []).map((f) => f.name)];
+/** A page as the marketplace shows it: the stone, and nothing that says who has it. The sample company is nobody, so it stays. */
+function forBuyers(y: YardStock): { yard: Yard; list: Listing[] } {
+  if (y.yard.sample) return { yard: y.yard, list: y.list.map(brief) };
+  const more = alsoCalled(y);
+  return { yard: maskYard(y.yard, y.code, more), list: y.list.map((x) => maskListing(brief(x), y.yard, y.code, more)) };
 }
 
 export type Market = { yards: Yard[]; listings: Listing[]; at: number; /** companies whose stock could not be read just now */ failed?: string[] };
 export async function loadMarket(): Promise<Market> {
   const d = await directory(), failed: string[] = [];
-  const real = (await Promise.all([...d.yards.keys()].map((slug) => loadYard(slug).catch((e) => { console.error("market yard", slug, e instanceof Error ? e.message : e); failed.push(slug); return null; })))).filter((x): x is YardStock => !!x);
-  const listings = real.flatMap((y) => y.list.map(brief));
-  const all = listings.length < SAMPLE_UNTIL ? [...real, await sampleYard()] : real;
-  const yards = all.map((y) => y.yard);
-  return { yards, listings: all.flatMap((y) => y.list.map(brief)), at: Date.now(), failed };
+  const real = (await Promise.all([...d.yards.keys()].map((slug) => loadYard(slug).catch((e) => { console.error("market yard", slug, e instanceof Error ? e.message : e); failed.push(codeOf(d.yards.get(slug)!)); return null; })))).filter((x): x is YardStock => !!x);
+  const all = (real.reduce((a, y) => a + y.list.length, 0) < SAMPLE_UNTIL ? [...real, await sampleYard()] : real).map(forBuyers);
+  return { yards: all.map((y) => y.yard), listings: all.flatMap((y) => y.list), at: Date.now(), failed };
 }
 
 /** One listing by its id, also when it has just sold out, so a shared link still says what happened. */
-export async function loadListing(slug: string, id: string, viewer = ""): Promise<{ y: YardStock; x: ListingFull } | null> {
-  const y = await loadYard(slug, viewer);
+export async function loadListing(key: string, id: string, viewer = ""): Promise<{ y: YardStock; x: ListingFull } | null> {
+  const y = await loadYard(key, viewer);
   if (!y) return null;
+  const { slug } = y.yard;
   const x = y.list.find((q) => q.id === id);
   if (x) return { y, x };
   if (y.yard.sample) return null;
@@ -247,13 +275,28 @@ export async function loadListing(slug: string, id: string, viewer = ""): Promis
   return null;
 }
 
+/** One stone for the marketplace, with its yard as buyers may see it. */
+export async function loadOffer(code: string, id: string, viewer = ""): Promise<{ x: ListingFull; yard: Yard; on: boolean } | null> {
+  if (!isCode(code) && code !== SAMPLE_SLUG) return null;
+  const r = await loadListing(code, id, viewer);
+  if (!r) return null;
+  const { y, x } = r;
+  return { x: y.yard.sample ? x : maskListing(x, y.yard, y.code, alsoCalled(y)), yard: forBuyers(y).yard, on: y.on };
+}
+/** The slabs of one lot, for a page that is open. Asked for by code, their photos are given by code too. */
+export async function loadSlabs(key: string, id: string, viewer = "") {
+  const r = await loadListing(key, id, viewer);
+  return r && { items: isCode(key) ? maskSlabs(r.x.items, r.y.yard.slug, key) : r.x.items, sold: r.x.sold };
+}
+
 /** May this stored file be seen by everyone? Only photos of the page and of stock that is on it. */
-export async function publicFile(slug: string, id: string, viewer = ""): Promise<{ mime: string; data: string } | null> {
-  if (slug === SAMPLE_SLUG) return null;
-  const y = await loadYard(slug, viewer);
+export async function publicFile(key: string, id: string, viewer = ""): Promise<{ mime: string; data: string } | null> {
+  if (key === SAMPLE_SLUG) return null;
+  const y = await loadYard(key, viewer);
   if (!y) return null;
-  const url = `/api/market/img/${slug}/${id}`;
-  const ok = [y.yard.logo, y.yard.cover, ...y.yard.photos].includes(url) || y.list.some((x) => x.photos.includes(url) || x.items.some((q) => q.photo === url));
+  const url = `/api/market/img/${y.yard.slug}/${id}`;
+  // By code only the stone: a logo or a photo of the yard would say whose it is.
+  const ok = (!isCode(key) && [y.yard.logo, y.yard.cover, ...y.yard.photos].includes(url)) || y.list.some((x) => x.photos.includes(url) || x.items.some((q) => q.photo === url));
   if (!ok) return null;
   const f = await rpc<{ mime: string; data: string } | null>("k_file_get", { p_org: y.org, p_id: id });
   return f && /^image\/(jpe?g|png|webp|avif|gif)$/i.test(f.mime) ? f : null;
@@ -336,12 +379,14 @@ export async function mailLead(org: string, email: string, company: string, l: L
 /** Companies whose stock fits what a buyer asked for, best first. */
 export function matchNeed(m: Market, need: { stone: string; area: number }): string[] {
   const words = need.stone.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !["marble", "granite", "stone", "slab", "slabs", "for", "the", "and", "with"].includes(w));
+  const known = wordsOf(m.listings.filter((x) => !x.sample && x.kind === "slab"));
+  const fixed = words.map((w) => ([...known].some((k) => k.includes(w)) ? w : meant(w, known) || w));
   const kind = /granite/i.test(need.stone) ? "granite" : /marble/i.test(need.stone) ? "marble" : "";
   const score = new Map<string, number>();
   for (const x of m.listings) {
     if (x.sample || x.kind !== "slab") continue;
     const hay = `${x.name} ${x.aliases.join(" ")} ${x.colour} ${x.material}`.toLowerCase();
-    const hits = words.filter((w) => hay.includes(w)).length;
+    const hits = fixed.filter((w) => hay.includes(w)).length;
     const pts = hits * 4 + (kind && x.material === kind ? 1 : 0);
     if (!pts || (words.length > 0 && !hits)) continue;
     score.set(x.yard, Math.max(score.get(x.yard) ?? 0, pts + (need.area > 0 && x.sqft >= need.area ? 2 : 0)));
@@ -357,6 +402,6 @@ export async function adminYards() {
     const [y, x, all] = await Promise.all([d.hidden.has(org) ? null : loadYard(slug).catch(() => null), leadsOf(org).catch(() => null), readStock(org).catch(() => null)]);
     const s = all ? stockOf(all, pageFirm(all.settings, firm)).settings : null, leads = (x?.leads ?? []).filter((l) => !firm || !l.firm || l.firm === firm);
     const views = Object.entries(x?.stats ?? {}).sort(([a], [b]) => b.localeCompare(a)).slice(0, 30).reduce((a, [, v]) => a + (v.v ?? 0), 0);
-    return { org, slug, name: marketOf(s).name || s?.company || slug, city: marketOf(s).city || s?.city || "", hidden: d.hidden.has(org), on: !!marketOf(s).on, live: !!y, lots: y?.yard.lots ?? 0, blocks: y?.yard.blocks ?? 0, sqft: y?.yard.sqft ?? 0, leads: leads.length, won: leads.filter((l) => l.status === "won").length, views };
+    return { org, slug, seenAs: maskName(codeOf({ org, firm })), name: marketOf(s).name || s?.company || slug, city: marketOf(s).city || s?.city || "", hidden: d.hidden.has(org), on: !!marketOf(s).on, live: !!y, lots: y?.yard.lots ?? 0, blocks: y?.yard.blocks ?? 0, sqft: y?.yard.sqft ?? 0, leads: leads.length, won: leads.filter((l) => l.status === "won").length, views };
   }));
 }

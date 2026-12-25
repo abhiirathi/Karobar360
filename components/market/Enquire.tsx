@@ -61,7 +61,7 @@ export default function Enquire({ open, onClose, items, seller, want: want0 = "p
     if (!open && d.open) d.close();
   }, [open, want0]);
   const names = [...new Set(items.map((i) => i.company))];
-  const to = seller?.company ?? (names.length === 1 ? names[0] : `${names.length} companies`);
+  const to = seller?.company ?? (names.length === 1 ? names[0] : `${names.length} suppliers`);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
@@ -85,8 +85,8 @@ export default function Enquire({ open, onClose, items, seller, want: want0 = "p
           {done ? (
             <div className="pb-2 pt-4">
               <span className="grid size-12 place-items-center rounded-full bg-accent text-accent-ink"><Check size={24} /></span>
-              <p className="mt-4 text-[1.05rem]">{done.sent.length ? `${list(done.sent)} ${done.sent.length === 1 ? "has" : "have"} your number and what you asked for. They reply to you directly.` : done.sample ? "This was sample stock, so our team has your request and will look for a real match among the companies." : "Your enquiry is in."}</p>
-              {!!done.failed?.length && <p className="mt-2 text-neg">We could not reach {list(done.failed)}. Try them again in a minute, or call them.</p>}
+              <p className="mt-4 text-[1.05rem]">{done.sent.length ? `${list(done.sent)} ${done.sent.length === 1 ? "has" : "have"} your number and what you asked for. They call or message you with an answer.` : done.sample ? "This was sample stock, so our team has your request and will look for a real match among the suppliers." : "Your enquiry is in."}</p>
+              {!!done.failed?.length && <p className="mt-2 text-neg">We could not reach {list(done.failed)}. Try again in a minute.</p>}
               <div className="mt-6 flex flex-wrap gap-2">
                 {seller?.whatsapp && <a className="btn btn-primary" target="_blank" rel="noreferrer" href={waHref(seller.whatsapp, waText(seller, items))} onClick={() => hit(seller.yard, "w")}><WhatsAppIcon size={17} />Continue on WhatsApp</a>}
                 <button type="button" className="btn btn-quiet" onClick={onClose}>Back to the stones</button>
@@ -97,13 +97,13 @@ export default function Enquire({ open, onClose, items, seller, want: want0 = "p
               <Trap r={trap} />
               {items.length > 0 && <ul className="mb-5 divide-y divide-surface-2 rounded-2xl bg-surface px-4">{items.map((i) => <li key={`${i.yard}/${i.id}`} className="flex items-baseline justify-between gap-4 py-2.5 text-[0.95rem]"><span className="min-w-0 truncate font-medium">{i.name} <span className="font-normal text-ink-3">{i.code}</span></span><span className="num shrink-0 text-ink-2">{i.slabs ? `${i.slabs} slab${i.slabs === 1 ? "" : "s"}, ` : ""}{i.sqft ? `${Math.round(i.sqft)} sq ft` : names.length > 1 ? i.company : ""}</span></li>)}</ul>}
               <div role="group" aria-label="What you want" className="mb-5 flex flex-wrap gap-1.5">{WANTS.map(([k, l]) => <button key={k} type="button" className="chip focusable" data-on={want === k} aria-pressed={want === k} onClick={() => setWant(k)}>{l}</button>)}</div>
-              {want === "visit" && <div className="mb-4 grid gap-3 rounded-2xl bg-accent-soft p-4 sm:grid-cols-2"><label className="block"><L>Which day suits you</L><input type="date" className="field num" min={new Date(Date.now() + 19800000).toISOString().slice(0, 10)} value={day} onChange={(e) => setDay(e.target.value)} /></label><label className="block"><L>Time</L><select className="field" value={slot} onChange={(e) => setSlot(e.target.value)}>{["Morning", "Afternoon", "Evening"].map((x) => <option key={x}>{x}</option>)}</select></label><p className="text-[0.88rem] text-ink-2 sm:col-span-2">The company confirms the time with you before you travel.</p></div>}
+              {want === "visit" && <div className="mb-4 grid gap-3 rounded-2xl bg-accent-soft p-4 sm:grid-cols-2"><label className="block"><L>Which day suits you</L><input type="date" className="field num" min={new Date(Date.now() + 19800000).toISOString().slice(0, 10)} value={day} onChange={(e) => setDay(e.target.value)} /></label><label className="block"><L>Time</L><select className="field" value={slot} onChange={(e) => setSlot(e.target.value)}>{["Morning", "Afternoon", "Evening"].map((x) => <option key={x}>{x}</option>)}</select></label><p className="text-[0.88rem] text-ink-2 sm:col-span-2">The supplier confirms the time and place with you before you travel.</p></div>}
               <MeFields me={me} put={(p) => { put(p); setErr(null); }} bad={err} />
               <label className="mt-3 block"><span className="mb-1 block text-[0.88rem] text-ink-2">Anything they should know</span><textarea className="field" rows={3} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Where it will be used, how much you need, when" /></label>
               {err && !["name", "phone", "email"].includes(err.field) && <p role="alert" className="mt-3 rounded-xl bg-neg-soft px-4 py-2.5 text-[0.95rem]">{err.text}</p>}
               <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3">
                 <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Sending…" : "Send enquiry"}</button>
-                <p className="max-w-[34ch] text-[0.84rem] text-ink-3">{seller?.sample ? "Goes to the SankhyaOS team." : `Only ${names.length > 1 && !seller ? "these companies" : to} and the SankhyaOS team see your details.`}</p>
+                <p className="max-w-[34ch] text-[0.84rem] text-ink-3">{seller?.sample ? "Goes to the SankhyaOS team." : `Only ${names.length > 1 && !seller ? "these suppliers" : to} and the SankhyaOS team see your details.`}</p>
               </div>
             </form>
           )}
@@ -132,7 +132,7 @@ export function NeedForm({ stone = "", area = "" }: { stone?: string; area?: str
     <div className="rounded-[20px] bg-surface p-7 text-ink sm:p-9">
       <span className="grid size-12 place-items-center rounded-full bg-accent text-accent-ink"><Check size={24} /></span>
       <h3 className="mt-5 text-[1.4rem] font-semibold tracking-tight">Sent</h3>
-      <p className="mt-2 max-w-[48ch] text-ink-2">{done.length ? `Sent to ${done.join(", ")}. They have stone that fits and will contact you with a price.` : "No listed company has this in stock today. Our team has your requirement and will look for it."}</p>
+      <p className="mt-2 max-w-[48ch] text-ink-2">{done.length ? `Sent to ${done.join(", ")}. They have stone that fits and will contact you with a price.` : "No listed supplier has this in stock today. Our team has your requirement and will look for it."}</p>
       <button type="button" className="btn btn-quiet mt-6" onClick={() => { setDone(null); setF({ stone: "", use: "", area: "", budget: "", by: "" }); setMessage(""); }}>Post another</button>
     </div>
   );
@@ -151,7 +151,7 @@ export function NeedForm({ stone = "", area = "" }: { stone?: string; area?: str
       {err && !["name", "phone", "email", "stone"].includes(err.field) && <p role="alert" className="mt-3 rounded-xl bg-neg-soft px-4 py-2.5 text-[0.95rem]">{err.text}</p>}
       <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3">
         <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Sending…" : "Ask for quotes"}</button>
-        <p className="max-w-[40ch] text-[0.84rem] text-ink-3">Your details go to at most five companies with matching stock, and to the SankhyaOS team.</p>
+        <p className="max-w-[40ch] text-[0.84rem] text-ink-3">Your details go to at most five suppliers with matching stock, and to the SankhyaOS team.</p>
       </div>
     </form>
   );

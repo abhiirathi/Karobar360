@@ -23,7 +23,7 @@ const KINDS: { key: Tex; name: string; q: string; tex: Tex[] }[] = [
 const ROOM: Tex[] = ["calacatta", "statuario", "udaipur", "marquina", "travertine", "onyx", "rainforest", "fantasy", "crema", "jalore", "kota", "galaxy"];
 const TOOLS = [
   { h: "/marketplace/stones?photo=1", i: Camera, t: "Match a photo", d: "Find the nearest slabs to a stone you saw" }, { h: "/marketplace/planner", i: Ruler, t: "Plan a project", d: "Rooms in, stone to buy and lots that fit out" },
-  { h: "/marketplace/requirement", i: MessagesSquare, t: "Get quotes", d: "Say it once, up to five companies answer" },
+  { h: "/marketplace/requirement", i: MessagesSquare, t: "Get quotes", d: "Say it once, up to five suppliers answer" },
 ];
 
 export default async function Today() {
@@ -52,7 +52,7 @@ export default async function Today() {
       <div className="mt-6 overflow-hidden"><Rack stones={rack} /></div>
 
       <section className="mk-wrap pt-16">
-        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3"><div><h2 className="mk-h2">Stock board</h2><p className="mt-1 text-ink-2">{real ? "Newest first. A slab that is billed or reserved leaves this list by itself." : "Sample stock from our demo yard, until the first companies go live."}</p></div><Link href="/marketplace/stones" className="btn btn-quiet !bg-surface">See all {nf(m.listings.length - blocks)} lots</Link></div>
+        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3"><div><h2 className="mk-h2">Stock board</h2><p className="mt-1 text-ink-2">{real ? "Newest first. A slab that is billed or reserved leaves this list by itself." : "Sample stock from our demo yard, until the first suppliers go live."}</p></div><Link href="/marketplace/stones" className="btn btn-quiet !bg-surface">See all {nf(m.listings.length - blocks)} lots</Link></div>
         {news.length ? <ul className="mk-panel mt-5 divide-y divide-surface-2 overflow-hidden">{news.map((x) => <StockRow key={`${x.yard}/${x.id}`} x={x} />)}</ul> : <p className="mk-panel mt-5 p-7 text-ink-2">Nothing is listed at this moment. Get quotes, and we will find your stone.</p>}
       </section>
 

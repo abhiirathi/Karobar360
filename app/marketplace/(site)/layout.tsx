@@ -11,7 +11,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
         <Rail company={!!u} />
         <div className="min-w-0 pb-24 lg:pb-0">
           <main id="main" className="min-h-[80vh]">{children}</main>
-          <footer className="mk-wrap pb-10 pt-20 text-[0.86rem] text-ink-3"><p className="max-w-[90ch] border-t border-surface-3 pt-6">You deal with the company directly; SankhyaOS takes no part in the sale. Stock and prices can change before you book, so confirm size, shade and price first. Room views and stones marked as drawings were made for this site.</p></footer>
+          <footer className="mk-wrap pb-10 pt-20 text-[0.86rem] text-ink-3"><p className="max-w-[90ch] border-t border-surface-3 pt-6">SankhyaOS passes your enquiry to the supplier and takes no part in the sale. Stock and prices can change before you book, so confirm size, shade and price first. Room views and stones marked as drawings were made for this site.</p></footer>
         </div>
       </div>
     </SavedProvider>

@@ -5,6 +5,7 @@ import { json } from "@/lib/server/auth";
 import { notify } from "@/lib/server/notify";
 import { allowAttempt, clientIp } from "@/lib/server/license";
 import { SAMPLE_SLUG, addLead, countHit, loadMarket, loadYard, matchNeed, tellCompany, wantLabel, type YardStock } from "@/lib/server/market";
+import { isCode, maskName } from "@/lib/market/mask";
 import type { Lead, LeadItem } from "@/lib/market/types";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +38,7 @@ export async function POST(req: Request) {
   const d = phone.replace(/\D/g, "");
   if (d.length < 8 || d.length > 15) return json({ error: "Enter a mobile number with all its digits, so they can call you.", field: "phone" }, 400);
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Check the email address.", field: "email" }, 400);
-  if (!(await allowAttempt([`mke:${clientIp(req)}`], 12, 3600))) return json({ error: "You have sent several enquiries in the last hour. Try again later, or call the company." }, 429);
+  if (!(await allowAttempt([`mke:${clientIp(req)}`], 12, 3600))) return json({ error: "You have sent several enquiries in the last hour. Try again later." }, 429);
   const want = WANTS.includes(b.want) ? String(b.want) : "price";
   const origin = new URL(req.url).origin;
   const who = { name, phone, email, city, role, message };
@@ -48,20 +49,20 @@ export async function POST(req: Request) {
     if (!need.stone) return json({ error: "Say which stone or colour you need.", field: "stone" }, 400);
     const base = { ...who, kind: "need" as const, want, items: [], need };
     const market = await loadMarket().catch(() => null);
-    const sent: string[] = [];
+    const sent: string[] = [], told: string[] = []; // `told` is for us; the buyer gets the names the marketplace uses
     for (const slug of market ? matchNeed(market, need) : []) {
       const y = await loadYard(slug).catch(() => null);
       if (!y?.org) continue;
       try {
         const lead = await addLead(y.org, { ...base, ...(y.firm ? { firm: y.firm } : {}) });
-        sent.push(y.yard.name);
+        sent.push(maskName(y.code)); told.push(y.yard.name);
         after(async () => { await tellCompany(y, lead); await countHit(y.org, "e"); });
       } catch (e) { console.error("market need", slug, e); }
     }
     const line = [need.stone, need.use, need.area ? `${need.area} sq ft` : "", need.budget ? `₹${need.budget} per sq ft` : "", need.by && `by ${need.by}`, message].filter(Boolean).join(" · ");
     after(async () => {
-      await keep(base, null, sent.join(", "), line);
-      await notify({ subject: `Marketplace requirement: ${need.stone}`, replyTo: email || undefined, origin, fields: { Name: name, Mobile: phone, Email: email, City: city, Buyer: role, Needs: line, "Sent to": sent.join(", ") || "No company had matching stock" } }).catch(() => false);
+      await keep(base, null, told.join(", "), line);
+      await notify({ subject: `Marketplace requirement: ${need.stone}`, replyTo: email || undefined, origin, fields: { Name: name, Mobile: phone, Email: email, City: city, Buyer: role, Needs: line, "Sent to": told.join(", ") || "No company had matching stock" } }).catch(() => false);
     });
     return json({ ok: true, sent });
   }
@@ -75,7 +76,9 @@ export async function POST(req: Request) {
   let sample = false, gone = 0;
   for (const slug of slugs) {
     const y: YardStock | null = await loadYard(slug, viewer).catch(() => null);
-    if (!y) { failed.push(slug); continue; }
+    if (!y) { failed.push(isCode(slug) ? maskName(slug) : "the company"); continue; }
+    // Asked on the marketplace, the answer never says who the supplier is. On the company's own site it has its name.
+    const as = isCode(slug) ? maskName(slug) : y.yard.name;
     const items: LeadItem[] = [];
     for (const a of asked.filter((x) => x?.yard === slug)) {
       const x = y.list.find((q) => q.id === String(a.id));
@@ -94,15 +97,15 @@ export async function POST(req: Request) {
     }
     try {
       const lead = await addLead(y.org, base);
-      sent.push(y.yard.name);
+      sent.push(as);
       after(async () => { await tellCompany(y, lead); await countHit(y.org, "e"); await keep(base, y.org, y.yard.name, line); });
     } catch (e) {
       // It could not be put in their dashboard: it still reaches their email and our requests, so the buyer is not lost.
       console.error("market lead", slug, e);
       const mailed = await tellCompany(y, { ...base, id: "", at: new Date().toISOString(), status: "new" }).catch(() => false);
-      if ((await keep(base, y.org, y.yard.name, line)) || mailed) sent.push(y.yard.name); else failed.push(y.yard.name);
+      if ((await keep(base, y.org, y.yard.name, line)) || mailed) sent.push(as); else failed.push(as);
     }
   }
-  if (!sent.length && !sample) return json({ error: gone ? "That stone has just sold out. Pick another, or post what you need." : "We could not send that. Try again in a minute, or call the company." }, gone ? 409 : 503);
+  if (!sent.length && !sample) return json({ error: gone ? "That stone has just sold out. Pick another, or post what you need." : "We could not send that. Try again in a minute." }, gone ? 409 : 503);
   return json({ ok: true, sent, sample, failed });
 }

@@ -114,7 +114,7 @@ export default function Rack({ stones }: { stones: RackStone[] }) {
           <span className="cond text-[1.9rem] sm:text-[2.3rem]" translate="no">{s.name}</span>
           <span className="num ml-3 text-[0.98rem] text-ink-2">{s.lots ? `${nf(s.sqft)} sq ft in ${s.lots} ${s.sample ? "sample " : ""}lot${s.lots === 1 ? "" : "s"} right now` : "None listed today"}</span>
         </div>
-        {s.pick ? <StockLink f={{ q: s.pick.q }} className="btn btn-quiet !bg-surface sm:ml-auto">See these slabs</StockLink> : <Link href={s.lots ? s.href : `/marketplace/requirement?stone=${encodeURIComponent(s.name)}`} className="btn btn-quiet sm:ml-auto">{s.lots ? "See these slabs" : "Ask companies for it"}</Link>}
+        {s.pick ? <StockLink f={{ q: s.pick.q }} className="btn btn-quiet !bg-surface sm:ml-auto">See these slabs</StockLink> : <Link href={s.lots ? s.href : `/marketplace/requirement?stone=${encodeURIComponent(s.name)}`} className="btn btn-quiet sm:ml-auto">{s.lots ? "See these slabs" : "Ask suppliers for it"}</Link>}
       </div>
     </div>
   );

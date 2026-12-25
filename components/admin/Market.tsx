@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { Badge, Note, Table, type Col } from "@/components/stone/ui";
 
-type Yard = { org: string; slug: string; name: string; city: string; hidden: boolean; on: boolean; live: boolean; lots: number; blocks: number; sqft: number; leads: number; won: number; views: number };
+type Yard = { org: string; slug: string; seenAs: string; name: string; city: string; hidden: boolean; on: boolean; live: boolean; lots: number; blocks: number; sqft: number; leads: number; won: number; views: number };
 const n = (v: number) => v.toLocaleString("en-IN");
 
 /** /admin → Marketplace: the companies on it and how it goes for them, and a switch to take a page down. */
@@ -20,7 +20,7 @@ export default function Market() {
   if (err) return <Note tone="neg">{err}</Note>;
   if (!rows) return <p className="text-ink-3">Loading…</p>;
   const cols: Col<Yard & { id: string }>[] = [
-    { key: "n", label: "Company", render: (y) => <div><div className="font-medium">{y.name}</div><div className="text-[0.8rem] text-ink-3">{y.city}</div></div>, sort: (y) => y.name },
+    { key: "n", label: "Company", render: (y) => <div><div className="font-medium">{y.name}</div><div className="text-[0.8rem] text-ink-3">{[y.city, `buyers see ${y.seenAs}`].filter(Boolean).join(" · ")}</div></div>, sort: (y) => y.name },
     { key: "s", label: "Page", render: (y) => (y.hidden ? <Badge tone="neg">Taken down</Badge> : y.live ? <Badge tone="good">Live</Badge> : <Badge>{y.on ? "Account locked" : "Off"}</Badge>), sort: (y) => (y.live ? 0 : 1) },
     { key: "k", label: "Stock shown", render: (y) => <span className="num">{`${n(y.lots)} lots, ${n(y.blocks)} blocks, ${n(y.sqft)} sq ft`}</span>, sort: (y) => y.sqft },
     { key: "v", label: "Views, 30 days", render: (y) => <span className="num">{n(y.views)}</span>, sort: (y) => y.views, align: "right" },
@@ -29,8 +29,8 @@ export default function Market() {
   ];
   return (
     <div>
-      <Note>Companies switch their own page on in their dashboard (Marketplace → My page). Every enquiry is also kept under Requests. Taking a page down hides it from buyers; the company sees a notice.</Note>
-      <div className="mt-4"><Table rows={rows.map((y) => ({ ...y, id: y.org }))} cols={cols} empty="No company has opened its page yet." search={(y) => `${y.name} ${y.city} ${y.slug}`} /></div>
+      <Note>Companies switch their own page on in their dashboard (Marketplace → My page). On the marketplace buyers see a supplier number, never the company; its own site keeps its name. Every enquiry is also kept under Requests. Taking a page down hides it from buyers; the company sees a notice.</Note>
+      <div className="mt-4"><Table rows={rows.map((y) => ({ ...y, id: y.org }))} cols={cols} empty="No company has opened its page yet." search={(y) => `${y.name} ${y.city} ${y.slug} ${y.seenAs}`} /></div>
     </div>
   );
 }
