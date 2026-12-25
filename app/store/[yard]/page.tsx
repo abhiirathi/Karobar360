@@ -29,7 +29,7 @@ export async function generateMetadata({ params, searchParams }: P): Promise<Met
   const r = await get(yard);
   if (!r) return { title: "Company not found", robots: { index: false } };
   const y = r.yard, d = `${y.name}${y.city ? `, ${y.city}` : ""}: ${y.lots} slab lots and ${y.blocks} blocks in stock now. ${y.tagline}`.trim(), img = y.cover ? (y.cover.startsWith("/api/") ? `${y.cover}?w=1280` : y.cover) : "/market/share.jpg";
-  return { title: { absolute: `${y.name}${y.city ? `, ${y.city}` : ""}` }, description: d, alternates: { canonical: publicUrl(y.slug) }, robots: { index: !y.sample && r.on }, openGraph: { type: "website", siteName: y.name, url: publicUrl(y.slug), title: y.name, description: d, images: [img] }, twitter: { card: "summary_large_image", title: y.name, description: d, images: [img] } };
+  return { title: { absolute: `${y.name}${y.city ? `, ${y.city}` : ""}` }, description: d, alternates: { canonical: publicUrl(y.slug) }, openGraph: { type: "website", siteName: y.name, url: publicUrl(y.slug), title: y.name, description: d, images: [img] }, twitter: { card: "summary_large_image", title: y.name, description: d, images: [img] } };
 }
 
 export default async function Company({ params, searchParams }: P) {
