@@ -92,6 +92,9 @@ export interface Listing {
 /** The owner's view of the same stock (sq ft): in the dashboard, and what of it buyers see. shown + kept + hidden + unit = sqft. */
 export interface OwnStock { sqft: number; lots: number; blocks: number; shown: number; shownLots: number; shownBlocks: number; /** reserved for a customer */ kept: number; /** still at the manufacturing unit */ unit: number; hidden: number; noPhoto: number }
 
+/** A company's own site as it sees it itself: never opened yet, open to buyers, switched off by the company, or taken down by us. */
+export type PageState = "new" | "open" | "off" | "down";
+
 export type ListingFull = Listing & { items: PubSlab[] };
 
 export interface Yard {

@@ -15,7 +15,7 @@ const WEB = "https://www.sankhyaos.co.in/stone?v=settings&t=market";
  * and the company's own page. Each saves at once. Leaving the marketplace keeps the own page, stock and past enquiries.
  */
 export default function MarketSetting({ ctx, m }: { ctx: Ctx; m: MarketState }) {
-  const S = ctx.root.settings, can = ctx.edit("settings"), cloud = ctx.mode === "cloud", shared = !!m.info?.demo, phone = usePhone();
+  const S = ctx.root.settings, can = ctx.edit("settings"), cloud = ctx.mode === "cloud", shared = !!m.info?.demo, down = !!m.info?.hidden, phone = usePhone();
   // A company with one business has "" as its firm, so "nothing is being saved" is null.
   const [busy, setBusy] = useState<string | null>(null), [err, setErr] = useState(""), [undo, setUndo] = useState(0);
   // Not saved: the switch is drawn afresh, showing what is really set.
@@ -58,7 +58,7 @@ export default function MarketSetting({ ctx, m }: { ctx: Ctx; m: MarketState }) 
       {cloud && !m.info && m.err && <div className="mb-3"><Note tone="warn">{m.err}</Note></div>}
       <div className="space-y-4">
         {rows.map((f) => {
-          const x = pageSettings(S, f.id), on = !!x.on, listed = inMarket(x), slug = (cloud ? m.info?.slugs[f.id] : x.slug) ?? "", off = !can || shared || busy === f.id || (cloud && !m.info);
+          const x = pageSettings(S, f.id), on = !!x.on && !down, listed = inMarket(x) && !down, slug = (cloud ? m.info?.slugs[f.id] : x.slug) ?? "", off = !can || shared || down || busy === f.id || (cloud && !m.info);
           return (
             <div key={f.id || "one"} className="overflow-hidden rounded-2xl bg-surface">
               {group && <h3 className="px-4 pt-3.5 text-[1rem] font-semibold" translate="no">{f.name}</h3>}
@@ -73,7 +73,7 @@ export default function MarketSetting({ ctx, m }: { ctx: Ctx; m: MarketState }) 
                 <li className="flex items-start gap-4 px-4 py-3.5">
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium">Own page for buyers</span>
-                    <span className="mt-0.5 block text-[0.86rem] text-ink-3">{on ? "On: anyone with the link can open it." : "Off: only your team can open it. The marketplace needs this page, so it is off too."}</span>
+                    <span className="mt-0.5 block text-[0.86rem] text-ink-3">{on ? "On: anyone with the link can open it." : "Off: buyers who open the link see “This page is not here”. The marketplace needs this page, so it is off too."}</span>
                     {on && slug && <a className="mt-1 inline-block max-w-full truncate text-[0.86rem] font-medium text-accent underline-offset-4 hover:underline" translate="no" href={cloud ? `/marketplace/open${f.id ? `?firm=${encodeURIComponent(f.id)}` : ""}` : "/marketplace/sample-yard"} target="_blank" rel="noreferrer">{publicUrl(slug).replace("https://", "")}</a>}
                   </span>
                   <Switch key={`p${undo}`} on={on} disabled={off} label={group ? `${f.name}: own page for buyers` : "Own page for buyers"} onChange={(v) => void change(f.id, (q) => withPage(q, v), v ? "Your page is open to buyers." : "Your page is off. Buyers no longer see it.")} />

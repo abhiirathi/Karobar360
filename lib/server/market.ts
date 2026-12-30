@@ -24,7 +24,7 @@ import { inMarket, ownStock, pageFirm, pageSettings, setPageSettings, stockOf } 
 import { alertNumbers, leadAlert } from "@/lib/market/alert";
 import { sendLeadAlert } from "./whatsapp";
 import { allowAttempt } from "./license";
-import type { Lead, Listing, ListingFull, MarketStats, OwnStock, Yard } from "@/lib/market/types";
+import type { Lead, Listing, ListingFull, MarketStats, OwnStock, PageState, Yard } from "@/lib/market/types";
 
 const STOCK_TTL = 4_000; // a sale shows within this many ms, plus the page's own refresh
 const DIR_TTL = 20_000;
@@ -185,7 +185,7 @@ async function readStock(org: string, ttl = STOCK_TTL): Promise<StockIn> {
 /** Called after a company saves on this server, so its next view is worked out afresh. */
 export const freshStock = (org: string) => { stock.delete(org); };
 
-export type YardStock = { org: string; firm: string; /** its name on the marketplace, as a code */ code: string; yard: Yard; list: ListingFull[]; data: StockIn; leadEmail: string; /** numbers told on WhatsApp */ alertTo: string[]; lang: "en" | "hi"; /** buyers can see it */ on: boolean; /** its stock is on the shared marketplace too */ listed: boolean; /** the company itself is looking */ own?: OwnStock };
+export type YardStock = { org: string; firm: string; /** its name on the marketplace, as a code */ code: string; yard: Yard; list: ListingFull[]; data: StockIn; leadEmail: string; /** numbers told on WhatsApp */ alertTo: string[]; lang: "en" | "hi"; /** buyers can see it */ on: boolean; /** its stock is on the shared marketplace too */ listed: boolean; state: PageState; /** the company itself is looking */ own?: OwnStock };
 
 /**
  * A firm's page. `viewer` is the company of the person looking: it sees its own page before buyers do, with its stock read
@@ -211,7 +211,7 @@ export async function loadYard(key: string, viewer = ""): Promise<YardStock | nu
   // A code is only used on the marketplace: a company that opted out is not there, not even for itself.
   if (isCode(key) && m.listed === false) return null;
   const list = listingsOf({ slug }, data);
-  return { org: ref.org, firm, code: codeOf(ref), yard: yardOf({ slug }, data, list), list, data, leadEmail: m.email ?? "", alertTo: alertNumbers(m, data.settings.phone), lang: all.settings.whatsapp?.lang === "hi" ? "hi" : "en", on, listed: on && inMarket(m), ...(own ? { own: ownStock(all, firm) } : {}) };
+  return { org: ref.org, firm, code: codeOf(ref), yard: yardOf({ slug }, data, list), list, data, leadEmail: m.email ?? "", alertTo: alertNumbers(m, data.settings.phone), lang: all.settings.whatsapp?.lang === "hi" ? "hi" : "en", on, listed: on && inMarket(m), state: d.hidden.has(ref.org) ? "down" : m.on ? "open" : m.on === false ? "off" : "new", ...(own ? { own: ownStock(all, firm) } : {}) };
 }
 
 // ─── The sample company: the shared demo account, always marked as a sample ───
@@ -243,7 +243,7 @@ async function sampleYard(): Promise<YardStock> {
   const o = { slug: SAMPLE_SLUG, sample: true };
   // The drawn stone first: several demo photos show the same rock.
   const list = listingsOf(o, data).map((x) => ({ ...x, code: /^[\w./-]{1,20}$/.test(x.code) ? x.code : "", photos: x.kind === "slab" ? [texUrl(x.tex)] : x.photos }));
-  return { org: "", firm: "", code: SAMPLE_SLUG, on: true, listed: true, yard: { ...yardOf(o, data, list), phone: "", whatsapp: "", address: "" }, list, data, leadEmail: "", alertTo: [], lang: "en" };
+  return { org: "", firm: "", code: SAMPLE_SLUG, on: true, listed: true, state: "open", yard: { ...yardOf(o, data, list), phone: "", whatsapp: "", address: "" }, list, data, leadEmail: "", alertTo: [], lang: "en" };
 }
 
 const alsoCalled = (y: YardStock) => [y.data.settings.company ?? "", ...(y.data.settings.firms ?? []).map((f) => f.name)];
