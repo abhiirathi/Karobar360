@@ -14,6 +14,8 @@ import { F, Grid, Note, NumIn, Section, Sel, TextIn, usePhone } from "./ui";
 import FirmsSettings from "./Firms";
 import LogoSetting from "./LogoSetting";
 import MenuSettings, { Switch } from "./MenuSettings";
+import MarketSetting from "./MarketSetting";
+import type { MarketState } from "./Market";
 import { jobSettings } from "@/lib/stone/jobwork";
 import type { JobSettings } from "@/lib/stone/types";
 import { WeighbridgeSettings } from "./Weigh";
@@ -29,12 +31,13 @@ const SETTINGS_HINT: Record<string, string> = {
   company: "Company on invoices, GSTIN, address, logo",
   money: "Valuations and prices, ledgers, settled invoices",
   production: "Quarries, machines, rates, job work",
+  market: "Show your stock there, or not",
   menu: "Sections in the menu",
   data: "Backup, restore, Excel import",
   account: "Plan, updates, Combo version",
 };
 
-export default function SettingsView({ ctx }: { ctx: Ctx }) {
+export default function SettingsView({ ctx, market }: { ctx: Ctx; market: MarketState }) {
   const { db, update, reset, replace } = ctx;
   const phone = usePhone();
   const [s, setS] = useState<StoneSettings>({ ...db.settings });
@@ -43,6 +46,7 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
   const set = <K extends keyof StoneSettings>(k: K, v: StoneSettings[K]) => { setMsg(""); setS((x) => ({ ...x, [k]: v })); };
   const g = checkGstin(s.gstin);
   const firm = ctx.firm;
+  // Logo, menu and marketplace save by themselves: the copy this form was opened with must not undo them.
   const save = () => {
     // Pen drive: switching on another type of business must stay inside the package.
     if (ctx.pack) {
@@ -56,9 +60,9 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
         // Company details and sections belong to the selected firm; rates and clean-up are shared by the group.
         const firms = (d.settings.firms ?? []).map((x) => x.id === firm.id ? { ...x, name: s.company, gstin: s.gstin, address: s.address, city: s.city, state: s.state, pincode: s.pincode ?? "", phone: s.phone, invoicePrefix: s.invoicePrefix, firstInvoiceNo: s.firstInvoiceNo, modules: modulesOf(s) } : x);
         const keep = { company: d.settings.company, gstin: d.settings.gstin, address: d.settings.address, city: d.settings.city, state: d.settings.state, pincode: d.settings.pincode, phone: d.settings.phone, logo: d.settings.logo, invoicePrefix: d.settings.invoicePrefix, firstInvoiceNo: d.settings.firstInvoiceNo, modules: d.settings.modules };
-        d.settings = { ...d.settings, ...s, ...keep, firms, catalogue: d.settings.catalogue, dashboard: d.settings.dashboard, hiddenNav: d.settings.hiddenNav, shownNav: d.settings.shownNav, hideMoney: d.settings.hideMoney, hideMoneyDrive: d.settings.hideMoneyDrive };
+        d.settings = { ...d.settings, ...s, ...keep, firms, catalogue: d.settings.catalogue, dashboard: d.settings.dashboard, market: d.settings.market, hiddenNav: d.settings.hiddenNav, shownNav: d.settings.shownNav, hideMoney: d.settings.hideMoney, hideMoneyDrive: d.settings.hideMoneyDrive };
       } else {
-        d.settings = { ...d.settings, ...s, firms: d.settings.firms, logo: d.settings.logo, catalogue: d.settings.catalogue, dashboard: d.settings.dashboard, hiddenNav: d.settings.hiddenNav, shownNav: d.settings.shownNav, hideMoney: d.settings.hideMoney, hideMoneyDrive: d.settings.hideMoneyDrive };
+        d.settings = { ...d.settings, ...s, firms: d.settings.firms, logo: d.settings.logo, catalogue: d.settings.catalogue, dashboard: d.settings.dashboard, market: d.settings.market, hiddenNav: d.settings.hiddenNav, shownNav: d.settings.shownNav, hideMoney: d.settings.hideMoney, hideMoneyDrive: d.settings.hideMoneyDrive };
       }
     });
     setMsg("Saved.");
@@ -107,7 +111,7 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
   return (
     <div className="max-w-3xl">
       {/* Save stays in view while scrolling: top right on a computer, bottom right on a phone (above the tabs there). */}
-      {canEdit && (
+      {canEdit && tab !== "market" && (
         <div className="no-print fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-30 flex items-center gap-2 lg:bottom-auto lg:right-10 lg:top-6">
           {msg && <span className="rounded-full bg-surface px-3 py-1.5 text-sm text-ink-2 shadow">{msg}</span>}
           <button className="btn btn-primary shadow-lg" onClick={save}>Save settings</button>
@@ -198,6 +202,7 @@ export default function SettingsView({ ctx }: { ctx: Ctx }) {
       {M.jobwork && <JobDefaults s={s} onChange={(j) => set("jobwork", j)} />}
       {canEdit && hasBlocks(M) && ctx.mode !== "offline" && <WeighbridgeSettings ctx={ctx} />}
       </>}
+      {tab === "market" && <MarketSetting ctx={ctx} m={market} />}
       {tab === "menu" && <>
       {!phone && <MenuSettings ctx={ctx} />}
       </>}

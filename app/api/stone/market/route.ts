@@ -3,7 +3,7 @@ import { rpc } from "@/lib/server/db";
 import { currentUser, json } from "@/lib/server/auth";
 import { isDemo } from "@/lib/demo";
 import { level, permsOf } from "@/lib/stone/perm";
-import { claimSlug, freshStock, isHidden, leadsOf, patchLead, publishPage, removeLead, slugsOf } from "@/lib/server/market";
+import { claimSlug, ensureSlug, freshStock, isHidden, leadsOf, patchLead, publishPage, removeLead, slugsOf } from "@/lib/server/market";
 import { sendLeadAlert, waReady } from "@/lib/server/whatsapp";
 import { alertNumbers, leadAlert } from "@/lib/market/alert";
 import { allowAttempt } from "@/lib/server/license";
@@ -50,6 +50,14 @@ export async function POST(req: Request) {
       if (!(await claimSlug(org, slug, String(b.firm ?? "").slice(0, 60)))) return json({ error: "Another company has this address. Try adding your city.", taken: true }, 409);
       freshStock(org);
       return json({ ok: true, slug });
+    }
+    // The address of a firm's page, made from its name when it has none yet (Settings → Marketplace).
+    if (b.action === "address") {
+      if (level(p, "settings") !== "edit") return json({ error: "Only people who can change company settings can do this." }, 403);
+      if (isDemo(u.me)) return json({ error: "The demo account already shows as the sample company. Open your own page from your company account." }, 403);
+      const firm = String(b.firm ?? "").slice(0, 60);
+      if (firm && p.firms?.length && !p.firms.includes(firm)) return json({ error: "This is another firm of your group." }, 403);
+      return json({ ok: true, slug: (await ensureSlug(org, firm)).slug });
     }
     // On the marketplace for buyers, or off it, from the bar on the page itself.
     if (b.action === "publish") {

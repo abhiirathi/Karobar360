@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Eye, EyeOff, ImagePlus, Settings2 } from "lucide-react";
+import { ChevronDown, Eye, EyeOff, ImagePlus, Settings2, Store } from "lucide-react";
 import type { OwnStock } from "@/lib/market/types";
 import { Roll, useLiveMap } from "../live";
 import { useWhere } from "../where";
@@ -18,7 +18,7 @@ const PARTS: Seg[] = [
  * Only the company itself sees this, on top of its own page: its stock as SankhyaOS has it, how much of it buyers can take,
  * and the switch that opens the page to them.
  */
-export default function OwnerBar({ start, on: was, firm, firms, can, preview }: { start: OwnStock; on: boolean; firm: string; firms: { id: string; name: string }[]; can: boolean; preview: boolean }) {
+export default function OwnerBar({ start, on: was, listed, firm, firms, can, preview }: { start: OwnStock; on: boolean; /** on the shared marketplace too */ listed: boolean; firm: string; firms: { id: string; name: string }[]; can: boolean; preview: boolean }) {
   const { main } = useWhere(), live = useLiveMap(), o = live.own ?? start, router = useRouter();
   const [set, setSet] = useState<boolean | null>(null), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [open, setOpen] = useState(false);
   const on = set ?? live.on ?? was, parts = PARTS.filter((p) => o[p.k] > 0), sum = Math.max(1, parts.reduce((a, p) => a + o[p.k], 0)), q = firm ? `?firm=${encodeURIComponent(firm)}` : "";
@@ -38,6 +38,7 @@ export default function OwnerBar({ start, on: was, firm, firms, can, preview }: 
           <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
             {firms.length > 1 && <label className={open ? "" : "max-sm:hidden"}><span className="sr-only">Firm</span><select className="h-9 max-w-56 rounded-full bg-white/12 px-3.5 text-[0.88rem] text-white [&>option]:text-black" value={firm} onChange={(e) => { window.location.href = `${main}/marketplace/open?firm=${encodeURIComponent(e.target.value)}`; }}>{firms.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>}
             <button type="button" role="switch" aria-checked={on} disabled={!can || busy} onClick={flip} title={can ? undefined : "Only the owner, or someone who can change company settings, can do this"} className={`focusable flex h-9 items-center gap-2 rounded-full px-3.5 text-[0.88rem] font-medium transition-colors ${on ? "bg-[#7fd6ae] text-[#0a2318]" : "bg-white text-[#12241c]"}`}>{on ? <Eye size={15} /> : <EyeOff size={15} />}{busy ? "Saving…" : on ? "Buyers can see this page" : "Show this page to buyers"}</button>
+            {on && <a href={`${main}/stone?v=settings&t=market`} title="Change this in Settings, Marketplace" className={`focusable flex h-9 items-center gap-2 rounded-full bg-white/12 px-3.5 text-[0.88rem] font-medium hover:bg-white/20 ${open ? "" : "max-sm:hidden"}`}><Store size={15} />{listed ? "On the marketplace" : "Not on the marketplace"}</a>}
             <a href={`${main}/marketplace/manage${q}`} className={`focusable flex h-9 items-center gap-2 rounded-full bg-white/12 px-3.5 text-[0.88rem] font-medium hover:bg-white/20 ${open ? "" : "max-sm:hidden"}`}><Settings2 size={15} />Edit page</a>
           </div>
         </div>
@@ -49,6 +50,7 @@ export default function OwnerBar({ start, on: was, firm, firms, can, preview }: 
           <p><b className="font-semibold text-white">Always in step.</b> Bill, reserve or add slabs in SankhyaOS and this page follows in a few seconds.</p>
           {o.noPhoto > 0 && <p className="flex items-center gap-2"><ImagePlus size={16} className="shrink-0" /><span>{o.noPhoto} lot{o.noPhoto === 1 ? " has" : "s have"} no photo. <a className="underline underline-offset-4" href={`${main}/stone?v=inventory&t=gallery`} target="_blank" rel="noopener">Add photos in the Gallery</a></span></p>}
           <p>Only your team sees this bar. {on ? (preview ? "The marketplace is still a preview, so only the people you gave access to can open the page." : "Everyone else sees the page below.") : "Until you switch it on, nobody outside your company can open the page."}</p>
+          <p><b className="font-semibold text-white">Marketplace.</b> {on ? (listed ? "Your stock is on the SankhyaOS marketplace too, without your name." : "Your stock is not on the SankhyaOS marketplace. Only people with your link find this page.") : "Being on the SankhyaOS marketplace is optional."} <a className="underline underline-offset-4" href={`${main}/stone?v=settings&t=market`}>Change it in Settings</a></p>
         </div>}
       </div>
     </section>

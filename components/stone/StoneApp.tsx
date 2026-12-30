@@ -130,6 +130,7 @@ export const settingsTabs = (mods: Modules): NavChild[] => [
   { sub: "company", label: "Company", show: true },
   { sub: "money", label: "Prices & accounts", show: true },
   { sub: "production", label: "Production", show: !!(mods.quarry || mods.processing || mods.jobwork || hasBlocks(mods)) },
+  { sub: "market", label: "Marketplace", show: true },
   { sub: "menu", label: "Menu", show: true },
   { sub: "data", label: "Data & backup", show: true },
   { sub: "account", label: "Plan & updates", show: true },
@@ -544,7 +545,7 @@ export default function StoneApp({ mode, initialView, initialSub, solo = false }
         {shown === "parties" && <Parties ctx={ctx} kind={(childSub || "customer") as PartyKind} key={childSub} />}
         {shown === "tally" && <TallyView ctx={ctx} />}
         {shown === "team" && <Team ctx={ctx} />}
-        {shown === "settings" && <SettingsView ctx={ctx} />}
+        {shown === "settings" && <SettingsView ctx={ctx} market={market} />}
         {shown === "help" && <Help ctx={ctx} />}
         {shown === "services" && <Services ctx={ctx} key={navN} />}
         {shown === "pricing" && <Pricing prefill={{ name: me?.name, company: db.settings.company, phone: db.settings.phone }} />}

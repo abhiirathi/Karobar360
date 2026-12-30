@@ -39,6 +39,15 @@ Signing in happens on www only, and that cookie never reaches a company's site. 
 1. GoDaddy DNS for sankhyaos.co.in: CNAME `*` → `cname.vercel-dns.com`, and NS `_acme-challenge` → `ns1.vercel-dns.com` and `ns2.vercel-dns.com`, so that Vercel can renew the certificate. Keep all three. The nameservers stay with GoDaddy.
 2. Vercel → the project → Domains: `*.sankhyaos.co.in`. A new company needs nothing here.
 
+## Being on the marketplace is optional
+
+Settings → Marketplace has two switches for each firm, and each saves at once:
+
+- **List on the SankhyaOS marketplace** (`market.listed`; unset counts as yes, so pages opened before this switch stayed listed). Off: the stock leaves every list, search, requirement match, sitemap and link by supplier number. The company's own site, its stock and its past enquiries stay. A photo already kept by the CDN can still open by its exact address for up to a day.
+- **Own page for buyers** (`market.on`). The marketplace needs it, so closing it takes the stock off the marketplace too. Opening it here does not list the stock.
+
+My page has the first switch as well, and the bar on the company's own site says which it is. `inMarket`, `withMarket` and `withPage` in `lib/market/firm.ts` are the rules; `tests/marketlisting.test.ts` checks them on every route.
+
 ## Preview
 
 Open to everyone since 25 December 2026: `MARKET_PUBLIC` in `lib/market/open.ts` is `true`. Set it to `false` to close it again: then only the logins in `lib/server/marketgate.ts` (and `K360_MARKET_PREVIEW`) can open it, and nothing on the website links to it.
@@ -65,7 +74,7 @@ Only the fields in `Listing` and `Yard` (`lib/market/types.ts`). Costs, supplier
 A company is listed when all of these hold:
 
 1. it has an address in the address book: data section `mktBook` of the shared demo account, `{ yards: { <slug>: { org, firm } }, hidden: { <org>: <when> }, old: { <slug>: { org, firm, at } } }`. It is not in `k_config`: the live `k_admin_config_set` ignores a key it does not know, without an error
-2. its page is on: `market.on` in that firm's page settings
+2. its page is on: `market.on` in that firm's page settings, and it has not opted out: `market.listed` is not `false`
 3. its account is not locked, and /admin has not taken it down (`hidden` in the same record)
 
 ## Where things are kept

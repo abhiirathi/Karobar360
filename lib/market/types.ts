@@ -6,7 +6,8 @@ export type ShowRule = "all" | "photo" | "pick" | "off";
 
 /** A company's page and rules, kept in its settings. Off until the owner switches it on. */
 export interface MarketSettings {
-  on?: boolean;
+  on?: boolean; // its own site is open to buyers
+  listed?: boolean; // false = not on the shared marketplace, only on its own site; unset = there too (inMarket in firm.ts)
   slug?: string; // its address: /marketplace/<slug>
   name?: string; // name on the page, when it differs from the company's
   tagline?: string;
