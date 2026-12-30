@@ -46,6 +46,8 @@ Settings → Marketplace has two switches for each firm, and each saves at once:
 - **List on the SankhyaOS marketplace** (`market.listed`; unset counts as yes, so pages opened before this switch stayed listed). Off: the stock leaves every list, search, requirement match, sitemap and link by supplier number. The company's own site, its stock and its past enquiries stay. A photo already kept by the CDN can still open by its exact address for up to a day.
 - **Own page for buyers** (`market.on`). The marketplace needs it, so closing it takes the stock off the marketplace too. Opening it here does not list the stock.
 
+A page its company switched off (`market.on === false`), or that /admin took down, looks off to its own team too: `components/market/store/ClosedPage.tsx` says what buyers get and offers a preview. A page never opened yet is drawn, so it can be checked first. While /admin has a company taken down, its switches are locked.
+
 My page has the first switch as well, and the bar on the company's own site says which it is. `inMarket`, `withMarket` and `withPage` in `lib/market/firm.ts` are the rules; `tests/marketlisting.test.ts` checks them on every route.
 
 ## Preview

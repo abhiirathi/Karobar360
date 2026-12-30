@@ -64,6 +64,18 @@ describe("listing on the marketplace is a choice", () => {
     const y = (await m.loadYard("whitemansion"))!;
     expect([y.on, y.listed]).toEqual([true, false]);
   });
+  it("tells the company whether its page is new, open, switched off or taken down by us; buyers get nothing unless it is open", async () => {
+    for (const [page, state] of [[{}, "new"], [{ on: true }, "open"], [{ on: false }, "off"]] as const) {
+      const m = await open(page);
+      expect((await m.loadYard("whitemansion", ORG))!.state).toBe(state);
+      expect(!!(await m.loadYard("whitemansion"))).toBe(state === "open");
+    }
+    const m = await open({ on: true });
+    await m.hideYard(ORG, true);
+    const own = (await m.loadYard("whitemansion", ORG))!;
+    expect([own.state, own.on, own.listed]).toEqual(["down", false, false]);
+    expect(await m.loadYard("whitemansion")).toBeNull();
+  });
 });
 
 describe("the two switches in Settings", () => {
