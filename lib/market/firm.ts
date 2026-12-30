@@ -25,6 +25,13 @@ export function setPageSettings(s: StoneSettings, firm: string, m: MarketSetting
   if (f) f.market = m; else s.market = m;
 }
 
+/** Is this page's stock on the shared marketplace? Its own site is a separate choice (`on`), and the marketplace needs it open. */
+export const inMarket = (m: MarketSettings) => !!m.on && m.listed !== false;
+/** Settings → Marketplace: on the shared marketplace (which opens the own site too), or off it with the site left as it is. */
+export const withMarket = (m: MarketSettings, on: boolean): MarketSettings => (on ? { ...m, on: true, listed: true } : { ...m, listed: false });
+/** Settings → Marketplace: the own site, open or closed. Opening it here never puts the stock on the marketplace by itself. */
+export const withPage = (m: MarketSettings, on: boolean): MarketSettings => (on && !m.on ? { ...m, on: true, listed: false } : { ...m, on });
+
 /** Slabs are sold from distribution: while a business has that step, a lot still at the unit is not for sale, unless it was put on show by hand. */
 export const forSale = (l: SlabLot, s: StoneSettings) => !!l.market?.show || !hasDistribution({ settings: s } as StoneDB) || lotInDistribution(l, s);
 

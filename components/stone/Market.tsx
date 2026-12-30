@@ -139,7 +139,7 @@ function MyPage({ ctx, m }: { ctx: Ctx; m: MarketState }) {
       if (!next.logo && S.logo?.startsWith("data:image/")) { const l = await post({ action: "photo", data: S.logo }); if (l.ref) next.logo = l.ref; }
     }
     setD(next); keep(next); setBusy("");
-    ctx.say("Your page is live on the marketplace", "good");
+    ctx.say(next.listed === false ? "Your page is live. It is not on the marketplace." : "Your page is live on the marketplace", "good");
     void m.reload();
   };
   const save = async () => {
@@ -203,6 +203,10 @@ function MyPage({ ctx, m }: { ctx: Ctx; m: MarketState }) {
 
       <fieldset disabled={!can} className="contents">
         <div className="h-8" aria-hidden />
+        <Section title="Where buyers find you">
+          <Toggle on={d.listed !== false} onChange={(v) => set({ listed: v })} label="List my stock on the SankhyaOS marketplace" hint="Off: only people with your page's link see it. You can also change this in Settings." />
+        </Section>
+
         <Section title="What buyers see">
           <div className="grid gap-5 lg:grid-cols-2">
             {(["slabs", "blocks"] as const).map((k) => (
