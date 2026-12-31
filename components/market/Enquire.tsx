@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, X } from "lucide-react";
 import WhatsAppIcon from "@/components/WhatsAppIcon";
 import { numText } from "@/lib/market/calc";
+import { track } from "@/lib/track";
 
 export type Ask = { yard: string; id: string; name: string; code: string; company: string; slabIds?: string[]; slabs?: number; sqft?: number };
 export type Seller = { yard: string; company: string; whatsapp?: string; sample?: boolean };
@@ -40,6 +41,7 @@ export async function send(body: Record<string, unknown>): Promise<{ ok: true; s
   try {
     const r = await fetch("/api/market/enquire", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
+    if (r.ok && j.ok) track("Contact", { content_name: "Marketplace enquiry" });
     return r.ok && j.ok ? j : { ok: false, error: j.error ?? "We could not send that. Try again in a minute.", field: j.field };
   } catch { return { ok: false, error: "No connection. Your details are still here; try again when you are online." }; }
 }

@@ -6,7 +6,7 @@ import { Note, Seg, Stat } from "@/components/stone/ui";
 
 /**
  * /admin → Website: the events the site sends to the Meta Pixel, kept in our own database (k_events), so the key
- * numbers of the ads are here without opening Meta: visitors, WhatsApp and call taps, sign-ups started, trials,
+ * numbers of the ads are here without opening Meta: visitors, WhatsApp, calls and enquiries, demo requests and sign-ups, trials,
  * by day, source, campaign, page, city and device. Worked out in the database by k_admin_web_stats.
  */
 type Tot = { visitors: number; sessions?: number; pageviews: number; contacts: number; contact_visitors?: number; demos?: number; leads: number; trials: number };
@@ -21,7 +21,7 @@ type Stats = {
 
 const PIXEL = "https://business.facebook.com/events_manager2/list/pixel/1046209808510999/overview?act=335516146995040";
 const RANGES = [{ key: "1", label: "Today" }, { key: "7", label: "7 days" }, { key: "30", label: "30 days" }, { key: "90", label: "90 days" }] as const;
-const EVENT: Record<string, string> = { PageView: "Page view", Contact: "WhatsApp / call tap", Lead: "Sign-up started", StartTrial: "Trial started", ViewContent: "Sample company opened" };
+const EVENT: Record<string, string> = { PageView: "Page view", Contact: "WhatsApp, call or enquiry", Lead: "Demo request or sign-up", StartTrial: "Trial started", ViewContent: "Sample company opened" };
 const n = (x: number) => x.toLocaleString("en-IN");
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 1000) / 10}%` : "—");
 const dm = (day: string) => new Date(`${day}T12:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
@@ -67,13 +67,13 @@ export default function Website() {
           <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
             <Stat label="Visitors" value={n(t.visitors)} sub={vs(t.visitors, p.visitors, label)} />
             <Stat label="Page views" value={n(t.pageviews)} sub={t.visitors ? `${(t.pageviews / t.visitors).toFixed(1)} per visitor` : vs(t.pageviews, p.pageviews, label)} />
-            <Stat label="WhatsApp / call taps" value={n(t.contacts)} sub={`${pct(t.contact_visitors ?? 0, t.visitors)} of visitors`} tone={t.contacts ? "good" : undefined} />
-            <Stat label="Sign-ups started" value={n(t.leads)} sub={`${pct(t.leads, t.visitors)} of visitors`} tone={t.leads ? "good" : undefined} />
-            <Stat label="Trials started" value={n(t.trials)} sub={`${pct(t.trials, t.leads)} of sign-ups · ${vs(t.trials, p.trials, label)}`} tone={t.trials ? "good" : undefined} />
+            <Stat label="WhatsApp, calls, enquiries" value={n(t.contacts)} sub={`${pct(t.contact_visitors ?? 0, t.visitors)} of visitors`} tone={t.contacts ? "good" : undefined} />
+            <Stat label="Demo requests and sign-ups" value={n(t.leads)} sub={`${pct(t.leads, t.visitors)} of visitors`} tone={t.leads ? "good" : undefined} />
+            <Stat label="Trials started" value={n(t.trials)} sub={`${pct(t.trials, t.leads)} of leads · ${vs(t.trials, p.trials, label)}`} tone={t.trials ? "good" : undefined} />
           </div>
 
           <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-            <Card title="Visitors per day" sub="Hover a day for its taps, sign-ups and trials">
+            <Card title="Visitors per day" sub="Hover a day for its contacts, leads and trials">
               {s.daily.some((d) => d.visitors) ? (
                 <div className="h-[230px]">
                   <ResponsiveContainer>
@@ -89,21 +89,21 @@ export default function Website() {
               ) : <Empty first={s.first} />}
             </Card>
             <Card title="Funnel" sub={`Last ${label}`}>
-              <Funnel steps={[["Visitors", t.visitors], ["Tapped WhatsApp or call", t.contact_visitors ?? 0], ["Started sign-up", t.leads], ["Started the trial", t.trials]]} />
+              <Funnel steps={[["Visitors", t.visitors], ["Contacted us or a seller", t.contact_visitors ?? 0], ["Asked for a demo or signed up", t.leads], ["Started the trial", t.trials]]} />
               <p className="mt-3 text-[0.8rem] text-ink-3">Paid accounts and pen drive trials are in the Master sheet. Pen drives never send website events.</p>
             </Card>
           </div>
 
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
             <Card title="Where visitors came from" sub="First page of each visit: UTM tags, ad click, referring site, or direct">
-              <Mini head={["Source", "Visitors", "Taps", "Sign-ups", "Trials"]} rows={s.sources.map((r) => [<span key="s"><span className="font-medium">{r.source}</span>{r.medium && <span className="text-ink-3"> · {r.medium}</span>}</span>, n(r.visitors), n(r.contacts), n(r.leads), n(r.trials)])} />
+              <Mini head={["Source", "Visitors", "Contacts", "Leads", "Trials"]} rows={s.sources.map((r) => [<span key="s"><span className="font-medium">{r.source}</span>{r.medium && <span className="text-ink-3"> · {r.medium}</span>}</span>, n(r.visitors), n(r.contacts), n(r.leads), n(r.trials)])} />
             </Card>
             <Card title="Campaigns" sub="From utm_campaign on ad and QR links">
-              {s.campaigns.length ? <Mini head={["Campaign", "Visitors", "Taps", "Sign-ups", "Trials"]} rows={s.campaigns.map((r) => [<span key="c"><span className="font-medium">{r.campaign}</span><span className="text-ink-3"> · {r.source}</span></span>, n(r.visitors), n(r.contacts), n(r.leads), n(r.trials)])} />
-                : <p className="text-[0.88rem] text-ink-3">No campaign tags yet. Add <span className="num">?utm_source=meta&amp;utm_campaign=kgn_ctwa</span> to ad links, and a different campaign to each QR poster.</p>}
+              {s.campaigns.length ? <Mini head={["Campaign", "Visitors", "Contacts", "Leads", "Trials"]} rows={s.campaigns.map((r) => [<span key="c"><span className="font-medium">{r.campaign}</span><span className="text-ink-3"> · {r.source}</span></span>, n(r.visitors), n(r.contacts), n(r.leads), n(r.trials)])} />
+                : <p className="text-[0.88rem] text-ink-3">No campaign tags yet. Add <span className="num">?utm_source=meta&amp;utm_campaign=kgn_jan&amp;utm_content=photo</span> to ad links, and a different campaign to each QR poster.</p>}
             </Card>
             <Card title="Cities" sub="From the visitor's connection, as Vercel reads it">
-              <Mini head={["City", "Visitors", "Sign-ups"]} rows={s.cities.map((r) => [<span key="c">{r.city}{r.region && r.city !== "Unknown" && <span className="text-ink-3"> · {r.region}</span>}</span>, n(r.visitors), n(r.leads)])} />
+              <Mini head={["City", "Visitors", "Leads"]} rows={s.cities.map((r) => [<span key="c">{r.city}{r.region && r.city !== "Unknown" && <span className="text-ink-3"> · {r.region}</span>}</span>, n(r.visitors), n(r.leads)])} />
             </Card>
             <Card title="Pages" sub="Most viewed">
               <Mini head={["Page", "Views", "Visitors"]} rows={s.pages.map((r) => [<span key="p" className="num">{r.path}</span>, n(r.views), n(r.visitors)])} />
@@ -167,8 +167,8 @@ function DayTip({ active, payload }: { active?: boolean; payload?: { payload: Da
     <div className="rounded-xl bg-ground px-3 py-2 text-[0.82rem] shadow-lg ring-1 ring-surface-2">
       <div className="font-semibold">{dm(d.day)}</div>
       <div>{n(d.visitors)} visitors · {n(d.pageviews)} page views</div>
-      <div>{n(d.contacts)} WhatsApp / call taps</div>
-      <div>{n(d.leads)} sign-ups · {n(d.trials)} trials</div>
+      <div>{n(d.contacts)} WhatsApp, calls, enquiries</div>
+      <div>{n(d.leads)} demo requests and sign-ups · {n(d.trials)} trials</div>
     </div>
   );
 }
