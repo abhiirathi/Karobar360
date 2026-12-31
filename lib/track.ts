@@ -34,6 +34,9 @@ function source(): { src: string; med: string; camp: string } {
   try { const k = sessionStorage.getItem("k360-src"); if (k) return JSON.parse(k); } catch {}
   const q = new URLSearchParams(window.location.search);
   let r = { src: q.get("utm_source") || "", med: q.get("utm_medium") || "", camp: q.get("utm_campaign") || "" };
+  // Which ad of the campaign: "kgn_jan / photo", so /admin → Website lists each ad on its own row.
+  const ad = q.get("utm_content");
+  if (r.camp && ad) r.camp = `${r.camp} / ${ad}`;
   if (!r.src && q.get("fbclid")) r = { ...r, src: "facebook", med: r.med || "social" };
   if (!r.src && q.get("gclid")) r = { ...r, src: "google", med: r.med || "cpc" };
   if (!r.src && document.referrer) {
@@ -64,7 +67,7 @@ export function pageView() {
   log("PageView");
 }
 
-/** Meta standard events used: PageView, ViewContent (demo opened), Contact (WhatsApp or call tapped), Lead (sign-up started), StartTrial. */
+/** Meta standard events used: PageView, ViewContent (demo opened), Contact (WhatsApp or call tapped, or a marketplace enquiry sent), Lead (demo requested or sign-up started), StartTrial. */
 export function track(event: Exclude<Ev, "PageView">, params?: Record<string, unknown>) {
   if (typeof window === "undefined" || !pixelAllowed(window.location.pathname)) return;
   try { window.fbq?.("track", event, params); } catch { /* never let tracking break the page */ }

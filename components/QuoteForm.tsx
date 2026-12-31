@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CalendarCheck, CheckCircle2 } from "lucide-react";
 import { savedRef } from "@/lib/license";
+import { track } from "@/lib/track";
 
 const BUSINESS = ["Mine / quarry", "Manufacturing unit", "Distribution / depot", "Import and export", "Two or more of these"];
 const TEAM = ["1 to 5", "6 to 20", "21 to 50", "More than 50"];
@@ -36,7 +37,7 @@ export default function QuoteForm({ prefill, kind = "quote", compact = false }: 
       body: JSON.stringify({ kind, name: f.name.trim(), company: f.company.trim(), email: f.email.trim(), phone: `+91 ${phone}`, website_url: f.website_url, t: Date.now() - shownAt.current, details: { Business: f.business, "People who will use it": f.team, "Referral code": savedRef(), Page: typeof window !== "undefined" ? window.location.pathname : "" } }),
     }).catch(() => null);
     const j = r ? await r.json().catch(() => ({})) : {};
-    if (r?.ok) setState("done");
+    if (r?.ok) { track("Lead", { content_name: kind === "quote" ? "Quote request" : "Demo request" }); setState("done"); }
     else { setState("idle"); setErr({ text: (j as { error?: string }).error ?? (r ? "Something went wrong on our side. Please try again, or WhatsApp us." : "Could not send. Check the internet connection and try again.") }); }
   };
 
