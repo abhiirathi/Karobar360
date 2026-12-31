@@ -27,7 +27,7 @@ fs.rmSync(out, { recursive: true, force: true });
 fs.cpSync(path.join(root, ".next", "standalone"), out, { recursive: true });
 fs.cpSync(path.join(root, ".next", "static"), path.join(out, ".next", "static"), { recursive: true });
 // The how-to clips (~45 MB) and the marketplace pictures stay on the website only, to keep the pen drive download small.
-fs.cpSync(path.join(root, "public"), path.join(out, "public"), { recursive: true, filter: (src) => !src.startsWith(path.join(root, "public", "videos")) && !src.startsWith(path.join(root, "public", "market")) });
+fs.cpSync(path.join(root, "public"), path.join(out, "public"), { recursive: true, filter: (src) => !src.startsWith(path.join(root, "public", "videos")) && !src.startsWith(path.join(root, "public", "market")) && !src.startsWith(path.join(root, "public", "promo")) });
 
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
   const p = path.join(dir, e.name);
