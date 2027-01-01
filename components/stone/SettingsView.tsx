@@ -114,7 +114,7 @@ export default function SettingsView({ ctx, market }: { ctx: Ctx; market: Market
       {canEdit && tab !== "market" && (
         <div className="no-print fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-30 flex items-center gap-2 lg:bottom-auto lg:right-10 lg:top-6">
           {msg && <span className="rounded-full bg-surface px-3 py-1.5 text-sm text-ink-2 shadow">{msg}</span>}
-          <button className="btn btn-primary shadow-lg" onClick={save}>Save settings</button>
+          <button data-tour="save" className="btn btn-primary shadow-lg" onClick={save}>Save settings</button>
         </div>
       )}
       {!canEdit && !ctx.lock?.readOnly && <div className="mb-4"><Note>You can view these settings. Only the owner or a manager can change them.</Note></div>}
@@ -137,7 +137,7 @@ export default function SettingsView({ ctx, market }: { ctx: Ctx; market: Market
       </Section>}
       <Section title={firm ? "Firm on invoices" : "Company on invoices"}>
         <Grid>
-          <F label="Company name" span={2}><TextIn value={s.company} onChange={(v) => set("company", v)} /></F>
+          <F tour="company" label="Company name" span={2}><TextIn value={s.company} onChange={(v) => set("company", v)} /></F>
           <F label="GSTIN" err={s.gstin && !g.ok ? g.msg : undefined}><TextIn value={s.gstin} onChange={(v) => { set("gstin", v); const c = checkGstin(v); if (c.ok) set("state", c.state!); }} upper /></F>
           <F label="State"><Sel value={s.state} onChange={(v) => set("state", v)} options={STATE_LIST.map(([k, v]) => ({ v: k, l: `${v} (${k})` }))} /></F>
           <F label="Address" span={2}><TextIn value={s.address} onChange={(v) => set("address", v)} /></F>

@@ -65,9 +65,9 @@ export function Stat({ label, value, sub, tone }: { label: string; value: ReactN
 }
 
 /** Views of one page (Stock / Received and issued): one quiet segmented track, the open view raised. */
-export function Seg<T extends string>({ tabs, value, onChange }: { tabs: { key: T; label: string; count?: number }[]; value: T; onChange: (k: T) => void }) {
+export function Seg<T extends string>({ tabs, value, onChange, tour }: { tabs: { key: T; label: string; count?: number }[]; value: T; onChange: (k: T) => void; /** The name the quick tour points at it by. */ tour?: string }) {
   return (
-    <div className="scroll-thin max-w-full overflow-x-auto">
+    <div className={`scroll-thin max-w-full overflow-x-auto ${tour ? "w-fit" : ""}`} data-tour={tour}>
       <div className="inline-flex gap-0.5 rounded-full bg-surface-2 p-1" role="tablist">
         {tabs.map((t) => {
           const on = value === t.key;
@@ -88,7 +88,7 @@ export function Seg<T extends string>({ tabs, value, onChange }: { tabs: { key: 
  * A filter on a list (category, status, where): one compact button showing what is picked, opening a short menu.
  * The first option is the "show everything" one; picking anything else marks the button as filtered.
  */
-export function Filter<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (k: T) => void; options: { key: T; label: string; count?: number }[] }) {
+export function Filter<T extends string>({ label, value, onChange, options, tour }: { label: string; value: T; onChange: (k: T) => void; options: { key: T; label: string; count?: number }[]; tour?: string }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -104,7 +104,7 @@ export function Filter<T extends string>({ label, value, onChange, options }: { 
   const filtered = cur && options[0] && cur.key !== options[0].key;
   const phone = usePhone();
   return (
-    <div ref={box} className="relative">
+    <div ref={box} className="relative" data-tour={tour}>
       <button type="button" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}
         className={`focusable inline-flex max-w-[16rem] items-center gap-1.5 rounded-full border px-3 py-1.5 text-[0.86rem] transition-colors ${filtered ? "border-accent bg-accent-soft text-ink" : "border-surface-3 bg-ground text-ink hover:border-ink-3"}`}>
         <span className="shrink-0 text-ink-3">{label}</span>
@@ -176,8 +176,8 @@ function Cards<T extends { id: string }>({ rows, cols, card, onRow }: { rows: T[
   return (
     <>
       <ul className="divide-y divide-surface-2">
-        {rows.slice(0, limit).map((r) => (
-          <li key={r.id} onClick={onRow ? () => onRow(r) : undefined} className={`px-4 py-3 ${onRow ? "cursor-pointer active:bg-surface-2/60" : ""}`}>
+        {rows.slice(0, limit).map((r, i) => (
+          <li key={r.id} data-tour={i === 0 ? "row" : undefined} onClick={onRow ? () => onRow(r) : undefined} className={`px-4 py-3 ${onRow ? "cursor-pointer active:bg-surface-2/60" : ""}`}>
             <div className="flex items-start gap-3">
               {pick && <div className="pt-0.5">{pick.render(r)}</div>}
               <div className="card-title min-w-0 flex-1 text-[0.95rem] font-medium">{title?.render(r)}</div>
@@ -265,8 +265,8 @@ export function Table<T extends { id: string }>({ rows, cols, empty, onRow, sear
             </tr>
           </thead>
           <tbody>
-            {view.map((r) => (
-              <tr key={r.id} onClick={onRow ? () => onRow(r) : undefined} className={`border-t border-surface-2 ${onRow ? "cursor-pointer transition-colors hover:bg-surface-2/60" : ""}`}>
+            {view.map((r, i) => (
+              <tr key={r.id} data-tour={i === 0 ? "row" : undefined} onClick={onRow ? () => onRow(r) : undefined} className={`border-t border-surface-2 ${onRow ? "cursor-pointer transition-colors hover:bg-surface-2/60" : ""}`}>
                 {data.map((c) => (
                   <td key={c.key} className={`px-2 py-2.5 align-top 2xl:px-3 first:pl-4 last:pr-4 2xl:first:pl-4 2xl:last:pr-4 ${c.align === "right" ? "num text-right" : ""} ${c.className ?? ""}`}>{c.render(r)}</td>
                 ))}
@@ -358,13 +358,13 @@ export function Drawer({ open, title, sub, onClose, children, footer, wide, page
 
 /** `box` renders a plain box instead of a label, for pickers that are buttons themselves. */
 /** A labelled field. A label ending in " *", or `req`, marks a field that must be filled before saving. */
-export function F({ label, hint, children, span = 1, err, box, req }: { label: string; hint?: ReactNode; children: ReactNode; span?: 1 | 2 | 3; err?: string; box?: boolean; req?: boolean }) {
+export function F({ label, hint, children, span = 1, err, box, req, tour }: { label: string; hint?: ReactNode; children: ReactNode; span?: 1 | 2 | 3; err?: string; box?: boolean; req?: boolean; tour?: string }) {
   const s = span === 3 ? "sm:col-span-3" : span === 2 ? "sm:col-span-2" : "";
   const Tag = box ? "div" : "label";
   const must = req || label.endsWith(" *");
   const text = label.endsWith(" *") ? label.slice(0, -2) : label;
   return (
-    <Tag className={`block ${s} ${err ? "field-err" : ""}`} {...(err ? { "data-err": "" } : {})}>
+    <Tag data-tour={tour} className={`block ${s} ${err ? "field-err" : ""}`} {...(err ? { "data-err": "" } : {})}>
       <span className="mb-1 block text-[0.82rem] font-medium text-ink-2">{text}{must && <span className="ml-0.5 text-neg" aria-label="required">*</span>}</span>
       {children}
       {err ? <span className="mt-1 block text-[0.78rem] text-neg">{err}</span> : hint ? <span className="mt-1 block text-[0.78rem] text-ink-3">{hint}</span> : null}

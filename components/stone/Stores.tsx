@@ -74,8 +74,8 @@ export default function StoresView({ ctx }: { ctx: Ctx }) {
         <Seg value={tab} onChange={setTab} tabs={[{ key: "stock", label: "Stock", count: S.items.length }, { key: "log", label: "Received and issued", count: S.moves.length }]} />
         <div className="ml-auto flex flex-wrap gap-2">
           {can && <button className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => setItem("new")}><Plus size={15} />New item</button>}
-          {can && <button className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => setIssue("pick")}><ArrowUpFromLine size={15} />Issue</button>}
-          {can && <button className="btn btn-primary btn-sm max-lg:hidden" onClick={() => setRecv(true)}><ArrowDownToLine size={15} />Received</button>}
+          {can && <button data-tour="issue" className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => setIssue("pick")}><ArrowUpFromLine size={15} />Issue</button>}
+          {can && <button data-tour="receive" className="btn btn-primary btn-sm max-lg:hidden" onClick={() => setRecv(true)}><ArrowDownToLine size={15} />Received</button>}
         </div>
       </div>
       {tab === "stock" && quarryOnly && items.length < S.items.length + (everything ? 1 : 0) && (

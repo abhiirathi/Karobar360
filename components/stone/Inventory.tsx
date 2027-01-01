@@ -178,7 +178,7 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
       {tab === "blocks" && <FactoryStats db={ctx.root} blocks={db.blocks} value={fac} onChange={(v) => { setFac(v); if (v !== null) { setStatus("stock"); setGd(""); } }} />}
 
       <div className="mt-4 flex flex-wrap items-center gap-2 lg:mt-8 lg:gap-3">
-        {tabs.length > 1 && <Seg value={tab} onChange={setTab} tabs={[{ key: "blocks", label: "Blocks", count: db.blocks.length }, { key: "costs", label: "Extraction costs", count: db.mineCosts.length }, ...(tabs.includes("pertonne") ? [{ key: "pertonne" as BTab, label: "Cost per tonne" }] : [])]} />}
+        {tabs.length > 1 && <Seg tour="tabs" value={tab} onChange={setTab} tabs={[{ key: "blocks", label: "Blocks", count: db.blocks.length }, { key: "costs", label: "Extraction costs", count: db.mineCosts.length }, ...(tabs.includes("pertonne") ? [{ key: "pertonne" as BTab, label: "Cost per tonne" }] : [])]} />}
         {tab === "blocks" && <Filter label="Show" value={status} onChange={setStatus} options={([
           { key: "stock", label: "In stock", count: stock.length },
           ...(ctx.mods.processing || jwOutOn(ctx.mods) ? [{ key: "processing", label: jwOutOn(ctx.mods) && !ctx.mods.processing ? "At job worker" : "Processing", count: count("processing") }, { key: "processed", label: "Processed", count: count("processed") }] : []),
@@ -187,15 +187,15 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
         ] as { key: BStatus; label: string; count: number }[])} />}
         {tab === "blocks" && status === "stock" && gds.length > 1 && (ctx.mods.processing || ctx.mods.buyBlocks || ctx.mods.imports) && <Filter label="Godown" value={gd} onChange={setGd} options={[{ key: "", label: "All", count: stock.length }, ...gds.map((g) => ({ key: g, label: g, count: stock.filter((b) => b.status === "godown" && b.godown === g).length }))]} />}
         <div className="ml-auto flex flex-wrap gap-2">
-          {tab === "blocks" && canImport && <button className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => setImporting(true)}><Upload size={15} />Import from Excel</button>}
+          {tab === "blocks" && canImport && <button data-tour="import" className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => setImporting(true)}><Upload size={15} />Import from Excel</button>}
           {tab === "blocks" && !phone && blocks.length > 0 && <ExportMenu label="Export Excel / PDF" items={[
             { label: "Excel (.xlsx)", run: () => downloadXlsx(exportName, [blocksSheet(ctx.root, seen.current, C), ...(status === "stock" ? [factorySheet(ctx.root, seen.current)] : [])]) },
             { label: "PDF", run: () => downloadPdf(exportName, blocksSheet(ctx.root, seen.current, C), { company: ctx.firm?.name || ctx.root.settings.company, title: "Blocks", sub: exportSub() }) },
           ]} />}
           {tab === "blocks" && ctx.mode !== "offline" && <button className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => setLabels(true)}><QrCode size={15} />QR labels</button>}
-          {tab === "blocks" && canProcess && <button className="btn btn-primary btn-sm max-lg:hidden" onClick={() => setLotsFor("")}><Layers size={15} />Create lots</button>}
-          {tab === "blocks" && quarryOn && ctx.edit("quarry") && <button className="btn btn-primary btn-sm max-lg:hidden" onClick={() => setForm({ b: null, mode: "own" })}><Plus size={15} />Block extracted</button>}
-          {tab === "blocks" && canAdd && <button className={`btn btn-sm ${canProcess || quarryOn ? "btn-quiet max-lg:hidden" : "btn-primary"}`} onClick={() => setAdd({ n: 0 })}><Plus size={15} />Create new block</button>}
+          {tab === "blocks" && canProcess && <button data-tour="add-lots" className="btn btn-primary btn-sm max-lg:hidden" onClick={() => setLotsFor("")}><Layers size={15} />Create lots</button>}
+          {tab === "blocks" && quarryOn && ctx.edit("quarry") && <button data-tour="add-own" className="btn btn-primary btn-sm max-lg:hidden" onClick={() => setForm({ b: null, mode: "own" })}><Plus size={15} />Block extracted</button>}
+          {tab === "blocks" && canAdd && <button data-tour="add-block" className={`btn btn-sm ${canProcess || quarryOn ? "btn-quiet max-lg:hidden" : "btn-primary"}`} onClick={() => setAdd({ n: 0 })}><Plus size={15} />Create new block</button>}
           {tab !== "blocks" && ctx.edit("quarry") && <button className="btn btn-primary btn-sm" onClick={() => setCost("new")}><Plus size={15} />Extraction cost</button>}
         </div>
       </div>
@@ -204,7 +204,7 @@ function BlockInventory({ ctx }: { ctx: Ctx }) {
         {tab === "blocks" && (
           <>
             <Table card={{ title: "no", side: "t", facts: ["q", "w"], foot: "a" }} rows={[...blocks].reverse()} cols={cols} onRow={setOpen} seen={seen} edit={ctx.edit("blocks") || ctx.edit("quarry") ? (b) => setForm({ b, mode: "edit" }) : undefined} canEdit={canEditBlock} search={(b) => `${b.no} ${blockNames(b)} ${from(b)} ${b.vehicleNo} ${b.eRawanna} ${factoryName(ctx.root, b)}`} del={ctx.admin ? { name: (b) => `block ${b.no}`, why: (b) => blockWhy(ctx.root, b), onYes: (b) => { update((d) => { d.blocks = d.blocks.filter((x) => x.id !== b.id); }); ctx.say(`Block ${b.no} deleted`, "good"); } } : undefined} empty={status === "stock" ? "No blocks in stock. Bought and imported blocks are entered under Purchases." : status === "processing" ? "No block is being processed. Click Processing on a block in stock when it goes to the saw." : status === "processed" ? "No processed blocks yet. They show here once their lots are created." : "No blocks here."} />
-            {(ctx.mods.buyBlocks || ctx.mods.imports || ctx.mods.processing) && <p className="mt-2 text-[0.8rem] text-ink-3 max-lg:hidden">Click a block to see its full history and costs. Bought and imported blocks are entered under <button className="underline" onClick={() => ctx.go("purchases")}>Purchases</button>.</p>}
+            {(ctx.mods.buyBlocks || ctx.mods.imports || ctx.mods.processing) && <p className="mt-2 text-[0.8rem] text-ink-3 max-lg:hidden">Click a block to see its full history and costs. Bought and imported blocks are entered under <button data-tour="to-purchases" className="underline" onClick={() => ctx.go("purchases")}>Purchases</button>.</p>}
           </>
         )}
         {tab === "costs" && <MineCostList ctx={ctx} onOpen={setCost} />}
@@ -434,12 +434,12 @@ function SlabInventory({ ctx }: { ctx: Ctx }) {
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2 lg:mt-8 lg:gap-3">
-        <Seg value={view} onChange={setView} tabs={[{ key: "lots", label: "By lot" }, { key: "slabs", label: "By slab" }, { key: "reserved", label: "Reserved", count: resRows.length }, { key: "count", label: liveCount ? `Stock count · ${liveCount.no} open` : "Stock count" }]} />
+        <Seg tour="tabs" value={view} onChange={setView} tabs={[{ key: "lots", label: "By lot" }, { key: "slabs", label: "By slab" }, { key: "reserved", label: "Reserved", count: resRows.length }, { key: "count", label: liveCount ? `Stock count · ${liveCount.no} open` : "Stock count" }]} />
         {view === "lots" && ctx.mods.processing && <Filter label="Where" value={site} onChange={setSite} options={[{ key: "all", label: "Unit and depot" }, { key: "depot", label: "Depot" }, { key: "unit", label: "Unit" }]} />}
-        <div className="ml-auto flex flex-wrap gap-2">{canImport && view !== "count" && view !== "reserved" && <button className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => setImporting(true)}><Upload size={15} />Import from Excel</button>}{view === "lots" && !phone && lots.length > 0 && <ExportMenu label="Export Excel / PDF" items={[
+        <div className="ml-auto flex flex-wrap gap-2">{canImport && view !== "count" && view !== "reserved" && <button data-tour="import" className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => setImporting(true)}><Upload size={15} />Import from Excel</button>}{view === "lots" && !phone && lots.length > 0 && <ExportMenu label="Export Excel / PDF" items={[
           { label: "Excel: lots and every slab", run: () => { const ids = new Set(seen.current.map((l) => l.id)); return downloadXlsx(`sankhyaos-slabs-${today()}`, [lotsSheet(R, seen.current, C), slabsSheet(R, allSlabs(db).filter((s) => s.status === "stock" && ids.has(s.lot.id)), heldFor(db))]); } },
           { label: "PDF", run: () => downloadPdf(`sankhyaos-slabs-${today()}`, lotsSheet(R, seen.current, C), { company: ctx.firm?.name || R.settings.company, title: "Slab stock by lot", sub: `${site === "all" ? "" : `${site === "depot" ? "Depot" : "Unit"} · `}${seen.current.length} lots` }) },
-        ]} />}{view !== "count" && (ctx.edit("stock") || ctx.edit("processing")) && <button className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => setView("count")}><ClipboardCheck size={15} />{liveCount ? "Continue count" : "Count stock"}</button>}<button className="btn btn-quiet btn-sm" onClick={() => setShare(true)}><Images size={15} />Dealer catalogue</button>{canAdd && view !== "count" && <button className="btn btn-primary btn-sm max-lg:hidden" onClick={() => setAdd({ n: 0 })}><Plus size={15} />Create new slab<Key k="Alt+L" /></button>}</div>
+        ]} />}{view !== "count" && (ctx.edit("stock") || ctx.edit("processing")) && <button data-tour="count" className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => setView("count")}><ClipboardCheck size={15} />{liveCount ? "Continue count" : "Count stock"}</button>}<button data-tour="share" className="btn btn-quiet btn-sm" onClick={() => setShare(true)}><Images size={15} />Dealer catalogue</button>{canAdd && view !== "count" && <button data-tour="add" className="btn btn-primary btn-sm max-lg:hidden" onClick={() => setAdd({ n: 0 })}><Plus size={15} />Create new slab<Key k="Alt+L" /></button>}</div>
       </div>
       <div className="mt-4">
         {view === "count" ? <CountList ctx={ctx} /> : view === "reserved" ? <ReservedList ctx={ctx} onEdit={(lot, r) => setReserve({ lot, r })} /> : view === "slabs" ? <SlabsView ctx={ctx} /> : (

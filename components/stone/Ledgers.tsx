@@ -116,7 +116,7 @@ export default function Ledgers({ ctx, tab }: { ctx: Ctx; tab: LedgerTab }) {
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2 lg:mt-8 lg:gap-3">
-        {tab === "customer" && <Seg value={bookRaw} onChange={setBook} tabs={[{ key: "bank", label: BOOK_LABEL.bank }, { key: "cash", label: BOOK_LABEL.cash }, { key: "both", label: "Bank + cash" }]} />}
+        {tab === "customer" && <Seg tour="tabs" value={bookRaw} onChange={setBook} tabs={[{ key: "bank", label: BOOK_LABEL.bank }, { key: "cash", label: BOOK_LABEL.cash }, { key: "both", label: "Bank + cash" }]} />}
         {tab === "jobwork" && <Seg value={side} onChange={setSide} tabs={[{ key: "out", label: "Job workers you owe" }, { key: "in", label: "Job work customers who owe you" }]} />}
         <Filter label="Show" value={show} onChange={setShow} options={[{ key: "open", label: "Dues", count: all.filter((l) => Math.abs(l.balance) >= 1).length }, { key: "all", label: "Everyone", count: everyone.length }]} />
         <div className="ml-auto flex flex-wrap gap-2">
@@ -127,7 +127,7 @@ export default function Ledgers({ ctx, tab }: { ctx: Ctx; tab: LedgerTab }) {
             { label: "CSV: every entry", run: () => downloadCsv(`${fileName(ctx, kind, book)}-entries`, entriesSheet(ctx, rows, kind)) },
           ]} />}
           {can && <button className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => setPay({ p: null, k: kind, entry: "bill" })}><Plus size={14} />Other entry</button>}
-          {can && <button className="btn btn-primary btn-sm" onClick={() => setPay({ p: null, k: kind, entry: "payment" })}><HandCoins size={14} />{T.pay}{kind === "customer" && tab === "customer" ? <Key k="Alt+R" /> : kind === "supplier" ? <Key k="Alt+Y" /> : null}</button>}
+          {can && <button data-tour="add" className="btn btn-primary btn-sm" onClick={() => setPay({ p: null, k: kind, entry: "payment" })}><HandCoins size={14} />{T.pay}{kind === "customer" && tab === "customer" ? <Key k="Alt+R" /> : kind === "supplier" ? <Key k="Alt+Y" /> : null}</button>}
         </div>
       </div>
 

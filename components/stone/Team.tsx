@@ -79,7 +79,7 @@ export default function Team({ ctx }: { ctx: Ctx }) {
           {drive ? <p className="text-ink-2">Add your sales team, munim and supervisors. Each one opens this pen drive with their own password and sees only the sections you allow.</p>
           : <p className="text-ink-2">Add your inventory managers, sales team and munim by email. Each one signs in with Google or an email link, on the website or the installed app, and sees only the firms and sections you allow.</p>}
         </div>
-        <button className="btn btn-primary" onClick={() => setEdit("new")}><Plus size={16} />Add person</button>
+        <button data-tour="add" className="btn btn-primary" onClick={() => setEdit("new")}><Plus size={16} />Add person</button>
       </div>
       {demo && <div className="mt-4"><Note>Demo: add or change people to try it. No real login is created.</Note></div>}
       {drive && <div className="mt-4"><Note>These logins work on this pen drive only. If you also use the web version, add the person in Team there too.</Note></div>}
@@ -115,7 +115,7 @@ export default function Team({ ctx }: { ctx: Ctx }) {
       )}
 
       <div className="mt-8">
-        <button className="inline-flex items-center gap-1.5 text-[0.9rem] font-medium text-accent hover:underline" onClick={() => setRoles((r) => !r)} aria-expanded={roles}>
+        <button data-tour="roles" className="inline-flex items-center gap-1.5 text-[0.9rem] font-medium text-accent hover:underline" onClick={() => setRoles((r) => !r)} aria-expanded={roles}>
           <ChevronDown size={15} className={`transition-transform ${roles ? "rotate-180" : ""}`} />What each role can do
         </button>
         {roles && (

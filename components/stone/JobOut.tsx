@@ -99,9 +99,9 @@ export default function JobOut({ ctx }: { ctx: Ctx }) {
       </div>
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
-        <Seg value={tab} onChange={(t) => setTab(t)} tabs={[{ key: "send", label: "Ready to send", count: ready.length }, { key: "out", label: "At job worker", count: out.length }, { key: "done", label: "Done", count: done.length }]} />
+        <Seg tour="tabs" value={tab} onChange={(t) => setTab(t)} tabs={[{ key: "send", label: "Ready to send", count: ready.length }, { key: "out", label: "At job worker", count: out.length }, { key: "done", label: "Done", count: done.length }]} />
         {tab === "send" && can && (
-          <button className="btn btn-primary btn-sm ml-auto" disabled={!pick.size} onClick={() => setSending(true)}><Send size={14} />Send {pick.size || ""} for job work</button>
+          <button data-tour="send" className="btn btn-primary btn-sm ml-auto" disabled={!pick.size} onClick={() => setSending(true)}><Send size={14} />Send {pick.size || ""} for job work</button>
         )}
       </div>
 

@@ -110,7 +110,7 @@ export default function TrolleyPlanner({ ctx }: { ctx: Ctx }) {
             );
           })}
         </div>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div data-tour="trolleys" className="mt-3 flex w-fit flex-wrap gap-2">
           {canSave && <button className="btn btn-quiet btn-sm" onClick={() => setForm({ ...newTrolley(uid()), name: "" })}><Plus size={15} />Add trolley</button>}
           {!canSave && !temp && <button className="btn btn-quiet btn-sm" onClick={() => setForm({ ...newTrolley("temp"), name: "This trolley" })}><Plus size={15} />Enter a trolley size</button>}
           {!canSave && <span className="self-center text-[0.8rem] text-ink-3">Only people who can change Settings save trolleys for everyone. A size entered here is used for this plan only.</span>}
@@ -118,7 +118,7 @@ export default function TrolleyPlanner({ ctx }: { ctx: Ctx }) {
       </section>
 
       <section className="rounded-2xl bg-surface p-4 sm:p-5">
-        <div className="flex flex-wrap items-center gap-2">
+        <div data-tour="blocks" className="flex flex-wrap items-center gap-2">
           <h2 className="text-[1.05rem] font-semibold">Blocks to load</h2>
           <span className="text-sm text-ink-3">{chosen.length} picked · {n2(chosen.reduce((s, r) => s + r.t, 0))} t</span>
           <div className="relative ml-auto w-full sm:w-64">
@@ -165,7 +165,7 @@ export default function TrolleyPlanner({ ctx }: { ctx: Ctx }) {
           {tr?.kind === "saw" && (
             <div className="w-48" title="The saw travels to the tallest block, so blocks of a similar height go together"><F label="Keep block heights within"><NumIn value={band} onChange={(v) => { setBand(v); setRes(null); }} suffix="cm" /></F></div>
           )}
-          <button className="btn btn-primary mb-0.5" disabled={!tr || !chosen.length} onClick={run}><Truck size={16} />Plan the loading</button>
+          <button data-tour="run" className="btn btn-primary mb-0.5" disabled={!tr || !chosen.length} onClick={run}><Truck size={16} />Plan the loading</button>
         </div>
         {!tr && <p className="mt-2 text-sm text-warn">Add or pick a trolley first.</p>}
       </section>

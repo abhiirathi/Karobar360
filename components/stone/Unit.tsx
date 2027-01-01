@@ -164,9 +164,9 @@ export default function Unit({ ctx }: { ctx: Ctx }) {
         { key: "damage", label: "Damage & loss", count: db.damages.length, warn: true },
       ]} actions={<>
         {tab === "yard" && ctx.mode !== "offline" && <button className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => setLabels(true)}><QrCode size={15} />QR labels</button>}
-        {(tab === "yard" || tab === "sawing") && !only && ctx.edit("processing") && <button className="btn btn-primary btn-sm max-lg:hidden" onClick={() => setLotsFor("")}><Layers size={15} />Create lots</button>}
-        {tab === "yard" && ctx.edit("blocks") && !only && <button className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => ctx.go("purchases")}><Plus size={15} />New purchase</button>}
-        {tab === "yard" && ctx.mods.jobwork && ctx.edit("jobwork") && <button className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => ctx.go("unit", "jobwork:new")}><Plus size={15} />New job order</button>}
+        {(tab === "yard" || tab === "sawing") && !only && ctx.edit("processing") && <button data-tour="add-lots" className="btn btn-primary btn-sm max-lg:hidden" onClick={() => setLotsFor("")}><Layers size={15} />Create lots</button>}
+        {tab === "yard" && ctx.edit("blocks") && !only && <button data-tour="add-buy" className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => ctx.go("purchases")}><Plus size={15} />New purchase</button>}
+        {tab === "yard" && ctx.mods.jobwork && ctx.edit("jobwork") && <button data-tour="add-job" className="btn btn-quiet btn-sm max-lg:hidden" onClick={() => ctx.go("unit", "jobwork:new")}><Plus size={15} />New job order</button>}
         {tab === "damage" && ctx.edit("processing") && <button className="btn btn-primary btn-sm" onClick={() => setDmg("new")}><AlertTriangle size={14} />Record damage</button>}
       </>} />
 
@@ -427,7 +427,7 @@ function ProcessChain({ tab, setTab, allowed, stages, links, filters, actions }:
   const cur = stages.find((s) => active(s.key));
   return (
     <div className="mt-4 lg:mt-6">
-      <ol className="scroll-thin -mx-1 flex items-center overflow-x-auto px-1 pb-1 pt-1 sm:pt-5" aria-label="Processing steps">
+      <ol data-tour="chain" className="scroll-thin -mx-1 flex items-center overflow-x-auto px-1 pb-1 pt-1 sm:pt-5" aria-label="Processing steps">
         {shown.map((s, i) => {
           const on = active(s.key);
           const idx = stages.findIndex((x) => x.key === s.key);

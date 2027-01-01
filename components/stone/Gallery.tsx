@@ -125,12 +125,12 @@ export default function Gallery({ ctx }: { ctx: Ctx }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2 lg:mt-8 lg:gap-3">
-        <Seg value={kind} onChange={(k) => { setKind(k); setQuality(""); setLimit(60); }} tabs={[{ key: "block", label: "Blocks", count: items.block.length }, { key: "lot", label: "Lots", count: items.lot.length }, { key: "slab", label: "Slabs", count: items.slab.length }]} />
+        <Seg tour="tabs" value={kind} onChange={(k) => { setKind(k); setQuality(""); setLimit(60); }} tabs={[{ key: "block", label: "Blocks", count: items.block.length }, { key: "lot", label: "Lots", count: items.lot.length }, { key: "slab", label: "Slabs", count: items.slab.length }]} />
         <Filter label="Show" value={show} onChange={setShow} options={[{ key: "all", label: "All" }, { key: "with", label: "With photos", count: list.filter((i) => i.photos.length).length }, { key: "without", label: "Without photos", count: list.filter((i) => !i.photos.length).length }]} />
         {qualities.length > 1 && <Filter label="Quality" value={quality} onChange={setQuality} options={[{ key: "", label: "All" }, ...qualities.map((v) => ({ key: v, label: v, count: list.filter((i) => i.quality === v).length }))]} />}
         <div className="ml-auto flex flex-wrap gap-2">
-          <button className="btn btn-quiet btn-sm" onClick={() => setPdf(true)}><FileDown size={15} />PDF catalogue</button>
-          {(canBlocks || canSlabs) && <button className="btn btn-primary btn-sm" onClick={() => setUpload(true)}><Upload size={15} />Add photos</button>}
+          <button data-tour="share" className="btn btn-quiet btn-sm" onClick={() => setPdf(true)}><FileDown size={15} />PDF catalogue</button>
+          {(canBlocks || canSlabs) && <button data-tour="add" className="btn btn-primary btn-sm" onClick={() => setUpload(true)}><Upload size={15} />Add photos</button>}
         </div>
       </div>
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={kind === "block" ? "Find block no., quality, supplier, vehicle" : kind === "lot" ? "Find lot no., block no., quality, rack" : "Find slab no., lot no., block no."} className="field mt-4 max-w-md" aria-label="Search the gallery" />

@@ -72,7 +72,7 @@ export default function TallyView({ ctx }: { ctx: Ctx }) {
 
   return (
     <div className="max-w-[1100px]">
-      {tabs.length > 1 && <Seg value={tab} onChange={setTab} tabs={tabs} />}
+      {tabs.length > 1 && <Seg tour="tabs" value={tab} onChange={setTab} tabs={tabs} />}
       <div className="mt-5">
         {tab === "figures" && <Figures ctx={ctx} T={T} setCfg={setCfg} editable={editable} />}
         {tab === "export" && editable && <Export ctx={ctx} T={T} setCfg={setCfg} />}

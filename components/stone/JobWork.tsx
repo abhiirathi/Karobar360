@@ -97,14 +97,14 @@ export default function JobWork({ ctx }: { ctx: Ctx }) {
         <Stat label="To collect" value={lakh(toCollect)} sub={toBill > 0 ? `${lakh(toBill)} of cutting not billed yet` : "All cut work is billed"} tone={toBill > 0 ? "warn" : undefined} />
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-2 lg:mt-8 lg:gap-3">
-        <Seg value={tab} onChange={setTab} tabs={[
+        <Seg tour="tabs" value={tab} onChange={setTab} tabs={[
           { key: "open", label: "Open orders", count: open.length },
           { key: "ready", label: "Ready to send", count: ready.length },
           { key: "bills", label: "Bills", count: bills.length },
           { key: "all", label: "All orders", count: orders.length },
         ]} />
         <div className="ml-auto flex gap-2">
-          {ctx.edit("jobwork") && <button className="btn btn-primary btn-sm" onClick={() => setPage({ kind: "edit", id: null })}><Plus size={15} />New job order<Key k="Alt+J" /></button>}
+          {ctx.edit("jobwork") && <button data-tour="add" className="btn btn-primary btn-sm" onClick={() => setPage({ kind: "edit", id: null })}><Plus size={15} />New job order<Key k="Alt+J" /></button>}
         </div>
       </div>
       <div className="mt-4">

@@ -102,14 +102,14 @@ export default function Purchases({ ctx }: { ctx: Ctx }) {
         <Stat label="Import bills" value={`${all.filter((x) => x.imp).length}`} sub={`${all.filter((x) => !x.imp).length} domestic`} />
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-2 lg:mt-8 lg:gap-3">
-        <Seg value={tab} onChange={setTab} tabs={([
+        <Seg tour="tabs" value={tab} onChange={setTab} tabs={([
           { key: "domestic", label: "Domestic", count: all.filter((x) => !x.imp).length },
           { key: "import", label: "Import", count: all.filter((x) => x.imp).length },
           { key: "slabs", label: "Slabs bought", count: slabLots.length },
         ] as { key: Tab; label: string; count: number }[]).filter((t) => allowed.includes(t.key))} />
         <div className="ml-auto flex gap-2">
-          {tab !== "slabs" && ctx.edit("blocks") && <button className={`btn btn-primary btn-sm ${tab === "domestic" ? "max-lg:hidden" : ""}`} onClick={() => setOpen("new")}><Plus size={15} />{tab === "import" ? "New import purchase" : "New purchase"}{tab !== "import" && <Key k="Alt+P" />}</button>}
-          {tab === "slabs" && ctx.edit("stock") && <button className="btn btn-primary btn-sm" onClick={() => setBuy(true)}><PackagePlus size={15} />Slabs bought</button>}
+          {tab !== "slabs" && ctx.edit("blocks") && <button data-tour="add" className={`btn btn-primary btn-sm ${tab === "domestic" ? "max-lg:hidden" : ""}`} onClick={() => setOpen("new")}><Plus size={15} />{tab === "import" ? "New import purchase" : "New purchase"}{tab !== "import" && <Key k="Alt+P" />}</button>}
+          {tab === "slabs" && ctx.edit("stock") && <button data-tour="add-slabs" className="btn btn-primary btn-sm" onClick={() => setBuy(true)}><PackagePlus size={15} />Slabs bought</button>}
         </div>
       </div>
       <div className="mt-4">

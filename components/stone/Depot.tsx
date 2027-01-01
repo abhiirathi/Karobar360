@@ -137,7 +137,7 @@ export default function Depot({ ctx }: { ctx: Ctx }) {
     if (fromQuote?.leadId && ctx.mode === "cloud") void fetch("/api/stone/market", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "lead", id: fromQuote.leadId, status: "won" }) }).catch(() => {});
     setSale(null); setFromQuote(null); setList("invoices"); setInv(s);
   }} />;
-  const tabs = <Seg value={list} onChange={setList} tabs={[{ key: "invoices", label: "Invoices" }, { key: "quotes", label: "Quotations", count: (db.quotes ?? []).length || undefined }]} />;
+  const tabs = <Seg tour="tabs" value={list} onChange={setList} tabs={[{ key: "invoices", label: "Invoices" }, { key: "quotes", label: "Quotations", count: (db.quotes ?? []).length || undefined }]} />;
   if (list === "quotes") return <div>{tabs}<QuoteList ctx={ctx} openId={quoteOpen} onInvoice={invoiceQuote} /></div>;
   return (
     <div>
@@ -151,13 +151,13 @@ export default function Depot({ ctx }: { ctx: Ctx }) {
 
       <div className="mt-4 flex flex-wrap items-center gap-2 lg:mt-8 lg:gap-3">
         {(ctx.mods.exports || db.parties.some((p) => p.intl) || market !== "all") && <Filter label="Market" value={market} onChange={setMarket} options={[{ key: "india", label: "India", count: db.sales.filter((x) => !exp(x)).length }, { key: "export", label: "Export", count: db.sales.filter(exp).length }, { key: "all", label: "Total", count: db.sales.length }]} />}
-        <Filter label="Payment" value={pay} onChange={setPay} options={[{ key: "all", label: "Any" }, { key: "due", label: "Due", count: marketSales.filter(unpaid).length }, { key: "overdue", label: "Overdue", count: marketSales.filter(late).length }, { key: "paid", label: "Received" }]} />
+        <Filter tour="payment" label="Payment" value={pay} onChange={setPay} options={[{ key: "all", label: "Any" }, { key: "due", label: "Due", count: marketSales.filter(unpaid).length }, { key: "overdue", label: "Overdue", count: marketSales.filter(late).length }, { key: "paid", label: "Received" }]} />
         <div className="ml-auto flex flex-wrap gap-2">
           {!phone && salesRows.length > 0 && <ExportMenu label="Export Excel / PDF" items={[
             { label: "Excel: invoices and items sold", run: () => downloadXlsx(listName, [listSheet(), saleLinesSheet(ctx.root, seen.current)]) },
             { label: "PDF", run: () => downloadPdf(listName, listSheet(), { company: ctx.firm?.name || ctx.root.settings.company, title: "Sales invoices", sub: `${[market === "india" ? "India" : market === "export" ? "Export" : "", pay === "all" ? "" : pay === "paid" ? "Received" : pay === "overdue" ? "Overdue" : "Due"].filter(Boolean).map((x) => `${x} · `).join("")}${seen.current.length} invoices` }) },
           ]} />}
-          {ctx.edit("sales") && <button className="btn btn-primary btn-sm max-lg:hidden" onClick={() => setSale("new")}><Plus size={15} />{market === "export" ? "New export sale" : "New sale"}<Key k="Alt+N" /></button>}
+          {ctx.edit("sales") && <button data-tour="add" className="btn btn-primary btn-sm max-lg:hidden" onClick={() => setSale("new")}><Plus size={15} />{market === "export" ? "New export sale" : "New sale"}<Key k="Alt+N" /></button>}
         </div>
       </div>
       <div className="mt-4">
