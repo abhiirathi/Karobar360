@@ -1,7 +1,7 @@
 // Where sales enquiries go. Change these to route WhatsApp and email somewhere else.
 export const SALES = {
-  whatsapp: "918503863962",
-  phoneLabel: "+91 85038 63962",
+  whatsapp: "919187285976",
+  phoneLabel: "+91 91872 85976",
   email: "iamabhirathi@gmail.com",
 };
 
