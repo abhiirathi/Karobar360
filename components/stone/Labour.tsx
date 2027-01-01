@@ -51,8 +51,8 @@ export default function Labour({ ctx }: { ctx: Ctx }) {
     <div>
       <p className="-mt-3 mb-5 text-ink-2 max-lg:hidden">The supervisor marks each worker once a day. Monthly days worked{C ? " and wages" : ""} add up by themselves.</p>
       <div className="flex flex-wrap items-center gap-3">
-        <Seg value={tab} onChange={setTab} tabs={[{ key: "today", label: "Mark attendance" }, { key: "register", label: "Monthly register" }, { key: "workers", label: "Workers", count: active.length }]} />
-        {can && <button className={`btn btn-quiet btn-sm ml-auto ${tab === "workers" ? "" : "max-lg:hidden"}`} onClick={() => setForm(emptyWorker())}><Plus size={15} />Add worker</button>}
+        <Seg tour="tabs" value={tab} onChange={setTab} tabs={[{ key: "today", label: "Mark attendance" }, { key: "register", label: "Monthly register" }, { key: "workers", label: "Workers", count: active.length }]} />
+        {can && <button data-tour="worker" className={`btn btn-quiet btn-sm ml-auto ${tab === "workers" ? "" : "max-lg:hidden"}`} onClick={() => setForm(emptyWorker())}><Plus size={15} />Add worker</button>}
       </div>
       <div className="mt-5">
         {tab === "today" && <MarkDay ctx={ctx} workers={active} can={can} onAdd={() => setForm(emptyWorker())} />}
@@ -92,7 +92,7 @@ function MarkDay({ ctx, workers, can, onAdd }: { ctx: Ctx; workers: Worker[]; ca
       <p className="mt-3 font-medium">No workers on the list yet</p>
       <p className="mt-1 text-[0.9rem] text-ink-2">Add your labour once: name, trade and wage. Then mark attendance here every day.</p>
       {labourCost > 0 && <p className="mx-auto mt-2 max-w-md text-[0.84rem] text-ink-3">Labour entered as a cost (quarry costs and saw jobs, {rs(labourCost)} so far) stays in costing; this register is for names and daily attendance.</p>}
-      {can && <button className="btn btn-primary mt-4" onClick={onAdd}><Plus size={15} />Add the first worker</button>}
+      {can && <button data-tour="worker-first" className="btn btn-primary mt-4" onClick={onAdd}><Plus size={15} />Add the first worker</button>}
     </div>
   );
 
@@ -119,7 +119,7 @@ function MarkDay({ ctx, workers, can, onAdd }: { ctx: Ctx; workers: Worker[]; ca
       <div className="mt-5 flex flex-wrap items-center gap-2">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or trade" className="field !py-2 lg:max-w-xs" />
         {sites.length > 1 && <Filter label="Site" value={site} onChange={setSite} options={[{ key: "all", label: "All", count: workers.length }, ...sites.map((s) => ({ key: s, label: s, count: workers.filter((w) => w.site === s).length }))]} />}
-        {can && !future && unmarked.length > 0 && <button className="btn btn-primary btn-sm ml-auto" onClick={() => mark(unmarked.map((w) => w.id), "P")}><UserCheck size={15} />Mark {unmarked.length} not marked as present</button>}
+        {can && !future && unmarked.length > 0 && <button data-tour="mark-all" className="btn btn-primary btn-sm ml-auto" onClick={() => mark(unmarked.map((w) => w.id), "P")}><UserCheck size={15} />Mark {unmarked.length} not marked as present</button>}
       </div>
 
       {future && <div className="mt-3"><Note tone="warn">This day hasn&apos;t come yet. Attendance can be marked for today or earlier.</Note></div>}

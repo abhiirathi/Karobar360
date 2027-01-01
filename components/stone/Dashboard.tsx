@@ -116,7 +116,7 @@ export default function Dashboard({ ctx, alerts, extra, actions, tools, lead, ho
         )}
         {lead}
         {top && (
-          <button type="button" disabled={!top.go} onClick={top.go ? () => go(...top.go!) : undefined} className="focusable block w-full rounded-2xl bg-accent px-4 py-3.5 text-left text-accent-ink">
+          <button data-tour="dash-cards" type="button" disabled={!top.go} onClick={top.go ? () => go(...top.go!) : undefined} className="focusable block w-full rounded-2xl bg-accent px-4 py-3.5 text-left text-accent-ink">
             <span className="block text-[0.84rem] font-medium opacity-85">{top.label}</span>
             <span className="num mt-1 block text-[1.75rem] font-semibold leading-none tracking-tight">{top.value}</span>
             {top.sub && <span className="mt-2 block text-[0.84rem] opacity-85">{top.sub}</span>}
@@ -165,7 +165,7 @@ export default function Dashboard({ ctx, alerts, extra, actions, tools, lead, ho
       {lead}
 
       {cards.length > 0 && (
-        <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${cards.length >= 4 ? "xl:grid-cols-4" : cards.length === 3 ? "xl:grid-cols-3" : ""}`}>
+        <div data-tour="dash-cards" className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${cards.length >= 4 ? "xl:grid-cols-4" : cards.length === 3 ? "xl:grid-cols-3" : ""}`}>
           {cards.map((c, i) => <KeyCard key={c.key} c={c} lead={i === 0} onOpen={c.go ? () => go(...c.go!) : undefined} />)}
         </div>
       )}

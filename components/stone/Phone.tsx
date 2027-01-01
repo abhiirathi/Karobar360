@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowDownToLine, ArrowUpFromLine, Scissors, ChevronDown, ChevronRight, CreditCard, Ellipsis, LifeBuoy, LogOut, Mountain, PackagePlus, Plus, ReceiptText, Search as SearchIcon, Settings, ShoppingCart, UserCheck, UserCog, type LucideIcon } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Scissors, ChevronDown, ChevronRight, Compass, CreditCard, Ellipsis, LifeBuoy, LogOut, Mountain, PackagePlus, Plus, ReceiptText, Search as SearchIcon, Settings, ShoppingCart, UserCheck, UserCog, type LucideIcon } from "lucide-react";
 import InstallApp from "@/components/InstallApp";
 import ThemeToggle from "@/components/ThemeToggle";
 import { jobOnly, jwOutOn } from "@/lib/stone/modules";
@@ -11,6 +11,7 @@ import { LangSwitch } from "./LangSwitch";
 import { EmailUpdates } from "./Reminders";
 import { WhatsAppUpdates } from "./WhatsApp";
 import { withMenu, type Ctx, type NavChild, type NavItem, type View } from "./StoneApp";
+import { openTour } from "./Tour";
 import { Sheet, SheetOption } from "./ui";
 
 /**
@@ -77,7 +78,7 @@ export function PhoneTop({ title, company, firms, current, onFirm, tools, saving
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-[1.08rem] font-semibold leading-tight tracking-tight">{title}</h1>
             {firms.length > 1 ? (
-              <button type="button" aria-haspopup="listbox" aria-label={`Switch firm, ${cur.name}`} onClick={() => setPick(true)} className="focusable -my-1 flex max-w-full items-center gap-1 py-1 text-[0.8rem] text-ink-2">
+              <button data-tour="firms" type="button" aria-haspopup="listbox" aria-label={`Switch firm, ${cur.name}`} onClick={() => setPick(true)} className="focusable -my-1 flex max-w-full items-center gap-1 py-1 text-[0.8rem] text-ink-2">
                 <span className="truncate">{cur.name}</span><ChevronDown size={13} className="shrink-0 text-ink-3" />
               </button>
             ) : <div className="truncate text-[0.8rem] text-ink-3">{company}</div>}
@@ -127,7 +128,7 @@ export function PhoneTabs({ ctx, nav, shown, onPlan, onSignOut }: { ctx: Ctx; na
   const close = () => setOpen(null);
   const go = (v: View, sub = "") => { close(); ctx.go(v, sub); };
   const first = (n: NavItem) => (n.children ?? []).find((c) => c.show)?.sub ?? "";
-  const tab = (n: NavItem) => <Tab key={n.key} icon={n.icon} label={shortLabel(n)} on={open === null && shown === n.key} onClick={() => go(n.key, first(n))} />;
+  const tab = (n: NavItem) => <Tab key={n.key} tour={`nav-${n.key}`} icon={n.icon} label={shortLabel(n)} on={open === null && shown === n.key} onClick={() => go(n.key, first(n))} />;
   const left = tabs.slice(0, 2), right = tabs.slice(2);
   return (
     <>
@@ -135,12 +136,12 @@ export function PhoneTabs({ ctx, nav, shown, onPlan, onSignOut }: { ctx: Ctx; na
         <div className="mx-auto flex h-16 max-w-xl items-stretch px-1">
           {left.map(tab)}
           {quick.length > 0 && (
-            <button type="button" aria-label="New entry" aria-haspopup="dialog" onClick={() => setOpen("new")} className="focusable flex flex-1 items-center justify-center">
+            <button data-tour="new-entry" type="button" aria-label="New entry" aria-haspopup="dialog" onClick={() => setOpen("new")} className="focusable flex flex-1 items-center justify-center">
               <span className="grid h-12 w-12 place-items-center rounded-full bg-accent text-accent-ink transition-transform active:scale-95"><Plus size={24} strokeWidth={2.2} /></span>
             </button>
           )}
           {right.map(tab)}
-          <Tab icon={Ellipsis} label="More" on={open === "more" || (open === null && !tabs.some((n) => n.key === shown))} onClick={() => setOpen("more")} />
+          <Tab tour="nav-more" icon={Ellipsis} label="More" on={open === "more" || (open === null && !tabs.some((n) => n.key === shown))} onClick={() => setOpen("more")} />
         </div>
       </nav>
 
@@ -171,6 +172,7 @@ export function PhoneTabs({ ctx, nav, shown, onPlan, onSignOut }: { ctx: Ctx; na
             {row("team") && <li><Row icon={UserCog} label="Team" onClick={() => go("team")} /></li>}
             {row("settings") && <li><Row icon={Settings} label="Settings" onClick={() => go("settings")} /></li>}
             {onPlan && <li><Row icon={CreditCard} label="Plan and referrals" onClick={() => { close(); onPlan(); }} /></li>}
+            <li><Row icon={Compass} label="Quick tour" onClick={() => { close(); openTour(); }} /></li>
             {row("help") && <li><Row icon={LifeBuoy} label="How to use" onClick={() => go("help")} /></li>}
             {onSignOut && <li><Row icon={LogOut} label="Sign out" sub={ctx.me?.name ?? (ctx.mode === "offline" ? "Owner" : undefined)} onClick={() => { close(); onSignOut(); }} /></li>}
           </ul>
@@ -185,9 +187,9 @@ export function PhoneTabs({ ctx, nav, shown, onPlan, onSignOut }: { ctx: Ctx; na
   );
 }
 
-function Tab({ icon: I, label, on, onClick }: { icon: LucideIcon; label: string; on: boolean; onClick: () => void }) {
+function Tab({ icon: I, label, on, onClick, tour }: { icon: LucideIcon; label: string; on: boolean; onClick: () => void; tour?: string }) {
   return (
-    <button type="button" aria-current={on ? "page" : undefined} onClick={onClick} className={`focusable flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[0.72rem] ${on ? "font-semibold text-accent" : "font-medium text-ink-2"}`}>
+    <button data-tour={tour} type="button" aria-current={on ? "page" : undefined} onClick={onClick} className={`focusable flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[0.72rem] ${on ? "font-semibold text-accent" : "font-medium text-ink-2"}`}>
       <I size={22} strokeWidth={on ? 2.1 : 1.8} /><span className="max-w-full truncate">{label}</span>
     </button>
   );

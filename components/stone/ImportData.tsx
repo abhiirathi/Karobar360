@@ -89,7 +89,7 @@ export function ImportMaster({ ctx, kind, label }: { ctx: Ctx; kind: PartyKind; 
   return (
     <>
       <button className="btn btn-quiet btn-sm" onClick={im.template} disabled={!!im.busy} title={`Excel template for ${label.toLowerCase()}`}><Download size={14} />{im.busy === "template" ? "Preparing…" : "Excel template"}</button>
-      <button className="btn btn-quiet btn-sm" onClick={im.pick} disabled={!!im.busy}><Upload size={14} />{im.busy === "read" ? "Reading…" : "Import from Excel"}</button>
+      <button data-tour="import" className="btn btn-quiet btn-sm" onClick={im.pick} disabled={!!im.busy}><Upload size={14} />{im.busy === "read" ? "Reading…" : "Import from Excel"}</button>
       {im.fileInput}
       {im.preview}
     </>

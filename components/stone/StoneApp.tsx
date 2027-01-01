@@ -60,6 +60,7 @@ import { mainFirm, pageFirm, pageSettings } from "@/lib/market/firm";
 import GlobalSearch from "./Search";
 import Pricing from "@/components/Pricing";
 import { PageTabs, PhoneTabs, PhoneTop, phoneMenu, type FirmItem } from "./Phone";
+import Tour from "./Tour";
 import { usePhone } from "./ui";
 
 export type View = "overview" | "inventory" | "unit" | "jobout" | "trolley" | "stores" | "purchases" | "sales" | "parties" | "tally" | "team" | "settings" | "services" | "pricing" | "help" | "scan" | "labour" | "ledgers" | "market";
@@ -427,7 +428,7 @@ export default function StoneApp({ mode, initialView, initialSub, solo = false }
           <Logo href={mode === "offline" ? "/stone/offline" : "/"} />
         </div>
         {firms.length > 1 ? (
-          <div className="px-3 pb-2 pt-1 lg:px-3 lg:pt-3">
+          <div data-tour="firms" className="px-3 pb-2 pt-1 lg:px-3 lg:pt-3">
             <FirmSwitcher firms={myFirms} firm={firm} allowAll={!lockedFirm} viewOnly={firmViewOnly} onPick={pickFirm} />
           </div>
         ) : (
@@ -452,7 +453,7 @@ export default function StoneApp({ mode, initialView, initialSub, solo = false }
                 setClosedNav((o) => { const x = new Set(o); if (expanded) x.add(n.key); else x.delete(n.key); return x; });
               };
               if (marketTab(n.key)) return (
-                <a key={n.key} href={marketUrl} target="_blank" rel="noopener" className="nav-market focusable flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[0.92rem] lg:my-2 lg:!py-3.5">
+                <a key={n.key} data-tour={`nav-${n.key}`} href={marketUrl} target="_blank" rel="noopener" className="nav-market focusable flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[0.92rem] lg:my-2 lg:!py-3.5">
                   <I size={17} strokeWidth={1.9} className="shrink-0" />
                   <span className="whitespace-nowrap font-medium">{n.label}<span className="block text-[0.74rem] font-normal opacity-80 max-lg:hidden">{pageSettings(db.settings, pageFirm(db.settings, firm?.id)).on ? "Your page is live" : "See your own page"}</span></span>
                   {fresh > 0 && <span className="num grid h-5 min-w-5 place-items-center rounded-full bg-white px-1.5 text-[0.72rem] font-semibold text-[#12382a]" aria-label={`${fresh} new enquiries`}>{fresh}</span>}
@@ -461,7 +462,7 @@ export default function StoneApp({ mode, initialView, initialSub, solo = false }
               );
               return (
                 <div key={n.key} className="flex shrink-0 gap-1 lg:flex-col">
-                  <button onClick={toggle} aria-expanded={expanded} aria-current={on && !expanded ? "page" : undefined}
+                  <button data-tour={`nav-${n.key}`} onClick={toggle} aria-expanded={expanded} aria-current={on && !expanded ? "page" : undefined}
                     className={`focusable flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[0.92rem] transition-colors lg:py-2.5 ${on ? (expanded ? "bg-surface-2 text-ink" : "bg-accent text-accent-ink") : "text-ink-2 hover:bg-surface-2 hover:text-ink"}`}>
                     <I size={17} strokeWidth={1.9} className="shrink-0" />
                     <span className="whitespace-nowrap font-medium">{n.label}</span>
@@ -480,7 +481,7 @@ export default function StoneApp({ mode, initialView, initialSub, solo = false }
               );
             }
             return (
-              <button key={n.key} onClick={() => go(n.key)} aria-current={on ? "page" : undefined}
+              <button key={n.key} data-tour={`nav-${n.key}`} onClick={() => go(n.key)} aria-current={on ? "page" : undefined}
                 className={`focusable flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[0.92rem] transition-colors lg:py-2.5 ${on ? "bg-accent text-accent-ink" : "text-ink-2 hover:bg-surface-2 hover:text-ink"}`}>
                 <I size={17} strokeWidth={1.9} className="shrink-0" />
                 <span className="whitespace-nowrap font-medium">{n.label}</span>
@@ -553,6 +554,8 @@ export default function StoneApp({ mode, initialView, initialSub, solo = false }
         {keys && <ShortcutHelp ctx={ctx} nav={nav} onClose={() => setKeys(false)} />}
       </main>
       {phone && <PhoneTabs ctx={ctx} nav={nav} shown={shown} onPlan={mode !== "demo" && !shared && lic.state ? () => setPlan(true) : undefined} onSignOut={mode === "cloud" ? signOut : mode === "offline" ? leaveDrive : undefined} />}
+
+      <Tour ctx={ctx} view={shown} sub={childSub} menu={nav.map((n) => n.key)} phone={phone} shared={shared} />
 
       {notice && (
         <div role="status" className={`no-print fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 mx-auto w-fit max-w-[92vw] rounded-full px-4 py-2.5 text-sm shadow-lg lg:bottom-5 ${notice.tone === "neg" ? "bg-neg text-white" : notice.tone === "good" ? "bg-accent text-accent-ink" : "bg-ink text-ground"}`}>

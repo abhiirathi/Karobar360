@@ -1,12 +1,13 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
-import { ArrowRight, Bell, BookOpen, Download, LifeBuoy, PencilLine, RefreshCw, Settings } from "lucide-react";
+import { ArrowRight, Bell, BookOpen, Compass, Download, LifeBuoy, PencilLine, RefreshCw, Settings } from "lucide-react";
 import { ago, clearDraft, draftScope, useDrafts } from "@/lib/stone/drafts";
 import { daysSince } from "@/lib/stone/calc";
 import { usable } from "@/lib/license";
 import { daysText, type Lic } from "./License";
 import { ImportButtons } from "./ImportData";
 import { useAlerts } from "./Overview";
+import { openTour } from "./Tour";
 import { Drawer } from "./ui";
 import type { Ctx } from "./StoneApp";
 
@@ -15,7 +16,7 @@ export const OPEN_INBOX = "k360-inbox";
 export const openInbox = () => { try { window.dispatchEvent(new Event(OPEN_INBOX)); } catch {} };
 
 /**
- * The right end of every page's header: How to use, the plan as a small pill and a bell. The bell opens one panel with
+ * The right end of every page's header: the quick tour of this page, How to use, the plan as a small pill and a bell. The bell opens one panel with
  * everything that used to stack above the page as banners: what needs you, forms not saved yet, a new version,
  * and the first steps for a new company. The count on the bell leaves the first steps out.
  */
@@ -48,6 +49,11 @@ export function HeaderTools({ ctx, lic, onPlan, howTo, phone }: { ctx: Ctx; lic:
 
   return (
     <div className="no-print flex items-center gap-2">
+      {!phone && (
+        <button type="button" data-tour="quick-tour" onClick={openTour} title="A short guide to this screen" className="focusable inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-full bg-surface px-3.5 text-[0.84rem] font-medium text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink">
+          <Compass size={15} strokeWidth={1.9} />Quick tour
+        </button>
+      )}
       {howTo && !phone && (
         <button type="button" onClick={howTo} className="focusable inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-full bg-surface px-3.5 text-[0.84rem] font-medium text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink">
           <LifeBuoy size={15} strokeWidth={1.9} />How to use

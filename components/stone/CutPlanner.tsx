@@ -202,9 +202,9 @@ export default function CutPlanner({ ctx }: { ctx: Ctx }) {
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
         <section className="space-y-4 rounded-2xl bg-surface p-4 sm:p-5">
-          <F label="Block">
+          <div data-tour="size"><F label="Block">
             <Sel value={src} onChange={setSrc} options={opts} placeholder="Type a size instead" />
-          </F>
+          </F></div>
           <div>
             <div className="mb-1 flex items-center gap-2">
               <span className="text-[0.82rem] font-medium text-ink-2">Size{typed ? "" : " (from the block)"}</span>
@@ -239,7 +239,7 @@ export default function CutPlanner({ ctx }: { ctx: Ctx }) {
         </section>
 
         <section className="min-w-0 space-y-4">
-          <div className="stats grid grid-cols-2 lg:grid-cols-4 lg:gap-3">
+          <div data-tour="result" className="stats grid grid-cols-2 lg:grid-cols-4 lg:gap-3">
             <Stat label="Full slabs" value={n0(r.slabs)} sub={r.tapered ? `+ ${r.tapered} tapered off-cut pieces` : "No tapered pieces"} />
             <Stat label="Slab size" value={pair(r.slabA, r.slabB, u)} sub={`${n2(r.slabSqft)} sq ft each`} />
             <Stat label="Total sq ft" value={n0(r.sqft)} sub={`${n2(r.sqm)} m² of slabs`} />
@@ -250,7 +250,7 @@ export default function CutPlanner({ ctx }: { ctx: Ctx }) {
           <BlockPhotos photos={photos} pics={pics} existing={block?.photos ?? jb?.photos ?? []} saved={canSave} onChange={savePhotos} say={ctx.say} />
 
           <div className="rounded-2xl bg-surface p-3 sm:p-4">
-            <div className="mb-3 flex flex-wrap items-center gap-2">
+            <div data-tour="preview" className="mb-3 flex flex-wrap items-center gap-2">
               <Seg tabs={[{ key: "block" as View, label: "Block" }, { key: "slab" as View, label: "Slab face" }, { key: "book" as View, label: "Book-match" }]} value={view} onChange={setView} />
               {view === "block" && r.slabs > 0 && <Seg tabs={[{ key: "whole", label: "Whole" }, { key: "open", label: "Cut open" }]} value={open ? "open" : "whole"} onChange={(k) => { setOpen(k === "open"); if (k === "open" && slabN === 0) setSlabNo(Math.floor(r.slabs / 2)); }} />}
               {view === "book" && <Seg tabs={[{ key: "2", label: "2 slabs" }, { key: "4", label: "4 slabs" }]} value={String(book)} onChange={(k) => setBook(k === "4" ? 4 : 2)} />}

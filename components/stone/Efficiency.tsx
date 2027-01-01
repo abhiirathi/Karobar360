@@ -49,8 +49,8 @@ export default function Efficiency({ ctx }: { ctx: Ctx }) {
 
   const actions = (
     <div className="mb-5 flex flex-wrap items-center gap-2">
-      {canRun && <button className="btn btn-primary btn-sm" onClick={() => setForm("new")}><Plus size={15} />Record a saw run</button>}
-      {canSet && <button className="btn btn-quiet btn-sm" onClick={() => setSetup(true)}><Settings2 size={15} />Machines and targets</button>}
+      {canRun && <button data-tour="add" className="btn btn-primary btn-sm" onClick={() => setForm("new")}><Plus size={15} />Record a saw run</button>}
+      {canSet && <button data-tour="targets" className="btn btn-quiet btn-sm" onClick={() => setSetup(true)}><Settings2 size={15} />Machines and targets</button>}
     </div>
   );
   const drawers = (
@@ -91,7 +91,7 @@ export default function Efficiency({ ctx }: { ctx: Ctx }) {
         <div className="ml-auto"><Filter label="Period" value={range} onChange={setRange} options={RANGES} /></div>
       </div>
       <ul className="mt-3 grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
-        {ms.map((m) => <li key={m.name}><MachineCard m={m} from={from} C={C} onOpen={() => setOpen(m.name)} /></li>)}
+        {ms.map((m, i) => <li key={m.name} data-tour={i === 0 ? "machine" : undefined}><MachineCard m={m} from={from} C={C} onOpen={() => setOpen(m.name)} /></li>)}
       </ul>
       <p className="mt-3 text-[0.8rem] text-ink-3">Efficiency is the good slab cut against the most the same blocks could give at that thickness, with the blade width counted. Normal is the target set under Machines and targets, else the machine&apos;s usual sq ft per tonne for the same quality and thickness. Each bar is one block; red ones gave under {LOW_PCT}% of normal.</p>
 

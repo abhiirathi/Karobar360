@@ -21,7 +21,7 @@ export default function FirmsSettings({ ctx }: { ctx: Ctx }) {
   const owner = ctx.owner;
 
   return (
-    <Section title="Firms in your group" aside={owner ? <button className="btn btn-quiet btn-sm" onClick={() => setEdit("new")}><Plus size={14} />Add firm</button> : undefined}>
+    <Section title="Firms in your group" aside={owner ? <button data-tour="firms-list" className="btn btn-quiet btn-sm" onClick={() => setEdit("new")}><Plus size={14} />Add firm</button> : undefined}>
       <p className="-mt-1 mb-3 text-[0.86rem] text-ink-3">Separate companies for the mine, unit or depot? Add each one.</p>
       {firms.length < 2 ? (
         <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-[0.9rem]">

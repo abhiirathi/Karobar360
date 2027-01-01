@@ -151,7 +151,7 @@ export default function PhotoFind({ ctx }: { ctx: Ctx }) {
         <Stat label="Lots in stock with photos" value={`${n0(lotsWithPhotos)} of ${n0(lotsInStock.length)}`} sub={lotsInStock.length && lotsWithPhotos < lotsInStock.length ? "Lots without a photo cannot be found" : undefined} tone={lotsInStock.length && lotsWithPhotos < lotsInStock.length * 0.6 ? "warn" : undefined} />
         <Stat label="Stock that can be searched" value={n0(stock.withPhotos)} sub="Lots and blocks with photos" />
         <div className="flex items-center rounded-2xl bg-surface p-4">
-          <button className="btn btn-quiet btn-sm" onClick={() => ctx.go("inventory", "gallery")}><Images size={15} />Add stock photos in Gallery</button>
+          <button data-tour="stock-photos" className="btn btn-quiet btn-sm" onClick={() => ctx.go("inventory", "gallery")}><Images size={15} />Add stock photos in Gallery</button>
         </div>
       </div>
 
@@ -160,7 +160,7 @@ export default function PhotoFind({ ctx }: { ctx: Ctx }) {
           <h2 className="text-[1.05rem] font-semibold">Buyer&apos;s photos</h2>
           <span className="text-sm text-ink-3">{shots.length} of {MAX_QUERY}</span>
         </div>
-        <div className="mt-3 flex flex-wrap gap-3">
+        <div data-tour="shots" className="mt-3 flex w-fit flex-wrap gap-3">
           {shots.map((s, i) => (
             <div key={i} className="relative h-28 w-36 overflow-hidden rounded-xl bg-surface-2">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -179,7 +179,7 @@ export default function PhotoFind({ ctx }: { ctx: Ctx }) {
         <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
         <p className="mt-3 text-[0.82rem] text-ink-3">Best results: the slab face filling most of the photo, in daylight, without glare. WhatsApp photos are fine. Two or three photos of different parts work better than one.</p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <button className="btn btn-primary" disabled={!shots.length || !!busy || !stock.entries.length} onClick={find}><ScanSearch size={16} />Find matching stock</button>
+          <button data-tour="run" className="btn btn-primary" disabled={!shots.length || !!busy || !stock.entries.length} onClick={find}><ScanSearch size={16} />Find matching stock</button>
           <label className="inline-flex items-center gap-2 text-sm text-ink-2"><input type="checkbox" checked={sold} onChange={(e) => { setSold(e.target.checked); setHits(null); }} />Include sold-out lots</label>
           {busy && <span className="text-sm text-ink-3" role="status">{busy}</span>}
         </div>

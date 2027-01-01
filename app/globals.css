@@ -560,3 +560,20 @@ body {
   .form-foot > .btn-primary { flex: 1 1 auto; justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) { .sheet-up { animation: fade 200ms ease both; } }
+
+/* ── Quick tour (components/stone/Tour.tsx): one element lit, the rest dimmed, a card beside it ── */
+.tour-light {
+  border-radius: 18px;
+  box-shadow: 0 0 0 2.5px var(--accent), 0 0 0 200vmax rgba(8, 12, 10, 0.56);
+}
+.tour-light[data-off] { box-shadow: 0 0 0 200vmax rgba(8, 12, 10, 0.56); }
+.dark .tour-light { box-shadow: 0 0 0 2.5px var(--accent), 0 0 0 200vmax rgba(0, 0, 0, 0.7); }
+.dark .tour-light[data-off] { box-shadow: 0 0 0 200vmax rgba(0, 0, 0, 0.7); }
+.tour-card { box-shadow: 0 24px 60px -20px rgba(8, 12, 10, 0.55); }
+.tour[data-glide] .tour-light { transition: left 280ms cubic-bezier(0.2, 0.8, 0.2, 1), top 280ms cubic-bezier(0.2, 0.8, 0.2, 1), width 280ms cubic-bezier(0.2, 0.8, 0.2, 1), height 280ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.tour[data-glide] .tour-card { transition: left 280ms cubic-bezier(0.2, 0.8, 0.2, 1), top 280ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.tour { animation: fade 180ms ease both; }
+@media (prefers-reduced-motion: reduce) {
+  .tour { animation: none; }
+  .tour[data-glide] .tour-light, .tour[data-glide] .tour-card { transition: none; }
+}
