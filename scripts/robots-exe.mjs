@@ -275,9 +275,9 @@ await robot("Licence", "Trial over: lock screen with both numbers, data kept", a
   await d.login();
   const t = await d.waitText(/trial has ended|Dashboard/i);
   check(/14-day free trial has ended/.test(t), "locked: the 14-day trial has ended");
-  check(/contact the provider at \+91 7728070898 or \+91 85038 63962/i.test(t), "says: contact the provider at +91 7728070898 or +91 85038 63962");
+  check(/contact the provider at \+91 7728070898 or \+91 91872 85976/i.test(t), "says: contact the provider at +91 7728070898 or +91 91872 85976");
   const calls = await d.ev(`return [...document.querySelectorAll("a[href^='tel:']")].map((a) => a.getAttribute("href"))`);
-  eq(calls, ["tel:+917728070898", "tel:+918503863962"], "a Call button for each number");
+  eq(calls, ["tel:+917728070898", "tel:+919187285976"], "a Call button for each number");
   check(/data is safe/i.test(t), "says the data is safe");
   await d.done();
 });
@@ -381,7 +381,7 @@ await robot("Screens", "Menu and links fit a pen drive: Dashboard, no website li
   check(/New sale/.test(t), "New sale shortcut on the dashboard");
   check(/to pay/i.test(t) && /received/i.test(t) && /purchases/i.test(t), "To pay, Received and Purchases figures");
   await d.restart();
-  { const t = await d.text(); check(/If password is forgotten, contact us/.test(t) && !/7728070898|85038/.test(t.replace(/\s/g, "")), "sign-in screen: If password is forgotten, contact us (no phone numbers)"); }
+  { const t = await d.text(); check(/If password is forgotten, contact us/.test(t) && !/7728070898|91872/.test(t.replace(/\s/g, "")), "sign-in screen: If password is forgotten, contact us (no phone numbers)"); }
   await d.done();
 });
 
@@ -407,7 +407,7 @@ await robot("Requests", "Contact us and service requests with no internet: Whats
   await d.click("Website and services"); await sleep(1200);
   check(!/live slab stock/i.test(await d.text()), "no 'live slab stock' promise on a pen drive");
   const tel = await d.ev(`return [...document.querySelectorAll("a[href^='tel:']")].map((a) => a.getAttribute("href"))`);
-  check(tel.includes("tel:+917728070898") && tel.includes("tel:+918503863962"), "both numbers to call on the services page");
+  check(tel.includes("tel:+917728070898") && tel.includes("tel:+919187285976"), "both numbers to call on the services page");
   await d.click("Contact us"); await sleep(800);
   // The page has its own website-request form too: fill the one in the Contact us drawer.
   await d.ev(`const box = document.querySelector("[role=dialog]"); const put = (el, v) => { const p = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(p, "value").set.call(el, v); el.dispatchEvent(new Event("input", { bubbles: true })); };
